@@ -34,6 +34,7 @@ import { ENGLISH_PREFIX } from './lib/englishRoutes'
 import { runWhenPageSettled } from './lib/pageSettled'
 import { isSaveDataOn } from './lib/offlineDownload'
 import { PRERENDER_ATTR, releaseGuestPrerender } from './lib/guestPrerender'
+import WebMcpTools from './components/WebMcpTools'
 import { APP_CONTENT_COLUMN_CLASS } from './components/appFrame'
 // Dải báo đồng bộ hầu như luôn `return null` (chỉ hiện khi mất mạng / còn mục chờ / vừa gửi
 // xong), nên nó KHÔNG đáng nằm trong chunk khởi động — nạp lười để giữ ngân sách Initial JS
@@ -362,6 +363,9 @@ export default function App() {
             <BrowserRouter>
               <CanonicalUpdater />
               <GuestPrerenderGuard />
+              {/* WebMCP: công cụ chỉ-đọc + điều hướng cho tác tử trong trình duyệt. Không vẽ gì, và
+                  không tải thêm gì nếu trình duyệt không có `document.modelContext` (lib/webMcp.ts). */}
+              <WebMcpTools />
               {/* "Bỏ qua tới nội dung chính" — WCAG 2.4.1 (mức A).
                   ĐẶT Ở ĐÂY, KHÔNG PHẢI TRONG Layout: `DesktopSidebar` render trước Layout
                   trong cây, nên skip link nằm trong Layout thì người dùng đã Tab qua hết

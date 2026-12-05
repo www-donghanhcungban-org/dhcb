@@ -20,6 +20,7 @@ import { initSentryServer, captureServerException, flushServerSentry } from './a
 import { installProcessSafetyNet } from './processSafetyNet.js'
 import { registerApiRoutes, applyCommonSecurityHeaders } from './routes.js'
 import { parseHubHostnames, resolveDistDir } from './staticApps.js'
+import { registerAgentDiscovery } from './agentDiscovery.js'
 import {
   createRunnerHostMiddleware,
   parseRunnerHostnames,
@@ -230,6 +231,18 @@ function staticCacheHeaders(res: express.Response, filePath: string) {
 const serveAppStatic = express.static(appDistDir, { maxAge: '1y', setHeaders: staticCacheHeaders })
 const serveHubStatic = express.static(hubDistDir, { maxAge: '1y', setHeaders: staticCacheHeaders })
 
+// Khám phá cho tác tử AI: header Link, Markdown (`Accept: text/markdown`) ở trang chủ, và các tài
+// liệu /.well-known/* (api-catalog, mcp/server-card.json, agent-skills, ai-catalog.json) +
+// /openapi.json. PHẢI đứng TRƯỚC static (bắt `/` trước index.html) và TRƯỚC handler 404 của
+// /.well-known bên dưới. Chỉ áp cho host app chính — hub/runner giữ nguyên (agentDiscovery.ts).
+registerAgentDiscovery(app, {
+  appliesToHost: (hostname) => distDirForHost(hostname) === appDistDir,
+  skillsDirs: [
+    path.join(appDistDir, 'agent-skills'),
+    path.join(__dirname, 'apps', 'dhcb', 'public', 'agent-skills'),
+  ],
+})
+
 // Phục vụ toàn bộ ứng dụng học tập và Bạn Đồng Hành AI đầy đủ tính năng (hoặc landing hub)
 app.use((req, res, next) => {
   if (distDirForHost(req.hostname) === hubDistDir) serveHubStatic(req, res, next)
@@ -248,8 +261,10 @@ app.all('/api/*splat', (_req, res) => {
 // /.well-known/* không có file thật → 404, KHÔNG rơi xuống catch-all SPA. Lý do: các tác tử AI và
 // công cụ kiểm tra (Lighthouse "Agentic Browsing" hỏi `/.well-known/ai-catalog.json`) coi phản
 // hồi 200 là một manifest có thật — trả index.html 200 khiến nó bị chấm là "catalog JSON hỏng"
-// (đo 2026-10-10, changelog 0584). DHCB không công bố agent/MCP server nào nên 404 là đúng nghĩa.
-// (express.static mặc định bỏ qua thư mục bắt đầu bằng dấu chấm, nên ở đây chưa có file nào.)
+// (đo 2026-10-10, changelog 0584). Từ 2026-12-05 các tài liệu CÓ THẬT (api-catalog, ai-catalog.json,
+// mcp/server-card.json, agent-skills/*) do registerAgentDiscovery phục vụ ở trên; đường dẫn còn lại
+// KHÔNG có tài nguyên thật thì vẫn 404 — không bao giờ khai khống.
+// (express.static mặc định bỏ qua thư mục bắt đầu bằng dấu chấm, nên ở đây không có file nào.)
 app.all('/.well-known/*splat', (_req, res) => {
   res.status(404).type('text/plain').send('Not found')
 })
