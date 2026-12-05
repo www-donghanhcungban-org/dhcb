@@ -4,7 +4,7 @@
 
 Chủ dự án gửi kết quả quét `isitagentready.com` của `https://www.donghanhcungban.org` (Discoverability
 **33/100**, Level 2 "Bot-Aware"; Bot Access Control 2/2, còn lại 0) và yêu cầu "fix cho tôi" cả 8 mục
-thiếu. Đặc tả: `docs/specs/2026-12-05-agent-readiness.md`. **PR:** chưa tạo (chủ dự án chưa yêu cầu).
+thiếu. Đặc tả: `docs/specs/2026-12-05-agent-readiness.md`. **PR:** [#1524](https://github.com/www-donghanhcungban-org/dhcb/pull/1524).
 
 ## Quyết định chính (và đường lùi)
 
