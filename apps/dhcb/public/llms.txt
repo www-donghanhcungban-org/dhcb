@@ -45,6 +45,14 @@ Lộ trình CEFR A1 → C2, học hai chiều: người Việt học tiếng Anh
 - [Ghi chú](https://www.donghanhcungban.org/ghi-chu): ghi lại ý tưởng và việc cần làm trong lúc học.
 - [Bạn Đồng Hành](https://www.donghanhcungban.org/ban-dong-hanh): trò chuyện với tác tử AI nhớ ngữ cảnh việc học (cần tài khoản).
 
+## Dành cho tác tử AI
+
+- [Máy chủ MCP (chỉ-đọc)](https://www.donghanhcungban.org/.well-known/mcp/server-card.json): thẻ mô tả điểm cuối `POST /api/mcp` — tìm trang, liệt kê môn học; không cần đăng nhập.
+- [Danh mục API](https://www.donghanhcungban.org/.well-known/api-catalog): API công khai chỉ-đọc theo RFC 9727.
+- [Đặc tả OpenAPI](https://www.donghanhcungban.org/openapi.json): kiểm tra dịch vụ và bảng giá.
+- [Chỉ mục skill](https://www.donghanhcungban.org/.well-known/agent-skills/index.json): hướng dẫn dùng DHCB và API cho tác tử.
+- [Danh mục tài nguyên (ARD)](https://www.donghanhcungban.org/.well-known/ai-catalog.json): các tài nguyên trên cho registry tác tử.
+
 ## Optional
 
 - [Đăng nhập / đăng ký](https://www.donghanhcungban.org/login): tài khoản giúp giữ tiến độ trên nhiều thiết bị.

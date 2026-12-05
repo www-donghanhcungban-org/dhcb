@@ -11,6 +11,13 @@ Disallow: /admin/
 Disallow: /.env*
 Disallow: /node_modules/
 Disallow: /*.json$
+
+# Tài liệu khám phá cho tác tử AI + hai điểm cuối công khai chỉ-đọc (chặn `/api/` và `/*.json$`
+# ở trên sẽ làm chúng không đọc được; luật `Allow` dài hơn thì thắng — RFC 9309).
+Allow: /.well-known/
+Allow: /openapi.json
+Allow: /api/mcp
+Allow: /api/health
 Disallow: /*?*sort=
 Disallow: /*?*filter=
 Disallow: /*?*page=
@@ -55,3 +62,6 @@ Disallow: /
 # Sitemap location for search engines
 Sitemap: https://en-vi.donghanhcungban.org/sitemap.xml
 Sitemap: https://en-vi.donghanhcungban.org/sitemap-words.xml
+
+# Danh mục tài nguyên cho tác tử AI (ARD, mục 6.1 của đặc tả)
+Agentmap: https://www.donghanhcungban.org/.well-known/ai-catalog.json
