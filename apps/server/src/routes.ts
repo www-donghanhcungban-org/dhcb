@@ -86,6 +86,7 @@ import paymentHistoryHandler from './api/billing/payment-history.js'
 import paymentCancelHandler from './api/billing/payment-cancel.js'
 import avatarVisemesHandler from './api/subjects/english/avatar-visemes.js'
 import hubStatsHandler from './api/platform/hub-stats.js'
+import mcpHandler from './api/platform/mcp.js'
 import personsHandler from './api/personal/persons.js'
 import personalFactsHandler from './api/personal/personal-facts.js'
 import consentsHandler from './api/personal/consents.js'
@@ -326,6 +327,8 @@ export function registerApiRoutes(app: express.Express): void {
   app.all('/api/payment-cancel', wrapEdge(paymentCancelHandler))
   app.all('/api/avatar-visemes', wrapEdge(avatarVisemesHandler))
   app.all('/api/hub-stats', wrapEdge(hubStatsHandler))
+  // MCP công khai CHỈ-ĐỌC (không xác thực, không ghi) — xem mcpServer.ts + agentDiscovery.ts.
+  app.all('/api/mcp', wrapEdge(mcpHandler))
   // Personal World Model (V2-03) — danh tính + fact cá nhân, đều bắt buộc đăng nhập.
   app.all('/api/persons', wrapEdge(personsHandler))
   app.all('/api/personal-facts', wrapEdge(personalFactsHandler))

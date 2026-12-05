@@ -37,7 +37,7 @@
 `runbook-platform-v2-production-deployment.md` · `ops/COMPREHENSIVE-AUDIT-STATUS.md` (bảng
 trạng thái lượt audit gần nhất) · `ops/repository-settings.md` (thiết lập repo GitHub + lệnh kiểm) ·
 `ops/postmortem/` (post-mortem, mỗi sự cố một file) · `ops/ai-eval-red-team.md` (độ phủ red-team eval AI) ·
-`ops/supply-chain.md` · `FEATURE-MAP.md` (**sinh tự động**, `npm run gen:feature-map`).
+`ops/supply-chain.md` · `ops/dns-aid.md` (bản ghi DNS cho tác tử AI — việc tay, đọc khuyến nghị trước) · `FEATURE-MAP.md` (**sinh tự động**, `npm run gen:feature-map`).
 
 ## 3. THAM KHẢO — KHÔNG phải backlog đang chạy
 
