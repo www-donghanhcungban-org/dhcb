@@ -14,7 +14,7 @@
 import { z } from 'zod'
 import { listSupportedSubjects } from '@dhcb/core-learner/subjectRegistry'
 import { subjectHomePath } from '@dhcb/core-learner/subjectHome'
-import { ENGLISH_PREFIX } from './englishRoutes'
+import { duongDanTuDien } from './englishRoutes'
 
 // ── Kiểu của API WebMCP (khai tối thiểu phần ta dùng; chưa có trong lib.dom) ──────────────
 export interface WebMcpToolResult {
@@ -175,7 +175,7 @@ export function buildWebMcpTools(navigate: (to: string) => void): WebMcpTool[] {
             'Từ không hợp lệ: chỉ chữ cái, khoảng trắng, gạch nối hoặc dấu nháy (tối đa 60 ký tự).',
           )
         }
-        const to = `${ENGLISH_PREFIX}/tu-dien/${encodeURIComponent(p.data.word.toLowerCase())}`
+        const to = duongDanTuDien(p.data.word.toLowerCase())
         navigate(to)
         return ok(`Đã mở ${to}`)
       },

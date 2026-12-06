@@ -11,8 +11,8 @@ Nhật ký: `docs/changelog/` (`npm run changelog`); nợ đã đóng: `docs/leg
 
 ## Tiếp theo
 
-- **[2026-12-05] Khám phá cho tác tử AI** — code xong, PR #1524 (`0709`); chờ chủ dự án merge + deploy rồi quét lại isitagentready.com; DNS-AID là việc tay, rủi ro DNSSEC: `docs/ops/dns-aid.md`.
-- **[2026-11-07] Pha HARDEN** — 4 lát 🟠 đã merge (#1483–#1486); `release-check` NO-GO chờ chủ dự án: `BLUEPRINT.md`, AUD-SEC-005, quyền sửa hook, chữ ký (`0700`).
+- **[2026-12-05] Khám phá cho tác tử AI** — đã merge #1524 (`0709`); việc tay: quét lại isitagentready.com, DNS-AID (rủi ro DNSSEC): `docs/ops/dns-aid.md`.
+- **[2026-12-05] Pha HARDEN** — audit delta đã ghi sổ (#1526, `0711`): 8 🟠 mở; đợt sửa 1 đang làm; `release-check` NO-GO chờ chủ dự án: `BLUEPRINT.md`, AUD-SEC-005, quyền sửa hook, quyết L1/L3 merge.
 - **[2026-10-16] Nâng cấp từ stored** — S01–S06 đã merge/deploy; WAITING chủ dự án: nhãn tay + floor S05, benchmark vector thật, đo acoustic S06 (`docs/goals/2026-10-16-stored-upgrades.md`). L107
 - **[2026-10-13] Gợi ý rà soát chéo** — mục 2/3/5/6 xong; mục 1 (`opusplan`) chờ chủ dự án quyết chi phí (`0630`). L128
 - **[2026-10-11] Bạn Đồng Hành 4 GĐ** — code xong; còn việc tay sau deploy: `migrate:pg`, key Gemini, bật 3 công tắc, eval companion/routing, theo dõi chi phí. L134
@@ -48,25 +48,24 @@ Nhật ký: `docs/changelog/` (`npm run changelog`); nợ đã đóng: `docs/leg
 - **[2026-07-31] Nền tảng đa lĩnh vực** — nguồn sự thật `docs/adr/0001-nen-tang-da-linh-vuc.md`. L798
 - **Bảng xếp hạng tạm tắt** bằng cầu dao `leaderboardEnabled` — bật lại khi đủ đông (~200/tuần). L802
 - **Gói & hạn mức** — chỉ `free`/`vip` (nguồn `packages/core-billing/plan.ts`), Free 30 lượt AI/ngày; thanh toán SePay; giọng Studio chỉ VIP. L823–L889
-- Khác (`size-limit` thay Lighthouse CI, nhiều phiên song song…): L897–L900
 
 ## Nợ kỹ thuật còn mở
 
-- 🟠 **[2026-10-26] Audit sâu: hết mục Cao; còn AUD-SEC-005 (Trung)** — chủ dự án đối soát thu hồi VAPID/Supabase service-role (`docs/ops/AUDIT-STATUS.md`). L944
-- 🟡 **[2026-10-12] Red-team AI: còn eval injection với key thật** — Companion V2 54/54 xong; tutor/companion/writing + tác tử là việc tay (`0622`). L970
+- 🟠 **[2026-12-05] Audit: AUD-SEC-005 + AUD-HAR-003 + 6 🟠 mới còn mở** — chủ dự án đối soát thu hồi VAPID/Supabase (`docs/ops/AUDIT-STATUS.md`). L944
+- 🟡 **[2026-10-12] Red-team AI: còn eval injection với key thật** (`0622`). L970
 - 🟡 **[2026-10-09] Hội thoại CEFR: đáp án tra được từ `dialogues.json` công khai** — đoán mò đã chặn (`0559`); CẦN CHỦ DỰ ÁN QUYẾT. L986
 - 🟡 **[2026-10-08] Xuất/xoá dữ liệu cá nhân: mã xong** — chỉ còn việc tay `ERASED_BENEFIT_LEDGER_KEY` (`0527`). L996
 - 🟡 **[2026-10-02] Bảng nháp STEM: còn Lí vector/đạo hàm, Toán căn ba/lượng giác/log/nhiều ẩn, 272 câu draft** (`docs/specs/2026-10-09-kiem-buoc-giai-stem.md`). L1016
-- 🟡 **[2026-09-30] Audit UI/UX 2026: còn rail mục lục trước h1 + thử trình đọc màn hình thật** — WCAG A/AA đã đóng (`0512`). L1046
+- 🟡 **[2026-09-30] Audit UI/UX 2026: còn rail mục lục trước h1 + thử trình đọc màn hình thật** (`0512`). L1046
 - 🟡 **[2026-09-27] Audit bảo mật 2: còn (4) thử tay gọi thẳng IP gốc với `CF-Connecting-IP` giả** (`0465`). L1062
 - 🟡 **[2026-09-22] Nợ sau React 19/Tailwind 4: Node 26 chờ VPS; TS 7, ESLint 10 chờ upstream** (`0415`). L1080
 - 🟡 **[2026-09-22] Audit UI/UX sâu: theme `kid` chỉ đổi màu; nhiều lối vào cùng đích** (`docs/audit/2026-09-22-danh-gia-sau-ui-ux.md`). L1097
 - 🟡 **[2026-09-22] Audit câu chữ: 58 câu mẫu chưa gán vòng; nội dung chưa có người chuyên môn đọc** (`0406`). L1128
 - 🟡 **[2026-09-21] Hoạt ảnh bài học: môn Anh chưa có cấu trúc animation** (`docs/specs/2026-09-21-hoat-anh-mo-phong-bai-hoc.md`). L1147
 - 🟡 **[2026-09-17] S13-2 AC-8 ma trận thị giác CHƯA CHẤM** — chủ dự án chấm 30 ô; ảnh: `npm run shots:learning-ux`. L1174
-- 🟡 **[2026-09-15] Dữ liệu đã ghi ở origin `hoc-tap.` không migrate** — đóng sau 60 ngày không phản ánh hoặc khi gỡ host (`0326`, `0383`). L1176
+- 🟡 **[2026-09-15] Dữ liệu đã ghi ở origin `hoc-tap.` không migrate** — đóng sau 60 ngày (`0326`, `0383`). L1176
 - 🟡 **[2026-08-26] Chiều B: còn bộ từ tiếng Việt phân bậc cho `vsl-b1`** — cần đặc tả riêng. L1190
-- 🟡 **[2026-08-26] Redis rớt ~7 lần/ngày dưới 1 giây** — đã chặn 429 oan (`0583`); gốc rễ chờ đọc log. L1227
+- 🟡 **[2026-08-26] Redis rớt ~7 lần/ngày dưới 1 giây** — gốc rễ chờ đọc log (`0583`). L1227
 - 🟡 **[2026-10-28] Đệm coverage/bundle: CSS 23,76/26 kB mỏng nhất** — xem lại khi CSS > 25 kB hoặc branches < 91 % (`0685`). L1267
 - 🟡 **[2026-08-25] Core Web Vitals: LCP mobile Từ điển/CEFR > 2,5 s; Tầng 9 vận hành là việc tay** (`0601`). L1285
 - 🟡 **[2026-08-26] Nhiễu eval: còn chạy `eval:tutor --runs 3 --write-baseline`** (`docs/research/eval-tutor-baseline.md`). L1337
