@@ -253,6 +253,9 @@ Mỗi tính năng/sửa lỗi một nhánh · commit nhỏ, một thay đổi lo
    (squash) kèm `expectedHeadSha` = đúng `head` mà merge-check vừa kiểm; `wait` thì chờ rồi chạy lại. Lý do: auto-merge
    bật sớm từng gộp PR khi commit tài liệu chưa kịp lên (#1453 → phải mở #1454), và guard của khung chặn hẳn lệnh bật
    auto-merge. Changelog + PROGRESS phải nằm trên nhánh TRƯỚC khi merge.
+   **Mức tự chủ merge = L3 (`xt.yaml: merge_autonomy`, chủ dự án chốt 2026-12-06, AUD-DOC-003):** `merge-check`
+   trả `merge` thì tác tử được merge; trả `human` (đường dẫn thanh toán/bí mật/cổng-CI, ngoại lệ cứng LOOP-STOP-005)
+   thì DỪNG, báo lý do và để người merge — không lách guard. Muốn lùi về "người merge mọi PR": đặt lại `L1`.
 4. **Chỉ gộp `main` khi THẬT SỰ CẦN:** GitHub báo xung đột (`mergeable_state: dirty`), hoặc `main` vừa đổi đúng file/luồng PR này đụng. Repo đã TẮT "require branches up to date" (2026-08-27) nên nhánh tụt sau `main` không chặn merge. Merge SẠCH thì không chạy lại cổng ở máy (CI đã chạy trên kết quả gộp); merge CÓ xung đột / chạm file chung → chạy lại đủ cổng (mục 9) trước khi push.
 
 **PR mình tạo là PR của mình:** CI đỏ → đọc log, tái hiện ở máy, sửa, push tới khi xanh. Không để PR nằm đỏ chờ người dùng.

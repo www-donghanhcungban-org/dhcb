@@ -17,7 +17,10 @@ format_file: npx --no-install prettier --write "{}"
 # xanh (cần bật "Allow auto-merge" + ruleset có required check; ghi miễn trừ WF-REVIEW-007); L2 = máy chỉ tự merge làn nhanh
 # (`xt.py merge-check`); L1 = người merge mọi PR.
 # merge_risk_paths: glob thêm vào danh sách đường dẫn nhạy cảm (luôn để người merge), cách nhau dấu phẩy.
-merge_autonomy: L1
+# Chủ dự án chốt L3 (2026-12-06, AUD-DOC-003): máy merge ghim head mọi làn khi CI xanh, TRỪ ngoại lệ cứng
+# (LOOP-STOP-005: đường dẫn thanh toán/bí mật/cổng-CI…) vẫn để người merge. Không dùng auto-merge của GitHub.
+# Đường lùi: đặt lại `L1`. Hiệu lực chỉ sau khi PR đổi dòng này được merge (merge-check đọc xt.yaml ở nhánh đích).
+merge_autonomy: L3
 merge_risk_paths: ''
 # Tuỳ chọn, agent đọc và chạy trực tiếp (dev-task không chạy): e2e, audit (dependency), perf (k6/lighthouse), migrate (áp migration local), install, dev, init, smoke
 e2e: npm run test:e2e
