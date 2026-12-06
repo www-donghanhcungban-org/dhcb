@@ -806,7 +806,7 @@ BASE_URL=https://en-vi.donghanhcungban.com npm run prefetch:tts-patterns -- --fo
 
 ## GĐ2 (kế hoạch scale 50k concurrent): tách Postgres/Redis ra VPS riêng
 
-> Xem bối cảnh đầy đủ: `docs/research/ke-hoach-scale-30k-concurrent.md` (mục 4.1/5.1/5.2) +
+> Xem bối cảnh đầy đủ: `docs/research/kien-truc-va-ha-tang.md (mục [4])` (mục 4.1/5.1/5.2) +
 > `docs/research/dac-ta-gd2-scale-50k.md`. Bắt buộc phải làm TRƯỚC khi traffic thật tăng cao:
 > VPS app hiện tại là **3 vCPU / 3GB RAM** (nâng 2026-08-21 — con số "1 vCPU" trong log deploy
 > 2026-07-25 đã lỗi thời), đủ chạy 3 instance PM2 nhưng vẫn KHÔNG đủ chỗ cho Postgres/Redis

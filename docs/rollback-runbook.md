@@ -1,7 +1,7 @@
 # Runbook rollback — kế hoạch scale 50k concurrent
 
 > Gom các điểm rollback đã rải rác trong comment code + docs từng PR (GĐ1-2 kế hoạch
-> `docs/research/ke-hoach-scale-30k-concurrent.md`) vào 1 chỗ, để không phải lục lại PR cũ khi
+> `docs/research/kien-truc-va-ha-tang.md (mục [4])`) vào 1 chỗ, để không phải lục lại PR cũ khi
 > sự cố xảy ra thật. Cập nhật file này mỗi khi thêm bước rollback mới ở giai đoạn sau.
 
 ## Nguyên tắc chung

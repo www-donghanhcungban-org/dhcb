@@ -34,9 +34,9 @@ Nhật ký: `docs/changelog/` (`npm run changelog`); nợ đã đóng: `docs/leg
 - **[2026-09-27] VPS sau audit bảo mật 2** — xoay khoá VAPID đã lộ, áp `nginx/en-vi.conf` mới, ufw chỉ cho Cloudflare (`0465`). L632
 - **[2026-09-27] Sales-Hunter** — bật lối vào chỉ sau khi Sales nghiệm thu (`0460`). L646
 - **[2026-08-27] `npm run swift:conformance`** trên máy có Swift — gỡ chặn PR-M4–M6. L677
-- **Scale 50k** — mua VPS, `verify-pg-backup`, chạy k6 (`docs/research/ke-hoach-scale-30k-concurrent.md`). L693
+- **Scale 50k** — mua VPS, `verify-pg-backup`, chạy k6 (`docs/research/kien-truc-va-ha-tang.md (mục [4])`). L693
 - **Biến VPS chưa kiểm** — `GROQ_API_KEY`, `ADMIN_USER_IDS`, `AZURE_SPEECH_*`. L708
-- **SePay** — đăng ký, điền biến VPS, tạo webhook, chuyển khoản thử (`docs/research/dac-ta-thanh-toan-2026-07-25.md`). L834
+- **SePay** — đăng ký, điền biến VPS, tạo webhook, chuyển khoản thử (`docs/research/marketing-va-thanh-toan.md (mục [3])`). L834
 - **seed-all** — thử `--sync-r2 --dry-run` trên VPS (`docs/seed-guide.md`). L902
 
 ## Quyết định quan trọng

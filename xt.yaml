@@ -43,7 +43,7 @@ delivery_phase: harden
 # e2e_setup: ""         # trước e2e: cài trình duyệt (vd npx playwright install --with-deps chromium)
 # e2e_affected: ""      # chỉ spec của lát đang làm (Gate mỗi task); trống = e2e
 # attack/perf để TRỐNG có chủ đích (ADR-0042 của khung): chưa có staging để chạy DAST/fuzz (attack) và chưa có
-# kiểm tải có ngưỡng trong CI (perf — k6 chỉ chạy tay, `docs/research/ke-hoach-scale-30k-concurrent.md`).
+# kiểm tải có ngưỡng trong CI (perf — k6 chỉ chạy tay, `docs/research/kien-truc-va-ha-tang.md` mục [4]).
 attack: ''
 perf: ''
 # claude_min_version: ""   # doctor cảnh báo khi Claude Code thấp hơn (LOOP-HARNESS-026)

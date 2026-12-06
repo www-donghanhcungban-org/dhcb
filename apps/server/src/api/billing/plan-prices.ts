@@ -45,7 +45,7 @@ export default async function handler(req: Request): Promise<Response> {
   }
 
   // Trả kèm cả giá niêm yết lẫn giá đang áp dụng — UI cần cả hai để hiện "gạch giá cũ" khi
-  // đang khuyến mãi (xem docs/research/dac-ta-thanh-toan-2026-07-25.md mục "Khuyến mãi dịp lễ").
+  // đang khuyến mãi (xem docs/research/marketing-va-thanh-toan.md (mục [3]) mục "Khuyến mãi dịp lễ").
   const body = {
     promoPercent: pct,
     // Chỉ trả kèm mốc kết thúc khi khuyến mãi đang THẬT SỰ hiệu lực (pct !== null) — tránh

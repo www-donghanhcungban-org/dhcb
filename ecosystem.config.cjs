@@ -25,10 +25,13 @@
 // `scripts/pm2-reload.sh` (đã sửa để tự phát hiện đổi exec_mode và `pm2 delete`+
 // `pm2 start` lại khi cần) được deploy — xem PROGRESS.md mục nợ kỹ thuật.
 //
-// QUAN TRỌNG: Phải dùng Node.js >= 22. Node 20 thiếu WebSocket gốc nên
+// QUAN TRỌNG: Phải dùng Node.js >= 24 (package.json engines; scripts/deploy.sh chặn deploy nếu thấp
+// hơn). Node 20 thiếu WebSocket gốc nên
 // Supabase auth (supabase.auth.getUser) ném lỗi → mọi request đăng nhập
 // bị AUTH_FAILED.
-// VPS này dùng Node hệ thống (không qua NVM) — Ubuntu 24.04, Node v22.22.3.
+// VPS này dùng Node hệ thống (không qua NVM) — Ubuntu 24.04. Đọc phiên bản thật bằng `node -v`;
+// cổng của deploy.sh kiểm `node` trên PATH của shell SSH, KHÔNG kiểm interpreter PM2 bên dưới —
+// hai đường dẫn phải trỏ cùng một bản Node (AUD-CFG-002).
 // Lấy đường dẫn bằng:
 //   which node
 // Rồi cập nhật giá trị interpreter bên dưới cho khớp.
