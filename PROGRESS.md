@@ -12,7 +12,7 @@ Nhật ký: `docs/changelog/` (`npm run changelog`); nợ đã đóng: `docs/leg
 ## Tiếp theo
 
 - **[2026-12-05] Khám phá cho tác tử AI** — đã merge #1524 (`0709`); việc tay: quét lại isitagentready.com, DNS-AID (rủi ro DNSSEC): `docs/ops/dns-aid.md`.
-- **[2026-12-05] Pha HARDEN** — audit delta ghi sổ (#1526, `0711`); đợt sửa 1–3 (#1527, #1529, #1530, `0712`–`0714`); còn 3 🟠 mở; `release-check` NO-GO chờ chủ dự án: `BLUEPRINT.md`, AUD-SEC-005, quyền sửa hook, quyết L1/L3 merge.
+- **[2026-12-05] Pha HARDEN** — audit delta ghi sổ (#1526, `0711`); đợt sửa 1–3 (#1527, #1529, #1530, `0712`–`0714`); đợt 4 L3 merge (#1531, `0715`); còn 2 🟠; NO-GO chờ chủ dự án: `BLUEPRINT.md`, AUD-SEC-005, quyền hook, gỡ ask `gh pr merge`
 - **[2026-10-16] Nâng cấp từ stored** — S01–S06 đã merge/deploy; WAITING chủ dự án: nhãn tay + floor S05, benchmark vector thật, đo acoustic S06 (`docs/goals/2026-10-16-stored-upgrades.md`). L107
 - **[2026-10-13] Gợi ý rà soát chéo** — mục 2/3/5/6 xong; mục 1 (`opusplan`) chờ chủ dự án quyết chi phí (`0630`). L128
 - **[2026-10-11] Bạn Đồng Hành 4 GĐ** — code xong; còn việc tay sau deploy: `migrate:pg`, key Gemini, bật 3 công tắc, eval companion/routing, theo dõi chi phí. L134
