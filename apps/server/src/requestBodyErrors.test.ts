@@ -205,3 +205,31 @@ describe('lỗi parser request không làm lộ dữ liệu riêng tư', () => {
     )
   })
 })
+
+describe('/api/mcp: lỗi parser trả JSON-RPC (AUD-CODE-004)', () => {
+  it('JSON hỏng + application/json → 400 kèm lỗi JSON-RPC -32700, không lộ nội dung', async () => {
+    await withApiServer(async (send) => {
+      const result = await send('/api/mcp', privateBody)
+      expectPrivateParserResponse(result, 400)
+      const body = JSON.parse(result.body) as {
+        jsonrpc: string
+        id: null
+        error: { code: number }
+      }
+      expect(body.jsonrpc).toBe('2.0')
+      expect(body.id).toBeNull()
+      expect(body.error.code).toBe(-32700)
+      expect(result.headers['access-control-allow-origin']).toBe(trustedOrigin)
+    })
+  })
+
+  it('body vượt 64kb vẫn là 413 dạng {error} chung (không phải lỗi JSON hỏng)', async () => {
+    await withApiServer(async (send) => {
+      const result = await send('/api/mcp', JSON.stringify({ pad: 'x'.repeat(65 * 1024) }))
+      expectPrivateParserResponse(result, 413)
+      expect(JSON.parse(result.body)).toEqual({
+        error: 'Nội dung yêu cầu vượt quá giới hạn cho phép',
+      })
+    })
+  })
+})

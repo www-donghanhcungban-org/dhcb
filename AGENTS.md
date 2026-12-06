@@ -8,6 +8,10 @@ authentication, payments, entitlements, usage accounting and AI-provider costs a
 ## Environment
 
 - Required runtime: Node.js 24 and npm from `package-lock.json`.
+- Required for agent sessions: CPython 3.15.x as `python3` on `PATH` (X-Templates 3.34 framework). The
+  hook guard (`.claude/hooks/guard.py`) and `python3 .xtemplates/scripts/xt.py` need it, and the guard
+  fails closed: without it every Bash command is blocked. Check with `python3 --version` and
+  `python3 .xtemplates/scripts/xt.py doctor` before starting (audit AUD-HAR-005).
 - In Codex Cloud, run `bash scripts/codex-cloud-setup.sh` as the setup script and
   `bash scripts/codex-cloud-maintenance.sh` as the maintenance script.
 - Cloud uses a disposable local PostgreSQL database. Never connect cloud tasks or tests to the

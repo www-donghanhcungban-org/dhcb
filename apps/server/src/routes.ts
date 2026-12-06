@@ -16,7 +16,7 @@ import { captureServerException } from './api/_lib/sentry.js'
 import { runnerOriginsFromEnv } from './runnerHost.js'
 import { isAppError } from '@dhcb/core-errors/appError'
 import { copyWebResponseHeaders, forwardEventStream } from '@dhcb/core-http/nodeResponse'
-import { createRequestBodyErrorHandler } from './requestBodyErrors.js'
+import { createMcpBodyErrorHandler, createRequestBodyErrorHandler } from './requestBodyErrors.js'
 
 import ttsHandler from '@dhcb/core-ai/tts'
 import aiHandler from '@dhcb/core-ai/ai'
@@ -258,6 +258,8 @@ export function registerApiRoutes(app: express.Express): void {
   app.post('/api/vision-solve', express.json({ limit: '10mb' }), wrapEdge(visionSolveHandler))
 
   app.use(express.json({ limit: '64kb' }))
+  // JSON hỏng gửi tới /api/mcp → lỗi JSON-RPC -32700 (AUD-CODE-004); lỗi khác rơi xuống bộ xử lý chung.
+  app.use('/api/mcp', createMcpBodyErrorHandler(applyCommonSecurityHeaders))
 
   // ── API routes ────────────────────────────────────────────────────────────────
   // Thêm vào đây nếu tạo thêm file api/*.ts mới
