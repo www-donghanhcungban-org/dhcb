@@ -12,7 +12,7 @@ Nhật ký: `docs/changelog/` (`npm run changelog`); nợ đã đóng: `docs/leg
 ## Tiếp theo
 
 - **[2026-12-05] Khám phá cho tác tử AI** — đã merge #1524 (`0709`); việc tay: quét lại isitagentready.com, DNS-AID (rủi ro DNSSEC): `docs/ops/dns-aid.md`.
-- **[2026-12-05] Pha HARDEN** — audit delta đã ghi sổ (#1526, `0711`): 8 🟠 mở; đợt sửa 1 đang làm; `release-check` NO-GO chờ chủ dự án: `BLUEPRINT.md`, AUD-SEC-005, quyền sửa hook, quyết L1/L3 merge.
+- **[2026-12-05] Pha HARDEN** — audit delta ghi sổ (#1526, `0711`); đợt sửa 1 (#1527, `0712`); còn 5 🟠 mở; `release-check` NO-GO chờ chủ dự án: `BLUEPRINT.md`, AUD-SEC-005, quyền sửa hook, quyết L1/L3 merge.
 - **[2026-10-16] Nâng cấp từ stored** — S01–S06 đã merge/deploy; WAITING chủ dự án: nhãn tay + floor S05, benchmark vector thật, đo acoustic S06 (`docs/goals/2026-10-16-stored-upgrades.md`). L107
 - **[2026-10-13] Gợi ý rà soát chéo** — mục 2/3/5/6 xong; mục 1 (`opusplan`) chờ chủ dự án quyết chi phí (`0630`). L128
 - **[2026-10-11] Bạn Đồng Hành 4 GĐ** — code xong; còn việc tay sau deploy: `migrate:pg`, key Gemini, bật 3 công tắc, eval companion/routing, theo dõi chi phí. L134
@@ -51,7 +51,7 @@ Nhật ký: `docs/changelog/` (`npm run changelog`); nợ đã đóng: `docs/leg
 
 ## Nợ kỹ thuật còn mở
 
-- 🟠 **[2026-12-05] Audit: AUD-SEC-005 + AUD-HAR-003 + 6 🟠 mới còn mở** — chủ dự án đối soát thu hồi VAPID/Supabase (`docs/ops/AUDIT-STATUS.md`). L944
+- 🟠 **[2026-12-05] Audit: AUD-SEC-005, HAR-003, SEC-008, TEST-003, DOC-003 còn mở** — chủ dự án đối soát thu hồi VAPID/Supabase (`docs/ops/AUDIT-STATUS.md`). L944
 - 🟡 **[2026-10-12] Red-team AI: còn eval injection với key thật** (`0622`). L970
 - 🟡 **[2026-10-09] Hội thoại CEFR: đáp án tra được từ `dialogues.json` công khai** — đoán mò đã chặn (`0559`); CẦN CHỦ DỰ ÁN QUYẾT. L986
 - 🟡 **[2026-10-08] Xuất/xoá dữ liệu cá nhân: mã xong** — chỉ còn việc tay `ERASED_BENEFIT_LEDGER_KEY` (`0527`). L996
