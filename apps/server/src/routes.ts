@@ -14,7 +14,7 @@ import {
 } from '@dhcb/core-auth/security'
 import { captureServerException } from './api/_lib/sentry.js'
 import { runnerOriginsFromEnv } from './runnerHost.js'
-import { isAppError } from '@dhcb/core-errors/appError'
+import { isAppError, ValidationError } from '@dhcb/core-errors/appError'
 import { copyWebResponseHeaders, forwardEventStream } from '@dhcb/core-http/nodeResponse'
 import { createMcpBodyErrorHandler, createRequestBodyErrorHandler } from './requestBodyErrors.js'
 
@@ -180,6 +180,19 @@ export function applyCommonSecurityHeaders(res: ExpressResponse): void {
   res.setHeader('Cross-Origin-Opener-Policy', COOP_VALUE)
 }
 
+// Dựng lại body JSON cho Web API Request. JSON lồng hàng nghìn cấp qua được express.json (≤ 64 KB)
+// nhưng làm JSON.stringify tràn stack → trước đây thành 500 + Sentry mỗi request (AUD-SEC-008).
+// Đó là đầu vào xấu của client, không phải lỗi máy chủ: trả 400 gọn qua ValidationError (không
+// log, không Sentry vì AppError 4xx). Lỗi khác vẫn ném nguyên vẹn.
+function serializeBody(body: unknown): string | undefined {
+  try {
+    return JSON.stringify(body)
+  } catch (err) {
+    if (err instanceof RangeError) throw new ValidationError('Nội dung yêu cầu không hợp lệ')
+    throw err
+  }
+}
+
 // ── Bọc Edge Function handler thành Express route ────────────────────────────
 // Edge Function: nhận (Request) → trả (Response)  [Web API chuẩn]
 // Express      : nhận (req, res)                   [Node.js API]
@@ -197,7 +210,7 @@ export function wrapEdge(handler: (req: Request) => Promise<Response>) {
         method: req.method,
         headers: req.headers as HeadersInit,
         // GET/HEAD không có body
-        body: ['GET', 'HEAD'].includes(req.method) ? undefined : JSON.stringify(req.body),
+        body: ['GET', 'HEAD'].includes(req.method) ? undefined : serializeBody(req.body),
       })
 
       if (!isTrustedMutation(webReq)) {
@@ -234,6 +247,8 @@ export function wrapEdge(handler: (req: Request) => Promise<Response>) {
         res.destroy()
         return
       }
+      // Phản hồi lỗi cũng phải mang header an toàn (nosniff, CSP…) như phản hồi thường.
+      applyCommonSecurityHeaders(res)
       if (isAppError(err)) res.status(err.status).json({ error: err.message, code: err.code })
       else res.status(500).json({ error: 'Internal server error' })
     }

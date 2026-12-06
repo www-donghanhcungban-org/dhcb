@@ -300,6 +300,23 @@ describe('POST /api/mcp (HTTP)', () => {
     }
   })
 
+  it('OPTIONS → 204 không thân, kèm header an toàn (preflight)', async () => {
+    const r = await request('OPTIONS', '/api/mcp', { Origin: 'https://www.donghanhcungban.org' })
+    expect(r.status).toBe(204)
+    expect(r.body).toBe('')
+    expect(r.headers['x-content-type-options']).toBe('nosniff')
+  })
+
+  it('quá 60 lượt/phút từ một IP → 429 kèm Retry-After, IP khác không bị ảnh hưởng', async () => {
+    const ping = JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'ping' })
+    const from = (ip: string) => request('POST', '/api/mcp', { ...json, 'X-Real-IP': ip }, ping)
+    for (let i = 0; i < 60; i++) expect((await from('203.0.113.77')).status).toBe(200)
+    const limited = await from('203.0.113.77')
+    expect(limited.status).toBe(429)
+    expect(limited.headers['retry-after']).toBe('60')
+    expect((await from('203.0.113.78')).status).toBe(200)
+  })
+
   it('thân không phải JSON → 400 với lỗi JSON-RPC -32700', async () => {
     const r = await request('POST', '/api/mcp', { 'Content-Type': 'text/plain' }, 'xx')
     expect(r.status).toBe(400)

@@ -14,6 +14,14 @@ import {
   type WebMcpTool,
 } from './webMcp'
 
+// Bọc getModelContext bằng spy (giữ nguyên hành vi thật): component chỉ gọi nó sau khi nạp động
+// lib/webMcp, nên "không gọi" chứng minh được là không nạp/đăng ký gì khi trình duyệt thiếu WebMCP
+// — assert `getModelContext() === null` đơn thuần luôn đúng dù component hỏng (AUD-TEST-003).
+vi.mock('./webMcp', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./webMcp')>()
+  return { ...actual, getModelContext: vi.fn(actual.getModelContext) }
+})
+
 Reflect.set(globalThis, 'IS_REACT_ACT_ENVIRONMENT', true)
 
 function tool(tools: WebMcpTool[], name: string): WebMcpTool {
@@ -159,12 +167,14 @@ describe('<WebMcpTools />', () => {
     host = document.createElement('div')
     document.body.appendChild(host)
     root = createRoot(host)
+    vi.mocked(getModelContext).mockClear()
   })
 
   afterEach(() => {
     act(() => root.unmount())
     host.remove()
     Reflect.deleteProperty(document, 'modelContext')
+    Reflect.deleteProperty(navigator, 'modelContext')
   })
 
   const flush = () =>
@@ -177,6 +187,7 @@ describe('<WebMcpTools />', () => {
   }
 
   it('không có WebMCP → không đăng ký, không lỗi', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     await act(async () => {
       root.render(
         <MemoryRouter>
@@ -185,7 +196,43 @@ describe('<WebMcpTools />', () => {
       )
     })
     await flush()
-    expect(getModelContext()).toBeNull()
+    // Không nạp động, không hỏi ngữ cảnh, không cảnh báo: trình duyệt thường không tốn gì.
+    expect(vi.mocked(getModelContext)).not.toHaveBeenCalled()
+    expect(warn).not.toHaveBeenCalled()
+    warn.mockRestore()
+  })
+
+  it('modelContext có nhưng thiếu registerTool → coi như không có WebMCP', async () => {
+    Reflect.set(document, 'modelContext', {})
+    await act(async () => {
+      root.render(
+        <MemoryRouter>
+          <WebMcpTools />
+        </MemoryRouter>,
+      )
+    })
+    await flush()
+    expect(vi.mocked(getModelContext)).not.toHaveBeenCalled()
+  })
+
+  it('WebMCP nằm trên navigator (không phải document) vẫn được đăng ký', async () => {
+    const names: string[] = []
+    Reflect.set(navigator, 'modelContext', {
+      registerTool: (tool: WebMcpTool) => {
+        names.push(tool.name)
+        return Promise.resolve()
+      },
+    })
+    await act(async () => {
+      root.render(
+        <MemoryRouter>
+          <WebMcpTools />
+        </MemoryRouter>,
+      )
+    })
+    await flush()
+    expect(vi.mocked(getModelContext)).toHaveBeenCalled()
+    expect(names).toEqual(['list_subjects', 'open_subject', 'open_page', 'lookup_word'])
   })
 
   it('có WebMCP → đăng ký ĐÚNG MỘT bộ kể cả StrictMode; công cụ điều hướng được; rời cây thì abort', async () => {
