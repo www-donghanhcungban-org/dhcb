@@ -226,7 +226,7 @@ Thứ tự khuyến nghị bắt tay: **1 → 2 → 5 → 7 → 3 → 4 → 8 �
    con số này **hiện chưa được đo**, (c) đặt trần chi tiêu/cảnh báo ở phía nhà cung cấp AI.
    Nghiên cứu này **không** đưa ra con số chi phí vì chưa đo được từ dữ liệu thật; cần đo trước
    khi chốt các mức hạn mức ở §5.
-2. **Hạ tầng.** Một VPS chung với app khác. `docs/research/ke-hoach-scale-30k-concurrent.md` đã
+2. **Hạ tầng.** Một VPS chung với app khác. `docs/research/kien-truc-va-ha-tang.md (mục [4])` đã
    có kế hoạch, nhưng một video triệu view có thể đến trước khi kế hoạch được thi hành.
 3. **Chưa đo được gì.** Không có analytics → không biết người dùng rơi ở bước nào, kênh nào hiệu
    quả. Làm marketing trước khi có đo lường là đốt công sức mù.

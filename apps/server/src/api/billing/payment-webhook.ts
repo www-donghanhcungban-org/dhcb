@@ -2,7 +2,7 @@
 // có Bearer token của app (SePay không đăng nhập) — xác thực bằng header
 // `Authorization: Apikey <SEPAY_WEBHOOK_API_KEY>` (xem api/_lib/sepay.ts verifySepayApiKey).
 //
-// Đọc kỹ trước khi sửa: docs/research/dac-ta-thanh-toan-2026-07-25.md mục "API cần thêm" +
+// Đọc kỹ trước khi sửa: docs/research/marketing-va-thanh-toan.md (mục [3]) mục "API cần thêm" +
 // "Ca lệch" + "Bảo mật". SePay retry tới 7 lần trong 5 giờ cho CÙNG một giao dịch nếu response
 // không phải {"success":true} — mọi nhánh xử lý xong đều PHẢI trả success:true, kể cả khi
 // không khớp được đơn nào (khớp thất bại là lỗi phía người dùng/dữ liệu, không phải lỗi ta cần

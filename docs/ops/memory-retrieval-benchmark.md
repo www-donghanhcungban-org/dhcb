@@ -8,7 +8,7 @@ không chứng minh chất lượng semantic và không thay thuật toán/ranki
 
 ## Điều kiện và cách chạy
 
-Dùng Node.js 22 và dependency từ `package-lock.json`. Cần Postgres disposable đã migrate, DSN ở
+Dùng Node.js 24 (runner chốt đúng bản 24, `NODE24_REQUIRED`) và dependency từ `package-lock.json`. Cần Postgres disposable đã migrate, DSN ở
 `STORED_EVAL_DATABASE_URL` trong environment. Profile `stored-local` chỉ chấp nhận
 loopback:56543/database `dhcb_stored_test`. Không dùng DATABASE_URL, credential production
 hoặc tạo `.env`. Launcher scrub environment trước imports; không gọi worker trực tiếp.

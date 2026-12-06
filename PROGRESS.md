@@ -12,7 +12,7 @@ Nhật ký: `docs/changelog/` (`npm run changelog`); nợ đã đóng: `docs/leg
 ## Tiếp theo
 
 - **[2026-12-05] Khám phá cho tác tử AI** — đã merge #1524 (`0709`); việc tay: quét lại isitagentready.com, DNS-AID (rủi ro DNSSEC): `docs/ops/dns-aid.md`.
-- **[2026-12-05] Pha HARDEN** — audit delta ghi sổ (#1526, `0711`); đợt sửa 1–2 (#1527, #1529, `0712`–`0713`); còn 3 🟠 mở; `release-check` NO-GO chờ chủ dự án: `BLUEPRINT.md`, AUD-SEC-005, quyền sửa hook, quyết L1/L3 merge.
+- **[2026-12-05] Pha HARDEN** — audit delta ghi sổ (#1526, `0711`); đợt sửa 1–3 (#1527, #1529, #1530, `0712`–`0714`); còn 3 🟠 mở; `release-check` NO-GO chờ chủ dự án: `BLUEPRINT.md`, AUD-SEC-005, quyền sửa hook, quyết L1/L3 merge.
 - **[2026-10-16] Nâng cấp từ stored** — S01–S06 đã merge/deploy; WAITING chủ dự án: nhãn tay + floor S05, benchmark vector thật, đo acoustic S06 (`docs/goals/2026-10-16-stored-upgrades.md`). L107
 - **[2026-10-13] Gợi ý rà soát chéo** — mục 2/3/5/6 xong; mục 1 (`opusplan`) chờ chủ dự án quyết chi phí (`0630`). L128
 - **[2026-10-11] Bạn Đồng Hành 4 GĐ** — code xong; còn việc tay sau deploy: `migrate:pg`, key Gemini, bật 3 công tắc, eval companion/routing, theo dõi chi phí. L134
@@ -34,9 +34,9 @@ Nhật ký: `docs/changelog/` (`npm run changelog`); nợ đã đóng: `docs/leg
 - **[2026-09-27] VPS sau audit bảo mật 2** — xoay khoá VAPID đã lộ, áp `nginx/en-vi.conf` mới, ufw chỉ cho Cloudflare (`0465`). L632
 - **[2026-09-27] Sales-Hunter** — bật lối vào chỉ sau khi Sales nghiệm thu (`0460`). L646
 - **[2026-08-27] `npm run swift:conformance`** trên máy có Swift — gỡ chặn PR-M4–M6. L677
-- **Scale 50k** — mua VPS, `verify-pg-backup`, chạy k6 (`docs/research/ke-hoach-scale-30k-concurrent.md`). L693
+- **Scale 50k** — mua VPS, `verify-pg-backup`, chạy k6 (`docs/research/kien-truc-va-ha-tang.md (mục [4])`). L693
 - **Biến VPS chưa kiểm** — `GROQ_API_KEY`, `ADMIN_USER_IDS`, `AZURE_SPEECH_*`. L708
-- **SePay** — đăng ký, điền biến VPS, tạo webhook, chuyển khoản thử (`docs/research/dac-ta-thanh-toan-2026-07-25.md`). L834
+- **SePay** — đăng ký, điền biến VPS, tạo webhook, chuyển khoản thử (`docs/research/marketing-va-thanh-toan.md (mục [3])`). L834
 - **seed-all** — thử `--sync-r2 --dry-run` trên VPS (`docs/seed-guide.md`). L902
 
 ## Quyết định quan trọng

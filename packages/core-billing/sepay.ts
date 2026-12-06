@@ -4,7 +4,7 @@
 //
 // Đọc tài liệu thật trước khi viết: https://docs.sepay.vn/tich-hop-webhooks.html,
 // https://docs.sepay.vn/lap-trinh-webhooks.html, https://sepay.vn/lap-trinh-cong-thanh-toan.html
-// — xem docs/research/dac-ta-thanh-toan-2026-07-25.md mục "Cổng thanh toán: SePay".
+// — xem docs/research/marketing-va-thanh-toan.md (mục [3]) mục "Cổng thanh toán: SePay".
 
 import { randomInt, timingSafeEqual } from 'node:crypto'
 

@@ -79,7 +79,7 @@ làm rồi.
   (chấm phát âm) — Google Cloud TTS chính, ElevenLabs cho giọng VIP, cache mã hoá AES-256-GCM
   (`fileStorage.ts`, `ttsCacheAudit.ts`, `ttsStats.ts`).
 - **Thanh toán:** `packages/core-billing/{checkout,payment-history,payment-status,payment-webhook}.ts`
-  — SePay (chuyển khoản, không cổng trung gian) theo `docs/research/dac-ta-thanh-toan-2026-07-25.md`.
+  — SePay (chuyển khoản, không cổng trung gian) theo `docs/research/marketing-va-thanh-toan.md (mục [3])`.
 - **Auth:** `packages/core-auth/{auth,authService,adminAuth,security,sessionCookie,changeEmail,emailVerification}.ts`
   — Bearer token tự viết (không còn Supabase), + Google Identity Services.
 

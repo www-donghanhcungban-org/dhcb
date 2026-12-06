@@ -164,9 +164,9 @@ Hệ thống được chuẩn hóa theo 10 bộ quy chuẩn SOTA chuyên biệt 
 
 ## §6 — Công nghệ (stack) & lệnh
 
-- **Frontend:** React 18 + Vite 7 + TypeScript 5.2 (`strict`) + Tailwind CSS 3 (mã gốc do Lovable sinh ra).
+- **Frontend (bản gốc, lịch sử — phiên bản hiện hành ở mục ngay dưới):** React 18 + Vite 7 + TypeScript 5.2 (`strict`) + Tailwind CSS 3 (mã gốc do Lovable sinh ra).
 
-- **PHIÊN BẢN STACK (cập nhật 2026-09-22, đợt changelog 0416).** Đã nâng: **React 19** · **Tailwind 4** (qua `@config`, dùng lại cấu hình JS cũ) · **ESLint 9 flat config** · **Express 5** · **Vite 8** (rolldown thay Rollup). Node nâng lên **24** (2026-11-12, ts-fsrs 6) — xem changelog 0702; giữ **TypeScript 5.x**.
+- **PHIÊN BẢN STACK (cập nhật 2026-09-22, đợt changelog 0416).** Đã nâng: **React 19** · **Tailwind 4** (qua `@config`, dùng lại cấu hình JS cũ) · **ESLint 9 flat config** · **Express 5** · **Vite 8** (rolldown thay Rollup). Node nâng lên **24** (2026-11-12, ts-fsrs 6) — xem changelog 0702; **TypeScript ~6.0.3** (TS 7 chưa nâng: `@typescript-eslint/parser` chỉ hỗ trợ `<6.1.0`).
 
   **Ba thứ CHƯA nâng được, và lý do là RÀNG BUỘC THẬT chứ không phải sở thích** — đừng thử lại
   trước khi ràng buộc mất:
@@ -332,7 +332,8 @@ quay lại>`. Thiếu `xem lại khi:` là khoản nợ không có đường qua
   (`complex-implementer`/`coordinator`/`mechanical-worker`/`qa-verifier`/`reviewer`/
   `spec-executor`/`standard-worker`, xem `docs/framework/KIEN-TRUC-DIEU-PHOI-3-TANG.md`) + 6 agent
   tiện ích gọi trực tiếp: `lookup` · `version-check` · `security-reviewer` ·
-  `build-error-resolver` · `silent-failure-hunter` · `database-reviewer`. Agent = vai trò thực
+  `build-error-resolver` · `silent-failure-hunter` · `database-reviewer` + 4 agent của khung
+  X-Templates: `executor` · `executor-deep` · `researcher` · `reviewer-alt` (tổng 17 file). Agent = vai trò thực
   thi việc; skill (mục 2.1) = kiến thức miền. Mô tả từng cái: `docs/claude-md-chi-tiet.md` §7.
 - **OpenCodeReview (delegation, ADR-0012):** `/review` lấy file + luật DHCB từ
   `.opencodereview/rule.json` qua `npm run review:ocr:preview` /

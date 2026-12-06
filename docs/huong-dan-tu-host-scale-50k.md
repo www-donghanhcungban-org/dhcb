@@ -6,11 +6,11 @@
 > (SSH, mua máy) — AI không có quyền tự thực hiện, người đọc hướng dẫn này tự làm tay.
 >
 > Bối cảnh đầy đủ + quyết định đã chốt (ngân sách $2.000/tháng, tự host, không dùng managed):
-> `docs/research/ke-hoach-scale-30k-concurrent.md`.
+> `docs/research/kien-truc-va-ha-tang.md (mục [4])`.
 
 ## 0. Trước khi bắt đầu — checklist chuẩn bị
 
-- [ ] Đã đọc `docs/research/ke-hoach-scale-30k-concurrent.md` mục 4.1 (đánh giá ngân sách) và
+- [ ] Đã đọc `docs/research/kien-truc-va-ha-tang.md (mục [4])` mục 4.1 (đánh giá ngân sách) và
       mục 5 (các quyết định đã chốt) — hiểu RÕ vì sao chọn tự host, không phải managed.
 - [ ] Có quyền truy cập tài khoản nhà cung cấp VPS (Hetzner/Vultr/DigitalOcean — cỡ nào cũng
       được, miễn trong ngân sách) để tạo máy mới.

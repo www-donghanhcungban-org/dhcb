@@ -1,6 +1,6 @@
 // api/payment-status.ts — UI poll endpoint này để biết đơn đã trả tiền chưa. SePay KHÔNG
 // redirect người dùng về sau khi chuyển khoản (khác PayOS) nên đây là nguồn sự thật duy nhất
-// cho màn hình chờ QR (xem docs/research/dac-ta-thanh-toan-2026-07-25.md).
+// cho màn hình chờ QR (xem docs/research/marketing-va-thanh-toan.md (mục [3])).
 //
 // GET /api/payment-status?code=...  (cần đăng nhập; chỉ trả đơn CỦA CHÍNH user đó)
 

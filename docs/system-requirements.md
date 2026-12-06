@@ -9,13 +9,13 @@ Tài liệu này đặc tả chi tiết các yêu cầu về phần cứng, môi
 > [!IMPORTANT]
 > **Quy tắc bất biến (Project Invariant):** Dự án **KHÔNG tự ý nâng cấp** các framework/tooling cốt lõi lên phiên bản mới hơn khi chưa có đánh giá tương thích và phê duyệt kiến trúc. Mọi cài đặt dependencies phải dùng `npm ci` để bám sát `package-lock.json`.
 
-| Thành phần           | Phiên bản cố định                 | Lý do & Ràng buộc kỹ thuật                                                                                                                     |
-| :------------------- | :-------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Node.js**          | **v22.x LTS**                     | Chuẩn hóa cho toàn bộ hệ thống ESM, native crypto/fetch, `tsx`, và PM2 Cluster Mode. Không dùng Node 23+ (bản thử nghiệm).                     |
-| **React**            | **18.3.x**                        | Giữ ổn định với hệ sinh thái UI, Audio streaming, SSE hooks và component lifecycle. Tránh vỡ khi lên React 19.                                 |
-| **Tailwind CSS**     | **v3.4.x**                        | Dự án xây dựng 5 theme màu ngữ nghĩa và design tokens (`--a-*`, `--z-*`) dựa trên engine Tailwind v3. Không nâng lên Tailwind v4.              |
-| **ESLint & Tooling** | **ESLint 9 (`eslint.config.js`)** | Nâng 8 → 9 flat config 2026-09-22 vì dòng 8 hết hỗ trợ (ADR 0011). Đích là 9.x, KHÔNG lên 10: `eslint-plugin-jsx-a11y` chỉ khai peer tới `^9`. |
-| **PostgreSQL**       | **15+ / 16+**                     | Hỗ trợ đầy đủ JSONB, Full-text search và kết nối an toàn qua connection pool.                                                                  |
+| Thành phần           | Phiên bản cố định                 | Lý do & Ràng buộc kỹ thuật                                                                                                                        |
+| :------------------- | :-------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Node.js**          | **v24.x**                         | `engines` `>=24.0.0` (ts-fsrs 6, changelog 0702); chuẩn hóa cho ESM, native crypto/fetch, `tsx`, PM2. Chưa lên Node 26 vì chờ VPS (CLAUDE.md §6). |
+| **React**            | **19.x**                          | Đã nâng 18 → 19 (changelog 0416, 2026-09-22); nguồn sự thật là `package.json`.                                                                    |
+| **Tailwind CSS**     | **v4.x**                          | Đã nâng 3 → 4 (qua `@config`, dùng lại cấu hình JS cũ — changelog 0416); design tokens `--a-*`, `--z-*` giữ nguyên.                               |
+| **ESLint & Tooling** | **ESLint 9 (`eslint.config.js`)** | Nâng 8 → 9 flat config 2026-09-22 vì dòng 8 hết hỗ trợ (ADR 0011). Đích là 9.x, KHÔNG lên 10: `eslint-plugin-jsx-a11y` chỉ khai peer tới `^9`.    |
+| **PostgreSQL**       | **15+ / 16+**                     | Hỗ trợ đầy đủ JSONB, Full-text search và kết nối an toàn qua connection pool.                                                                     |
 
 ---
 
@@ -29,7 +29,7 @@ Hệ thống backend được thiết kế theo mô hình **Modular Monolith** c
 | **CPU**              | 1 vCPU                                          | **3 – 4 vCPU** _(Khai thác PM2 Cluster Mode `instances: max`)_           |
 | **RAM**              | 2 GB _(Cần bật thêm 2GB Swap file)_             | **4 GB – 8 GB** _(Dư dả cho Node workers, Postgres cache và Redis)_      |
 | **Ổ cứng (Disk)**    | 20 GB SSD                                       | **40 GB – 80 GB SSD NVMe**                                               |
-| **Node.js**          | v22.x hệ thống (`/usr/bin/node`)                | v22.x LTS                                                                |
+| **Node.js**          | v24.x hệ thống (`/usr/bin/node`)                | v24.x                                                                    |
 | **Process Manager**  | PM2 (1 instance / Fork mode)                    | **PM2 Cluster Mode** (3+ workers song song, port 3001)                   |
 | **Cơ sở dữ liệu**    | PostgreSQL 15+ (local)                          | PostgreSQL 16+ _(Cấu hình `pgPool` hoặc PgBouncer)_                      |
 | **Cache & Realtime** | In-memory Map fallback                          | **Redis 7+** _(Local hoặc cụm riêng, kết nối qua `REDIS_URL`)_           |
@@ -57,7 +57,7 @@ Dành cho lập trình viên tham gia phát triển, biên dịch và chạy b�
 | **CPU**              | 4 Cores                         | **8 Cores / 16 Threads** _(Chạy mượt Vitest parallel workers)_ |
 | **RAM**              | 8 GB                            | **16 GB – 32 GB** _(Vite dev server + TypeScript check + DB)_  |
 | **Ổ đĩa**            | 10 GB trống                     | SSD NVMe tốc độ cao                                            |
-| **Công cụ bắt buộc** | Node.js 22.x, npm >= 10, Git    | Node.js 22.x, Docker Desktop (PostgreSQL local), VS Code       |
+| **Công cụ bắt buộc** | Node.js 24.x, npm >= 10, Git    | Node.js 24.x, Docker Desktop (PostgreSQL local), VS Code       |
 
 ---
 

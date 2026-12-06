@@ -21,7 +21,10 @@ lệnh này đọc thẳng thư mục.
 NNNN-YYYY-MM-DD-slug.md
 ```
 
-- `NNNN` — số thứ tự tăng dần theo thời gian; số lớn nhất là đợt mới nhất.
+- `NNNN` — số thứ tự tăng dần theo thời gian; số lớn nhất là đợt mới nhất. Hai số `0699` và `0705`
+  mỗi số có HAI file (hai nhánh chạy song song cùng lấy số kế tiếp, merge cả hai). Không đổi tên file
+  cũ vì nhiều chỗ trỏ tới; tham chiếu theo TÊN FILE ĐẦY ĐỦ khi cần phân biệt, và chạy
+  `npm run changelog` để lấy số kế tiếp ngay trước khi tạo file (AUD-DOC-006).
 - `YYYY-MM-DD` — ngày làm đợt việc đó.
 - `slug` — chữ thường không dấu, nối bằng dấu gạch ngang.
 

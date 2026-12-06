@@ -7,7 +7,7 @@
 // giữa hàng nghìn dòng log khác chạy song song trên VPS cluster nhiều tiến trình).
 //
 // KHÔNG dùng thư viện `uuid` ngoài — `crypto.randomUUID()` có sẵn trong Node ≥ 14.17 (runtime hiện
-// tại là Node 22, xem package.json engines) nên không cần thêm dependency cho việc này.
+// tại là Node 24, xem package.json engines) nên không cần thêm dependency cho việc này.
 
 import { randomUUID } from 'node:crypto'
 
