@@ -1,6 +1,6 @@
 // api/_lib/concurrencyLimiter.ts — Giới hạn số lượt gọi ĐANG BAY đồng thời tới 1 nhà cung cấp
 // AI/STT/TTS (Anthropic/Groq/Gemini/Google TTS/OpenAI STT...), chuẩn bị cho scale 100k-1M
-// (xem docs/research/ke-hoach-scale-30k-concurrent.md). KHÔNG phải hàng đợi (BullMQ) — request
+// (xem docs/research/kien-truc-va-ha-tang.md (mục [4])). KHÔNG phải hàng đợi (BullMQ) — request
 // vẫn đồng bộ chờ trả lời như cũ, chỉ CHỜ TỚI LƯỢT trước khi thật sự gọi ra ngoài nếu đã đạt
 // giới hạn, tránh dồn quá nhiều kết nối cùng lúc làm nhà cung cấp trả 429/lỗi rate limit của họ.
 //

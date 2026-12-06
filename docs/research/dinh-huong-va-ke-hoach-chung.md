@@ -1155,7 +1155,7 @@ _(Chi tiết nguồn gốc: `v2-flagship-backlog-p2-p3.md`)_
 ### P3-3: Cụm Hạ tầng Scale 50k - 100k CCU
 
 - **Mục tiêu**: Triển khai PgBouncer + PostgreSQL Primary/Replica + Redis Cluster phân tán đa vùng.
-- **Đặc tả liên quan**: `docs/research/ke-hoach-scale-30k-concurrent.md`.
+- **Đặc tả liên quan**: `docs/research/kien-truc-va-ha-tang.md (mục [4])`.
 
 ---
 

@@ -5,7 +5,7 @@
 // SePay KHÔNG redirect người dùng về sau khi chuyển khoản (khác cổng trung gian như PayOS) —
 // nên luồng ở đây KHÔNG rời khỏi app: chọn gói → hiện mã QR ngay trong trang → người dùng quét
 // chuyển khoản → component tự POLL /api/payment-status cho tới khi thấy 'paid'. Xem đặc tả:
-// docs/research/dac-ta-thanh-toan-2026-07-25.md.
+// docs/research/marketing-va-thanh-toan.md (mục [3]).
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'

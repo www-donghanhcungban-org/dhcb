@@ -147,7 +147,7 @@ _(Chi tiết nguồn gốc: `dac-ta-gd1-scale-30k.md`)_
 
 # Đặc tả GĐ 1 — nền tảng đa tiến trình cho mục tiêu 30k concurrent
 
-> Đặc tả thi hành cho `docs/research/ke-hoach-scale-30k-concurrent.md` §3 GĐ1. Chia 2 việc độc lập:
+> Đặc tả thi hành cho `docs/research/kien-truc-va-ha-tang.md (mục [4])` §3 GĐ1. Chia 2 việc độc lập:
 > **Việc A** (build TS→JS + PM2 cluster mode) do phiên chính (Opus) tự làm — quyết định kiến trúc,
 > đụng cấu hình deploy, từng gây crash production 2026-07-20 (xem `ecosystem.config.cjs`), rủi ro cao.
 > **Việc B** (rate limit Map → Redis) đặc tả kín, giao `spec-executor`.
@@ -268,7 +268,7 @@ _(Chi tiết nguồn gốc: `dac-ta-gd2-scale-50k.md`)_
 
 # Đặc tả GĐ 2 — Tầng dữ liệu chịu tải (Postgres/Redis tách máy + PgBouncer)
 
-> Đặc tả thi hành cho `docs/research/ke-hoach-scale-30k-concurrent.md` §3 GĐ2, sau khi GĐ1 đã
+> Đặc tả thi hành cho `docs/research/kien-truc-va-ha-tang.md (mục [4])` §3 GĐ2, sau khi GĐ1 đã
 > merge (PR #321/#322/#323) và quyết định 5.1/5.2 đã chốt: ngân sách $2.000/tháng, **tự host**.
 
 ## Giới hạn quan trọng cần biết trước (đọc kỹ)
@@ -540,7 +540,7 @@ _(Chi tiết nguồn gốc: `lo-trinh-100k-200k-1trieu.md`)_
 
 # Lộ trình kỹ thuật: 100k → 200k → 1 triệu active tự host
 
-> Nối tiếp `docs/research/ke-hoach-scale-30k-concurrent.md` (mục tiêu gốc 50k). Tài liệu này
+> Nối tiếp `docs/research/kien-truc-va-ha-tang.md (mục [4])` (mục tiêu gốc 50k). Tài liệu này
 > **KHÔNG xét ngân sách** — chỉ xét khả thi kỹ thuật khi tự host, và **cảnh báo rủi ro an toàn**
 > (mất dữ liệu, sập dịch vụ, vận hành quá tải con người) ở từng mốc. Ngân sách là quyết định
 > riêng của người dùng, không phải điều kiện chặn ở đây.

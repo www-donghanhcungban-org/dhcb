@@ -150,7 +150,8 @@ thì sửa cả hai bản. Danh sách 10 skill bản cũ: `docs/claude-md-chi-ti
   `TRAPS.md`, chờ duyệt).
 - **Subagent (`.claude/agents/`):** 7 agent điều phối 3 tầng
   (`docs/framework/KIEN-TRUC-DIEU-PHOI-3-TANG.md`) + 6 agent tiện ích (`lookup`,
-  `security-reviewer`…). Agent = vai trò thi hành; skill = kiến thức miền. `/review` còn ủy quyền
+  `security-reviewer`…) + 4 agent của khung X-Templates (`executor`, `executor-deep`,
+  `researcher`, `reviewer-alt`) = 17 file. Agent = vai trò thi hành; skill = kiến thức miền. `/review` còn ủy quyền
   OpenCodeReview (ADR-0012). Mô tả từng cái: `docs/claude-md-chi-tiet.md` §7.
 - **`npm run check:docs`** — đối chiếu lệnh ↔ CLAUDE.md và `name:` subagent ↔ tên file. Chạy
   trước khi thêm/xoá `.claude/commands/` hoặc `.claude/agents/`.
