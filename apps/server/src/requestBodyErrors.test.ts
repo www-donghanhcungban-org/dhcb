@@ -206,6 +206,40 @@ describe('lỗi parser request không làm lộ dữ liệu riêng tư', () => {
   })
 })
 
+describe('JSON lồng quá sâu (AUD-SEC-008)', () => {
+  // 20000 cấp ≈ 40 KB < 64 KB nên qua express.json, nhưng JSON.stringify trong wrapEdge tràn stack.
+  const deep = '['.repeat(20_000) + ']'.repeat(20_000)
+
+  it.each(['/api/mcp', '/api/auth'])(
+    '%s: trả 400 gọn, không 500, không log/Sentry',
+    async (path) => {
+      await withApiServer(async (send) => {
+        const result = await send(path, deep)
+        expect(result.status).toBe(400)
+        expect(result.headers['content-type']).toMatch(/^application\/json/)
+        expect(result.headers['x-content-type-options']).toBe('nosniff')
+        expect(JSON.parse(result.body)).toMatchObject({ code: 'validation_error' })
+        expect(result.body).not.toMatch(/RangeError|stack|Maximum call/)
+        expect(console.error).not.toHaveBeenCalled()
+        expect(sentry.captureServerException).not.toHaveBeenCalled()
+      })
+    },
+  )
+
+  it('JSON lồng nông vẫn tới handler như cũ (không bị chặn 400)', async () => {
+    await withApiServer(async (send) => {
+      const result = await send(
+        '/api/mcp',
+        JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'ping' }),
+      )
+      // Giả lập production không Redis → rate limit đóng-khi-lỗi trả 429; 200 khi có bộ đếm.
+      // Điều cần chắc: KHÔNG phải 400 validation_error của bộ chặn lồng sâu.
+      expect([200, 429]).toContain(result.status)
+      expect(result.body).not.toContain('validation_error')
+    })
+  })
+})
+
 describe('/api/mcp: lỗi parser trả JSON-RPC (AUD-CODE-004)', () => {
   it('JSON hỏng + application/json → 400 kèm lỗi JSON-RPC -32700, không lộ nội dung', async () => {
     await withApiServer(async (send) => {
