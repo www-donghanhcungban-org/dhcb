@@ -265,7 +265,8 @@ export function registerApiRoutes(app: express.Express): void {
   // STT nhận audio base64 → body lớn hơn nhiều so với chat/tts. Đăng ký parser riêng
   // cho route này TRƯỚC parser JSON 64kb mặc định bên dưới (Express chạy middleware theo
   // thứ tự — nếu để parser 64kb chạy trước, body audio sẽ bị chặn 413 trước khi tới handler).
-  // Cả 3 parser lớn đều quét độ sâu lồng trên buffer thô TRƯỚC JSON.parse (AUD-SEC-009).
+  // Cả 3 parser lớn đều quét hình dạng (độ sâu, số token, charset) trên buffer thô TRƯỚC JSON.parse
+  // (AUD-SEC-011).
   const largeJson = (limit: string) => express.json({ limit, verify: rejectDeepJson })
   app.post('/api/stt', largeJson('10mb'), wrapEdge(sttHandler))
   // /api/pronounce-assess cũng nhận audio base64 (câu ngắn ~30s, nhẹ hơn STT hội thoại tự do)
