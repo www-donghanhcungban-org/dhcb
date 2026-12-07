@@ -3,7 +3,7 @@
 import { createServer, request as httpRequest, type IncomingHttpHeaders } from 'node:http'
 import express from 'express'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { exceedsJsonDepth, MAX_JSON_DEPTH } from './requestBodyErrors.js'
+import { exceedsJsonShape, MAX_JSON_DEPTH, MAX_JSON_TOKENS } from './requestBodyErrors.js'
 import { registerApiRoutes } from './routes.js'
 
 const sentry = vi.hoisted(() => ({ captureServerException: vi.fn() }))
@@ -20,7 +20,11 @@ interface HttpResult {
 
 async function withApiServer<T>(
   action: (
-    send: (path: string, body: string, headers?: Record<string, string>) => Promise<HttpResult>,
+    send: (
+      path: string,
+      body: string | Buffer,
+      headers?: Record<string, string>,
+    ) => Promise<HttpResult>,
   ) => Promise<T>,
   setup: (app: express.Express) => void = () => {},
   afterRoutes: (app: express.Express) => void = () => {},
@@ -39,7 +43,7 @@ async function withApiServer<T>(
   if (!address || typeof address === 'string') throw new Error('TEST_NO_HTTP_ADDRESS')
   const port = address.port
 
-  async function send(path: string, body: string, headers: Record<string, string> = {}) {
+  async function send(path: string, body: string | Buffer, headers: Record<string, string> = {}) {
     const result = await new Promise<HttpResult>((resolve, reject) => {
       const request = httpRequest(
         {
@@ -241,10 +245,10 @@ describe('JSON lồng quá sâu (AUD-SEC-008)', () => {
   })
 })
 
-// AUD-SEC-009: route giới hạn 10 MB/5 MB chạy JSON.parse đồng bộ TRƯỚC khi xác thực. Thân 10 MB
+// AUD-SEC-011: route giới hạn 10 MB/5 MB chạy JSON.parse đồng bộ TRƯỚC khi xác thực. Thân 10 MB
 // lồng sâu đo được ~1,25 s chặn event loop và ~290 MB heap mỗi request. Phải bị chặn bằng một lượt
-// quét độ sâu trên buffer thô, trước JSON.parse.
-describe('JSON lồng sâu ở route giới hạn lớn (AUD-SEC-009)', () => {
+// quét hình dạng trên buffer thô, trước JSON.parse.
+describe('JSON lồng sâu ở route giới hạn lớn (AUD-SEC-011)', () => {
   const deep = '['.repeat(100_000) + ']'.repeat(100_000)
   const rejected = { error: 'Nội dung yêu cầu không hợp lệ' }
 
@@ -273,19 +277,25 @@ describe('JSON lồng sâu ở route giới hạn lớn (AUD-SEC-009)', () => {
     },
   )
 
-  it('exceedsJsonDepth: ca biên ngưỡng, chuỗi, escape, ngoặc đóng thừa', () => {
+  it('exceedsJsonShape: ca biên ngưỡng, chuỗi, escape, ngoặc đóng thừa', () => {
     const buf = (text: string) => Buffer.from(text)
     // Đúng ngưỡng thì qua, hơn 1 cấp thì chặn.
-    expect(exceedsJsonDepth(buf('['.repeat(MAX_JSON_DEPTH) + ']'.repeat(MAX_JSON_DEPTH)))).toBe(
+    expect(exceedsJsonShape(buf('['.repeat(MAX_JSON_DEPTH) + ']'.repeat(MAX_JSON_DEPTH)))).toBe(
       false,
     )
-    expect(exceedsJsonDepth(buf('['.repeat(MAX_JSON_DEPTH + 1)))).toBe(true)
+    expect(exceedsJsonShape(buf('['.repeat(MAX_JSON_DEPTH + 1)))).toBe(true)
     // Cả `{` lẫn `[` đều tính; ngoặc trong chuỗi (kể cả sau \" escape) thì không.
-    expect(exceedsJsonDepth(buf('{"a":'.repeat(MAX_JSON_DEPTH + 1)))).toBe(true)
-    expect(exceedsJsonDepth(buf(`{"t":"${'['.repeat(1000)}\\"${'{'.repeat(1000)}"}`))).toBe(false)
+    expect(exceedsJsonShape(buf('{"a":'.repeat(MAX_JSON_DEPTH + 1)))).toBe(true)
+    expect(exceedsJsonShape(buf(`{"t":"${'['.repeat(1000)}\\"${'{'.repeat(1000)}"}`))).toBe(false)
     // Ngoặc đóng thừa không làm độ sâu âm rồi "nạp" thêm chỗ trống.
-    expect(exceedsJsonDepth(buf(']'.repeat(1000) + '['.repeat(MAX_JSON_DEPTH + 1)))).toBe(true)
-    expect(exceedsJsonDepth(buf(''))).toBe(false)
+    expect(exceedsJsonShape(buf(']'.repeat(1000) + '['.repeat(MAX_JSON_DEPTH + 1)))).toBe(true)
+    expect(exceedsJsonShape(buf(''))).toBe(false)
+    // Ngân sách token cấu trúc `[ { , :` ngoài chuỗi: đúng ngân sách qua, hơn 1 thì chặn.
+    // (`[` + (N-1) dấu phẩy = N token; không hề lồng sâu.)
+    expect(exceedsJsonShape(buf('[' + ','.repeat(MAX_JSON_TOKENS - 1)))).toBe(false)
+    expect(exceedsJsonShape(buf('[' + ','.repeat(MAX_JSON_TOKENS)))).toBe(true)
+    // Dấu phẩy/hai chấm/ngoặc nằm TRONG chuỗi không tốn ngân sách.
+    expect(exceedsJsonShape(buf(`"${',:[{'.repeat(MAX_JSON_TOKENS)}"`))).toBe(false)
   })
 
   it('thân lồng vừa phải và chuỗi chứa nhiều ngoặc KHÔNG bị chặn nhầm', async () => {
@@ -297,6 +307,96 @@ describe('JSON lồng sâu ở route giới hạn lớn (AUD-SEC-009)', () => {
         const result = await send('/api/stt', body)
         // Handler thật có thể trả 401/429/400 theo lý do khác; chỉ cần KHÔNG phải bộ chặn lồng sâu.
         expect(JSON.parse(result.body)).not.toEqual(rejected)
+      }
+    })
+  })
+})
+
+// Reviewer độc lập (changelog 0717) tái hiện hai đường né bản sửa đầu: (1) đổi charset để bộ quét byte
+// thô hiểu sai, (2) JSON "rộng" (nhiều phần tử, không sâu) vẫn đốt JSON.parse + stringify.
+describe('né bộ quét hình dạng JSON (AUD-SEC-011, vòng 2)', () => {
+  const paths = ['/api/stt', '/api/pronounce-assess', '/api/vision-solve']
+  const rejected = { error: 'Nội dung yêu cầu không hợp lệ' }
+
+  // Chạy một request và trả về: có lần JSON.parse nào nhận chuỗi dài ≥ minLength không.
+  async function sendAndWatchParse(
+    path: string,
+    body: string | Buffer,
+    headers: Record<string, string>,
+    minLength: number,
+  ) {
+    let result: HttpResult | undefined
+    let parsedBig = false
+    await withApiServer(async (send) => {
+      const parse = vi.spyOn(JSON, 'parse')
+      try {
+        result = await send(path, body, headers)
+        parsedBig = parse.mock.calls.some(
+          ([text]) => typeof text === 'string' && text.length >= minLength,
+        )
+      } finally {
+        parse.mockRestore()
+      }
+    })
+    if (!result) throw new Error('TEST_NO_RESULT')
+    return { result, parsedBig }
+  }
+
+  it.each(paths)(
+    '%s: charset không phải UTF-8 bị từ chối 415, không tới JSON.parse',
+    async (path) => {
+      // U+2200 mã hoá UTF-16LE thành `00 22`: bộ quét byte thô tưởng đã mở chuỗi và không bao giờ thoát.
+      const body = Buffer.from('["∀",' + '['.repeat(100_000), 'utf16le')
+      const { result, parsedBig } = await sendAndWatchParse(
+        path,
+        body,
+        { 'content-type': 'application/json; charset=utf-16le' },
+        100_000,
+      )
+      expect(parsedBig).toBe(false)
+      expect(result.status).toBe(415)
+      expect(JSON.parse(result.body)).toEqual({
+        error: 'Định dạng nội dung yêu cầu không được hỗ trợ',
+      })
+    },
+  )
+
+  it.each(paths)(
+    '%s: JSON rộng (nhiều phần tử, không sâu) bị chặn trước JSON.parse',
+    async (path) => {
+      const wide = '[' + '{},'.repeat(200_000) + '{}]'
+      const { result, parsedBig } = await sendAndWatchParse(path, wide, {}, wide.length)
+      expect(parsedBig).toBe(false)
+      expect(result.status).toBe(400)
+      expect(JSON.parse(result.body)).toEqual(rejected)
+    },
+  )
+
+  it('ghim ngưỡng: đúng 64 cấp qua, 65 cấp bị chặn (không chỉ "sâu 100k")', async () => {
+    expect(MAX_JSON_DEPTH).toBe(64)
+    expect(MAX_JSON_TOKENS).toBe(1000)
+    await withApiServer(async (send) => {
+      const at = await send('/api/stt', '['.repeat(64) + ']'.repeat(64))
+      expect(JSON.parse(at.body)).not.toEqual(rejected)
+      const over = await send('/api/stt', '['.repeat(65) + ']'.repeat(65))
+      expect(over.status).toBe(400)
+      expect(JSON.parse(over.body)).toEqual(rejected)
+    })
+  })
+
+  it('payload thật (object phẳng, base64 dài, UTF-8) KHÔNG bị chặn nhầm', async () => {
+    await withApiServer(async (send) => {
+      const real = JSON.stringify({
+        audio: 'QUJD'.repeat(500_000), // ~2 MB base64 phẳng
+        mimeType: 'audio/webm',
+        language: 'en',
+        direction: 'A',
+        referenceText: 'Hello [world] {"x": 1}, ok: yes',
+      })
+      for (const contentType of ['application/json', 'application/json; charset=utf-8']) {
+        const result = await send('/api/stt', real, { 'content-type': contentType })
+        expect(JSON.parse(result.body)).not.toEqual(rejected)
+        expect(result.status).not.toBe(415)
       }
     })
   })
