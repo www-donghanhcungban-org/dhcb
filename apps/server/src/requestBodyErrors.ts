@@ -4,6 +4,44 @@ import { MCP_PARSE_ERROR } from './mcpServer.js'
 
 type ParserErrorStatus = 400 | 413 | 415
 
+// AUD-SEC-009: độ sâu lồng tối đa cho thân JSON ở route nhận thân lớn (audio/ảnh base64 phẳng,
+// payload thật không sâu quá vài cấp). Thân 10 MB toàn ngoặc mở tốn ~1,25 s chặn event loop và
+// ~290 MB heap cho MỖI request trong JSON.parse đồng bộ — trước cả bước xác thực.
+export const MAX_JSON_DEPTH = 64
+const JSON_TOO_DEEP = 'dhcb.json.too.deep'
+
+/** Quét buffer thô: có ngoặc `[`/`{` lồng quá `max` cấp (bỏ qua nội dung trong chuỗi) không. */
+export function exceedsJsonDepth(buf: Uint8Array, max: number = MAX_JSON_DEPTH): boolean {
+  let depth = 0
+  let inString = false
+  let escaped = false
+  // Vòng lặp chỉ số, không `for…of`: thân phẳng hợp lệ 10 MB quét ~31 ms thay vì ~130 ms (đã đo).
+  for (let i = 0; i < buf.length; i++) {
+    const byte = buf[i]
+    if (inString) {
+      if (escaped) escaped = false
+      else if (byte === 0x5c)
+        escaped = true // dấu \
+      else if (byte === 0x22) inString = false // dấu "
+      continue
+    }
+    if (byte === 0x22) inString = true
+    else if (byte === 0x5b || byte === 0x7b) {
+      if (++depth > max) return true
+    } else if ((byte === 0x5d || byte === 0x7d) && depth > 0) depth--
+  }
+  return false
+}
+
+/**
+ * `verify` của express.json cho route giới hạn lớn: chạy trên buffer thô, TRƯỚC JSON.parse.
+ * body-parser bọc lỗi ném ra thành status 403 giữ nguyên `type`; bộ xử lý lỗi dưới đây đổi sang 400.
+ */
+export function rejectDeepJson(_req: unknown, _res: unknown, buf: Buffer): void {
+  if (exceedsJsonDepth(buf))
+    throw Object.assign(new Error('JSON lồng quá sâu'), { type: JSON_TOO_DEEP })
+}
+
 const messages: Record<ParserErrorStatus, string> = {
   400: 'Nội dung yêu cầu không hợp lệ',
   413: 'Nội dung yêu cầu vượt quá giới hạn cho phép',
@@ -20,6 +58,9 @@ function parserErrorStatus(error: unknown): ParserErrorStatus | undefined {
     case 'request.aborted':
     case 'request.size.invalid':
       return error.status === 400 ? 400 : undefined
+    case JSON_TOO_DEEP:
+      // `type` do chính `rejectDeepJson` đặt (body-parser đổi status thành 403) — client không giả được.
+      return 400
     case 'entity.too.large':
       return error.status === 413 ? 413 : undefined
     case 'charset.unsupported':
