@@ -3,6 +3,7 @@
 import { createServer, request as httpRequest, type IncomingHttpHeaders } from 'node:http'
 import express from 'express'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { exceedsJsonDepth, MAX_JSON_DEPTH } from './requestBodyErrors.js'
 import { registerApiRoutes } from './routes.js'
 
 const sentry = vi.hoisted(() => ({ captureServerException: vi.fn() }))
@@ -236,6 +237,67 @@ describe('JSON lồng quá sâu (AUD-SEC-008)', () => {
       // Điều cần chắc: KHÔNG phải 400 validation_error của bộ chặn lồng sâu.
       expect([200, 429]).toContain(result.status)
       expect(result.body).not.toContain('validation_error')
+    })
+  })
+})
+
+// AUD-SEC-009: route giới hạn 10 MB/5 MB chạy JSON.parse đồng bộ TRƯỚC khi xác thực. Thân 10 MB
+// lồng sâu đo được ~1,25 s chặn event loop và ~290 MB heap mỗi request. Phải bị chặn bằng một lượt
+// quét độ sâu trên buffer thô, trước JSON.parse.
+describe('JSON lồng sâu ở route giới hạn lớn (AUD-SEC-009)', () => {
+  const deep = '['.repeat(100_000) + ']'.repeat(100_000)
+  const rejected = { error: 'Nội dung yêu cầu không hợp lệ' }
+
+  it.each(['/api/stt', '/api/pronounce-assess', '/api/vision-solve'])(
+    '%s: thân lồng sâu bị chặn 400 gọn trước khi parse, không log/Sentry',
+    async (path) => {
+      await withApiServer(async (send) => {
+        // Spy gọi xuyên qua; chứng minh thân sâu KHÔNG BAO GIỜ tới JSON.parse (đó mới là chi phí).
+        const parse = vi.spyOn(JSON, 'parse')
+        try {
+          const result = await send(path, deep)
+          const parsedDeep = parse.mock.calls.some(
+            ([text]) => typeof text === 'string' && text.length >= deep.length,
+          )
+          expect(parsedDeep).toBe(false)
+          expect(result.status).toBe(400)
+          expect(JSON.parse(result.body)).toEqual(rejected)
+          expect(result.headers['x-content-type-options']).toBe('nosniff')
+          expect(result.headers['cache-control']).toBe('no-store')
+          expect(console.error).not.toHaveBeenCalled()
+          expect(sentry.captureServerException).not.toHaveBeenCalled()
+        } finally {
+          parse.mockRestore()
+        }
+      })
+    },
+  )
+
+  it('exceedsJsonDepth: ca biên ngưỡng, chuỗi, escape, ngoặc đóng thừa', () => {
+    const buf = (text: string) => Buffer.from(text)
+    // Đúng ngưỡng thì qua, hơn 1 cấp thì chặn.
+    expect(exceedsJsonDepth(buf('['.repeat(MAX_JSON_DEPTH) + ']'.repeat(MAX_JSON_DEPTH)))).toBe(
+      false,
+    )
+    expect(exceedsJsonDepth(buf('['.repeat(MAX_JSON_DEPTH + 1)))).toBe(true)
+    // Cả `{` lẫn `[` đều tính; ngoặc trong chuỗi (kể cả sau \" escape) thì không.
+    expect(exceedsJsonDepth(buf('{"a":'.repeat(MAX_JSON_DEPTH + 1)))).toBe(true)
+    expect(exceedsJsonDepth(buf(`{"t":"${'['.repeat(1000)}\\"${'{'.repeat(1000)}"}`))).toBe(false)
+    // Ngoặc đóng thừa không làm độ sâu âm rồi "nạp" thêm chỗ trống.
+    expect(exceedsJsonDepth(buf(']'.repeat(1000) + '['.repeat(MAX_JSON_DEPTH + 1)))).toBe(true)
+    expect(exceedsJsonDepth(buf(''))).toBe(false)
+  })
+
+  it('thân lồng vừa phải và chuỗi chứa nhiều ngoặc KHÔNG bị chặn nhầm', async () => {
+    await withApiServer(async (send) => {
+      const nested = JSON.stringify({ a: [[[[[[[[1]]]]]]]] })
+      // Ngoặc và dấu nháy escape nằm TRONG chuỗi không được tính vào độ sâu.
+      const brackets = JSON.stringify({ t: '['.repeat(500) + '\\"' + '{'.repeat(500) })
+      for (const body of [nested, brackets]) {
+        const result = await send('/api/stt', body)
+        // Handler thật có thể trả 401/429/400 theo lý do khác; chỉ cần KHÔNG phải bộ chặn lồng sâu.
+        expect(JSON.parse(result.body)).not.toEqual(rejected)
+      }
     })
   })
 })
