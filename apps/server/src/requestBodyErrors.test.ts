@@ -1,6 +1,7 @@
 // @vitest-environment node
 // Parser Express và HTTP loopback thật; không gọi handler AI, SMTP, storage hoặc CSDL.
 import { createServer, request as httpRequest, type IncomingHttpHeaders } from 'node:http'
+import { gzipSync } from 'node:zlib'
 import express from 'express'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { exceedsJsonShape, MAX_JSON_DEPTH, MAX_JSON_TOKENS } from './requestBodyErrors.js'
@@ -400,6 +401,68 @@ describe('né bộ quét hình dạng JSON (AUD-SEC-011, vòng 2)', () => {
       }
     })
   })
+})
+
+// Reviewer độc lập (changelog 0718): ngân sách token chỉ chặn CẤU TRÚC, không chặn số BYTE. Thân
+// phẳng đúng hình dạng hợp lệ nhưng gửi nén (gzip ~1000:1) vẫn bắt máy chủ giải nén 10 MB rồi
+// decode + parse + stringify (đo 70-205 ms/request) TRƯỚC khi kiểm Origin/xác thực. Không client
+// nào của app gửi Content-Encoding (grep apps/dhcb/src + packages = 0) nên từ chối luôn bằng 415.
+describe('thân nén ở route giới hạn lớn (AUD-SEC-011, vòng 3)', () => {
+  const paths = ['/api/stt', '/api/pronounce-assess', '/api/vision-solve']
+  const unsupported = { error: 'Định dạng nội dung yêu cầu không được hỗ trợ' }
+
+  it.each(paths)('%s: Content-Encoding gzip bị từ chối 415, không giải nén/parse', async (path) => {
+    // Thân phẳng hợp lệ ~4 MB sau giải nén, chỉ vài KB trên dây.
+    const flat = JSON.stringify({ audio: 'QUJD'.repeat(1_000_000), mimeType: 'audio/webm' })
+    const gz = gzipSync(flat)
+    expect(gz.length).toBeLessThan(flat.length / 100)
+    let parsedBig = false
+    let status: number | undefined
+    let body = ''
+    await withApiServer(async (send) => {
+      const parse = vi.spyOn(JSON, 'parse')
+      try {
+        const result = await send(path, gz, {
+          'content-type': 'application/json',
+          'content-encoding': 'gzip',
+        })
+        status = result.status
+        body = result.body
+        parsedBig = parse.mock.calls.some(
+          ([text]) => typeof text === 'string' && text.length >= flat.length,
+        )
+      } finally {
+        parse.mockRestore()
+      }
+    })
+    expect(parsedBig).toBe(false)
+    expect(status).toBe(415)
+    expect(JSON.parse(body)).toEqual(unsupported)
+  })
+
+  it('thân không nén cùng kích thước vẫn đi qua bình thường (không chặn nhầm)', async () => {
+    await withApiServer(async (send) => {
+      const flat = JSON.stringify({ audio: 'QUJD'.repeat(1_000_000), mimeType: 'audio/webm' })
+      const result = await send('/api/stt', flat, { 'content-type': 'application/json' })
+      expect(result.status).not.toBe(415)
+      expect(result.status).not.toBe(400)
+    })
+  })
+
+  // Danh sách cho phép phải ghim cả những charset mà bộ quét byte hiểu sai (utf-7 mã hoá `[` thành
+  // `+AFs-`), không chỉ utf-16le: ai đó đổi thành danh sách chặn riêng utf-16 thì test này đỏ.
+  it.each(['utf-7', 'utf-16be', 'utf-32le', 'UTF-16LE'])(
+    'charset %s bị từ chối 415',
+    async (charset) => {
+      await withApiServer(async (send) => {
+        const result = await send('/api/stt', '[[[[[[[[[[', {
+          'content-type': `application/json; charset=${charset}`,
+        })
+        expect(result.status).toBe(415)
+        expect(JSON.parse(result.body)).toEqual(unsupported)
+      })
+    },
+  )
 })
 
 describe('/api/mcp: lỗi parser trả JSON-RPC (AUD-CODE-004)', () => {
