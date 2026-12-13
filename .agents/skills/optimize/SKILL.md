@@ -30,7 +30,7 @@ Mỗi mục: `perf/trial.json` (`setup`, `metric`, `secondary[]`, `target`, `bud
 2. Cây sạch: `<XT> perf trial start --hotspot A --hotspot B --hypothesis … --falsifier '<chỉ số> <op> <%>'` (`LOOP-OPT-004`; một cờ mỗi file), rồi **một thay đổi** chỉ trong điểm nóng (`prepare` thử `setup`).
 3. `<XT> perf trial finish`: máy đo, quyết, thu hồi — 0 giữ → commit; 1 đã thu hồi; 2 đọc lý do; 4 → `loop defer`. Không tự hoàn tác, không `loop record` từng lần thử. Ngắt/chết: lệnh kế theo `perf trial status`. Rồi `perf trial log`, commit PERF-LOG.
 4. `start` exit 3 (đường 3 lần không giữ, hết `budget`) → đổi điểm nóng hoặc `loop defer` (`LOOP-OPT-011`). Gate exit 0 → `loop record` Gate, task xong, **không tối ưu vượt**.
-5. Lát xong → PR ≤ 150 dòng, trước push theo `/gate` bước 4, mô tả PR: giả thuyết, profile, số trước/sau, mọi ⚠ dòng `decide`; `<XT> pr next` → `reviewer-alt` trả lời **từng ⚠** và từng kiểu tự rà (hard-code shape, thoát sớm, cache, stub) trong ghi chú `pr reviewed --clean` (`LOOP-OPT-005`) → merge ghim head. Giữ → commit baseline/ngân sách mới, siết ratchet (`LOOP-OPT-012`); nới ngân sách chỉ qua D-NNN.
+5. Lát xong → PR nháp ≤ 150 dòng (`gh pr create --draft`, `LOOP-STOP-031`), trước push theo `/gate` bước 4, mô tả PR: giả thuyết, profile, số trước/sau, mọi ⚠ dòng `decide`; `<XT> pr next` → `reviewer-alt` trả lời **từng ⚠** và từng kiểu tự rà (hard-code shape, thoát sớm, cache, stub) trong ghi chú `pr reviewed --clean` (`LOOP-OPT-005`) → merge ghim head. Giữ → commit baseline/ngân sách mới, siết ratchet (`LOOP-OPT-012`); nới ngân sách chỉ qua D-NNN.
 
 ## Bước 4 — kết thúc
 

@@ -32,7 +32,7 @@ Chạy `<XT> audit plan` (thêm `--json` khi cần xử lý máy). Từ output:
 
 ## 3. Quét theo nhóm — lệnh thật, song song khi độc lập
 
-- Chia nhóm áp dụng thành 2–4 cụm độc lập về file (gợi ý: {SEC, CFG, DEP, CI} · {ARCH, CODE, TEST, PERF} · {DOC, HAR, XFEAT} · {A11Y, DATA}).
+- Chia phần cần quét thành 2–4 cụm độc lập về file **theo module/luồng nghiệp vụ**, không chia chỉ theo tên nhóm. Mỗi file có một owner đọc và áp mọi rubric liên quan; giữ bảng phủ theo từng nhóm áp dụng (kể cả phần giao giữa module). Chỉ tách chuyên gia thêm nếu có câu hỏi rủi ro cụ thể hoặc phần chưa đủ năng lực; không bỏ nhóm hay bỏ kiểm tích hợp để giảm lượt gọi.
 - Mỗi cụm giao một subagent **read-only** (`reviewer` cho mã/bảo mật, `Explore` cho tài liệu), prompt gồm: nhóm, nhà yêu cầu ở bảng §3 của `audit.md`, lệnh/công cụ có sẵn, thư mục scratch để tái hiện, yêu cầu **mỗi phát hiện có file:dòng hoặc lệnh + output**, phân biệt đo được/suy luận/chưa biết, không sửa file.
 - Phiên chính vẫn tự chạy cổng chuẩn (`xt.yaml`/`dev-task.sh gate`), coverage, gitleaks toàn lịch sử (nếu cài được), và đo những gì subagent không làm.
 - Subagent không lồng subagent. Gộp kết quả, bỏ trùng, đánh ID `AUD-<MÃ>-NNN` (không tái sử dụng số cũ trong sổ).
@@ -54,7 +54,7 @@ Trình ≤ 20 dòng: số phát hiện theo mức, 🔴 từng dòng, kế hoạ
 
 ## 7. Hội tụ (sau duyệt)
 
-Mỗi đợt: test/Gate đỏ → sửa → `/gate` → PR → cập nhật phát hiện `đã sửa` (#PR) → `<XT> audit plan` → quét lại nhóm bị chạm.
+Mỗi đợt: test/Gate đỏ → sửa → `/gate` → PR nháp (`LOOP-STOP-031`) → cập nhật phát hiện `đã sửa` (#PR) → `<XT> audit plan` → quét lại nhóm bị chạm.
 Lặp tới khi `<XT> audit check docs/ops/AUDIT-STATUS.md --strict` exit 0 (Definition of Complete). Nợ 🟢 giữ lại: `chấp nhận` có `chủ:` + `hạn:`.
 
 ## Không bao giờ
