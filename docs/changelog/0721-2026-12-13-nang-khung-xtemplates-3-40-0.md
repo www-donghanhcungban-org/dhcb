@@ -1,4 +1,4 @@
-# 0720 — 2026-12-13 — Nâng khung X-Templates 3.34.0 → 3.40.0
+# 0721 — 2026-12-13 — Nâng khung X-Templates 3.34.0 → 3.40.0
 
 ## Yêu cầu
 
