@@ -3,7 +3,7 @@ title: Kế hoạch & ước lượng: chia nhỏ, cổng, WIP, deadline thật
 kind: module
 prefix: PM-PLAN
 applies_to: [all]
-updated: 2026-10-16
+updated: 2026-12-02
 ---
 
 # Kế hoạch & ước lượng: chia nhỏ, cổng, WIP, deadline thật
@@ -23,7 +23,7 @@ updated: 2026-10-16
 5. **Ước lượng là khoảng có xác suất** (P50/P90), hoặc dự báo từ throughput lịch sử; con số đơn chỉ là P50 và phải ghi là P50.
 6. **Điểm dừng bắt buộc ghi trước**: thao tác không đảo ngược, tiền thật, dữ liệu người dùng thật, publish/deploy, đổi cấu hình cổng — liệt kê trong PLAN để vòng lặp tự dừng; mâu thuẫn spec và duyệt PLAN do phiên chính tự quyết, ghi D-NNN (ADR-0008) ([`../11-autonomous-loop/stop-points-and-escalation.md`](../11-autonomous-loop/stop-points-and-escalation.md)).
 7. **Ngân sách bốn con số** cho mọi vòng lặp/đợt: số vòng tối đa, ngân sách (token/tiền), timeout mỗi lệnh, ngày hết hạn (catalog 21 §10).
-8. **PROGRESS là bàn giao cho phiên sau**: ≤8 KB, 4 mục, SHA là tổ tiên của HEAD; cũ hơn thì không tin.
+8. **PROGRESS là bàn giao cho phiên sau**: ≤ 8 800 ký tự, 4 mục, SHA là tổ tiên của HEAD; cũ hơn thì không tin.
 
 ## Quyết định
 
@@ -43,7 +43,7 @@ updated: 2026-10-16
 - [ ] `PM-PLAN-002` **MUST@L** Mỗi task ≤1 ngày việc; task lớn hơn phải chia trước khi bắt đầu. → Kiểm: cột ước lượng P90 ≤ 1 ngày cho mọi task mở; review PLAN tại cổng.
 - [ ] `PM-PLAN-003` **MUST** Gate của task là lệnh chạy được trong repo, trả exit 0 khi đạt (test, lint, build, script kiểm, smoke). → Kiểm: `xt.py loop record --task T-NNN -- <gate>` tạo `.autopilot/evidence/T-NNN.json` với `exit_code: 0`; Gate dạng "đã review" không được chấp nhận.
 - [ ] `PM-PLAN-004` **MUST@L** Mỗi task trỏ về spec/yêu cầu (`F-NNN`/`S-NNN`/`RK-NNN`); không có task mồ côi. → Kiểm: `rg -n "T-[0-9]{3}" PLAN.md | rg -v "F-|S-|RK-|chore"` rỗng.
-- [ ] `PM-PLAN-005` **MUST** `PLAN.md` có mục "Điểm dừng bắt buộc" liệt kê thao tác cần người duyệt (xoá dữ liệu, migration phá vỡ, tiền thật, secret, dữ liệu người dùng thật, publish/deploy); mâu thuẫn spec không thuộc danh sách — phiên chính tự quyết (ADR-0008). → Kiểm: `rg -n "^## Điểm dừng bắt buộc" PLAN.md` và ≥4 dòng dưới mục.
+- [ ] `PM-PLAN-005` **MUST** PLAN liệt kê điểm dừng có người chịu trách nhiệm cho xoá dữ liệu, migration phá vỡ, tiền thật, secret và dữ liệu người dùng thật. Publish/deploy cần người thực hiện hoặc grant đúng hành động, đúng đích đã được người merge trên nhánh mặc định; production cần `grant: deploy` và chữ ký đúng ứng viên. Mâu thuẫn SPEC được phiên chính giải quyết theo ADR-0008. → Kiểm: đối chiếu mục Điểm dừng bắt buộc, grant ở nhánh mặc định, đích và runbook.
 - [ ] `PM-PLAN-006` **MUST** `docs/autopilot/PLAN.md` có mục "Ngân sách (4 con số)" theo [`LOOP-DESIGN-001`](../11-autonomous-loop/loop-design.md): số vòng tối đa, ngân sách token/tiền, timeout mỗi lệnh kiểm, ngày hết hạn. → Kiểm: `rg -n "^## Ngân sách" docs/autopilot/PLAN.md`; `xt.py loop init --plan docs/autopilot/PLAN.md --max-iterations N --hours H` dùng đúng số đó.
 - [ ] `PM-PLAN-007` **MUST@L** WIP giới hạn và ghi số: task "đang làm" ≤ 2 cho một người; PR mở toàn repo ≤ 3 (kể cả bot/draft); vượt thì không bắt đầu việc mới. → Kiểm: `gh pr list --state open --json number | jq length` ≤ 3; `PROGRESS.md` mục "Đang làm" ≤ 2 dòng.
 - [ ] `PM-PLAN-008` **MUST@L** Hạn thật và hạn mong muốn ghi riêng, mỗi hạn thật nêu hậu quả bên ngoài; trễ hạn thật xử lý bằng cắt phạm vi (xem `PM-PRIO-007`). → Kiểm: mục "Hạn" trong `PLAN.md` có hai bảng; hạn thật có cột "hậu quả".
@@ -57,6 +57,7 @@ updated: 2026-10-16
 - [ ] `PM-PLAN-016` **SHOULD** Mỗi task kết thúc bằng commit nhỏ + cập nhật `PROGRESS.md` trong cùng PR, để đứt phiên vẫn tiếp tục được. → Kiểm: PR có diff `PROGRESS.md`; hook SessionStart đọc được mục "Đang làm".
 - [ ] `PM-PLAN-017` **MAY** Dự báo xác suất kịp hạn bằng Monte Carlo từ throughput lịch sử (script đơn giản, không cần công cụ trả phí). → Kiểm: `docs/metrics/forecast.md` có P50/P85/P95 và ngày chạy.
 - [ ] `PM-PLAN-018` **MAY** Nhãn `route:` cho task (độ phức tạp × độ đóng của spec) để điều phối worker/agent phù hợp; chi tiết ở [`../11-autonomous-loop/orchestration-and-subagents.md`](../11-autonomous-loop/orchestration-and-subagents.md). → Kiểm: task có `route:` hợp lệ theo bảng của module đó.
+- [ ] `PM-PLAN-019` **SHOULD** Dự án làm cho khách (lời mời, hồ sơ yêu cầu) có `PROPOSAL.md` theo mẫu [`../templates/PROPOSAL.md`](../templates/PROPOSAL.md) trước G0: bảng yêu cầu → cách đáp ứng → ID kiểm, phạm vi và ngoài phạm vi, công nghệ từ `compose` ghép thử, tiến độ theo cổng G có điểm khách duyệt, ước lượng P50–P90; không thiết kế/code trước khi khách chấp nhận (ghi ngày, kênh). → Kiểm: tệp có đủ 8 mục của mẫu; mỗi yêu cầu của lời mời có một dòng trong bảng đối chiếu; commit đầu tiên có mã sau ngày chấp nhận ghi trong tệp. · Nguồn: ADR-0106
 
 ## Bẫy thường gặp
 
@@ -67,7 +68,7 @@ updated: 2026-10-16
 | Cộng P50 thành ngày hứa | "Tổng 23 ngày → giao ngày X" | Báo P50/P85; tổng khoảng không phải tổng P50 |
 | WIP không giới hạn | 7 PR mở, 5 nhánh dở, mọi PR đỏ vì bot | Cap PR mở ≤ 3 kể cả Dependabot; gom nhóm dependency (catalog 23 §2.5) |
 | Hạn mong muốn hoá hạn thật | Hạ chất lượng để kịp "demo nội bộ" | Hai bảng hạn; chỉ hạn thật có hậu quả mới được cắt phạm vi |
-| PROGRESS phình, lẫn lịch sử dự án khác | 376 dòng, SHA không thuộc repo (khung cũ) | ≤8 KB, 4 mục, SHA tổ tiên HEAD; lịch sử sang CHANGELOG |
+| PROGRESS phình, lẫn lịch sử dự án khác | 376 dòng, SHA không thuộc repo (khung cũ) | ≤ 8 800 ký tự, 4 mục, SHA tổ tiên HEAD; lịch sử sang CHANGELOG |
 | Vòng lặp không trần | Agent chạy tới hết token | Ngân sách 4 con số; `max_iterations`, `deadline` trong `xt.py loop init` |
 | Re-plan bằng tăng giờ | Trượt liên tiếp, lịch vẫn giữ | `PM-PLAN-014`: trượt 3 lần → chia lại/cắt phạm vi |
 | Task không trỏ spec | PR "nhân tiện sửa" | `PM-PLAN-004`; PR template bắt `Spec:` |
@@ -79,7 +80,7 @@ updated: 2026-10-16
 | PLAN parse được, mọi task có Gate | `xt.py loop status --json` (sau `loop init`) hoặc lệnh parse ở `PM-PLAN-001` | pre-commit khi sửa `PLAN.md` + CI | 0 task thiếu Gate |
 | Bằng chứng khớp Gate | `xt.py loop status` → verdict không phải `verify` | Stop hook / CI | Task tick mà không có bằng chứng → `verify` |
 | WIP PR | `gh pr list --state open --json number --jq length` | CI (`pr-policy`) | ≤ 3, kể cả bot/draft |
-| PROGRESS kích thước + SHA | `xt.py progress-check` | pre-commit + CI | ≤ 8192 byte; SHA là tổ tiên |
+| PROGRESS kích thước + SHA | `xt.py progress-check` | pre-commit + CI | ≤ 8 800 ký tự; SHA là tổ tiên |
 | Mục bắt buộc của PLAN | `rg -n "^## (Điểm dừng bắt buộc|Ngân sách|Hạn)" PLAN.md` | CI | Đủ 3 mục |
 | Dòng chảy (throughput, cycle time) | Script đọc `gh pr list --state merged --json createdAt,mergedAt` → CSV | CI hằng tuần | Báo cáo, không chặn |
 

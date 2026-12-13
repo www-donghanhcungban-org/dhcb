@@ -44,7 +44,7 @@ g="$(dirname "$0")/guard.py"
 [ -f "$g" ] && [ -r "$g" ] && [ -s "$g" ] || broken "vắng/không đọc được/rỗng"
 if ! guard_fields bash <<<"$payload"; then # guard.py chết: merge/`gh api` chặn (AUD-HAR-040/SEC-045)
   merge_like && fence_closed "Khung cần xác nhận: guard.py lỗi nên không kiểm được merge/ghi GitHub"
-  broken "không nạp được (file hỏng hoặc python3 không phải CPython 3.15.x; có thể sửa bằng Edit)"
+  broken "không nạp được (file hỏng hoặc python3 không phải CPython 3.13 trở lên; có thể sửa bằng Edit)"
 fi
 decision="$XG_DECISION"
 [ "$decision" = "deny" ] && pretool_decision deny "$XG_REASON"
@@ -65,15 +65,60 @@ gate_config_changed() { # $1=gốc repo → 0 nếu file đổi so với HEAD (�
   return 1
 }
 
+# Tóm tắt log cổng ĐỎ (T-5039, LOOP-CTX-004): stderr của hook exit 2 vào NGUYÊN VĂN ngữ cảnh agent (không qua trần của
+# Bash) — từng tới 626 781 ký tự một lần, hàng chục MB ở ca xấu nhất. In: dòng bước đỏ của dev-task; khối lỗi trích được
+# (FAIL/ERROR của unittest tới dải `====`/`Ran N tests`, traceback tới dòng ngoại lệ) rồi dòng lẻ có FAIL/ERROR/error/
+# `tệp:dòng:cột:`; các dòng cuối (≤ 40). Lỗi thường nằm GIỮA output nhiều shard, đuôi chỉ còn `OK` → không đủ chỉ in đuôi.
+# Đếm BYTE dưới LC_ALL=C (≥ số ký tự) nên tổng stderr ≤ 8 000 ký tự; dòng dài cắt ở 300 byte rồi bỏ chữ cuối nếu là
+# UTF-8 nhiều byte (byte nối 0x80–0xBF + byte đầu ≥ 0xC0) để không xé đôi chữ. Chỉ dùng awk POSIX (mawk/BSD awk: không `{n,}`). XG_LOG/XG_ROOT = đường dẫn log và gốc cổng
+# mà hai dòng cuối của hook in ra — trừ vào ngân sách đuôi.
+gate_red_summary() { # $1=tệp log → stdout
+  LC_ALL=C awk '
+  function cut(s) {
+    if (length(s) <= 300) return s
+    s = substr(s, 1, 300)
+    while (s != "" && substr(s, length(s)) >= "\200" && substr(s, length(s)) < "\300") s = substr(s, 1, length(s) - 1)
+    if (substr(s, length(s)) >= "\300") s = substr(s, 1, length(s) - 1)
+    return s " [...]"
+  }
+  function add(s) { if (length(blk) + length(s) < 3000) blk = blk s "\n"; else more = 1 }
+  { l = cut($0); t[NR % 40] = l }
+  m == 1 && (/^=====+$/ || /^Ran [0-9]+ test/) { m = 0 }
+  m == 1 { if (++k <= 40) add(l); next }
+  m == 2 { if (++k <= 40) add(l); if (!/^[ \t]/) m = 0; next }
+  /^\[dev-task\].*ĐỎ/ { if (ns < 5) step = step l "\n"; ns++; next }
+  /^(FAIL|ERROR): / { m = 1; k = 1; add(l); next }
+  /^Traceback \(most recent call last\)/ { m = 2; k = 1; add(l); next }
+  /FAIL|ERROR|[Ee]rror|panic:|ĐỎ|:[0-9]+:[0-9]+: / { if (length(one) + length(l) < 1000) one = one l "\n"; else more = 1 }
+  END {
+    out = step
+    if (blk one != "") out = out "── Khối lỗi trích được:\n" blk one (more ? "[...] (còn nữa, xem log)\n" : "")
+    room = 6000 - length(ENVIRON["XG_LOG"] ENVIRON["XG_ROOT"]) - length(out)
+    tl = ""; n = 0
+    for (i = NR; i > NR - 40 && i > 0; i--) {
+      if (length(tl) + length(t[i % 40]) + 1 > room) break
+      tl = t[i % 40] "\n" tl; n++
+    }
+    printf "%s── %d dòng cuối của log:\n%s", out, n, tl
+  }' "$1"
+}
+
 # Thư mục git của toplevel $1 (`--git-dir`|`--git-common-dir`), đường dẫn vật lý. Chạy được ở mọi git có worktree
 # (2.5+): không dùng `--path-format` (2.31) hay `--absolute-git-dir` (2.13) — git cũ in nguyên cờ lạ ra stdout thành
 # "đường dẫn" rác; đường tương đối git in ra tính theo thư mục chạy ($1). Không đọc được → 1, không in gì.
 git_dir_of() { # $1=toplevel (vật lý) $2=--git-dir|--git-common-dir
   local d
   d="$(cd -P -- "$1" 2>/dev/null && git rev-parse "$2" 2>/dev/null)" && [ -n "$d" ] || return 1
-  case "$d" in /*) ;; *) d="$1/$d" ;; esac
-  (cd -P -- "$d" 2>/dev/null && pwd -P)
+  is_abs "$d" || d="$1/$d"
+  phys "$d"
 }
+
+# T-5219 (AUD-HAR-621): mọi phép so đường dẫn ở nhánh commit so DẠNG VẬT LÝ (`pwd -P`), không so chuỗi git in ra.
+# Windows Git Bash: git in `C:/x` (cả `--git-dir`, tệp `gitdir` của worktree), `pwd -P` in `/c/x`, CLAUDE_PROJECT_DIR có thể
+# là `C:\x` — so chuỗi thì checkout chính thành "repo ngoài dự án" và cổng bị bỏ lặng lẽ. `cd -P` của Git Bash nhận cả
+# `C:/x`, `c:\x`, `/c/x`; trên POSIX gộp symlink và `/` cuối. Không vào được thư mục → 1, không in gì.
+phys() { [ -n "$1" ] && (cd -P -- "$1" 2>/dev/null && pwd -P); }
+is_abs() { case "$1" in /* | [A-Za-z]:[/\\]*) return 0 ;; esac; return 1; }
 
 # Worktree của CHÍNH repo dự án (AUD-HAR-442): in gốc cổng trên worktree = `$1/<tiền tố của gốc dự án trong repo>`
 # (monorepo `apps/web` → `<worktree>/apps/web`). 1 = repo khác (hoặc dự án không có trên worktree) → luật cũ; 2 = git
@@ -87,7 +132,7 @@ git_dir_of() { # $1=toplevel (vật lý) $2=--git-dir|--git-common-dir
 # (hiếm) → luật cũ.
 same_repo_root() { # $1=gốc repo nhận commit (vật lý) $2=gốc dự án (vật lý)
   local xtop c1 c2 gd p="" pre r
-  xtop="$(git -C "$2" rev-parse --show-toplevel 2>/dev/null)" && [ -n "$xtop" ] || return 2
+  xtop="$(phys "$(git -C "$2" rev-parse --show-toplevel 2>/dev/null)")" || return 2
   c1="$(git_dir_of "$1" --git-common-dir)" && c2="$(git_dir_of "$xtop" --git-common-dir)" || return 2
   gd="$(git_dir_of "$1" --git-dir)" || return 2
   [ "$c1" = "$c2" ] && [ ! -L "$1/.git" ] || return 1
@@ -98,7 +143,7 @@ same_repo_root() { # $1=gốc repo nhận commit (vật lý) $2=gốc dự án (
     # `read` trả 1 khi tệp thiếu xuống dòng cuối dù đã đọc được dòng (review #680 R2-2)
     [ -f "$1/.git" ] && [ "${gd%/*}" = "$c1/worktrees" ] && [ -f "$gd/gitdir" ] &&
       { IFS= read -r p || [ -n "$p" ]; } <"$gd/gitdir" || return 1
-    case "$p" in /*) ;; *) p="$gd/$p" ;; esac # `worktree.useRelativePaths` (git 2.48): tương đối theo gitdir
+    is_abs "$p" || p="$gd/$p" # `worktree.useRelativePaths` (git 2.48): tương đối theo gitdir; Windows: `C:/…/.git`
     # thư mục cha chuẩn hoá vật lý (macOS /var → /private/var); thành phần cuối so theo TÊN, tệp thật đã kiểm ở trên
     [ "${p##*/}" = .git ] && [ "$(cd -P -- "${p%/*}" 2>/dev/null && pwd -P)" = "$1" ] || return 1
   fi
@@ -121,8 +166,17 @@ if [ "$XG_COMMIT" = "true" ] && { [ "$XG_NO_VERIFY" != "true" ] || [ "${XT_GUARD
   cdir="$XG_COMMIT_DIR"
   top=""
   [ -n "$cdir" ] && top="$(git -C "$cdir" rev-parse --show-toplevel 2>/dev/null)"
-  # git trả đường dẫn vật lý; gốc dự án có thể đi qua symlink (macOS: /var → /private/var) → so theo `pwd -P`.
-  xroot="$(cd "$XT_ROOT" 2>/dev/null && pwd -P)" || xroot="$XT_ROOT"
+  # Cả hai phía về dạng vật lý (`phys`, T-5219): gốc dự án qua symlink (macOS /var → /private/var), Git Bash `C:/x` ≠ `/c/x`.
+  # Không chuẩn hoá được → giữ chuỗi cũ (luật cũ, không chặn — fail-open về luồng) nhưng NÓI RA: so chuỗi có thể nhầm
+  # checkout chính thành repo khác và bỏ cổng.
+  xroot="$(phys "$XT_ROOT")" || {
+    xroot="$XT_ROOT"
+    echo "⚠️ Không chuẩn hoá được đường dẫn gốc dự án ($XT_ROOT) — có thể nhận nhầm repo nhận commit, cổng commit KHÔNG chạy nếu nhầm; chạy cổng (dev-task.sh gate) trước khi đẩy." >&2
+  }
+  if [ -n "$top" ]; then
+    ptop="$(phys "$top")" && top="$ptop" ||
+      echo "⚠️ Không chuẩn hoá được đường dẫn repo nhận commit ($top, git in ra) — nếu đây là dự án thì cổng commit KHÔNG chạy cho commit này; chạy cổng (dev-task.sh gate) trước khi đẩy." >&2
+  fi
   # Worktree của CHÍNH repo (`.claude/worktrees/<tên>` dưới gốc, hay ngoài gốc; cả checkout chính khi phiên mở trong
   # worktree) là mã của dự án, không phải repo khác → cổng chạy trên CHÍNH worktree: tệp đổi, xt.yaml, `commit_gate`,
   # `gate_config_changed` theo cây đó, và dev-task.sh của worktree (vòng `gate` dưới đây tìm ở `$groot` trước). Lý do
@@ -186,9 +240,33 @@ if [ "$XG_COMMIT" = "true" ] && { [ "$XG_NO_VERIFY" != "true" ] || [ "${XT_GUARD
     elif [ "$task" = "gate-fast" ]; then
       echo "⚡ Commit nhanh (commit_gate: fast): format/lint/typecheck + test liên quan file đổi; cổng đầy đủ (scripts/dev-task.sh gate) chạy ở CI." >&2
     fi
-    # stdout của cổng sang stderr: stdout của hook chỉ được chứa JSON quyết định.
-    if ! CLAUDE_PROJECT_DIR="$groot" "$gate" "$task" >&2; then
+    # T-4013 (AUD-HAR-443, D-518): guard khẳng định cả lệnh là `git commit` đứng một mình → tệp chưa track không vào được
+    # commit, bỏ khỏi tập tệp đổi của gate-fast. Mọi ca khác (`git add -A && git commit`…) giữ cách thận trọng cũ.
+    if [ "$XG_COMMIT_ALONE" = "true" ]; then export XT_CHANGED_TRACKED_ONLY=1; else unset XT_CHANGED_TRACKED_ONLY; fi
+    # stdout của cổng không ra stdout của hook: stdout của hook chỉ được chứa JSON quyết định. T-5039 (LOOP-CTX-004): gom
+    # stdout+stderr của cổng (đúng thứ tự) vào log trong THƯ MỤC GIT của repo nhận commit — không bao giờ bị commit, không
+    # phụ thuộc .gitignore của đích; log thô chưa che bí mật nên không đặt ở cây làm việc. mktemp (quyền 600) mỗi lần chạy
+    # rồi đổi tên thành `xt-commit-gate.log`: hai commit đồng thời không đọc lẫn log của nhau. Exit code lấy NGAY sau cổng,
+    # trước mọi bước tóm tắt/đổi tên. Xanh: in lại cả log như cũ (stderr của exit 0 không vào ngữ cảnh). Đỏ: chỉ tóm tắt
+    # (gate_red_summary) + đường dẫn log. Không tạo được log (không phải repo git, thư mục git chỉ đọc, đĩa đầy): hành vi cũ
+    # — cả output ra stderr — và vẫn chặn khi đỏ (fail-closed, ADR-0002).
+    glog="" gtmp=""
+    gd="$(git_dir_of "$groot" --git-dir)" && gtmp="$(mktemp "$gd/xt-commit-gate.XXXXXX" 2>/dev/null)" || gtmp=""
+    if [ -z "$gtmp" ]; then
+      CLAUDE_PROJECT_DIR="$groot" "$gate" "$task" >&2
+      grc=$?
+    else
+      # `>>` (O_APPEND), không `>`: tiến trình con mở lại luồng thành mô tả tệp riêng (offset riêng) thì `>` ghi đè lên
+      # nhau — đo 2/20 lần mất ~60 KB stdout của dev-task; O_APPEND luôn ghi vào cuối (0/20).
+      CLAUDE_PROJECT_DIR="$groot" "$gate" "$task" >>"$gtmp" 2>&1
+      grc=$?
+      glog="$gd/xt-commit-gate.log"
+      if [ "$grc" = 0 ]; then cat -- "$gtmp" >&2; else XG_LOG="$glog" XG_ROOT="$groot" gate_red_summary "$gtmp" >&2; fi
+      { [ ! -d "$glog" ] && mv -f -- "$gtmp" "$glog"; } 2>/dev/null || glog="$gtmp"
+    fi
+    if [ "$grc" != 0 ]; then
       echo "❌ Cổng trước commit ĐỎ ($task: build/typecheck/lint/test) ở $groot. CẢ lệnh chưa chạy (kể cả phần trước \`git commit\`). Sửa rồi commit lại." >&2
+      [ -n "$glog" ] && echo "📄 Log đầy đủ của cổng (stdout+stderr, chưa cắt): $glog — đọc có chọn lọc (grep/sed -n), không đổ cả tệp." >&2
       exit 2
     fi
   fi

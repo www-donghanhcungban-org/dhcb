@@ -1,7 +1,7 @@
 ---
 title: Vòng lặp tự động (autopilot)
 kind: index
-updated: 2026-11-20
+updated: 2026-12-02
 ---
 
 # 11 — Vòng lặp tự động (autopilot)
@@ -74,8 +74,9 @@ template và `AGENTS.md` chỉ tóm tắt và liên kết, không chép bảng/n
     Exit ≠ 0 → sửa; cùng chữ ký lỗi lần 2 → đổi cách tiếp cận (ghi D-NNN); lần 3 → máy đặt `blocked`
     ([`LOOP-DESIGN-005`](loop-design.md)). Không skip test, không nới cổng ([`LOOP-CI-001`](self-healing-ci.md)).
 12. **Lát xong → một PR** ([`LOOP-DESIGN-020`](loop-design.md), ADR-0014; nhánh riêng từ nhánh đích mới nhất, chồng lên PR
-    chưa merge nếu phụ thuộc): `PROGRESS.md` (≤ 8 KB) vào commit cuối của lát → cổng commit `gate-fast`; CI là cổng đầy đủ
-    (ADR-0041, ADR-0056) → đẩy **một lần**, mở PR → `<XT> pr next --pr <N>`, làm đúng `do`; `<XT> merge-watch --pr <N>`
+    chưa merge nếu phụ thuộc): `PROGRESS.md` (≤ 8 800 ký tự) vào commit cuối của lát → cổng commit `gate-fast`; CI là cổng đầy đủ
+    (ADR-0041, ADR-0056; chỉ được đẩy một nhánh hoặc PR đáy còn chờ → lát kế làm ở nhánh/worktree cục bộ, mở PR sau khi PR đáy
+    merge — [`LOOP-DESIGN-029`](loop-design.md)) → đẩy **một lần**, mở PR nháp (`--draft`; chỉ PR số nhỏ nhất `gh pr ready` — [`LOOP-STOP-031`](stop-points-and-escalation.md)) → `<XT> pr next --pr <N>`, làm đúng `do`; `<XT> merge-watch --pr <N>`
     chạy nền và khi thoát in sẵn kết quả `pr next`; mỗi khi PR đổi (push, CI, review) lại `pr next`. Reviewer **chỉ khi** `pr next` trả
     `review` — năng lực cao hơn người viết ([`LOOP-ORCH-005`](orchestration-and-subagents.md); không kết luận được →
     `<XT> pr reviewed --inconclusive` rồi giao reviewer khác); ghi `<XT> pr reviewed` theo lệnh máy in (đăng lên PR để
@@ -85,6 +86,9 @@ template và `AGENTS.md` chỉ tóm tắt và liên kết, không chép bảng/n
     tiếp (`verify` = task tick mà thiếu/khác bằng chứng, hoặc chưa chạy `<XT> loop verify --all` trên cây cuối —
     [`LOOP-DESIGN-022`](loop-design.md)); `done`/`blocked`/`budget` → cho dừng. Lượt Stop của phiên khác phiên đã gắn
     hoặc stdin không phải JSON object → cho dừng, không tăng `iterations`, ghi một dòng `.autopilot/hook-stop.log`.
+    Chờ việc nền SẼ BÁO VỀ (`merge-watch` hay subagent chạy nền; nên kèm `--pid`) → `<XT> loop wait --reason … [--pid N]`
+    rồi dừng: còn hạn thì được dừng, không tính vòng (ADR-0120). Không có việc nền báo về thì đừng khai (phiên đứng yên);
+    từ worktree phải có `CLAUDE_PROJECT_DIR` (khoá ở gốc Stop hook đọc).
     `/clear` đổi session id: `loop status` (SessionStart in lại) báo vòng gắn phiên khác → `<XT> loop attach`.
 14. **Việc cần người không chặn cả vòng**: `<XT> loop defer --task <ID> --reason "..."` rồi làm việc khác; mọi việc còn lại
     phụ thuộc → `<XT> loop block --reason "..."`. Điểm dừng bắt buộc:

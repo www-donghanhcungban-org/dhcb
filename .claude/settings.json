@@ -106,6 +106,16 @@
         "hooks": [
           { "type": "command", "command": "bash .claude/hooks/auto-format.sh", "timeout": 60 }
         ]
+      },
+      {
+        "matcher": "SubagentHandback",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash .claude/hooks/subagent-handback.sh",
+            "timeout": 10
+          }
+        ]
       }
     ],
     "PreCompact": [
@@ -161,6 +171,47 @@
           { "type": "command", "command": "bash .claude/hooks/subagent-stop.sh", "timeout": 10 }
         ]
       }
+    ],
+    "PreSkillShellCommand": [
+      {
+        "matcher": "Bash|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash .claude/hooks/pre-bash-guard.sh",
+            "timeout": 1200,
+            "onFailure": "block"
+          }
+        ]
+      }
+    ],
+    "PermissionDenied": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash .claude/hooks/permission-denied.sh",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "SubagentStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash .claude/hooks/subagent-start.sh",
+            "timeout": 10
+          }
+        ]
+      }
     ]
-  }
+  },
+  "attribution": {
+    "commit": "",
+    "pr": "",
+    "sessionUrl": false
+  },
+  "autoCompactWindow": 500000
 }
