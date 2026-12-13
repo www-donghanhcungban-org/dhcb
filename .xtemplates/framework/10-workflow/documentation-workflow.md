@@ -3,7 +3,7 @@ title: Tài liệu sống: ADR, runbook, docs-as-code, tươi bằng máy
 kind: module
 prefix: WF-DOC
 applies_to: [all]
-updated: 2026-11-04
+updated: 2026-12-02
 ---
 
 # Tài liệu sống: ADR, runbook, docs-as-code, tươi bằng máy
@@ -23,7 +23,7 @@ updated: 2026-11-04
    README không chạy → CI đỏ.
 4. **Tài liệu "tại sao" sống lâu hơn tài liệu "cái gì".** ADR cho quyết định, TRAPS/bài học cho lỗi lặp, runbook
    cho vận hành; đính chính giữ dấu vết, không xoá.
-5. **Ngắn, một nhà, trỏ tới.** Một chủ đề một file; nơi khác link; `PROGRESS.md` ≤ 8 KB, 4 mục để phiên sau đọc
+5. **Ngắn, một nhà, trỏ tới.** Một chủ đề một file; nơi khác link; `PROGRESS.md` ≤ 8 800 ký tự, 4 mục để phiên sau đọc
    nhanh (người hoặc agent).
 
 ## Quyết định
@@ -31,7 +31,7 @@ updated: 2026-11-04
 | Loại tài liệu | Ở đâu | Tươi bằng gì |
 |---|---|---|
 | `README.md` (chạy được trong 10 phút) | gốc repo | Lệnh trong README là lệnh CI chạy thật (smoke `README` block) |
-| `PROGRESS.md` (trạng thái, 4 mục, ≤ 8 KB) | gốc repo | SHA ghi trong file là tổ tiên HEAD; đổi cùng code; kích thước |
+| `PROGRESS.md` (trạng thái, 4 mục, ≤ 8 800 ký tự) | gốc repo | SHA ghi trong file là tổ tiên HEAD; đổi cùng code; kích thước |
 | ADR | `docs/adr/NNNN-*.md` | Không sửa ADR cũ; status; link từ code/PR |
 | Spec | `docs/specs/` | Lint + version ([`spec-driven-development.md`](spec-driven-development.md)) |
 | Runbook/incident | `docs/ops/` | Diễn tập có ngày; lệnh chạy được |
@@ -61,6 +61,7 @@ updated: 2026-11-04
 - [ ] `WF-DOC-017` **MAY** Site tài liệu build từ `docs/` (MkDocs/Docusaurus/VitePress) với search và link check; deploy preview cho PR docs. → Kiểm: job build docs + preview URL.
 - [ ] `WF-DOC-018` **MAY** `llms.txt`/`docs-for-ai` tóm tắt kiến trúc cho agent, sinh từ chỉ mục; kiểm tươi như tài liệu khác. → Kiểm: file sinh, diff rỗng trong CI; xem [`../18-cross-cutting/docs-for-ai-agents.md`](../18-cross-cutting/docs-for-ai-agents.md).
 - [ ] `WF-DOC-019` **SHOULD** Lệnh cài **ghim phiên bản** trong README/docs/`SKILL.md` (`npx x@v`, `uvx x@v`, `pip install x==v`, `npm i x@v`, `cargo install x --version v`, `go install m@v`) phải trỏ **bản đã phát hành** — bản chưa tag làm lệnh cài đầu tiên của người dùng lỗi. → Kiểm: script trích lệnh bằng regex rồi hỏi registry (200 = có, 404 = không): npm `https://registry.npmjs.org/<pkg>/<ver>`, PyPI `https://pypi.org/pypi/<pkg>/<ver>/json`, crates.io `https://crates.io/api/v1/crates/<c>/<v>` (phải gửi `User-Agent`, thiếu thì 403), Go `https://proxy.golang.org/<mod>/@v/<v>.info` (đường dẫn **module**, không phải package của `go install …/cmd/x@v`; chữ hoa mã hoá `!x` — hoặc `go list -m <mod>@<v>`); chạy ở PR đổi docs + nightly. · Nguồn: các URL registry (kiểm bằng curl 2026-10-18); `www-donghanhcungban-org/stored` 19 §1d (rà 2026-10-18)
+- [ ] `WF-DOC-021` **SHOULD** Chữ hiển thị trên GitHub của dự án đích (README gốc, mô tả repo/About, mẫu PR, tên workflow/job/step, tên tệp phát hành) mô tả **dự án đích**; khung chỉ xuất hiện ở MỘT ghi chú "Áp dụng từ phiên bản vX.Y.Z của dự án X-Templates" (`.xtemplates/README.md` và chân trang README do `install.py --new` sinh). Định danh công cụ (`.xtemplates/…`, `xt.py`, khoá `xt.yaml`) không tính; `AGENTS.md`/`CLAUDE.md` mẫu là luật vận hành, nằm ngoài phạm vi (còn dẫn ADR/phản hồi của khung). → Kiểm: `xt.py doctor` nhóm `github-text` cảnh báo khi README gốc/`.github/**` nhắc "X-Templates" ngoài ghi chú đó; `xt.py admin-plan` hàng `repo-about` (About/homepage/topics, `gh repo edit --description`).
 
 ## Bẫy thường gặp
 
@@ -71,7 +72,7 @@ updated: 2026-11-04
 - **Runbook chưa bao giờ chạy.** Lệnh sai ở lần sự cố đầu. Diễn tập có ngày ≤ 6 tháng.
 - **Tài liệu ở Notion, code ở repo.** Agent và CI không thấy; lệch âm thầm. Bản trong repo là gốc, Notion là bản sao (nếu cần).
 - **Link check bị tắt vì "ngoài hay 403".** Mất luôn kiểm link nội bộ. Tách: nội bộ fail-closed, ngoài allowlist/retry.
-- **PROGRESS 376 dòng chứa nhật ký repo khác** (khung cũ). Phiên sau nạp hết context. ≤ 8 KB, 4 mục, lịch sử sang CHANGELOG.
+- **PROGRESS 376 dòng chứa nhật ký repo khác** (khung cũ). Phiên sau nạp hết context. ≤ 8 800 ký tự, 4 mục, lịch sử sang CHANGELOG.
 - **Xoá số liệu sai để "cho sạch".** Mất bằng chứng đã sai ở đâu. Đính chính có ngày.
 
 ## Cổng tự động

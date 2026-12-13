@@ -22,15 +22,17 @@ Giao thức đầy đủ: `<FW>/11-autonomous-loop/README.md`; file này là che
 
 ## Pha 2 — vòng lặp có bằng chứng (G5–G6)
 
+Task có giao diện: dùng `/ui-design` theo brief và phạm vi đã chốt; nạp đúng module cần, thực thi rồi `/ui-verify`. Đây là cách làm trong task, không thêm một vòng review mặc định hoặc thay Gate.
+
 4. `<XT> loop init --plan docs/autopilot/PLAN.md --blueprint BLUEPRINT.md --single-session [--hours <H>]` (exit 2 "đang có vòng" → `<XT> loop attach`, không tự `--force`).
 5. Mỗi vòng: `<XT> loop status --json` → làm đúng `task` theo `topology` (thiếu=`self`; `review`: `reviewer-alt` rà trước PR; `audit`: `/audit` — harden: cả hai dồn về cổng ký; `parallel`: giao `executor` — `LOOP-ORCH-024`); `milestone_done` → làm tiếp (audit cuối đợt/cổng ký, D-500) → Gate chạy **y nguyên** qua `<XT> loop record --task T-NNN [--executor <agent>] -- '<Gate>'` → exit 0: máy tự tick `[x]`, commit nhỏ; exit ≠ 0: sửa — lần 2 cùng lỗi → đổi cách (D-NNN), máy chuyển cấp sau 2 lần đỏ, BLOCKED sau 3. Không nới cổng.
-6. Một luồng dùng thử (UI/API/dữ liệu/test) → một PR: `PROGRESS.md` (≤ 8 KB) vào commit cuối → đẩy một lần, mở PR → `<XT> pr next --pr <N>` → làm đúng `do` (theo chính sách nhánh đích, ADR-0079) → `<XT> merge-watch --pr <N>` nền, làm lát kế ngay; PR đổi → lại `pr next`. Push thêm: gói sửa vào **một** commit.
+6. Một luồng dùng thử (UI/API/dữ liệu/test) → một PR: `PROGRESS.md` (≤ 8 800 ký tự) vào commit cuối → đẩy một lần, mở PR nháp (`gh pr create --draft`; chỉ PR số nhỏ nhất cùng nhánh đích `gh pr ready`; PR đáy chưa merge thì không mở PR lát kế — `LOOP-STOP-031`) → `<XT> pr next --pr <N>` → làm đúng `do` (theo chính sách nhánh đích, ADR-0079) → `<XT> merge-watch --pr <N>` nền, làm lát kế ngay; PR đổi → lại `pr next`. Push thêm: gói sửa vào **một** commit.
 7. Blueprint: tick `[x]` mục task vừa chứng minh kèm `— Kiểm: `<lệnh>`` chạy lại được (không có lệnh: `— Bằng chứng: <file|URL>`); `[~] — Không áp dụng: <điều kiện>`; MUST muốn miễn → `loop defer`. MUST mở không chặn `done` ở build (đợt kế/`/complete`).
 8. Việc cần người (AGENTS.md §Điểm dừng): `<XT> loop defer --task <ID> --reason "…"` rồi làm tiếp; mọi việc còn lại phụ thuộc → `<XT> loop block --reason "…"`. Việc production: `<XT> grant-check <nhóm> khoá=giá trị` exit 0 mới làm.
 9. ≥ 80 % trần vòng/giờ/tiền → Bàn giao vào PROGRESS, commit + push.
 
 ## Kết thúc đợt → audit → đợt kế (không dừng — ADR-0047)
 
-- Stop hook quyết: `continue`/`verify` → làm theo lý do nó in; `blocked`/`budget` → dừng, báo lý do + bước kế, không khai "xong".
+- Stop hook quyết: `continue`/`verify` → làm theo lý do nó in; `blocked`/`budget` → dừng, báo lý do + bước kế, không khai "xong". Chờ việc nền sẽ báo về (`merge-watch`/subagent chạy nền) → `<XT> loop wait --reason … [--pid N]` rồi dừng; không có việc nền báo về thì đừng khai (ADR-0120).
 - `done`/`done-pending-human` → `<XT> loop stats`, báo cáo ≤ 20 dòng, gọi `<XT> loop next-step --prs <JSON pr next của đợt>`. `pr` → bước 6; `stage-submit` → trình MVP ngay; `audit` → `/audit delta` (lần đầu `full`); `replan` → PLAN đợt kế từ 🔴/🟠 + MUST mở (chép nguyên dòng task chờ người), tự duyệt, `loop init` → bước 5; `verify` → `loop verify --all`; `blocked`/`budget` → dừng, báo; `ready-for-complete` → `feedback collect`, đề xuất `/complete`, dừng.
 - `stage-submit` → trình, gọi lại `loop next-step`; smoke đỏ → `replan`. `stage-approve` → đối chiếu tiêu chí MVP trong PLAN, duyệt hoặc mở lại theo `reason`. `stage-reopen` → mở lại, tiếp tục giai đoạn 1. `wait-approval` → báo người, dừng.

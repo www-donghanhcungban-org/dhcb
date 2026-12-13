@@ -15,7 +15,7 @@ Giao thức vòng lặp: `<FW>/11-autonomous-loop/README.md`; audit: `/audit` (`
 
 ## Bước 1 — vào pha harden (một PR)
 
-Còn `build` → PR đặt `delivery_phase: harden`, `compose --scale` đích (ADR-0081), khoá sàn M/L (`format_check`, `coverage`, kiểm kiểu, `e2e` — `<XT> floor` liệt kê) và `attack`/`perf` (ADR-0042; chưa có công cụ → để rỗng kèm lý do) trong `xt.yaml`. PR đụng `xt.yaml` luôn tính harden (D-137). `pr next` áp chính sách của nhánh đích theo `LOOP-STOP-022` và ADR-0079. Sau merge chạy lại `<XT> doctor`: khung cũ → nâng (`install.py`) trước bước 3.
+Còn `build` → PR nháp (`--draft`, `LOOP-STOP-031`) đặt `delivery_phase: harden`, `compose --scale` đích (ADR-0081), khoá sàn M/L (`format_check`, `coverage`, kiểm kiểu, `e2e` — `<XT> floor` liệt kê) và `attack`/`perf` (ADR-0042; chưa có công cụ → để rỗng kèm lý do) trong `xt.yaml`. PR đụng `xt.yaml` luôn tính harden (D-137). `pr next` áp chính sách của nhánh đích theo `LOOP-STOP-022` và ADR-0079. Sau merge chạy lại `<XT> doctor`: khung cũ → nâng (`install.py`) trước bước 3.
 
 ## Bước 2 — sổ việc
 
@@ -27,14 +27,14 @@ Có `docs/ops/AUDIT-STATUS.md` → dùng sổ đang có, **không audit lại**;
 
 ## Bước 4 — vét việc (vòng lặp luật harden)
 
-`<XT> loop init --plan docs/autopilot/PLAN-harden-<ngày>.md --blueprint BLUEPRINT.md --single-session [--hours <H>]`, rồi mỗi vòng như `/autopilot` bước 5–6. Mỗi PR gom một sửa đổi hoàn chỉnh kèm test. Tách khi có thể nghiệm thu riêng; đẩy theo `/gate` bước 4; `merge-watch` nền rồi **làm task độc lập kế ngay**. **Không audit, không gọi reviewer ở nhịp này** (`milestone_audit: signoff`, `topo: review`/`audit`: dồn về bước 5); reviewer chỉ khi `<XT> pr next` trả `review` (nhánh đích `merge_review: required`) — ghi `<XT> pr reviewed` như máy in (không kết luận → `--inconclusive`); `debt` → 🔴 sửa, 🟠/🟢 nợ (ADR-0062). Việc cần người → `loop defer`.
+`<XT> loop init --plan docs/autopilot/PLAN-harden-<ngày>.md --blueprint BLUEPRINT.md --single-session [--hours <H>]`, rồi mỗi vòng như `/autopilot` bước 5–6. Mỗi PR (nháp, `LOOP-STOP-031`) gom một sửa đổi hoàn chỉnh kèm test. Tách khi có thể nghiệm thu riêng; đẩy theo `/gate` bước 4; `merge-watch` nền rồi **làm task độc lập kế ngay**. **Không audit, không gọi reviewer ở nhịp này** (`milestone_audit: signoff`, `topo: review`/`audit`: dồn về bước 5); reviewer chỉ khi `<XT> pr next` trả `review` (nhánh đích `merge_review: required`, hoặc PR chạm lớp tác động tức thì — hook, workflow, ruleset, khoá chính sách: một lượt rà ở head trước merge, ADR-0095) — ghi `<XT> pr reviewed` như máy in (không kết luận → `--inconclusive`); `debt` → 🔴 sửa, 🟠/🟢 nợ (ADR-0062). Việc cần người → `loop defer`. **(a)** Tác giả tự rà diff của bản sửa ở head **trước merge**, kèm test; đây không phải trigger gọi reviewer độc lập. 🔴 sửa bằng commit trong chính PR. Nếu máy còn yêu cầu `review`, chọn một tuyến theo `/review`; nếu máy trả `debt`, làm đúng ADR-0062; không tự mở thêm lượt. Giữ ngoại lệ cắt bản, `review_identity` và `rethink` theo quyết định máy. **(b)** Phiên điều phối mở PR thì dòng sổ audit (`docs/ops/AUDIT-STATUS.md`, `đã sửa` ghi `#N`) và `tests/fixtures/autonomy/scope.json` đi **cùng PR sửa**. **(c)** Bản sửa cho "xanh giả/âm tính giả" của **bất kỳ** công cụ cổng hoặc hàng rào (guard, verify-render, check-links, static-check…) kèm bộ sinh biến thể quanh ca hoặc test theo thuộc tính, trước khi báo xong; lớp lỗi có ≥ 2 PR nối → lát kế đổi thiết kế sang **danh sách đóng** (D-611), không vá thêm ca.
 
 ## Bước 5 — cổng ký và phát hành (G7)
 
 Stop hook `done` (sau `<XT> loop verify --all`), PR của đợt đã merge →
 
 1. `/audit delta` từ SHA quét gần nhất (xác minh đối kháng 🔴/🟠).
-2. Nợ review (`review_debt`, ADR-0057) trả **theo lô trên diff tích luỹ** từ SHA đó, chia theo file/module, `reviewer-alt` chỉ đọc chạy song song (`LOOP-ORCH-005`); phát hiện có đường tái hiện → sổ. Lượt sau chỉ rà diff của bản sửa; "có từ trước" ngoài diff → sổ (sửa · `chấp nhận` có hạn + D-NNN · `bác bỏ`).
+2. Nợ review (`review_debt`, ADR-0057) trả **theo lô trên diff tích luỹ** từ SHA đó, chia theo file/module, `reviewer-alt` chỉ đọc chạy song song (`LOOP-ORCH-005`); phát hiện có đường tái hiện → sổ. Lượt sau chỉ rà diff của bản sửa, ở head PR trước merge (bước 4); "có từ trước" ngoài diff → sổ (sửa · `chấp nhận` có hạn + D-NNN · `bác bỏ`).
 3. `<XT> release-check --json > F` (F, gói: `$TMPDIR`) → `<XT> loop next-step --objective harden-to-signoff --prs … --release F`: `replan` (FAIL) → PLAN-harden kế, tự duyệt, `loop init` → bước 4; `blocked`/`budget` → dừng, báo; khác → theo `reason`, gọi lại; `signoff-package` → lưu gói (`--package` kiểm hiệu lực) → `GO-NO-GO.md` theo mẫu `<FW>/templates/GO-NO-GO.md` (máy điền phần máy; **người ký** dòng 20 — một lần, ADR-0048; `release_signoff: agent` → sau merge `<XT> release-sign --note …`, ADR-0074) trong PR lát cuối → có sổ giai đoạn: `<XT> stage submit --evidence "<bằng chứng>"` → `<XT> loop stats`, `<XT> feedback collect` → báo cáo ≤ 20 dòng: làm · bằng chứng · D-NNN · còn treo · đề xuất. Sau phát hành giữ `harden` (ADR-0037).
 
 ## Không bao giờ

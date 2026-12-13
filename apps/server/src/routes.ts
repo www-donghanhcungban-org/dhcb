@@ -16,7 +16,11 @@ import { captureServerException } from './api/_lib/sentry.js'
 import { runnerOriginsFromEnv } from './runnerHost.js'
 import { isAppError, ValidationError } from '@dhcb/core-errors/appError'
 import { copyWebResponseHeaders, forwardEventStream } from '@dhcb/core-http/nodeResponse'
-import { createMcpBodyErrorHandler, createRequestBodyErrorHandler } from './requestBodyErrors.js'
+import {
+  createMcpBodyErrorHandler,
+  createRequestBodyErrorHandler,
+  rejectDeepJson,
+} from './requestBodyErrors.js'
 
 import ttsHandler from '@dhcb/core-ai/tts'
 import aiHandler from '@dhcb/core-ai/ai'
@@ -261,16 +265,18 @@ export function registerApiRoutes(app: express.Express): void {
   // STT nhận audio base64 → body lớn hơn nhiều so với chat/tts. Đăng ký parser riêng
   // cho route này TRƯỚC parser JSON 64kb mặc định bên dưới (Express chạy middleware theo
   // thứ tự — nếu để parser 64kb chạy trước, body audio sẽ bị chặn 413 trước khi tới handler).
-  app.post('/api/stt', express.json({ limit: '10mb' }), wrapEdge(sttHandler))
+  // Cả 3 parser lớn đều quét hình dạng (độ sâu, số token, charset) trên buffer thô TRƯỚC JSON.parse
+  // (AUD-SEC-011). `inflate: false`: thân nén (gzip ~1000:1) lách ngân sách token vì chỉ tính cấu trúc,
+  // không tính byte, mà vẫn bắt máy chủ giải nén 10 MB + parse + stringify trước khi kiểm Origin.
+  // Không client nào của app gửi Content-Encoding; có gửi thì nhận 415.
+  const largeJson = (limit: string) =>
+    express.json({ limit, verify: rejectDeepJson, inflate: false })
+  app.post('/api/stt', largeJson('10mb'), wrapEdge(sttHandler))
   // /api/pronounce-assess cũng nhận audio base64 (câu ngắn ~30s, nhẹ hơn STT hội thoại tự do)
   // — cùng lý do cần parser riêng thay vì giới hạn 64kb mặc định.
-  app.post(
-    '/api/pronounce-assess',
-    express.json({ limit: '5mb' }),
-    wrapEdge(pronounceAssessHandler),
-  )
+  app.post('/api/pronounce-assess', largeJson('5mb'), wrapEdge(pronounceAssessHandler))
   // /api/vision-solve nhận image base64 từ camera/file upload
-  app.post('/api/vision-solve', express.json({ limit: '10mb' }), wrapEdge(visionSolveHandler))
+  app.post('/api/vision-solve', largeJson('10mb'), wrapEdge(visionSolveHandler))
 
   app.use(express.json({ limit: '64kb' }))
   // JSON hỏng gửi tới /api/mcp → lỗi JSON-RPC -32700 (AUD-CODE-004); lỗi khác rơi xuống bộ xử lý chung.

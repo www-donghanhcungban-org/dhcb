@@ -22,6 +22,7 @@ describe('thứ tự middleware trong server.ts', () => {
   const apiNotFound = indexOfOnce("app.all('/api/*splat'")
   const wellKnown404 = indexOfOnce("app.all('/.well-known/*splat'")
   const spaFallback = indexOfOnce("app.get('/{*splat}'")
+  const staticFiles = indexOfOnce('else serveAppStatic(req, res, next)')
 
   it('route API thật (gồm /api/mcp) đăng ký TRƯỚC 404 chung của /api/*', () => {
     expect(apiRoutes).toBeLessThan(apiNotFound)
@@ -30,6 +31,12 @@ describe('thứ tự middleware trong server.ts', () => {
   it('khám phá cho tác tử đăng ký TRƯỚC 404 `.well-known` và SPA fallback', () => {
     expect(discovery).toBeLessThan(wellKnown404)
     expect(discovery).toBeLessThan(spaFallback)
+  })
+
+  // AUD-TEST-004: `GET /` + `Accept: text/markdown` phải tới discovery; nếu static đứng trước thì
+  // nhận index.html và trang chủ mất header `Link` (server.ts: "PHẢI đứng TRƯỚC static").
+  it('khám phá cho tác tử đăng ký TRƯỚC middleware file tĩnh', () => {
+    expect(discovery).toBeLessThan(staticFiles)
   })
 
   it('404 `.well-known` đứng TRƯỚC SPA fallback (không trả HTML cho đường dẫn lạ)', () => {
