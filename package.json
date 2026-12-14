@@ -128,6 +128,7 @@
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-router-dom": "^7.18.7",
+    "robots-parser": "^3.1.2",
     "sql.js": "^1.17.0",
     "ts-fsrs": "^6.0.1",
     "typescript": "~6.0.3",
