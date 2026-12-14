@@ -31,7 +31,7 @@
   fingerprint ed25519 thì báo `host key fingerprint mismatch`. Đổi VPS
   hoặc cài lại SSH server ⇒ cập nhật secret này.
 
-#### Trỏ deploy tự động sang VPS khác (vd máy Oracle `ubuntu`)
+#### Trỏ deploy tự động sang VPS khác (vd máy Oracle Linux, user `opc`)
 
 Workflow không gắn cứng máy đích: **secrets** quyết định máy, **variables** quyết định cổng và
 thư mục. Không đặt variables thì dùng mặc định cũ (cổng 22, `/var/www/dhcb`).
@@ -39,7 +39,7 @@ thư mục. Không đặt variables thì dùng mặc định cũ (cổng 22, `/v
 | Nơi cấu hình        | Tên                   | Giá trị với máy Oracle                                                                                |
 | ------------------- | --------------------- | ----------------------------------------------------------------------------------------------------- |
 | Secret              | `VPS_HOST`            | IP/tên miền máy mới (nên là IP dành riêng)                                                            |
-| Secret              | `VPS_USER`            | `ubuntu` (không phải `root`)                                                                          |
+| Secret              | `VPS_USER`            | `opc` (Oracle Linux; ảnh Ubuntu của Oracle dùng `ubuntu`). Không dùng `root`                          |
 | Secret              | `VPS_SSH_KEY`         | khoá riêng **chỉ dành cho deploy**, công khai của nó nằm trong `~/.ssh/authorized_keys` của user trên |
 | Secret              | `VPS_SSH_FINGERPRINT` | chạy TRÊN máy mới: `ssh-keygen -l -f /etc/ssh/ssh_host_ecdsa_key.pub \| cut -d ' ' -f2`               |
 | Variable (tuỳ chọn) | `VPS_PORT`            | cổng SSH nếu khác 22                                                                                  |
@@ -50,9 +50,9 @@ thư mục. Không đặt variables thì dùng mặc định cũ (cổng 22, `/v
 1. Đã dựng xong theo `docs/runbook-dung-vps-moi-tu-dau.md`: Node >= 24 ở `/usr/bin/node`
    (khớp `interpreter` trong `ecosystem.config.cjs`), PM2, PostgreSQL, Redis, nginx, `.env`.
 2. User deploy **sở hữu** thư mục ứng dụng và là user chạy PM2:
-   `sudo mkdir -p /var/www/dhcb && sudo chown -R ubuntu:ubuntu /var/www/dhcb`; repo đã `git clone`
+   `sudo mkdir -p /var/www/dhcb && sudo chown -R "$USER": /var/www/dhcb`; repo đã `git clone`
    sẵn ở đó (workflow chỉ `fetch` + `reset`, không clone).
-3. Cổng SSH mở cho runner GitHub: **cả** Security List/NSG của VCN **và** `iptables`/`ufw` trong
+3. Cổng SSH mở cho runner GitHub: **cả** Security List/NSG của VCN **và** firewall trong máy (`firewalld` trên Oracle Linux: `sudo firewall-cmd --list-services` phải có `ssh`; `iptables`/`ufw` trên Ubuntu)
    máy. Dải IP runner đổi liên tục nên không giới hạn theo IP được: giữ `PasswordAuthentication no`
    và `fail2ban`. Log lỗi `dial tcp ...:22: i/o timeout` nghĩa là chặn ở tầng mạng/firewall, không
    phải do khoá hay workflow.
