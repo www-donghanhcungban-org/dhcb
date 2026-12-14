@@ -57,11 +57,15 @@ jobs:
           key: ${{ secrets.VPS_SSH_KEY }}
           # Host key SHA256 của VPS — sai/khác là từ chối kết nối trước khi gửi env/lệnh.
           fingerprint: ${{ secrets.VPS_SSH_FINGERPRINT }}
-          envs: GITHUB_TOKEN,GITHUB_REPOSITORY
+          # Cổng SSH và thư mục ứng dụng đọc từ Repository *variables* (không phải secret) để đổi
+          # VPS (vd sang máy Oracle, user `opc`) mà không phải sửa workflow. Không đặt = giá trị
+          # cũ: cổng 22, thư mục /var/www/dhcb.
+          port: ${{ vars.VPS_PORT || '22' }}
+          envs: GITHUB_TOKEN,GITHUB_REPOSITORY,VPS_APP_DIR
           command_timeout: 30m
           script: |
             set -e
-            cd /var/www/dhcb
+            cd "${VPS_APP_DIR:-/var/www/dhcb}"
             if [ -n "${GITHUB_TOKEN}" ]; then
               git fetch "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" main --prune --tags
               git checkout -f -B main FETCH_HEAD
@@ -71,3 +75,4 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
+          VPS_APP_DIR: ${{ vars.VPS_APP_DIR || '/var/www/dhcb' }}
