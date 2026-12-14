@@ -30,8 +30,8 @@ Chủ dự án chủ động cho phép riêng cho hướng dẫn này. Giữ an 
 6. **Tiết kiệm:** nội dung nguồn y hệt thì giữ bản cũ 14 ngày; nguồn đổi chỉ viết lại khi bản cũ ≥ 3 ngày.
    Ước tính tối đa vài chục xu Mỹ mỗi ngày cho 16 chương trình.
 7. **Cô lập lỗi:** viết hướng dẫn chạy sau lượt quét, lỗi một ưu đãi chỉ bỏ ưu đãi đó, không bao giờ làm hỏng
-   danh sách ưu đãi. Khóa riêng `guides.lock` (tự giải phóng khi mồ côi quá 45 phút) nên khởi động lại giữa
-   chừng thì viết tiếp phần còn thiếu, không cần đợi ngày mai.
+   danh sách ưu đãi. Khóa riêng theo cửa sổ 45 phút (`guides-<n>.lock`, tạo nguyên tử bằng cờ `wx`, không
+   có bước kiểm tra rồi ghi đè) nên khởi động lại giữa chừng thì viết tiếp phần còn thiếu, không cần đợi ngày mai.
 8. **Giao diện:** route lazy `/uu-dai/:id` (công khai), nút "Hướng dẫn đăng ký" trên từng thẻ; trạng thái
    tải, lỗi kèm thử lại, "đang chuẩn bị", "ưu đãi không còn". Ghi rõ do AI tóm tắt ngày nào và phải đối chiếu
    trang chính thức. Vùng chạm ≥ 44 px, `lang="vi"` cho nội dung, tương phản theo token DHCB.

@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { mkdir, readFile, rename, stat, unlink, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, readFile, rename, unlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
   currentOffers,
@@ -68,23 +68,27 @@ export async function publishGuides(dir: string, guides: Guide[]) {
   await writeFile(tmp, JSON.stringify(guidesSchema.parse(guides)), { mode: 0o600 })
   await rename(tmp, join(dir, 'guides.json'))
 }
-// Khoá viết hướng dẫn: khác khoá theo ngày của lượt quét — tiến trình bị kill giữa chừng (deploy,
-// reload PM2) để lại khoá, nên khoá quá `staleMs` được coi là mồ côi và giành lại, thay vì chặn
-// cả ngày như khoá quét.
-export async function claimGuides(dir: string, now = Date.now(), staleMs = 45 * 60000) {
+// Khoá viết hướng dẫn theo CỬA SỔ 45 phút: tên tệp mang số cửa sổ (`guides-<n>.lock`) và chỉ được tạo
+// bằng cờ `wx` (nguyên tử), nên KHÔNG có bước "kiểm tra tuổi rồi ghi đè" (TOCTOU — CodeQL
+// js/file-system-race). Tiến trình bị kill giữa chừng (deploy, reload PM2) để lại khoá thì nó tự hết
+// hiệu lực khi sang cửa sổ sau; khoá của cửa sổ cũ bị xoá theo TÊN (không cần đọc trạng thái).
+// Trả về số cửa sổ để nhả đúng khoá, hoặc null nếu cửa sổ này đã có tiến trình khác giữ.
+export const guideWindowMs = 45 * 60000
+export async function claimGuides(dir: string, now = Date.now()) {
   await mkdir(dir, { recursive: true, mode: 0o700 })
-  const file = join(dir, 'guides.lock')
-  try {
-    await writeFile(file, String(now), { flag: 'wx' })
-    return true
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error
+  const window = Math.floor(now / guideWindowMs)
+  for (const name of await readdir(dir)) {
+    const old = /^guides-(\d+)\.lock$/.exec(name)
+    if (old && Number(old[1]) < window) await unlink(join(dir, name)).catch(() => undefined)
   }
-  const age = now - (await stat(file)).mtimeMs
-  if (age < staleMs) return false
-  await writeFile(file, String(now))
-  return true
+  try {
+    await writeFile(join(dir, 'guides-' + window + '.lock'), '', { flag: 'wx' })
+    return window
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'EEXIST') return null
+    throw error
+  }
 }
-export async function releaseGuides(dir: string) {
-  await unlink(join(dir, 'guides.lock')).catch(() => undefined)
+export async function releaseGuides(dir: string, window: number) {
+  await unlink(join(dir, 'guides-' + window + '.lock')).catch(() => undefined)
 }

@@ -52,12 +52,14 @@ export async function guideDay(
 ) {
   try {
     const offers = await readOffers(dir)
-    if (!key.trim() || !offers.length || !(await claimGuides(dir))) return
+    if (!key.trim() || !offers.length) return
+    const window = await claimGuides(dir)
+    if (window === null) return
     try {
       const result = await buildGuides(offers, dir, key, vnDateStr(), request, write)
       console.info('[offers] guides', result)
     } finally {
-      await releaseGuides(dir)
+      await releaseGuides(dir, window)
     }
   } catch {
     console.warn('[offers] Viết hướng dẫn thất bại')

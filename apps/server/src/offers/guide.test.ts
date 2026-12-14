@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { mkdtemp, rm, utimes, writeFile } from 'node:fs/promises'
+import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, it, expect, vi } from 'vitest'
@@ -17,7 +17,14 @@ import {
   writeGuide,
 } from './guide.js'
 import { guideDay } from './job.js'
-import { claimGuides, publish, publishGuides, readGuides, releaseGuides } from './store.js'
+import {
+  claimGuides,
+  guideWindowMs,
+  publish,
+  publishGuides,
+  readGuides,
+  releaseGuides,
+} from './store.js'
 
 const now = new Date('2026-12-14T02:00:00Z')
 const offer = (id: Program): Offer => ({
@@ -256,15 +263,23 @@ describe('Điều phối từng ưu đãi', () => {
 })
 
 describe('Khoá viết hướng dẫn và giai đoạn hằng ngày', () => {
-  it('khoá còn mới thì chặn, khoá mồ côi (quá hạn) thì giành lại được', async () => {
+  it('mỗi cửa sổ 45 phút chỉ một người giữ khoá; sang cửa sổ sau thì khoá cũ tự hết và bị dọn', async () => {
     dir = await mkdtemp(join(tmpdir(), 'offers-'))
-    expect(await claimGuides(dir, Date.now())).toBe(true)
-    expect(await claimGuides(dir, Date.now())).toBe(false)
-    const old = new Date(Date.now() - 3 * 3600000)
-    await utimes(join(dir, 'guides.lock'), old, old)
-    expect(await claimGuides(dir, Date.now())).toBe(true)
-    await releaseGuides(dir)
-    expect(await claimGuides(dir, Date.now())).toBe(true)
+    const t0 = 100 * guideWindowMs + 1000
+    const first = await claimGuides(dir, t0)
+    expect(first).toBe(100)
+    expect(await claimGuides(dir, t0 + 60000)).toBeNull()
+    expect(await claimGuides(dir, t0 + guideWindowMs - 2000)).toBeNull()
+    // Hai tiến trình tranh nhau cùng lúc: đúng một bên thắng.
+    const racers = await Promise.all([
+      claimGuides(dir, t0 + guideWindowMs),
+      claimGuides(dir, t0 + guideWindowMs),
+    ])
+    expect(racers.filter((r) => r === 101)).toHaveLength(1)
+    expect(racers.filter((r) => r === null)).toHaveLength(1)
+    expect(await readdir(dir)).toEqual(['guides-101.lock'])
+    await releaseGuides(dir, 101)
+    expect(await claimGuides(dir, t0 + guideWindowMs)).toBe(101)
   })
 
   it('guideDay không bao giờ ném lỗi và luôn nhả khoá', async () => {
@@ -274,7 +289,7 @@ describe('Khoá viết hướng dẫn và giai đoạn hằng ngày', () => {
     await expect(
       guideDay('k', dir, site({ 'https://www.cloudflare.com/startups/': 'x' }), write),
     ).resolves.toBeUndefined()
-    expect(await claimGuides(dir, Date.now())).toBe(true)
+    expect(await claimGuides(dir)).not.toBeNull()
   })
 
   it('không có khoá API hoặc không có ưu đãi thì không làm gì', async () => {
