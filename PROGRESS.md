@@ -13,7 +13,7 @@ Nhật ký: `docs/changelog/` (`npm run changelog`); nợ đã đóng: `docs/leg
 
 - **[2026-12-14] Bạn Đồng Hành** — [0725](docs/changelog/0725-2026-12-14-chan-dung-dong-hanh.md) thiết kế lại chân dung và bộ chọn chế độ.
 
-- **[2026-12-14] Ưu đãi công nghệ** — đã merge đặc tả #1551, [S2](docs/goals/2026-12-14-uu-dai.md) tự xác minh bằng Haiku, chờ CI.
+- **[2026-12-14] Ưu đãi công nghệ** — đã chạy production (#1552, #1556: 13 ưu đãi thật); [S3](docs/goals/2026-12-14-uu-dai.md) hướng dẫn đăng ký tiếng Việt bằng Sonnet medium: [0728](docs/changelog/0728-2026-12-14-huong-dan-dang-ky-uu-dai.md), chờ CI.
 
 - **[2026-12-05] Khám phá cho tác tử AI** — đã merge #1524 (`0709`); việc tay: quét lại isitagentready.com, DNS-AID (rủi ro DNSSEC): `docs/ops/dns-aid.md`.
 - **[2026-12-05] Pha HARDEN** — audit delta (#1526), đợt sửa 1–4 (#1527, #1529–#1531, `0712`–`0715`), delta 2 (#1537, #1538, `0716`–`0719`); còn 2 🟠; NO-GO chờ chủ dự án: `BLUEPRINT.md`, AUD-SEC-005, AUD-HAR-003, gỡ ask `gh pr merge`

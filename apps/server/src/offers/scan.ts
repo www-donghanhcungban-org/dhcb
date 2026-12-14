@@ -10,7 +10,7 @@ import {
 import { parseAnthropicUsage, recordAiTokenUsage } from '@dhcb/core-ai/aiTokenUsage'
 import { obj, str, strEnum, arr } from '@dhcb/core-ai/jsonSchema'
 
-const agent = 'DHCBOffers'
+export const agent = 'DHCBOffers'
 // Trang như cloud.google.com nặng ~2 MB: 10 giây (gồm cả thời gian đọc thân) từng làm lượt quét
 // rớt nguồn đó một cách ngẫu nhiên, nên 25 giây + thử lại một lần.
 const downloadTimeoutMs = 25000
@@ -18,14 +18,14 @@ const downloadTimeoutMs = 25000
 // trần cũ 2 MiB nên hai nguồn đó luôn bị bỏ. Vẫn là trần cứng để một máy chủ lạ không đẩy được thân
 // khổng lồ vào bộ nhớ.
 const maxBytes = 4 * 1024 * 1024
-async function twice<T>(run: () => Promise<T>) {
+export async function twice<T>(run: () => Promise<T>) {
   try {
     return await run()
   } catch {
     return run()
   }
 }
-async function download(url: string, robots: boolean, request: typeof fetch) {
+export async function download(url: string, robots: boolean, request: typeof fetch) {
   const res = await request(url, {
     redirect: 'error',
     signal: AbortSignal.timeout(downloadTimeoutMs),
@@ -66,14 +66,19 @@ const closed =
 const windowSize = 1200
 const windowBefore = 380
 const maxWindows = 3
-export function excerpt(id: Program, html: string) {
+// Chữ đọc được của trang: bỏ mã, menu, chân trang; gộp khoảng trắng. Dùng chung cho lượt quét
+// ưu đãi (excerpt) và bộ viết hướng dẫn đăng ký.
+export function readableText(html: string) {
   const { document } = parseHTML(html)
   document
     .querySelectorAll('script,style,noscript,svg,nav,footer,header,template,[hidden]')
     .forEach((el) => el.remove())
   const root = document.querySelector('main') ?? document.body
   root.querySelectorAll('p,li,br,h1,h2,h3,h4,div').forEach((el) => el.after(' '))
-  const text = root.textContent.replace(/\s+/g, ' ').trim()
+  return root.textContent.replace(/\s+/g, ' ').trim()
+}
+export function excerpt(id: Program, html: string) {
+  const text = readableText(html)
   const lower = text.toLowerCase()
   const signal = programs[id].signal.toLowerCase()
   const windows: string[] = []

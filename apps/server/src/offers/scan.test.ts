@@ -241,6 +241,8 @@ describe('Xác minh ưu đãi', () => {
             )
       expect((await collect(big(2_250_000))).get('cf')).toContain('$10k')
       expect((await collect(big(4 * 1024 * 1024 + 10))).has('cf')).toBe(false)
-    })
+      // Test nặng cố ý (16 nguồn × trang vài MB, hai lần): dưới coverage trên CI chạy sát trần 5 giây
+      // mặc định của vitest và từng hết giờ (PR #1557) nên đặt trần riêng, không đụng assertion nào.
+    }, 30_000)
   })
 })

@@ -44,6 +44,7 @@ const OfflineSyncIndicator = lazy(() => import('./components/OfflineSyncIndicato
 // Dùng lazyWithRetry thay cho React.lazy: tự tải lại 1 lần khi chunk lỗi
 // ── 1. Core Platform & Shared Pages (Nền tảng dùng chung)
 const Offers = lazyWithRetry(() => import('./pages/core/Offers'))
+const OfferGuide = lazyWithRetry(() => import('./pages/core/OfferGuide'))
 const Login = lazyWithRetry(() => import('./pages/core/Login'))
 const Landing = lazyWithRetry(() => import('./pages/core/Landing'))
 const LandingEn = lazyWithRetry(() => import('./pages/core/LandingEn'))
@@ -477,6 +478,7 @@ export default function App() {
                         }
                       />
                       <Route path="/uu-dai" element={<Offers />} />
+                      <Route path="/uu-dai/:id" element={<OfferGuide />} />
                       {/* Trang "Ghi chú" — trụ duy nhất còn lại của nhóm domain cũ. */}
                       <Route
                         path="/ghi-chu"
