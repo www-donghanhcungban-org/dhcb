@@ -10,6 +10,13 @@
 // Cờ:   --force   Tạo lại + ghi đè audio đã có sẵn trong cache.
 //       --limit=N Chỉ seed N câu đầu tiên (debug nhanh).
 //
+// CHỐNG 429 (đo thật 2026-12-14, key gói miễn phí): hạn mức THẬT là 100 lệnh/NGÀY cho MỖI model
+// (`GenerateRequestsPerDayPerProjectPerModel`, hồi ~08:00 UTC = nửa đêm giờ Thái Bình Dương) + giới hạn
+// theo phút (~10 lệnh dồn dập là dính). Nghỉ vài phút KHÔNG cứu được 429 theo ngày. Nên:
+//   --max-calls=N  (hoặc SEED_MAX_CALLS=N) Tối đa N lệnh gọi API thật mỗi lần chạy rồi dừng sạch; đặt
+//                  dưới 100 (vd 95) và chạy 1 lần/ngày SAU giờ hồi. Câu cache HIT không tính.
+//   SEED_MIN_INTERVAL_MS=7000  Giãn nhịp tối thiểu giữa 2 lệnh gọi (mặc định 7 s ≈ 8 lệnh/phút).
+//   429 THEO NGÀY → dừng NGAY (không nghỉ/thử lại, không tốn thêm lệnh) và in thời gian Google báo hồi.
 // Giới hạn tốc độ gọi API (đúc kết từ lần chạy thật 2026-08-06 trên VPS — gói Gemini API
 // FREE báo lỗi 429 RESOURCE_EXHAUSTED chỉ sau ĐÚNG 4 lệnh gọi liên tiếp; Google không công bố
 // số RPM chính xác cho model TTS preview, số liệu quan sát được là nguồn đáng tin nhất hiện
@@ -41,10 +48,12 @@ import { encryptAudio } from '@dhcb/core-ai/ttsCrypto'
 import { saveAudio } from '@dhcb/core-ai/fileStorage'
 import {
   generateAudioFromGemini,
+  GeminiTtsHttpError,
   isValidGeminiVoice,
   type GeminiVoiceId,
 } from '@dhcb/core-ai/geminiTts'
 import { getPgPool } from '@dhcb/core-db/pgPool'
+import { CallPacer, formatWait, parseMaxCalls } from './lib/seedQuotaGuard.ts'
 import { STORY_KIND_VOICE } from '../apps/dhcb/src/lib/stories.ts'
 import type { StoryKind } from '../apps/dhcb/src/data/stories/index.ts'
 
@@ -58,6 +67,19 @@ const LIMIT = limitArg ? Number(limitArg.split('=')[1]) : Infinity
 const BASE_URL = process.env.BASE_URL || ''
 const BATCH_SIZE = Number(process.env.SEED_BATCH_SIZE) || 3
 const BATCH_PAUSE_MS = Number(process.env.SEED_BATCH_PAUSE_MS) || 61_000
+const MIN_INTERVAL_MS = Number(process.env.SEED_MIN_INTERVAL_MS ?? 7000)
+if (!Number.isFinite(MIN_INTERVAL_MS) || MIN_INTERVAL_MS < 0) {
+  console.error('❌ SEED_MIN_INTERVAL_MS không hợp lệ (cần số ≥ 0, đơn vị ms)')
+  process.exit(1)
+}
+const maxCallsArg = args.find((a) => a.startsWith('--max-calls='))?.split('=')[1]
+let MAX_CALLS: number
+try {
+  MAX_CALLS = parseMaxCalls(maxCallsArg ?? process.env.SEED_MAX_CALLS)
+} catch (err) {
+  console.error(`❌ ${err instanceof Error ? err.message : String(err)}`)
+  process.exit(1)
+}
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms))
@@ -148,6 +170,9 @@ async function main(): Promise<void> {
   let error = 0
   let callsSinceLastPause = 0
   let consecutiveQuotaFails = 0
+  let apiCalls = 0 // lệnh gọi API THẬT đã gửi (kể cả lệnh bị lỗi) — so với MAX_CALLS
+  const pacer = new CallPacer(MIN_INTERVAL_MS)
+  let stoppedPerDay = false
 
   const isQuotaError = (err: unknown): boolean =>
     /\(429\)|RESOURCE_EXHAUSTED|quota/i.test(err instanceof Error ? err.message : String(err))
@@ -175,18 +200,43 @@ async function main(): Promise<void> {
 
       // Gọi Gemini — tự thử lại 1 lần nếu gặp 429 GIỮA lô (chưa tới ngưỡng nghỉ theo lịch),
       // để không mất câu này chỉ vì lệch nhịp vài trăm ms so với cửa sổ RPM thật của Google.
+      // Hết trần số lệnh của lần chạy này → dừng sạch TRƯỚC khi gửi thêm lệnh (không tốn quota thừa).
+      if (apiCalls >= MAX_CALLS) {
+        console.log(
+          `\n🧮 Đã gửi ${apiCalls}/${MAX_CALLS} lệnh (trần --max-calls) — dừng sạch. ` +
+            `Chạy lại sau (mỗi ngày một lần) để seed tiếp.`,
+        )
+        break
+      }
       let audioBuffer: ArrayBuffer
       try {
+        await pacer.beforeCall()
+        apiCalls++
         audioBuffer = await generateAudioFromGemini(text, voice)
         callsSinceLastPause++
       } catch (err) {
         callsSinceLastPause++
         if (!isQuotaError(err)) throw err
+        // 429 THEO NGÀY: thử lại trong ngày chắc chắn vẫn 429 → dừng ngay, báo giờ hồi.
+        if (err instanceof GeminiTtsHttpError && err.perDayQuota) {
+          const when =
+            err.retryAfterSec === null
+              ? 'thường hồi lúc ~08:00 UTC (nửa đêm giờ Thái Bình Dương)'
+              : `Google báo hồi sau ${formatWait(err.retryAfterSec)}`
+          console.log(
+            `\n🛑 Hết hạn mức THEO NGÀY của model — dừng ngay, không thử lại (vô ích). ${when}. ` +
+              `Đã seed ${ok} câu mới (${skip} câu cũ đã có sẵn).`,
+          )
+          stoppedPerDay = true
+          break
+        }
         process.stdout.write(
           `\n⏸️  429 giữa lô — nghỉ ${Math.round(BATCH_PAUSE_MS / 1000)}s rồi thử lại câu này...\n`,
         )
         await sleep(BATCH_PAUSE_MS)
         callsSinceLastPause = 0
+        await pacer.beforeCall()
+        apiCalls++
         audioBuffer = await generateAudioFromGemini(text, voice)
         callsSinceLastPause++
       }
@@ -239,7 +289,8 @@ async function main(): Promise<void> {
 
   console.log(`\n\n✅ Xong — tạo mới ${ok}, đã có sẵn ${skip}, lỗi ${error}.`)
   await pool.end()
-  process.exit(error > 0 ? 1 : 0)
+  // Dừng vì hết hạn mức ngày là chuyện BÌNH THƯỜNG của gói miễn phí, không phải lỗi → thoát 0.
+  process.exit(error > 0 && !stoppedPerDay ? 1 : 0)
 }
 
 main().catch((err) => {

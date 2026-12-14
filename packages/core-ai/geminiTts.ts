@@ -12,6 +12,7 @@
 // định kèm 1 câu chỉ dẫn phong cách cố định (xem GEMINI_STORY_VOICES) — không phải giọng
 // chọn tự do như Chirp3-HD/ElevenLabs.
 
+import { z } from 'zod'
 import { fetchWithTimeout } from '@dhcb/core-http/fetchTimeout'
 
 const TTS_TIMEOUT_MS = 30_000
@@ -158,6 +159,66 @@ function pcmToWav(
   return buffer
 }
 
+// Lỗi HTTP của Gemini TTS, kèm thông tin để người gọi (script seed) quyết định CHỜ hay DỪNG:
+// 429 có hai loại rất khác nhau — theo PHÚT (chờ vài chục giây là hết) và theo NGÀY (gói miễn phí:
+// 100 lệnh/ngày/model, `GenerateRequestsPerDayPerProjectPerModel`; chờ phút vô ích, phải đợi tới lúc
+// hồi). Google báo loại nào trong `error.details` (QuotaFailure.quotaId) và thời gian chờ trong
+// `RetryInfo.retryDelay` (vd "67515s"). `message` giữ nguyên định dạng cũ để mã/test cũ không vỡ.
+export class GeminiTtsHttpError extends Error {
+  constructor(
+    readonly status: number,
+    detail: string,
+    /** true = đã hết hạn mức THEO NGÀY: thử lại trong ngày chắc chắn vẫn 429. */
+    readonly perDayQuota: boolean,
+    /** Số giây Google yêu cầu chờ (RetryInfo.retryDelay); null nếu không báo. */
+    readonly retryAfterSec: number | null,
+  ) {
+    super(`Gemini TTS lỗi (${status}): ${detail.slice(0, 200)}`)
+    this.name = 'GeminiTtsHttpError'
+  }
+}
+
+// Phần dùng được của thân lỗi Google (dữ liệu từ ngoài → validate bằng Zod, sai hình dạng thì bỏ qua).
+const googleErrorBodySchema = z.object({
+  error: z
+    .object({
+      details: z
+        .array(
+          z
+            .object({
+              violations: z.array(z.object({ quotaId: z.string().optional() })).optional(),
+              retryDelay: z.string().optional(),
+            })
+            .passthrough(),
+        )
+        .optional(),
+    })
+    .optional(),
+})
+
+/** Đọc thân lỗi Google: có phải hạn mức THEO NGÀY không, và phải chờ bao nhiêu giây. */
+export function parseGeminiQuotaBody(body: string): {
+  perDayQuota: boolean
+  retryAfterSec: number | null
+} {
+  let json: unknown
+  try {
+    json = JSON.parse(body)
+  } catch {
+    return { perDayQuota: false, retryAfterSec: null }
+  }
+  const parsed = googleErrorBodySchema.safeParse(json)
+  if (!parsed.success) return { perDayQuota: false, retryAfterSec: null }
+  let perDayQuota = false
+  let retryAfterSec: number | null = null
+  for (const d of parsed.data.error?.details ?? []) {
+    if (d.violations?.some((v) => /PerDay/i.test(v.quotaId ?? ''))) perDayQuota = true
+    const m = /^(\d+(?:\.\d+)?)s$/.exec(d.retryDelay ?? '')
+    if (m) retryAfterSec = Math.ceil(Number(m[1]))
+  }
+  return { perDayQuota, retryAfterSec }
+}
+
 /** Tạo audio đọc truyện bằng Gemini TTS. Trả về file WAV (đã đóng gói header) dạng ArrayBuffer. */
 export async function generateAudioFromGemini(
   text: string,
@@ -191,7 +252,11 @@ export async function generateAudioFromGemini(
 
   if (!response.ok) {
     const detail = await response.text().catch(() => '')
-    throw new Error(`Gemini TTS lỗi (${response.status}): ${detail.slice(0, 200)}`)
+    const { perDayQuota, retryAfterSec } =
+      response.status === 429
+        ? parseGeminiQuotaBody(detail)
+        : { perDayQuota: false, retryAfterSec: null }
+    throw new GeminiTtsHttpError(response.status, detail, perDayQuota, retryAfterSec)
   }
 
   const payload = (await response.json()) as GeminiTtsResponse
