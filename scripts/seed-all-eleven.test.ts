@@ -13,8 +13,10 @@ import {
   isValidElevenVoice,
 } from '@dhcb/core-ai/elevenLabsTts'
 
-async function loadSeed(eleven: boolean, budget?: number) {
+async function loadSeed(eleven: boolean, budget?: number, lang?: string) {
   vi.resetModules()
+  if (lang === undefined) delete process.env.SEED_ELEVEN_LANG
+  else process.env.SEED_ELEVEN_LANG = lang
   if (eleven) process.env.SEED_ELEVEN = '1'
   else delete process.env.SEED_ELEVEN
   if (budget === undefined) delete process.env.ELEVEN_BUDGET_CHARS
@@ -23,6 +25,7 @@ async function loadSeed(eleven: boolean, budget?: number) {
 }
 
 afterEach(() => {
+  delete process.env.SEED_ELEVEN_LANG
   delete process.env.SEED_ELEVEN
   delete process.env.ELEVEN_BUDGET_CHARS
 })
@@ -158,5 +161,38 @@ describe('giọng điệu theo nhóm câu', () => {
       )
     expect(billed).toBeGreaterThan(0)
     expect(billed).toBeLessThanOrEqual(budget)
+  })
+})
+
+describe('seed-all — --eleven-lang (tiếng Anh trước, rồi tiếng Việt)', () => {
+  const elevenOf = (tasks: ReturnType<Awaited<ReturnType<typeof loadSeed>>['loadPatternTasks']>) =>
+    tasks.filter((t) => isValidElevenVoice(t.voice))
+
+  it('en-US chỉ giữ câu tiếng Anh; vi-VN chỉ giữ câu tiếng Việt; hợp của hai phần đủ toàn bộ', async () => {
+    const all = elevenOf((await loadSeed(true)).loadPatternTasks())
+    const en = elevenOf((await loadSeed(true, undefined, 'en-US')).loadPatternTasks())
+    const vi = elevenOf((await loadSeed(true, undefined, 'vi-VN')).loadPatternTasks())
+    expect(en.length).toBeGreaterThan(0)
+    expect(vi.length).toBeGreaterThan(0)
+    expect(en.every((t) => t.lang === 'en-US')).toBe(true)
+    expect(vi.every((t) => t.lang === 'vi-VN')).toBe(true)
+    const key = (t: (typeof all)[number]) => `${t.text}|${t.voice}`
+    const enKeys = new Set(en.map(key))
+    const viKeys = new Set(vi.map(key))
+    // Audio ElevenLabs không phụ thuộc lang (hash bỏ lang): cùng một chuỗi chữ có thể nằm ở cả danh
+    // sách Anh lẫn Việt. Trong một lượt chạy toàn phần nó chỉ được tính một lần (lang đầu tiên thắng),
+    // còn khi chạy lần lượt thì lần sau tự bỏ qua vì audio đã có trong DB — nên giao nhau là vô hại.
+    expect(new Set([...enKeys, ...viKeys])).toEqual(new Set(all.map(key)))
+  })
+
+  it('bộ lọc không đụng tác vụ Google (chỉ lọc phần ElevenLabs)', async () => {
+    const off = (await loadSeed(false)).loadPatternTasks()
+    const en = (await loadSeed(true, undefined, 'en-US')).loadPatternTasks()
+    expect(en.filter((t) => !isValidElevenVoice(t.voice)).length).toBe(off.length)
+  })
+
+  it('không có --eleven thì cờ ngôn ngữ vô tác dụng (không tự sinh tác vụ tính tiền)', async () => {
+    const tasks = (await loadSeed(false, undefined, 'en-US')).loadPatternTasks()
+    expect(tasks.some((t) => isValidElevenVoice(t.voice))).toBe(false)
   })
 })
