@@ -13,8 +13,16 @@ import {
   isValidElevenVoice,
 } from '@dhcb/core-ai/elevenLabsTts'
 
-async function loadSeed(eleven: boolean, budget?: number, lang?: string, cat?: string) {
+async function loadSeed(
+  eleven: boolean,
+  budget?: number,
+  lang?: string,
+  cat?: string,
+  only?: boolean,
+) {
   vi.resetModules()
+  if (only) process.env.SEED_ELEVEN_ONLY = '1'
+  else delete process.env.SEED_ELEVEN_ONLY
   if (cat === undefined) delete process.env.SEED_ELEVEN_CAT
   else process.env.SEED_ELEVEN_CAT = cat
   if (lang === undefined) delete process.env.SEED_ELEVEN_LANG
@@ -27,6 +35,7 @@ async function loadSeed(eleven: boolean, budget?: number, lang?: string, cat?: s
 }
 
 afterEach(() => {
+  delete process.env.SEED_ELEVEN_ONLY
   delete process.env.SEED_ELEVEN_CAT
   delete process.env.SEED_ELEVEN_LANG
   delete process.env.SEED_ELEVEN
@@ -239,5 +248,78 @@ describe('seed-all — --eleven-cat (làm trọn nhóm nhỏ trước)', () => {
   it('không có --eleven thì cờ nhóm vô tác dụng', async () => {
     const tasks = (await loadSeed(false, undefined, undefined, 'challenge')).loadPatternTasks()
     expect(tasks.some((t) => isValidElevenVoice(t.voice))).toBe(false)
+  })
+})
+
+describe('seed-all — --eleven-only (không kéo theo tác vụ Google/Gemini)', () => {
+  type Loaded = Awaited<ReturnType<typeof loadSeed>>
+  const statsOf = (seed: Loaded) => {
+    const all = seed.loadPatternTasks()
+    return (['challenge', 'cefr', 'curriculum', 'patterns'] as const).map((id) => ({
+      id,
+      label: id,
+      total: 0,
+      done: 0,
+      remaining: all.filter((t) => t.cat === id),
+    }))
+  }
+  const picked = ['challenge', 'cefr', 'curriculum', 'patterns'] as const
+
+  it('có --eleven-only: kế hoạch chỉ gồm tác vụ ElevenLabs của nhóm đã chọn, không có tác vụ Google', async () => {
+    const seed = await loadSeed(true, undefined, 'en-US', 'challenge,cefr', true)
+    const plan = seed.planCategoryTasks(statsOf(seed), [...picked]) as ReturnType<
+      Loaded['loadPatternTasks']
+    >
+    expect(plan.length).toBeGreaterThan(0)
+    expect(plan.every((t) => isValidElevenVoice(t.voice))).toBe(true)
+    expect(new Set(plan.map((t) => t.cat))).toEqual(new Set(['challenge', 'cefr']))
+  })
+
+  it('không có --eleven-only: cùng cấu hình vẫn kéo theo tác vụ Google (chứng minh cờ có tác dụng)', async () => {
+    const seed = await loadSeed(true, undefined, 'en-US', 'challenge,cefr', false)
+    const plan = seed.planCategoryTasks(statsOf(seed), [...picked]) as ReturnType<
+      Loaded['loadPatternTasks']
+    >
+    expect(plan.some((t) => !isValidElevenVoice(t.voice))).toBe(true)
+  })
+
+  it('trần ngân sách vẫn áp dụng cùng --eleven-only', async () => {
+    const seed = await loadSeed(true, 3000, 'en-US', 'challenge,cefr', true)
+    const plan = seed.planCategoryTasks(statsOf(seed), [...picked]) as ReturnType<
+      Loaded['loadPatternTasks']
+    >
+    const spent = plan.reduce(
+      (n, t) => n + elevenBilledChars(t.text, seed.ELEVEN_TONE_BY_CAT[t.cat]),
+      0,
+    )
+    expect(plan.length).toBeGreaterThan(0)
+    expect(spent).toBeLessThanOrEqual(3000)
+  })
+
+  describe('giá trị cờ sai thì báo lỗi và thoát, không âm thầm chạy rộng hơn', () => {
+    const run = async (eleven: boolean, lang?: string, cat?: string, only?: boolean) => {
+      const exit = vi.spyOn(process, 'exit').mockImplementation((() => {
+        throw new Error('exit')
+      }) as never)
+      const err = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+      try {
+        await expect(loadSeed(eleven, undefined, lang, cat, only)).rejects.toThrow('exit')
+        expect(exit).toHaveBeenCalledWith(1)
+        return err.mock.calls.flat().join(' ')
+      } finally {
+        exit.mockRestore()
+        err.mockRestore()
+      }
+    }
+    it('--eleven-lang lạ', async () => {
+      expect(await run(true, 'fr-FR')).toContain('--eleven-lang')
+    })
+    it('--eleven-cat lạ hoặc trùng', async () => {
+      expect(await run(true, undefined, 'challenge,khong-co')).toContain('--eleven-cat')
+      expect(await run(true, undefined, 'challenge,challenge')).toContain('--eleven-cat')
+    })
+    it('--eleven-only mà thiếu --eleven', async () => {
+      expect(await run(false, undefined, undefined, true)).toContain('--eleven-only')
+    })
   })
 })
