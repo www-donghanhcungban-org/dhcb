@@ -5,6 +5,8 @@
 import { describe, it, expect, afterEach, vi } from 'vitest'
 import {
   generateAudioFromGemini,
+  GeminiTtsHttpError,
+  parseGeminiQuotaBody,
   isValidGeminiVoice,
   hasGeminiTtsKey,
   parseSampleRate as parseSampleRateForTest,
@@ -208,5 +210,93 @@ describe('GEMINI_TTS_MODEL tuỳ chỉnh qua biến môi trường', () => {
       }),
     )
     await freshGenerate('hello', 'Gemini-Kore')
+  })
+})
+
+// Thân lỗi 429 THẬT của Google (rút gọn) khi hết hạn mức THEO NGÀY của gói miễn phí — đo 2026-12-14.
+const perDayBody = JSON.stringify({
+  error: {
+    code: 429,
+    status: 'RESOURCE_EXHAUSTED',
+    details: [
+      { '@type': 'type.googleapis.com/google.rpc.Help', links: [] },
+      {
+        '@type': 'type.googleapis.com/google.rpc.QuotaFailure',
+        violations: [
+          {
+            quotaMetric: 'generativelanguage.googleapis.com/generate_requests_per_model_per_day',
+            quotaId: 'GenerateRequestsPerDayPerProjectPerModel',
+            quotaValue: '100',
+          },
+        ],
+      },
+      { '@type': 'type.googleapis.com/google.rpc.RetryInfo', retryDelay: '67515s' },
+    ],
+  },
+})
+const perMinuteBody = JSON.stringify({
+  error: {
+    code: 429,
+    details: [
+      {
+        '@type': 'type.googleapis.com/google.rpc.QuotaFailure',
+        violations: [{ quotaId: 'GenerateRequestsPerMinutePerProjectPerModel' }],
+      },
+      { '@type': 'type.googleapis.com/google.rpc.RetryInfo', retryDelay: '23.4s' },
+    ],
+  },
+})
+
+describe('parseGeminiQuotaBody — phân biệt 429 theo NGÀY và theo PHÚT', () => {
+  it('hạn mức theo ngày: perDayQuota=true, đọc đúng retryDelay', () => {
+    expect(parseGeminiQuotaBody(perDayBody)).toEqual({ perDayQuota: true, retryAfterSec: 67515 })
+  })
+  it('hạn mức theo phút: perDayQuota=false, retryDelay thập phân làm tròn lên', () => {
+    expect(parseGeminiQuotaBody(perMinuteBody)).toEqual({ perDayQuota: false, retryAfterSec: 24 })
+  })
+  it('thân không phải JSON / sai hình dạng / rỗng → không nhận là theo ngày, không có thời gian chờ', () => {
+    const none = { perDayQuota: false, retryAfterSec: null }
+    expect(parseGeminiQuotaBody('quota exceeded')).toEqual(none)
+    expect(parseGeminiQuotaBody('')).toEqual(none)
+    expect(parseGeminiQuotaBody('{"error":{"details":"x"}}')).toEqual(none)
+    expect(parseGeminiQuotaBody('[1,2]')).toEqual(none)
+    expect(parseGeminiQuotaBody('{"error":{"details":[{"retryDelay":"abc"}]}}')).toEqual(none)
+  })
+})
+
+describe('generateAudioFromGemini — lỗi có kiểu để script quyết định chờ hay dừng', () => {
+  const failWith = async (status: number, body: string) => {
+    process.env.GEMINI_API_KEY = 'test-key'
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(body, { status })),
+    )
+    return generateAudioFromGemini('hello', 'Gemini-Kore').then(
+      () => {
+        throw new Error('đáng lẽ phải throw')
+      },
+      (e: unknown) => e,
+    )
+  }
+
+  it('429 theo ngày → GeminiTtsHttpError(perDayQuota, retryAfterSec), message vẫn có "(429)"', async () => {
+    const err = await failWith(429, perDayBody)
+    expect(err).toBeInstanceOf(GeminiTtsHttpError)
+    const e = err as GeminiTtsHttpError
+    expect(e.status).toBe(429)
+    expect(e.perDayQuota).toBe(true)
+    expect(e.retryAfterSec).toBe(67515)
+    expect(e.message).toMatch(/\(429\)/)
+  })
+  it('429 theo phút → perDayQuota=false (script được phép nghỉ rồi thử lại)', async () => {
+    const e = (await failWith(429, perMinuteBody)) as GeminiTtsHttpError
+    expect(e.perDayQuota).toBe(false)
+    expect(e.retryAfterSec).toBe(24)
+  })
+  it('lỗi không phải 429 (500) → không bao giờ coi là hạn mức theo ngày dù thân có chữ PerDay', async () => {
+    const e = (await failWith(500, perDayBody)) as GeminiTtsHttpError
+    expect(e.status).toBe(500)
+    expect(e.perDayQuota).toBe(false)
+    expect(e.retryAfterSec).toBeNull()
   })
 })

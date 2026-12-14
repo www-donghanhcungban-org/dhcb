@@ -310,3 +310,31 @@ npm run seed:all -- --eleven --eleven-budget=400000        # 2. Seed tối đa 4
   tự ước lượng như cũ).
 - Muốn thêm giọng: thêm 1 dòng vào `ELEVEN_VOICES`, rồi thêm cùng tên vào
   `apps/dhcb/src/lib/voiceTiers.ts`; `scripts/eleven-voices-parity.test.ts` đỏ nếu quên.
+
+## Seed truyện bằng Gemini TTS — chống 429 (gói miễn phí)
+
+`npm run seed:stories:gemini` dùng Gemini TTS (`generateContent`, giọng theo thể loại truyện). Đo thật 2026-12-14
+trên key gói miễn phí:
+
+- Hạn mức THẬT là **100 lệnh/NGÀY cho MỖI model** (`GenerateRequestsPerDayPerProjectPerModel`), hồi ~08:00 UTC
+  (nửa đêm giờ Thái Bình Dương), cộng giới hạn theo phút (~10 lệnh dồn dập là dính 429). Hạn mức tính **riêng
+  từng model**. Nghỉ vài phút **không** cứu được 429 theo ngày — Google báo cần chờ tới lúc hồi (vd `67515s`).
+- Model mặc định `gemini-2.5-flash-preview-tts` mất ~29 s/câu (hết giờ 30 s). `GEMINI_TTS_MODEL=gemini-3.8-flash-tts`
+  chỉ ~3 s/câu: đặt biến này cho riêng tiến trình seed, không cần sửa `.env`.
+
+Cờ chống 429:
+
+| Cờ / biến                              | Tác dụng                                                                                                                                    |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--max-calls=N` / `SEED_MAX_CALLS=N`   | Tối đa N lệnh gọi API thật mỗi lần chạy rồi dừng sạch (câu cache HIT không tính). Đặt dưới 100, vd 95.                                      |
+| `SEED_MIN_INTERVAL_MS` (mặc định 7000) | Giãn nhịp tối thiểu giữa 2 lệnh gọi (~8 lệnh/phút), tránh 429 theo phút.                                                                    |
+| (tự động)                              | 429 THEO NGÀY → dừng ngay, không nghỉ/thử lại, in thời gian Google báo hồi; thoát mã 0. 429 theo phút → nghỉ 61 s rồi thử lại 1 lần như cũ. |
+
+Lệnh chạy một ngày (sau giờ hồi, vd cron 08:15 UTC mỗi ngày):
+
+```bash
+GEMINI_TTS_MODEL=gemini-3.8-flash-tts npm run seed:stories:gemini -- --limit=11215 --max-calls=95
+```
+
+Tốc độ tối đa gói miễn phí ≈ 95 câu/ngày/model; 11.100 câu còn lại mất hơn 3 tháng. Muốn nhanh phải bật thanh toán
+cho dự án Google AI Studio (ước tính thô 15–25 USD cho toàn bộ truyện).
