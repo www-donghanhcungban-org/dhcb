@@ -279,6 +279,11 @@ npm run seed:all -- --eleven --eleven-budget=400000        # 2. Seed tối đa 4
   chỉ seed các nhóm liệt kê (cefr | challenge | lessons-early | lessons-rest | curriculum | patterns), theo
   ĐÚNG thứ tự liệt kê, kết hợp được với `--eleven-lang`. Tên lạ hoặc trùng thì báo lỗi và thoát.
   `npm run seed:all -- --eleven --eleven-lang=en-US --eleven-cat=challenge,cefr --eleven-budget=37000 --yes`
+- **Chạy không bàn phím: BẮT BUỘC `--eleven-only`.** Không có TTY thì cách duy nhất vào bước seed là `--all`,
+  mà `--all` chọn MỌI nhóm (phát âm, giáo trình, hội thoại, truyện...) nên sẽ kéo theo hàng chục nghìn tác vụ
+  Google/Gemini còn thiếu, tốn tiền ngoài ý muốn. `--eleven-only` bỏ hết tác vụ Google/Gemini, chỉ chạy
+  tác vụ ElevenLabs trong trần `--eleven-budget`. Lệnh đầy đủ:
+  `npm run seed:all -- --all --yes --eleven --eleven-only --eleven-lang=en-US --eleven-cat=challenge,cefr --eleven-budget=37000`
 - **Thứ tự dùng ngân sách:** CEFR → Challenge → hội thoại (50 bài đầu, rồi còn lại) → giáo trình →
   Cụm từ. Nhóm nhỏ/quan trọng trước, hai nhóm khổng lồ sau cùng.
 - **Giọng điệu (cố định theo nhóm câu):** giáo trình + CEFR `[calm]` · hội thoại `[cheerful]` ·

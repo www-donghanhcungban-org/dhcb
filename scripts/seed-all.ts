@@ -68,6 +68,10 @@
 //                             curriculum | patterns). Dùng để làm TRỌN nhóm nhỏ trước khi hết hạn mức,
 //                             thay vì để trần cắt dang dở nhóm đứng đầu thứ tự mặc định. Có thể kết
 //                             hợp với --eleven-lang. Tên lạ/trùng thì báo lỗi và thoát.
+//   --eleven-only            (kèm --eleven; hoặc SEED_ELEVEN_ONLY=1) CHỈ chạy tác vụ ElevenLabs, bỏ hết
+//                             tác vụ Google/Gemini còn thiếu. BẮT BUỘC khi chạy không bàn phím với hạn mức
+//                             nhỏ: cờ `--all` chọn MỌI nhóm nên nếu thiếu cờ này sẽ seed luôn hàng chục
+//                             nghìn tác vụ Google/Gemini tốn tiền ngoài ý muốn.
 //   --no-tone                 (kèm --eleven) TẮT giọng điệu: đọc trung tính, không gắn thẻ cảm xúc.
 //                             Mặc định mỗi nhóm câu có giọng điệu riêng (ELEVEN_TONE_BY_CAT: giáo
 //                             trình/CEFR bình tĩnh, hội thoại vui vẻ, challenge hào hứng, Cụm từ
@@ -242,19 +246,26 @@ const ELEVEN_CAT_CHOICES = [
 const ELEVEN_CAT_ARG =
   process.argv.find((a) => a.startsWith('--eleven-cat='))?.split('=')[1] ??
   process.env.SEED_ELEVEN_CAT
-const ELEVEN_CATS: CatId[] | undefined = ELEVEN_CAT_ARG
-  ? [...new Set(ELEVEN_CAT_ARG.split(',').map((c) => c.trim()))].filter((c): c is CatId =>
-      (ELEVEN_CAT_CHOICES as readonly string[]).includes(c),
-    )
-  : undefined
+const ELEVEN_CAT_NAMES = ELEVEN_CAT_ARG?.split(',').map((c) => c.trim())
+// Tên lạ HOẶC trùng đều là lỗi (không âm thầm khử trùng): thứ tự liệt kê chính là thứ tự dùng ngân sách.
 if (
-  ELEVEN_CAT_ARG &&
-  (!ELEVEN_CATS?.length ||
-    ELEVEN_CATS.length !== new Set(ELEVEN_CAT_ARG.split(',').map((c) => c.trim())).size)
+  ELEVEN_CAT_NAMES &&
+  (ELEVEN_CAT_NAMES.some((c) => !(ELEVEN_CAT_CHOICES as readonly string[]).includes(c)) ||
+    new Set(ELEVEN_CAT_NAMES).size !== ELEVEN_CAT_NAMES.length)
 ) {
   console.error(
-    `❌ --eleven-cat không hợp lệ: ${ELEVEN_CAT_ARG} (chỉ nhận ${ELEVEN_CAT_CHOICES.join(' | ')}, cách nhau bằng dấu phẩy)`,
+    `❌ --eleven-cat không hợp lệ: ${ELEVEN_CAT_ARG} (chỉ nhận ${ELEVEN_CAT_CHOICES.join(' | ')}, không trùng, cách nhau bằng dấu phẩy)`,
   )
+  process.exit(1)
+}
+const ELEVEN_CATS = ELEVEN_CAT_NAMES as CatId[] | undefined
+// CHỈ chạy tác vụ ElevenLabs: bỏ hết tác vụ Google/Gemini còn thiếu (giáo trình, hội thoại, phát âm,
+// truyện...) dù nhóm của chúng được chọn. Cần thiết vì `--all` (cách duy nhất chạy không bàn phím) chọn
+// MỌI nhóm — không có cờ này, một lượt ElevenLabs có hạn mức nhỏ sẽ kéo theo hàng chục nghìn tác vụ
+// Google/Gemini tốn tiền ngoài ý muốn.
+const ELEVEN_ONLY = process.argv.includes('--eleven-only') || process.env.SEED_ELEVEN_ONLY === '1'
+if (ELEVEN_ONLY && !ELEVEN_SEED) {
+  console.error('❌ --eleven-only chỉ dùng kèm --eleven')
   process.exit(1)
 }
 // Trần ký tự ElevenLabs cho mỗi lượt chạy (Infinity = không trần), xem ghi chú ở đầu file.
@@ -2338,14 +2349,19 @@ function writeErrorFiles(remaining: AnyTask[]): void {
 }
 
 // ── Seed nhiều nhóm rồi báo kết quả ─────────────────────────────────────────
+// Các tác vụ sẽ chạy cho những nhóm đã chọn: --eleven-only bỏ tác vụ Google/Gemini, rồi áp trần
+// ngân sách ElevenLabs. Tách riêng thành hàm thuần để test được mà không đụng mạng/DB.
+function planCategoryTasks(stats: CatStat[], picked: CatId[]): AnyTask[] {
+  const all = picked.flatMap((id) => stats.find((s) => s.id === id)?.remaining ?? [])
+  return applyElevenBudget(ELEVEN_ONLY ? all.filter(isElevenTask) : all)
+}
+
 async function seedCategories(
   stats: CatStat[],
   picked: CatId[],
   remapOnly = false,
 ): Promise<AnyTask[]> {
-  const tasks = applyElevenBudget(
-    picked.flatMap((id) => stats.find((s) => s.id === id)?.remaining ?? []),
-  )
+  const tasks = planCategoryTasks(stats, picked)
   if (tasks.length === 0) {
     console.log('\n✅ Các nhóm đã chọn không còn gì để seed.')
     return []
@@ -2723,6 +2739,7 @@ export {
   loadPatternTasks,
   hashText,
   applyElevenBudget,
+  planCategoryTasks,
   ELEVEN_TONE_BY_CAT,
   CATEGORIES,
   parsePronunciationKey,
