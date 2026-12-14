@@ -4,8 +4,7 @@
     linear-gradient(120deg, #071426, #0b1935 56%, #081326);
   isolation: isolate;
 }
-.stage::before {
-  content: '';
+.stars {
   position: absolute;
   inset: 0;
   background-image: radial-gradient(circle, #66e7ff55 0.8px, transparent 1px);

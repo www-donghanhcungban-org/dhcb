@@ -129,6 +129,7 @@ export default function CyberTutorAvatar3D({
       onPointerLeave={handlePointerLeave}
       className={`${styles.stage} relative flex justify-center overflow-hidden rounded-3xl border border-cyan-500/30 select-none`}
     >
+      <div className={styles.stars} aria-hidden="true" />
       <svg
         className={styles.spectrum}
         viewBox="0 0 1100 160"
