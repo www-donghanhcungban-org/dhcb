@@ -16,7 +16,7 @@ import {
 } from '@dhcb/core-ai/anthropicClient'
 import { parseAnthropicUsage, recordAiTokenUsage } from '@dhcb/core-ai/aiTokenUsage'
 import { obj, str, arr } from '@dhcb/core-ai/jsonSchema'
-import { agent, download, readableText, twice } from './scan.js'
+import { agent, download, lean, readableText, twice } from './scan.js'
 import { publishGuides, readGuides } from './store.js'
 
 // ── Thu thập: trang chính thức + vài trang con cùng tên miền ────────────────────────────────────
@@ -32,7 +32,7 @@ const weak = /benefit|credit|program|startup|student|nonprofit|pricing|free/i
 const skip = /\.(?:pdf|png|jpe?g|gif|svg|webp|zip|mp4|css|js)(?:$|\?)|^(?:mailto|tel|javascript):/i
 
 export function relatedLinks(html: string, base: string) {
-  const { document } = parseHTML(html)
+  const { document } = parseHTML(lean(html))
   const origin = new URL(base).origin
   const scored = new Map<string, number>()
   for (const a of document.querySelectorAll('a[href]')) {
@@ -211,6 +211,12 @@ export function fresh(old: Guide | undefined, basis: string, now: number) {
   return age < (old.basis === basis ? sameBasisDays : changedBasisDays)
 }
 
+// Bản vừa viết xong (chưa tới `changedBasisDays`) thì khỏi tải lại trang nguồn: `fresh` cho qua bản mới
+// dù nội dung nguồn có đổi, nên tải 13 trang mỗi lượt thử lại chỉ tốn RAM/mạng vô ích.
+export function young(old: Guide | undefined, now: number) {
+  return old !== undefined && (now - Date.parse(old.generatedAt)) / 86400000 < changedBasisDays
+}
+
 export async function buildGuides(
   offers: Offer[],
   dir: string,
@@ -225,8 +231,10 @@ export async function buildGuides(
     failed = 0
   for (const offer of offers) {
     try {
+      if (young(kept.get(offer.id), now().getTime())) continue
       const source = await gather(offer.id, request)
       if (!source) {
+        console.warn('[offers] guide skipped', { id: offer.id, reason: 'source' })
         failed++
         continue
       }
@@ -234,9 +242,13 @@ export async function buildGuides(
       kept.set(offer.id, await write(offer, source, key, day, now()))
       await publishGuides(dir, [...kept.values()])
       written++
-    } catch {
+    } catch (error) {
       // Một ưu đãi lỗi (mạng, JSON hỏng, số liệu không bám nguồn…) không chặn các ưu đãi còn lại;
-      // bản cũ (nếu có) vẫn được giữ và ngày mai thử lại.
+      // bản cũ (nếu có) vẫn được giữ và lượt sau thử lại. Ghi id + lý do (cắt ngắn, không kèm nội dung trang).
+      console.warn('[offers] guide failed', {
+        id: offer.id,
+        reason: (error instanceof Error ? error.message : String(error)).slice(0, 160),
+      })
       failed++
     }
   }

@@ -15,8 +15,10 @@ import {
   relatedLinks,
   ungrounded,
   writeGuide,
+  young,
 } from './guide.js'
-import { guideDay } from './job.js'
+import { lean, maxParseChars, readableText } from './scan.js'
+import { guideDay, guideRetries, guideUntilDone } from './job.js'
 import {
   claimGuides,
   guideWindowMs,
@@ -288,7 +290,7 @@ describe('Khoá viết hướng dẫn và giai đoạn hằng ngày', () => {
     const write = vi.fn().mockRejectedValue(Error('boom'))
     await expect(
       guideDay('k', dir, site({ 'https://www.cloudflare.com/startups/': 'x' }), write),
-    ).resolves.toBeUndefined()
+    ).resolves.toBe('partial')
     expect(await claimGuides(dir)).not.toBeNull()
   })
 
@@ -332,5 +334,136 @@ describe('GET /api/offers?guide=', () => {
     ).toBe(405)
     await writeFile(join(dir, 'guides.json'), '{not json')
     expect((await call('?guide=cf')).status).toBe(503)
+  })
+})
+
+describe('Giảm RAM khi gom nguồn hướng dẫn', () => {
+  it('lean gỡ script/style/svg/chú thích khỏi chuỗi trước khi dựng DOM và chặn trần', () => {
+    const html =
+      '<html><head><style>' +
+      'a{}'.repeat(1000) +
+      '</style></head><body><!-- ghi chú -->' +
+      '<script>' +
+      'x'.repeat(100000) +
+      '</script><svg><path d="M0"/></svg><main>Chữ thật</main></body></html>'
+    const out = lean(html)
+    expect(out).toContain('Chữ thật')
+    expect(out).not.toMatch(/<script|<style|<svg|ghi chú/)
+    expect(out.length).toBeLessThan(200)
+    expect(lean('a'.repeat(maxParseChars + 10)).length).toBe(maxParseChars)
+  })
+
+  it('trang nặng ~3 MB mã nhúng vẫn cho đúng chữ và liên kết', () => {
+    const html =
+      '<html><body><script>' +
+      'y'.repeat(3_000_000) +
+      '</script><main>Up to $250,000 ' +
+      '<a href="/apply">Apply now</a></main></body></html>'
+    expect(readableText(html)).toContain('Up to $250,000')
+    expect(relatedLinks(html, 'https://www.cloudflare.com/startups/')).toEqual([
+      'https://www.cloudflare.com/apply',
+    ])
+  })
+
+  it('bản còn mới (< 3 ngày) khỏi tải lại nguồn', async () => {
+    expect(young(undefined, +now)).toBe(false)
+    expect(young(guideOf('cf', new Date(+now - 86400000)), +now)).toBe(true)
+    expect(young(guideOf('cf', new Date(+now - 4 * 86400000)), +now)).toBe(false)
+    dir = await mkdtemp(join(tmpdir(), 'offers-'))
+    await publishGuides(dir, [guideOf('cf', now)])
+    const request = vi.fn()
+    const write = vi.fn()
+    const result = await buildGuides(
+      [offer('cf')],
+      dir,
+      'k',
+      '2026-12-14',
+      request as unknown as typeof fetch,
+      write,
+      () => now,
+    )
+    expect(request).not.toHaveBeenCalled()
+    expect(write).not.toHaveBeenCalled()
+    expect(result).toEqual({ written: 0, failed: 0, total: 1 })
+  })
+})
+
+describe('Ghi lý do lỗi từng ưu đãi', () => {
+  it('log id + lý do (cắt ngắn) khi viết lỗi và khi nguồn không tải được', async () => {
+    dir = await mkdtemp(join(tmpdir(), 'offers-'))
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const write = vi.fn().mockRejectedValue(Error('ungrounded'))
+    await buildGuides(
+      [offer('cf'), offer('pack')],
+      dir,
+      'k',
+      '2026-12-14',
+      site({ 'https://www.cloudflare.com/startups/': 'x' }),
+      write,
+      () => now,
+    )
+    expect(warn).toHaveBeenCalledWith('[offers] guide failed', { id: 'cf', reason: 'ungrounded' })
+    expect(warn).toHaveBeenCalledWith('[offers] guide skipped', { id: 'pack', reason: 'source' })
+    warn.mockRestore()
+  })
+})
+
+describe('Thử lại tới khi đủ hướng dẫn', () => {
+  const pages = {
+    'https://www.cloudflare.com/startups/': 'Up to $250,000 cf',
+    'https://education.github.com/pack': 'Up to $250,000 pack',
+  }
+  const write = (fail: Set<string>) =>
+    vi.fn(async (o: Offer, src: string, _k: string, _d: string, at: Date) => {
+      if (fail.has(o.id)) throw Error('boom')
+      return guideOf(o.id, at, hashSource(src))
+    })
+
+  it('guideDay trả complete / partial / skipped đúng', async () => {
+    dir = await mkdtemp(join(tmpdir(), 'offers-'))
+    expect(await guideDay('', dir)).toBe('skipped')
+    await publish(
+      dir,
+      [offer('cf'), offer('pack')].map((o) => ({ ...o, checkedAt: now.toISOString() })),
+    )
+    expect(await guideDay('k', dir, site(pages), write(new Set(['pack'])))).toBe('partial')
+    // cửa sổ khoá đã nhả → lượt sau chỉ viết phần thiếu
+    const second = write(new Set())
+    expect(await guideDay('k', dir, site(pages), second)).toBe('complete')
+    expect(second.mock.calls.map((c) => c[0].id)).toEqual(['pack'])
+  })
+
+  it('guideUntilDone ngủ giữa các lượt, dừng ngay khi đủ', async () => {
+    dir = await mkdtemp(join(tmpdir(), 'offers-'))
+    await publish(
+      dir,
+      [offer('cf'), offer('pack')].map((o) => ({ ...o, checkedAt: now.toISOString() })),
+    )
+    const fail = new Set(['pack'])
+    const w = vi.fn(async (o: Offer, src: string, _k: string, _d: string, at: Date) => {
+      if (fail.has(o.id)) {
+        fail.clear() // lượt sau thành công
+        throw Error('boom')
+      }
+      return guideOf(o.id, at, hashSource(src))
+    })
+    const sleep = vi.fn(async () => undefined)
+    await guideUntilDone('k', dir, site(pages), w, sleep)
+    expect(sleep).toHaveBeenCalledTimes(1)
+    expect(sleep).toHaveBeenCalledWith(guideWindowMs + 5 * 60000)
+    expect((await readGuides(dir)).map((g) => g.id).sort()).toEqual(['cf', 'pack'])
+  })
+
+  it('luôn lỗi thì chỉ thử tối đa guideRetries lần', async () => {
+    dir = await mkdtemp(join(tmpdir(), 'offers-'))
+    await publish(
+      dir,
+      [offer('cf')].map((o) => ({ ...o, checkedAt: now.toISOString() })),
+    )
+    const w = write(new Set(['cf']))
+    const sleep = vi.fn(async () => undefined)
+    await guideUntilDone('k', dir, site(pages), w, sleep)
+    expect(w).toHaveBeenCalledTimes(guideRetries)
+    expect(sleep).toHaveBeenCalledTimes(guideRetries - 1)
   })
 })
