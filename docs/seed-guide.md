@@ -338,3 +338,18 @@ GEMINI_TTS_MODEL=gemini-3.8-flash-tts npm run seed:stories:gemini -- --limit=112
 
 Tốc độ tối đa gói miễn phí ≈ 95 câu/ngày/model; 11.100 câu còn lại mất hơn 3 tháng. Muốn nhanh phải bật thanh toán
 cho dự án Google AI Studio (ước tính thô 15–25 USD cho toàn bộ truyện).
+
+### Mỗi truyện chỉ một model (giọng thống nhất)
+
+Hạn mức Gemini tính riêng từng model nên có thể xoay nhiều model để seed nhanh hơn — nhưng **một truyện không được
+trộn model**. `hash` trong `tts_cache` không chứa tên model, nên script ghi sổ `.seed-story-models.json` (đổi chỗ bằng
+`SEED_STORY_MODELS_FILE`, đã gitignore):
+
+- Model đang chạy (`GEMINI_TTS_MODEL`) **nhận** truyện ở câu đầu tiên tạo thành công và đọc nốt qua các ngày.
+- Chạy bằng model **khác** → **bỏ qua cả truyện** đó, sang truyện chưa ai nhận (log: "bỏ qua N truyện thuộc model khác").
+- `--limit` cắt trước khi lọc theo chủ model, nên "95%" vẫn tính trên toàn bộ danh sách.
+- Truyện đã seed dở trước khi có sổ (có thể đã trộn): **trộn thì ghi đè theo model ĐẦU TIÊN.**
+  `npx tsx scripts/seed-stories-adopt-models.ts --windows='<model><mốc-ISO;…;<model cuối>'` suy model từ `created_at`
+  (mặc định chỉ đọc, báo cáo; thêm `--apply` để ghi sổ). Chủ truyện = model của câu cũ nhất; các câu do model khác tạo
+  vào `redo` và được ghi đè khi chạy bằng đúng model chủ. Model cũ `gemini-2.5-flash-preview-tts` mất ~29 s/câu nên
+  cần `GEMINI_TTS_TIMEOUT_MS=90000` (5 000–120 000; mặc định 30 000).
