@@ -25,6 +25,7 @@ import {
   Home,
   PanelLeftClose,
   PanelLeftOpen,
+  TicketPercent,
   TrendingUp,
   User,
   type LucideIcon,
@@ -125,6 +126,9 @@ const MAIN_NAV: Item[] = [
 const CORE_BOTTOM: Item[] = [
   { to: '/tien-do', label: 'Tiến độ', icon: TrendingUp, paths: PROGRESS_PATHS },
   { to: '/trang-ca-nhan', label: 'Hồ sơ', icon: User, paths: PROFILE_PATHS },
+  // [2026-12-14] Lối vào danh sách "Ưu đãi công nghệ" (trang công khai `/uu-dai`), đặt dưới "Hồ sơ"
+  // theo yêu cầu chủ dự án. Không có mục con và không trùng tiền tố với mục nào khác.
+  { to: '/uu-dai', label: 'Ưu đãi công nghệ', icon: TicketPercent },
 ]
 
 // Thứ tự XÉT active (khác thứ tự HIỂN THỊ): cụ thể nhất trước, bao quát nhất sau — xem
