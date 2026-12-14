@@ -146,7 +146,7 @@ describe('DesktopSidebar — Tiếng Anh là một môn trong Góc học tập',
 // [chỉnh 2026-09-20] Ô LOGO ở ĐẦU sidebar (ngoài `<nav>`, không phải mục cấp 1) đổi từ "Đồng
 // Hành" (link `/gioi-thieu`) sang "Trang chủ" (link nội bộ `/`) — vẫn có `href="/"` trong HTML,
 // chỉ không còn nằm trong `<nav>`/`ACTIVE_ORDER`.
-describe('DesktopSidebar — P1-7: 10 → 6 mục cấp 1', () => {
+describe('DesktopSidebar — P1-7: 10 → 6 mục cấp 1, + 1 mục Ưu đãi công nghệ (2026-12-14)', () => {
   function countTopLevelLinks(html: string): number {
     // Cấp 1 = <li> con trực tiếp của <ul> đầu tiên (MAIN_NAV) + <ul> CORE_BOTTOM — đơn giản
     // hơn: đếm theo các href cấp 1 đã biết, vì DOM tĩnh không phân biệt lồng cấp bằng regex dễ.
@@ -157,16 +157,42 @@ describe('DesktopSidebar — P1-7: 10 → 6 mục cấp 1', () => {
       '/ghi-chu',
       '/tien-do',
       '/trang-ca-nhan',
+      '/uu-dai',
     ]
     return topHrefs.filter((href) => html.includes(`href="${href}"`)).length
   }
 
-  it('AC-1: đúng 6 mục cấp 1 khi mọi nhóm đóng ("Trang chủ" là ô logo riêng, không phải mục nav)', () => {
+  it('AC-1: đúng 7 mục cấp 1 khi mọi nhóm đóng ("Trang chủ" là ô logo riêng, không phải mục nav)', () => {
     const html = render('/tien-do')
-    expect(countTopLevelLinks(html)).toBe(6)
+    expect(countTopLevelLinks(html)).toBe(7)
     // Ô logo đầu sidebar (`href="/"`) có thật, nhưng đứng NGOÀI `<nav>` nên không tính vào 6
     // mục cấp 1 ở trên — `countTopLevelLinks` cố tình không liệt `/` vào danh sách tra.
     expect(html).toContain('href="/"')
+  })
+
+  // [2026-12-14] "Ưu đãi công nghệ" nằm NGAY DƯỚI "Hồ sơ" (chủ dự án yêu cầu), là mục lá của nhóm
+  // dưới và sáng đèn khi đứng ở /uu-dai — đúng một mục sáng.
+  it('mục "Ưu đãi công nghệ" đứng sau "Hồ sơ", dẫn tới /uu-dai', () => {
+    const html = render('/tien-do')
+    const profile = html.indexOf('href="/trang-ca-nhan"')
+    const offers = html.indexOf('href="/uu-dai"')
+    expect(profile).toBeGreaterThan(-1)
+    expect(offers).toBeGreaterThan(profile)
+    expect(html).toContain('Ưu đãi công nghệ')
+  })
+
+  it('đứng ở /uu-dai: chỉ mục "Ưu đãi công nghệ" sáng (aria-current), không mục nào khác', () => {
+    const html = render('/uu-dai')
+    expect(html).toMatch(
+      /<a[^>]*href="\/uu-dai"[^>]*aria-current="page"|<a[^>]*aria-current="page"[^>]*href="\/uu-dai"/,
+    )
+    expect(html.match(/aria-current="page"/g) ?? []).toHaveLength(1)
+  })
+
+  it('đứng ở trang khác: mục "Ưu đãi công nghệ" không sáng', () => {
+    expect(render('/trang-ca-nhan')).not.toMatch(
+      /<a[^>]*href="\/uu-dai"[^>]*aria-current="page"|<a[^>]*aria-current="page"[^>]*href="\/uu-dai"/,
+    )
   })
 
   // [2026-09-20] Ba trụ Sự nghiệp · Khởi nghiệp · Đời sống đã bị GỠ HẲN; mục gộp cũ thay bằng
