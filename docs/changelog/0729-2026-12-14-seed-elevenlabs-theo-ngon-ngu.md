@@ -1,4 +1,4 @@
-# 0729 · Seed ElevenLabs theo ngôn ngữ: tiếng Anh trước, rồi tiếng Việt
+# 0729 · Seed ElevenLabs theo ngôn ngữ và theo nhóm: tiếng Anh trước, nhóm nhỏ làm trọn
 
 Chủ dự án có hạn mức 39.000 credit ElevenLabs và muốn seed **tiếng Anh trước, rồi mới tiếng Việt**. Script
 chưa có cách lọc theo ngôn ngữ cho phần ElevenLabs (`--pron-lang` chỉ dành cho từ điển).
@@ -8,8 +8,12 @@ chưa có cách lọc theo ngôn ngữ cho phần ElevenLabs (`--pron-lang` ch�
 - `scripts/seed-all.ts`: cờ mới `--eleven-lang=en-US|vi-VN` (hoặc `SEED_ELEVEN_LANG`), lọc ngay ở `addEleven`
   nên ước tính, trần `--eleven-budget` và seed thật cùng theo một bộ lọc. Giá trị lạ thì báo lỗi và thoát.
   Không đặt cờ thì hành vi y hệt trước. Chỉ lọc tác vụ ElevenLabs, không đụng tác vụ Google/Gemini.
+- `scripts/seed-all.ts`: cờ thứ hai `--eleven-cat=a,b` (hoặc `SEED_ELEVEN_CAT`) chỉ seed các nhóm liệt kê và
+  xếp ngân sách theo ĐÚNG thứ tự liệt kê. Lý do: trần cắt ngay khi lố, nên với hạn mức 39.000 credit thứ tự
+  mặc định (CEFR 147.456 ký tự đứng trước Challenge 58.512) dồn hết vào một phần CEFR; chủ dự án chốt làm
+  Challenge trước rồi CEFR để nhóm nhỏ được làm TRỌN. Tên nhóm lạ/trùng thì báo lỗi và thoát.
 - `docs/seed-guide.md`: ghi cách dùng và lệnh mẫu.
-- `scripts/seed-all-eleven.test.ts`: 3 ca mới — en-US chỉ giữ câu Anh, vi-VN chỉ giữ câu Việt, hợp của hai
+- `scripts/seed-all-eleven.test.ts`: 6 ca mới (3 cho ngôn ngữ, 3 cho nhóm: chỉ giữ nhóm liệt kê, thứ tự theo danh sách và trần cắt ở nhóm sau, cờ vô tác dụng khi không có `--eleven`; phá thử thứ tự và bộ lọc đều làm test đỏ). Ca ngôn ngữ — en-US chỉ giữ câu Anh, vi-VN chỉ giữ câu Việt, hợp của hai
   phần bằng toàn bộ; không đụng tác vụ Google; không có `--eleven` thì cờ vô tác dụng (không tự sinh việc tính tiền).
 
 ## Cần biết

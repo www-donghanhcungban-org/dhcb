@@ -13,8 +13,10 @@ import {
   isValidElevenVoice,
 } from '@dhcb/core-ai/elevenLabsTts'
 
-async function loadSeed(eleven: boolean, budget?: number, lang?: string) {
+async function loadSeed(eleven: boolean, budget?: number, lang?: string, cat?: string) {
   vi.resetModules()
+  if (cat === undefined) delete process.env.SEED_ELEVEN_CAT
+  else process.env.SEED_ELEVEN_CAT = cat
   if (lang === undefined) delete process.env.SEED_ELEVEN_LANG
   else process.env.SEED_ELEVEN_LANG = lang
   if (eleven) process.env.SEED_ELEVEN = '1'
@@ -25,6 +27,7 @@ async function loadSeed(eleven: boolean, budget?: number, lang?: string) {
 }
 
 afterEach(() => {
+  delete process.env.SEED_ELEVEN_CAT
   delete process.env.SEED_ELEVEN_LANG
   delete process.env.SEED_ELEVEN
   delete process.env.ELEVEN_BUDGET_CHARS
@@ -193,6 +196,48 @@ describe('seed-all — --eleven-lang (tiếng Anh trước, rồi tiếng Việt
 
   it('không có --eleven thì cờ ngôn ngữ vô tác dụng (không tự sinh tác vụ tính tiền)', async () => {
     const tasks = (await loadSeed(false, undefined, 'en-US')).loadPatternTasks()
+    expect(tasks.some((t) => isValidElevenVoice(t.voice))).toBe(false)
+  })
+})
+
+describe('seed-all — --eleven-cat (làm trọn nhóm nhỏ trước)', () => {
+  type Loaded = Awaited<ReturnType<typeof loadSeed>>
+  const elevenOf = (tasks: ReturnType<Loaded['loadPatternTasks']>) =>
+    tasks.filter((t) => isValidElevenVoice(t.voice))
+
+  it('chỉ giữ các nhóm được liệt kê, không đụng tác vụ Google', async () => {
+    const off = (await loadSeed(false)).loadPatternTasks()
+    const seed = await loadSeed(true, undefined, undefined, 'challenge,cefr')
+    const tasks = seed.loadPatternTasks()
+    const cats = new Set(elevenOf(tasks).map((t) => t.cat))
+    expect(cats).toEqual(new Set(['challenge', 'cefr']))
+    expect(tasks.filter((t) => !isValidElevenVoice(t.voice)).length).toBe(off.length)
+  })
+
+  it('thứ tự theo danh sách (challenge trước cefr) và trần cắt ở nhóm sau, không phải nhóm đầu mặc định', async () => {
+    const full = await loadSeed(true, undefined, 'en-US', 'challenge,cefr')
+    const challengeChars = elevenOf(full.loadPatternTasks())
+      .filter((t) => t.cat === 'challenge')
+      .reduce((n, t) => n + elevenBilledChars(t.text, full.ELEVEN_TONE_BY_CAT.challenge), 0)
+    expect(challengeChars).toBeGreaterThan(0)
+    // Trần = đúng cả nhóm challenge + một chút: challenge phải được làm TRỌN rồi mới tới cefr.
+    const seed = await loadSeed(true, challengeChars + 500, 'en-US', 'challenge,cefr')
+    const kept = elevenOf(seed.applyElevenBudget(seed.loadPatternTasks()) as never)
+    const cats = kept.map((t) => t.cat)
+    expect(cats.slice(0, cats.lastIndexOf('challenge') + 1).every((c) => c === 'challenge')).toBe(
+      true,
+    )
+    expect(kept.filter((t) => t.cat === 'challenge').length).toBe(
+      elevenOf(full.loadPatternTasks()).filter((t) => t.cat === 'challenge').length,
+    )
+    // Không có cờ: thứ tự mặc định đặt cefr TRƯỚC challenge (nên trần nhỏ sẽ dồn vào cefr).
+    const dflt = await loadSeed(true, challengeChars + 500, 'en-US')
+    const dkept = elevenOf(dflt.applyElevenBudget(dflt.loadPatternTasks()) as never)
+    expect(dkept.every((t) => t.cat === 'cefr')).toBe(true)
+  })
+
+  it('không có --eleven thì cờ nhóm vô tác dụng', async () => {
+    const tasks = (await loadSeed(false, undefined, undefined, 'challenge')).loadPatternTasks()
     expect(tasks.some((t) => isValidElevenVoice(t.voice))).toBe(false)
   })
 })
