@@ -41,3 +41,19 @@ describe('deploy.yml xác minh host key của VPS', () => {
     expect(guard).toBeLessThan(ssh)
   })
 })
+
+describe('deploy.yml không gắn cứng máy đích', () => {
+  const workflow = readFileSync('.github/workflows/deploy.yml', 'utf8')
+
+  it('host, user, khoá SSH lấy từ secrets; cổng và thư mục app từ variables có mặc định', () => {
+    expect(workflow).toMatch(/host: \$\{\{ secrets\.VPS_HOST \}\}/)
+    expect(workflow).toMatch(/username: \$\{\{ secrets\.VPS_USER \}\}/)
+    expect(workflow).toMatch(/port: \$\{\{ vars\.VPS_PORT \|\| '22' \}\}/)
+    expect(workflow).toMatch(/VPS_APP_DIR: \$\{\{ vars\.VPS_APP_DIR \|\| '\/var\/www\/dhcb' \}\}/)
+  })
+
+  it('script SSH vào thư mục lấy từ VPS_APP_DIR, không còn đường dẫn cứng', () => {
+    expect(workflow).toContain('cd "${VPS_APP_DIR:-/var/www/dhcb}"')
+    expect(workflow).not.toMatch(/^\s+cd \/var\/www\/dhcb\s*$/m)
+  })
+})
