@@ -15,7 +15,12 @@
 import { z } from 'zod'
 import { fetchWithTimeout } from '@dhcb/core-http/fetchTimeout'
 
-const TTS_TIMEOUT_MS = 30_000
+// Mặc định 30 s; model cũ gemini-2.5-flash-preview-tts mất ~29 s/câu nên có thể nâng qua GEMINI_TTS_TIMEOUT_MS
+// (chỉ dùng khi phải đọc lại truyện bằng đúng model đầu tiên của truyện đó).
+const TTS_TIMEOUT_MS = (() => {
+  const n = Number(process.env.GEMINI_TTS_TIMEOUT_MS)
+  return Number.isFinite(n) && n >= 5_000 && n <= 120_000 ? n : 30_000
+})()
 
 // Model TTS của Gemini — trả audio thô (PCM 16-bit, thường 24kHz mono), KHÔNG phải mp3.
 // LƯU Ý: đây PHẢI là 1 trong 2 model TTS chuyên dụng của Google
@@ -23,7 +28,8 @@ const TTS_TIMEOUT_MS = 30_000
 // (vd 'gemini-2.0-flash', dùng cho chat ở aiConfig.ts GEMINI_MODEL) KHÔNG hỗ trợ
 // responseModalities: ["AUDIO"], gọi sẽ lỗi. Vì vậy dùng biến môi trường RIÊNG
 // (GEMINI_TTS_MODEL), không dùng chung GEMINI_MODEL của chat.
-const GEMINI_TTS_MODEL = process.env.GEMINI_TTS_MODEL?.trim() || 'gemini-2.5-flash-preview-tts'
+export const GEMINI_TTS_MODEL =
+  process.env.GEMINI_TTS_MODEL?.trim() || 'gemini-2.5-flash-preview-tts'
 
 // 6 giọng Gemini native audio, mỗi giọng gắn với đúng 1 thể loại truyện (giữ nguyên cách
 // gán theo thể loại như Chirp3-HD ở STORY_KIND_VOICE, xem apps/dhcb/src/lib/stories.ts).

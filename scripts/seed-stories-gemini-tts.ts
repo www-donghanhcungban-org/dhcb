@@ -34,6 +34,14 @@
 // xuyên ngày đêm ở free tier: cứ chạy lại lệnh này mỗi ngày (thủ công hoặc cron) — câu đã seed
 // nằm trong tts_cache sẽ tự "skip", chỉ tốn API cho phần chưa xong.
 //
+// MỖI TRUYỆN CHỈ MỘT MODEL (giọng thống nhất từ đầu đến cuối): hash trong tts_cache không chứa tên model nên
+// script ghi sổ `.seed-story-models.json` (đổi chỗ bằng SEED_STORY_MODELS_FILE): truyện được model đang chạy
+// (GEMINI_TTS_MODEL) NHẬN ở câu đầu tiên tạo thành công và model đó đọc nốt qua các ngày; chạy bằng model KHÁC
+// thì BỎ QUA cả truyện đó và sang truyện chưa ai nhận. Nhờ vậy xoay nhiều model (mỗi model một hạn mức miễn phí
+// riêng) mà không trộn giọng trong một truyện. Truyện đã seed dở từ trước (chưa có trong sổ, có thể đã trộn
+// model): mặc định chỉ đọc nốt phần thiếu; thêm `--redo-unrecorded` để NHẬN truyện đó và đọc LẠI các câu đã có
+// bằng model hiện tại (tốn lệnh miễn phí, nhưng ra giọng đồng nhất).
+//
 // Truyện NGẮN được xếp seed TRƯỚC truyện dài (sắp xếp theo số câu tăng dần) — với hạn mức
 // thấp thế này, 1 lần chạy khó seed hết ngay, nên ưu tiên seed XONG HẲN nhiều truyện ngắn
 // thay vì seed dở dang 1 truyện dài.
@@ -48,12 +56,21 @@ import { encryptAudio } from '@dhcb/core-ai/ttsCrypto'
 import { saveAudio } from '@dhcb/core-ai/fileStorage'
 import {
   generateAudioFromGemini,
+  GEMINI_TTS_MODEL,
   GeminiTtsHttpError,
   isValidGeminiVoice,
   type GeminiVoiceId,
 } from '@dhcb/core-ai/geminiTts'
 import { getPgPool } from '@dhcb/core-db/pgPool'
 import { CallPacer, formatWait, parseMaxCalls } from './lib/seedQuotaGuard.ts'
+import {
+  claimStory,
+  loadManifest,
+  markRedone,
+  needsRedo,
+  ownerOf,
+  saveManifest,
+} from './lib/storyModelManifest.ts'
 import { STORY_KIND_VOICE } from '../apps/dhcb/src/lib/stories.ts'
 import type { StoryKind } from '../apps/dhcb/src/data/stories/index.ts'
 
@@ -62,6 +79,8 @@ dotenv.config({ path: path.join(PROJECT_ROOT, '.env') })
 
 const args = process.argv.slice(2)
 const FORCE = args.includes('--force') || process.env.FORCE === '1'
+const MANIFEST_FILE =
+  process.env.SEED_STORY_MODELS_FILE?.trim() || path.join(PROJECT_ROOT, '.seed-story-models.json')
 const limitArg = args.find((a) => a.startsWith('--limit='))
 const LIMIT = limitArg ? Number(limitArg.split('=')[1]) : Infinity
 const BASE_URL = process.env.BASE_URL || ''
@@ -110,6 +129,8 @@ interface StoryJson {
 }
 
 interface Job {
+  /** Tên file truyện — khoá trong sổ model. */
+  storyId: string
   text: string
   lang: Lang
   voice: GeminiVoiceId
@@ -151,14 +172,28 @@ async function main(): Promise<void> {
       continue
     }
     for (const line of story.lines) {
-      jobs.push({ text: line.en, lang: 'en-US', voice })
-      jobs.push({ text: line.vi, lang: 'vi-VN', voice })
+      jobs.push({ storyId: file, text: line.en, lang: 'en-US', voice })
+      jobs.push({ storyId: file, text: line.vi, lang: 'vi-VN', voice })
     }
-    if (story.moralEn) jobs.push({ text: story.moralEn, lang: 'en-US', voice })
-    if (story.moralVi) jobs.push({ text: story.moralVi, lang: 'vi-VN', voice })
+    if (story.moralEn) jobs.push({ storyId: file, text: story.moralEn, lang: 'en-US', voice })
+    if (story.moralVi) jobs.push({ storyId: file, text: story.moralVi, lang: 'vi-VN', voice })
   }
 
-  const limitedJobs = jobs.slice(0, LIMIT)
+  // --limit cắt TRƯỚC khi lọc theo chủ model (để "95%" luôn tính trên toàn bộ danh sách, không lệch theo model).
+  const sliced = jobs.slice(0, LIMIT)
+  let manifest = loadManifest(MANIFEST_FILE)
+  const limitedJobs = sliced.filter(
+    (j) => ownerOf(manifest, j.storyId, GEMINI_TTS_MODEL) !== 'other',
+  )
+  const otherStories = new Set(
+    sliced
+      .filter((j) => ownerOf(manifest, j.storyId, GEMINI_TTS_MODEL) === 'other')
+      .map((j) => j.storyId),
+  )
+  console.log(
+    `🎙️  Model ${GEMINI_TTS_MODEL}: bỏ qua ${otherStories.size} truyện thuộc model khác ` +
+      `(${sliced.length - limitedJobs.length} câu) — mỗi truyện chỉ một model.`,
+  )
   console.log(
     `📚 ${storyFiles.length} truyện (ngắn → dài) — ${limitedJobs.length}/${jobs.length} câu cần xét. ` +
       `Giới hạn tốc độ: ${BATCH_SIZE} lệnh gọi / nghỉ ${Math.round(BATCH_PAUSE_MS / 1000)}s.`,
@@ -184,13 +219,32 @@ async function main(): Promise<void> {
   // quota hồi. Chỉnh qua SEED_MAX_CONSECUTIVE_QUOTA_FAILS nếu cần khác 2.
   const MAX_CONSECUTIVE_QUOTA_FAILS = Number(process.env.SEED_MAX_CONSECUTIVE_QUOTA_FAILS) || 2
 
+  // Truyện hiện tại chưa ai nhận: sẽ được model này NHẬN ở câu đầu tiên tạo thành công.
+  let currentStory = ''
+  let pendingClaim = false
+
+  /** Ghi sổ: truyện này thuộc model hiện tại. */
+  const claim = (storyId: string): void => {
+    manifest = claimStory(manifest, storyId, GEMINI_TTS_MODEL, [])
+    saveManifest(MANIFEST_FILE, manifest)
+    pendingClaim = false
+  }
+
   for (let i = 0; i < limitedJobs.length; i++) {
-    const { text, lang, voice } = limitedJobs[i]!
+    const { storyId, text, lang, voice } = limitedJobs[i]!
     const hash = hashText(text, lang, voice)
     process.stdout.write(`\r[${i + 1}/${limitedJobs.length}] ok=${ok} skip=${skip} lỗi=${error}   `)
 
     try {
-      if (!FORCE) {
+      // Vào truyện mới chưa ai nhận: model này sẽ nhận nó ở câu đầu tiên tạo thành công. (Truyện đã seed dở
+      // từ trước/đã trộn model được xử lý riêng bằng scripts/seed-stories-adopt-models.ts.)
+      if (storyId !== currentStory) {
+        currentStory = storyId
+        pendingClaim = ownerOf(manifest, storyId, GEMINI_TTS_MODEL) === 'unclaimed'
+      }
+
+      const redoThis = needsRedo(manifest, storyId, hash)
+      if (!FORCE && !redoThis) {
         const { rows } = await pool.query('select 1 from public.tts_cache where hash = $1', [hash])
         if (rows.length > 0) {
           skip++
@@ -254,6 +308,11 @@ async function main(): Promise<void> {
       )
       ok++
       consecutiveQuotaFails = 0
+      if (pendingClaim) claim(storyId)
+      if (redoThis) {
+        manifest = markRedone(manifest, storyId, hash)
+        saveManifest(MANIFEST_FILE, manifest)
+      }
     } catch (err) {
       error++
       console.error(
