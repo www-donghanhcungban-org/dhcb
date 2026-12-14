@@ -1,5 +1,7 @@
 # 0728 · Hướng dẫn đăng ký ưu đãi bằng tiếng Việt (Claude Sonnet, medium)
 
+PR #1557, 14/12/2026.
+
 Chủ dự án yêu cầu: mỗi ưu đãi đã xác minh có một trang hướng dẫn đăng ký tiếng Việt do Claude Sonnet mới
 nhất viết ở mức `medium`, "mỗi một ưu đãi làm một lần, nghiên cứu thật kỹ". Đặc tả đã duyệt:
 [2026-12-14-uu-dai-huong-dan-dang-ky](../specs/2026-12-14-uu-dai-huong-dan-dang-ky.md).
@@ -31,3 +33,4 @@ chính thức dù đã qua kiểm số liệu, nên trang luôn ghi "AI tóm t�
 - `guide.test.ts` (16 test) và `OfferGuide.test.tsx` (6 test) mới; phá thử 5 chỗ của `guide.ts` (số trang con,
   ngưỡng bám nguồn, luật làm mới, effort, kiểm robots) đều làm test đỏ.
 - Test bắt được một lỗi thật khi viết: mã chương trình lạ vẫn gọi API trước khi chuyển hướng.
+- CI lần đầu đỏ ở `Unit tests + coverage` vì test cũ "nhận trang 2,25 MB" (#1556) hết trần 5 giây mặc định khi chạy dưới coverage (`TestTimeoutError`, không phải lỗi logic). Đặt trần riêng 30 giây cho đúng test nặng đó, giữ nguyên assertion.
