@@ -34,14 +34,14 @@ ngày lên Cloudflare R2. Server cũ giữ nguyên chạy đến khi máy mới 
 
 ## 2. VPS cũ — đã kiểm 2026-12-13
 
-| Mục | Giá trị |
-| --- | --- |
-| Hệ điều hành | Ubuntu 24.04.4 LTS |
-| Đĩa `/` | 30G, dùng 18G (`/var` 6.7G, `/usr` 3.2G, `/root` 1.7G) |
-| Dịch vụ chạy | nginx (80/443), PM2 (ứng dụng nghe `*:3001`), PostgreSQL 16 (`127.0.0.1:5432`), Redis (`127.0.0.1:6379`), cron |
-| Firewall `ufw` | bật, chặn vào mặc định; cho phép 22, 80, 443 |
-| Cổng 3001, 5432, 6379 từ bên ngoài | **đóng** (`Test-NetConnection` từ Windows, `TcpTestSucceeded: False`) |
-| Thư mục ứng dụng | `/var/www/dhcb` |
+| Mục                                | Giá trị                                                                                                        |
+| ---------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| Hệ điều hành                       | Ubuntu 24.04.4 LTS                                                                                             |
+| Đĩa `/`                            | 30G, dùng 18G (`/var` 6.7G, `/usr` 3.2G, `/root` 1.7G)                                                         |
+| Dịch vụ chạy                       | nginx (80/443), PM2 (ứng dụng nghe `*:3001`), PostgreSQL 16 (`127.0.0.1:5432`), Redis (`127.0.0.1:6379`), cron |
+| Firewall `ufw`                     | bật, chặn vào mặc định; cho phép 22, 80, 443                                                                   |
+| Cổng 3001, 5432, 6379 từ bên ngoài | **đóng** (`Test-NetConnection` từ Windows, `TcpTestSucceeded: False`)                                          |
+| Thư mục ứng dụng                   | `/var/www/dhcb`                                                                                                |
 
 Lưu ý: cổng 3001 nghe trên mọi giao diện. `ufw` đang chặn nên chưa lộ ra ngoài; nên cho ứng dụng
 nghe `127.0.0.1` sau khi chuyển xong để không phụ thuộc firewall.
@@ -51,14 +51,14 @@ trong nginx của VPS này** (không có `server_name` tương ứng), nên khô
 
 ### Kiểm kê bổ sung — đã kiểm 2026-12-13 (không ghi giá trị bí mật)
 
-| Mục | Kết quả |
-| --- | --- |
-| PM2 | 3 worker cluster `dhcb`, Node v24.22.3, `pm2-logrotate` |
-| PostgreSQL | database `dhcb`; `.env` dùng role `tutor_app`; role `dhcb_app` cũng tồn tại (chưa rõ nó sở hữu gì) |
-| Redis | `appendonly no`, không cấu hình `save`: chỉ là cache/rate-limit, không cần chuyển dữ liệu |
-| Uploads | `STORAGE_DRIVER=r2`: không có tệp cục bộ cần chép |
-| nginx `server_name` | `donghanhcungban.org/.com`, `www.`, `en-vi.` (`.org` và `.com`), `hub.`, `hoc-tap.`; có `certbot` trong `/etc/cron.d` |
-| Cron | `backup:r2` 3:05 (khai báo **hai lần**), `backup:env` 3:10, mục "sao lưu cấu hình hệ thống" 3:15 **chỉ có chú thích, không có lệnh**, và một lệnh gọi `/api/admin-feature-status` lúc 0h/12h |
+| Mục                 | Kết quả                                                                                                                                                                                      |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| PM2                 | 3 worker cluster `dhcb`, Node v24.22.3, `pm2-logrotate`                                                                                                                                      |
+| PostgreSQL          | database `dhcb`; `.env` dùng role `tutor_app`; role `dhcb_app` cũng tồn tại (chưa rõ nó sở hữu gì)                                                                                           |
+| Redis               | `appendonly no`, không cấu hình `save`: chỉ là cache/rate-limit, không cần chuyển dữ liệu                                                                                                    |
+| Uploads             | `STORAGE_DRIVER=r2`: không có tệp cục bộ cần chép                                                                                                                                            |
+| nginx `server_name` | `donghanhcungban.org/.com`, `www.`, `en-vi.` (`.org` và `.com`), `hub.`, `hoc-tap.`; có `certbot` trong `/etc/cron.d`                                                                        |
+| Cron                | `backup:r2` 3:05 (khai báo **hai lần**), `backup:env` 3:10, mục "sao lưu cấu hình hệ thống" 3:15 **chỉ có chú thích, không có lệnh**, và một lệnh gọi `/api/admin-feature-status` lúc 0h/12h |
 
 Lưu ý: `crontab` ở VPS cũ chứa `ENV_BACKUP_PASSPHRASE` và khoá cron dạng rõ; hai giá trị này đã bị
 dán vào một phiên chat nên **phải đổi** khi dựng máy mới.
@@ -77,15 +77,15 @@ dán vào một phiên chat nên **phải đổi** khi dựng máy mới.
 
 ## 4. Máy Oracle mới
 
-| Mục | Giá trị |
-| --- | --- |
-| Cấu hình | **Đã kiểm 2026-12-13:** 2 CPU (`nproc`), 11 GiB RAM dùng được, đĩa 193G (dùng 1.8G), không swap, Ubuntu **24.04.5 LTS** |
-| Trạng thái | đã đăng nhập được bằng user `ubuntu`, chưa cài gì |
-| Kiến trúc | **Đã kiểm:** `aarch64` (ARM64), khác VPS cũ (`x86_64`) |
-| Tài khoản mặc định | `ubuntu` (không phải `root`), dùng khoá chọn lúc tạo máy |
-| IP | `152.69.208.232` (lúc kiểm; chưa chắc là IP dành riêng — nên đổi sang reserved IP trong console Oracle) |
-| Gói trong kho apt | PostgreSQL 16 (`16+257build1.1`), Redis 7.0.15, Nginx 1.24.0 — cùng phiên bản với VPS cũ |
-| Firewall trong máy | `iptables` chỉ cho vào cổng 22 (rồi `REJECT`); `ufw` **chưa cài** |
+| Mục                | Giá trị                                                                                                                 |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------- |
+| Cấu hình           | **Đã kiểm 2026-12-13:** 2 CPU (`nproc`), 11 GiB RAM dùng được, đĩa 193G (dùng 1.8G), không swap, Ubuntu **24.04.5 LTS** |
+| Trạng thái         | đã đăng nhập được bằng user `ubuntu`, chưa cài gì                                                                       |
+| Kiến trúc          | **Đã kiểm:** `aarch64` (ARM64), khác VPS cũ (`x86_64`)                                                                  |
+| Tài khoản mặc định | `ubuntu` (không phải `root`), dùng khoá chọn lúc tạo máy                                                                |
+| IP                 | `152.69.208.232` (lúc kiểm; chưa chắc là IP dành riêng — nên đổi sang reserved IP trong console Oracle)                 |
+| Gói trong kho apt  | PostgreSQL 16 (`16+257build1.1`), Redis 7.0.15, Nginx 1.24.0 — cùng phiên bản với VPS cũ                                |
+| Firewall trong máy | `iptables` chỉ cho vào cổng 22 (rồi `REJECT`); `ufw` **chưa cài**                                                       |
 
 Khác biệt so với runbook cần xử lý:
 
