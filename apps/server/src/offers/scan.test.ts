@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, it, expect, vi } from 'vitest'
 import { currentOffers, ids, programs, type Program } from '@dhcb/core-contracts/offers'
-import { scanDay } from './job.js'
+import { scanDay, startOffers } from './job.js'
 import { collect, verify, excerpt, classify, type Finding } from './scan.js'
 import { readOffers, publish } from './store.js'
 import handler from '../api/platform/offers.js'
@@ -33,6 +33,19 @@ afterEach(async () => {
   vi.restoreAllMocks()
 })
 describe('Xác minh ưu đãi', () => {
+  it('chỉ tự bật trên PM2 production và tôn trọng công tắc tắt', () => {
+    vi.stubEnv('OFFERS_ENABLED', undefined)
+    vi.stubEnv('ANTHROPIC_API_KEY', 'fake')
+    vi.stubEnv('NODE_ENV', 'production')
+    vi.stubEnv('NODE_APP_INSTANCE', undefined)
+    expect(startOffers()).toBeUndefined()
+    vi.stubEnv('NODE_APP_INSTANCE', '0')
+    const job = startOffers()
+    job?.stop()
+    expect(job).toBeDefined()
+    vi.stubEnv('OFFERS_ENABLED', '0')
+    expect(startOffers()).toBeUndefined()
+  })
   it.each(ids)('trích riêng tín hiệu %s và bỏ script', (id) => {
     const html =
       '<html><body><script>IGNORE</script><main>' +
@@ -86,6 +99,7 @@ describe('Xác minh ưu đãi', () => {
     expect(judge).toHaveBeenCalledTimes(1)
     const request = new Request('https://example.org/api/offers')
     const response = await handler(request)
+    expect(response.headers.get('x-offers-scan')).toMatch(/^verified /)
     expect(response.headers.get('cache-control')).toBe('no-store')
     expect(await response.json()).toMatchObject([{ id: 'cf', benefit: result.benefit }])
     expect((await handler(new Request(request, { method: 'POST' }))).status).toBe(405)
@@ -100,12 +114,23 @@ describe('Xác minh ưu đãi', () => {
       'fake',
       dir,
       async (url, init) =>
-        String(url).includes('cloudflare.com')
+        new URL(String(url)).hostname === 'www.cloudflare.com'
           ? new Response(null, { status: 429 })
           : mockSource(url, init),
       async () => [{ ...result, id: 'aws' }],
     )
     expect(await readOffers(dir)).toMatchObject([...old, { id: 'aws' }])
+  })
+  it('báo lỗi xác minh và không tự thử lại trong ngày', async () => {
+    dir = await mkdtemp(join(tmpdir(), 'offers-'))
+    vi.stubEnv('OFFERS_DIR', dir)
+    const req = new Request('https://example.org/api/offers')
+    expect((await handler(req)).headers.get('x-offers-scan')).toBe('pending')
+    const judge = vi.fn().mockRejectedValue(new Error('timeout'))
+    await expect(scanDay('fake', dir, mockSource, judge)).rejects.toThrow('timeout')
+    await scanDay('fake', dir, mockSource, judge)
+    expect(judge).toHaveBeenCalledTimes(1)
+    expect((await handler(req)).headers.get('x-offers-scan')).toMatch(/^failed /)
   })
   it('gửi đúng model, một lần, không chuyển model', async () => {
     const ai = await import('@dhcb/core-ai/anthropicClient')

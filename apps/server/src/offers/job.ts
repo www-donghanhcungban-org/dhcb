@@ -17,7 +17,7 @@ export async function scanDay(key: string, dir = directory(), request = fetch, j
     const rows = candidates.size
       ? verify(candidates, await judge(candidates, key, day), new Date())
       : []
-    await publish(dir, [...keep, ...rows])
+    await publish(dir, [...keep, ...rows], candidates.size ? 'verified' : 'no-candidates')
     console.info('[offers]', {
       day,
       verified: rows.length,
@@ -33,19 +33,22 @@ export async function scanDay(key: string, dir = directory(), request = fetch, j
           source === undefined || (source.includes(row.benefit) && source.includes(row.condition))
         )
       }),
+      'failed',
     )
     throw error
   }
 }
 
 export function startOffers() {
-  if (process.env.OFFERS_ENABLED !== '1') return
+  // PM2 đặt NODE_APP_INSTANCE. Không tự bật khi chạy kiểm tra boot hoặc chạy dev.
+  const production = process.env.NODE_ENV === 'production' && process.env.NODE_APP_INSTANCE === '0'
+  if ((process.env.OFFERS_ENABLED ?? (production ? '1' : '0')) !== '1') return
   const key = process.env.ANTHROPIC_API_KEY
   if (!key) {
     console.warn('[offers] Thiếu khóa Anthropic')
     return
   }
-  startDailyJob({
+  return startDailyJob({
     now: () => new Date(Date.now() + 7 * 3600000),
     run: () => scanDay(key),
     onError: () => console.warn('[offers] Quét thất bại'),
