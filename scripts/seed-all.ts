@@ -59,6 +59,15 @@
 //                             hội thoại → giáo trình → Cụm từ (nhóm nhỏ/quan trọng trước, nhóm
 //                             khổng lồ sau cùng). Không đặt = không trần. Tổng toàn bộ nội dung
 //                             ~16 triệu ký tự (đo 2026-10-08) — đừng chạy không trần nếu chưa tính.
+//   --eleven-lang=en-US      (kèm --eleven; hoặc SEED_ELEVEN_LANG) Chỉ seed câu tiếng Anh (en-US)
+//                             hoặc tiếng Việt (vi-VN). Dùng để làm TIẾNG ANH TRƯỚC rồi mới tới tiếng
+//                             Việt: ước tính, trần --eleven-budget và seed thật đều theo bộ lọc này.
+//                             Không đặt = cả hai ngôn ngữ.
+//   --eleven-cat=challenge,cefr  (kèm --eleven; hoặc SEED_ELEVEN_CAT) Chỉ seed các nhóm này, theo
+//                             ĐÚNG thứ tự liệt kê (cefr | challenge | lessons-early | lessons-rest |
+//                             curriculum | patterns). Dùng để làm TRỌN nhóm nhỏ trước khi hết hạn mức,
+//                             thay vì để trần cắt dang dở nhóm đứng đầu thứ tự mặc định. Có thể kết
+//                             hợp với --eleven-lang. Tên lạ/trùng thì báo lỗi và thoát.
 //   --no-tone                 (kèm --eleven) TẮT giọng điệu: đọc trung tính, không gắn thẻ cảm xúc.
 //                             Mặc định mỗi nhóm câu có giọng điệu riêng (ELEVEN_TONE_BY_CAT: giáo
 //                             trình/CEFR bình tĩnh, hội thoại vui vẻ, challenge hào hứng, Cụm từ
@@ -207,6 +216,47 @@ const BASE_URL = process.env.BASE_URL || ''
 const FORCE = process.argv.includes('--force') || process.env.FORCE === '1'
 // Seed thêm giọng ElevenLabs (tốn tiền theo ký tự) — mặc định TẮT, xem ghi chú ở đầu file.
 const ELEVEN_SEED = process.argv.includes('--eleven') || process.env.SEED_ELEVEN === '1'
+// Chỉ seed ElevenLabs cho câu của MỘT ngôn ngữ (tiếng Anh trước, rồi tiếng Việt — chủ dự án chốt
+// 2026-12-14), xem ghi chú ở đầu file. Không đặt = cả hai. Chỉ lọc tác vụ ElevenLabs.
+const ELEVEN_LANG_ARG =
+  process.argv.find((a) => a.startsWith('--eleven-lang='))?.split('=')[1] ??
+  process.env.SEED_ELEVEN_LANG
+const ELEVEN_LANG: PronLang | undefined = (['en-US', 'vi-VN'] as const).find(
+  (l) => l === ELEVEN_LANG_ARG,
+)
+if (ELEVEN_LANG_ARG && !ELEVEN_LANG) {
+  console.error(`❌ --eleven-lang không hợp lệ: ${ELEVEN_LANG_ARG} (chỉ nhận en-US | vi-VN)`)
+  process.exit(1)
+}
+// Chỉ seed ElevenLabs cho các NHÓM được liệt kê, theo ĐÚNG thứ tự liệt kê (vd `challenge,cefr`),
+// để dồn hạn mức nhỏ vào nhóm nhỏ làm TRỌN thay vì dang dở một nhóm lớn đứng trước. Không đặt =
+// mọi nhóm theo ELEVEN_PRIORITY. Chỉ lọc tác vụ ElevenLabs.
+const ELEVEN_CAT_CHOICES = [
+  'cefr',
+  'challenge',
+  'lessons-early',
+  'lessons-rest',
+  'curriculum',
+  'patterns',
+] as const satisfies readonly CatId[]
+const ELEVEN_CAT_ARG =
+  process.argv.find((a) => a.startsWith('--eleven-cat='))?.split('=')[1] ??
+  process.env.SEED_ELEVEN_CAT
+const ELEVEN_CATS: CatId[] | undefined = ELEVEN_CAT_ARG
+  ? [...new Set(ELEVEN_CAT_ARG.split(',').map((c) => c.trim()))].filter((c): c is CatId =>
+      (ELEVEN_CAT_CHOICES as readonly string[]).includes(c),
+    )
+  : undefined
+if (
+  ELEVEN_CAT_ARG &&
+  (!ELEVEN_CATS?.length ||
+    ELEVEN_CATS.length !== new Set(ELEVEN_CAT_ARG.split(',').map((c) => c.trim())).size)
+) {
+  console.error(
+    `❌ --eleven-cat không hợp lệ: ${ELEVEN_CAT_ARG} (chỉ nhận ${ELEVEN_CAT_CHOICES.join(' | ')}, cách nhau bằng dấu phẩy)`,
+  )
+  process.exit(1)
+}
 // Trần ký tự ElevenLabs cho mỗi lượt chạy (Infinity = không trần), xem ghi chú ở đầu file.
 const ELEVEN_BUDGET_ARG = process.argv.find((a) => a.startsWith('--eleven-budget='))?.split('=')[1]
 const ELEVEN_BUDGET = Number(ELEVEN_BUDGET_ARG ?? process.env.ELEVEN_BUDGET_CHARS) || Infinity
@@ -443,7 +493,8 @@ function loadPatternTasks(): PatternTask[] {
     cat: CatId,
     voices: readonly ElevenVoiceId[] = ELEVEN_VOICE_IDS,
   ) => {
-    if (!ELEVEN_SEED) return
+    if (!ELEVEN_SEED || (ELEVEN_LANG && lang !== ELEVEN_LANG)) return
+    if (ELEVEN_CATS && !ELEVEN_CATS.includes(cat)) return
     const text = rawText.trim()
     if (!text) return
     for (const voice of voices) {
@@ -2340,7 +2391,8 @@ const ELEVEN_PRIORITY: CatId[] = [
 // tính và seed thật nên số hiển thị luôn bằng số sẽ tiêu.
 function applyElevenBudget(tasks: AnyTask[]): AnyTask[] {
   if (!Number.isFinite(ELEVEN_BUDGET)) return tasks
-  const rank = (t: PatternTask) => ELEVEN_PRIORITY.indexOf(t.cat)
+  const order = ELEVEN_CATS ?? ELEVEN_PRIORITY
+  const rank = (t: PatternTask) => order.indexOf(t.cat)
   const eleven = tasks.filter(isElevenTask).sort((a, b) => rank(a) - rank(b))
   const kept: AnyTask[] = []
   let spent = 0

@@ -269,6 +269,16 @@ npm run seed:all -- --eleven --eleven-budget=400000        # 2. Seed tối đa 4
 # 3. Tháng sau chạy lại ĐÚNG lệnh trên — câu đã có tự bỏ qua, làm tiếp phần còn thiếu.
 ```
 
+- **Làm theo ngôn ngữ (`--eleven-lang`):** chủ dự án chốt 2026-12-14 làm **tiếng Anh trước, rồi mới
+  tiếng Việt**. `--eleven-lang=en-US` chỉ lấy câu tiếng Anh, `--eleven-lang=vi-VN` chỉ lấy câu tiếng
+  Việt; ước tính, trần `--eleven-budget` và seed thật đều theo bộ lọc này. Không đặt = cả hai. Hash
+  bỏ `lang` nên một chuỗi chữ trùng ở cả hai danh sách chỉ tốn tiền một lần (lần chạy sau tự bỏ qua).
+  `npm run seed:all -- --eleven --eleven-lang=en-US --eleven-budget=37000 --yes`
+- **Làm trọn nhóm nhỏ trước (`--eleven-cat`):** trần ngân sách cắt ngay khi lố, nên với hạn mức nhỏ thứ
+  tự mặc định (CEFR trước) dồn hết vào một phần CEFR và Challenge không được làm. `--eleven-cat=challenge,cefr`
+  chỉ seed các nhóm liệt kê (cefr | challenge | lessons-early | lessons-rest | curriculum | patterns), theo
+  ĐÚNG thứ tự liệt kê, kết hợp được với `--eleven-lang`. Tên lạ hoặc trùng thì báo lỗi và thoát.
+  `npm run seed:all -- --eleven --eleven-lang=en-US --eleven-cat=challenge,cefr --eleven-budget=37000 --yes`
 - **Thứ tự dùng ngân sách:** CEFR → Challenge → hội thoại (50 bài đầu, rồi còn lại) → giáo trình →
   Cụm từ. Nhóm nhỏ/quan trọng trước, hai nhóm khổng lồ sau cùng.
 - **Giọng điệu (cố định theo nhóm câu):** giáo trình + CEFR `[calm]` · hội thoại `[cheerful]` ·
