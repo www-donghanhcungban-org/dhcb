@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { afterEach, describe, it, expect, vi } from 'vitest'
 import { currentOffers, ids, programs, type Program } from '@dhcb/core-contracts/offers'
 import { scanDay, startOffers } from './job.js'
-import { collect, verify, excerpt, classify, type Finding } from './scan.js'
+import { collect, verify, excerpt, classify, deadlineNear, type Finding } from './scan.js'
 import { readOffers, publish } from './store.js'
 import handler from '../api/platform/offers.js'
 
@@ -144,8 +144,103 @@ describe('Xác minh ưu đãi', () => {
     } as unknown as ReturnType<typeof ai.getAnthropicClient>)
     expect(await classify(data, 'fake', '2026-12-14')).toEqual([result])
     expect(create).toHaveBeenCalledTimes(1)
-    expect(create.mock.calls[0]?.[0]).toMatchObject({ model: 'claude-haiku-5-5', max_tokens: 4096 })
+    expect(create.mock.calls[0]?.[0]).toMatchObject({ model: 'claude-haiku-5-5', max_tokens: 8192 })
     expect(create.mock.calls[0]?.[0]).not.toHaveProperty('fallbacks')
     expect(create.mock.calls[0]?.[1]).toMatchObject({ maxRetries: 0 })
+  })
+
+  describe('bộ quét tìm được ưu đãi thật (sửa 2026-12-14: quét ra 0 dù nguồn có ưu đãi)', () => {
+    const page = (body: string) => '<html><body><main>' + body + '</main></body></html>'
+
+    it('lấy cả những lần xuất hiện sau của từ khoá, không chỉ lần đầu (menu)', () => {
+      const filler = 'x '.repeat(900)
+      const html = page(
+        'Menu credits ' + filler + 'Get started with $10k in credits to build and launch.',
+      )
+      const out = excerpt('do', html)
+      expect(out).toContain('$10k in credits')
+      expect(out).toContain('Menu credits')
+    })
+
+    it('tối đa 3 cửa sổ không chồng nhau, mỗi cửa sổ ≤ 1200 ký tự', () => {
+      const html = page(('credits ' + 'y '.repeat(1000)).repeat(6))
+      const out = excerpt('do', html)
+      expect(out.split(' … ')).toHaveLength(3)
+      for (const w of out.split(' … ')) expect(w.length).toBeLessThanOrEqual(1200)
+    })
+
+    it('"no longer available" xa vùng ưu đãi không xoá nguồn; banner đóng đơn ở đầu trang thì có', () => {
+      const far = 'z '.repeat(1500)
+      const offer = 'Free GitHub Pro while you are a student. '
+      expect(excerpt('pack', page(offer + far + 'Old item no longer available.'))).toContain(
+        'Free GitHub Pro',
+      )
+      expect(excerpt('pack', page('Applications are now closed. ' + offer + far))).toBe('')
+      // cửa sổ có thông báo đóng bị loại, cửa sổ khác vẫn giữ
+      const mixed = page(
+        'credits ' + 'w '.repeat(400) + 'no longer available ' + far + ' Get $5k in credits now',
+      )
+      expect(excerpt('do', mixed)).toContain('$5k in credits')
+      expect(excerpt('do', mixed)).not.toContain('no longer available')
+    })
+
+    it('ngày ở xa ưu đãi không làm mất ưu đãi; ngày/hạn sát ưu đãi vẫn loại', () => {
+      const far = ' lorem'.repeat(80)
+      const away = new Map<Program, string>([['cf', text + far + ' 01/01/2030']])
+      expect(deadlineNear(away.get('cf')!, result.benefit, result.condition)).toBe(false)
+      expect(verify(away, [result], now)).toHaveLength(1)
+      const near = new Map<Program, string>([['cf', text + ' valid until further notice']])
+      expect(deadlineNear(near.get('cf')!, result.benefit, result.condition)).toBe(true)
+      expect(verify(near, [result], now)).toEqual([])
+      const before = new Map<Program, string>([['cf', 'Offer ends soon. ' + text]])
+      expect(verify(before, [result], now)).toEqual([])
+    })
+
+    it('lỗi tải một trang chỉ mất đúng nguồn đó, không kéo theo nguồn cùng tên miền', async () => {
+      const origin = new URL(programs.activate.url).origin
+      expect(new URL(programs.aws.url).origin).toBe(origin)
+      const pages = await collect(async (url, init) => {
+        if (String(url) === programs.activate.url) throw Error('timeout')
+        return mockSource(url, init)
+      })
+      expect(pages.has('activate')).toBe(false)
+      expect(pages.has('aws')).toBe(true)
+    })
+
+    it('thử lại một lần khi tải lỗi thoáng qua', async () => {
+      let tries = 0
+      const pages = await collect(async (url, init) => {
+        if (String(url) === programs.cf.url && tries++ === 0) throw Error('timeout')
+        return mockSource(url, init)
+      })
+      expect(pages.has('cf')).toBe(true)
+      expect(tries).toBe(2)
+    })
+
+    it('robots.txt đọc lỗi vẫn bỏ cả tên miền (an toàn mặc định)', async () => {
+      const calls: string[] = []
+      const pages = await collect(async (url) => {
+        calls.push(String(url))
+        throw Error('down')
+      })
+      expect(pages.size).toBe(0)
+      expect(calls.every((u) => u.endsWith('/robots.txt'))).toBe(true)
+    })
+
+    it('nhận trang 2,25 MB (như cloud.google.com) nhưng chặn trang vượt 4 MiB', async () => {
+      const big = (bytes: number) => async (url: string | URL | Request, init?: RequestInit) =>
+        String(url).endsWith('robots.txt')
+          ? mockSource(url, init)
+          : new Response(
+              '<html><body><main>' +
+                programs.cf.signal +
+                ' $10k ' +
+                ' '.repeat(bytes) +
+                '</main></body></html>',
+              { headers: { 'Content-Type': 'text/html' } },
+            )
+      expect((await collect(big(2_250_000))).get('cf')).toContain('$10k')
+      expect((await collect(big(4 * 1024 * 1024 + 10))).has('cf')).toBe(false)
+    })
   })
 })
