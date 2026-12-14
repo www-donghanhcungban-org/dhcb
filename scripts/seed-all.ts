@@ -72,6 +72,14 @@
 //                             tác vụ Google/Gemini còn thiếu. BẮT BUỘC khi chạy không bàn phím với hạn mức
 //                             nhỏ: cờ `--all` chọn MỌI nhóm nên nếu thiếu cờ này sẽ seed luôn hàng chục
 //                             nghìn tác vụ Google/Gemini tốn tiền ngoài ý muốn.
+//   --google-only --google-budget=N  (hoặc SEED_GOOGLE_ONLY=1 SEED_GOOGLE_BUDGET=N) CHỈ chạy tác vụ Google
+//                             Cloud TTS (Chirp 3 HD + Studio), bỏ ElevenLabs và Gemini, với trần N KÝ TỰ áp
+//                             RIÊNG cho từng loại giọng (mỗi loại có hạn mức miễn phí tháng riêng, 1 triệu
+//                             ký tự theo trang giá 2026-12-14). `--google-only` BẮT BUỘC kèm `--google-budget`
+//                             (không thể chạy không trần); không dùng chung với `--eleven-only`. Thứ tự:
+//                             CEFR → hội thoại → phát âm → Challenge → giáo trình → Cụm từ, dừng ở tác vụ
+//                             đầu tiên làm lố trần. Kèm `--check` để chỉ xem ước tính. Một phần tác vụ có
+//                             thể remap miễn phí (không tốn quota) nên số thực tế gọi Google thường thấp hơn.
 //   --no-tone                 (kèm --eleven) TẮT giọng điệu: đọc trung tính, không gắn thẻ cảm xúc.
 //                             Mặc định mỗi nhóm câu có giọng điệu riêng (ELEVEN_TONE_BY_CAT: giáo
 //                             trình/CEFR bình tĩnh, hội thoại vui vẻ, challenge hào hứng, Cụm từ
@@ -266,6 +274,33 @@ const ELEVEN_CATS = ELEVEN_CAT_NAMES as CatId[] | undefined
 const ELEVEN_ONLY = process.argv.includes('--eleven-only') || process.env.SEED_ELEVEN_ONLY === '1'
 if (ELEVEN_ONLY && !ELEVEN_SEED) {
   console.error('❌ --eleven-only chỉ dùng kèm --eleven')
+  process.exit(1)
+}
+// ── Google Cloud TTS trong MỨC MIỄN PHÍ ─────────────────────────────────────────────────────────
+// Google tính theo ký tự và có hạn mức miễn phí hằng tháng RIÊNG cho từng loại giọng (Chirp 3 HD và
+// Studio, mỗi loại 1 triệu ký tự theo trang giá, kiểm 2026-12-14), vượt là tính tiền ($30 / $160 mỗi
+// triệu). `--google-only` chỉ chạy tác vụ Google Cloud TTS (bỏ ElevenLabs/Gemini) và BẮT BUỘC kèm
+// `--google-budget=N`: trần N ký tự áp RIÊNG cho từng loại giọng, để không thể chạy không trần.
+const GOOGLE_ONLY = process.argv.includes('--google-only') || process.env.SEED_GOOGLE_ONLY === '1'
+const GOOGLE_BUDGET_ARG =
+  process.argv.find((a) => a.startsWith('--google-budget='))?.split('=')[1] ??
+  process.env.SEED_GOOGLE_BUDGET
+const GOOGLE_BUDGET = GOOGLE_BUDGET_ARG === undefined ? Infinity : Number(GOOGLE_BUDGET_ARG)
+if (
+  GOOGLE_BUDGET_ARG !== undefined &&
+  (!/^\d+$/.test(GOOGLE_BUDGET_ARG) || !Number.isSafeInteger(GOOGLE_BUDGET) || GOOGLE_BUDGET <= 0)
+) {
+  console.error(`❌ --google-budget không hợp lệ: ${GOOGLE_BUDGET_ARG} (cần số nguyên dương ký tự)`)
+  process.exit(1)
+}
+if (GOOGLE_ONLY && !Number.isFinite(GOOGLE_BUDGET)) {
+  console.error(
+    '❌ --google-only bắt buộc kèm --google-budget=N (trần ký tự, tránh vượt mức miễn phí)',
+  )
+  process.exit(1)
+}
+if (GOOGLE_ONLY && ELEVEN_ONLY) {
+  console.error('❌ --google-only và --eleven-only không dùng chung (chạy riêng từng lượt)')
   process.exit(1)
 }
 // Trần ký tự ElevenLabs cho mỗi lượt chạy (Infinity = không trần), xem ghi chú ở đầu file.
@@ -2352,8 +2387,10 @@ function writeErrorFiles(remaining: AnyTask[]): void {
 // Các tác vụ sẽ chạy cho những nhóm đã chọn: --eleven-only bỏ tác vụ Google/Gemini, rồi áp trần
 // ngân sách ElevenLabs. Tách riêng thành hàm thuần để test được mà không đụng mạng/DB.
 function planCategoryTasks(stats: CatStat[], picked: CatId[]): AnyTask[] {
-  const all = picked.flatMap((id) => stats.find((s) => s.id === id)?.remaining ?? [])
-  return applyElevenBudget(ELEVEN_ONLY ? all.filter(isElevenTask) : all)
+  let all = picked.flatMap((id) => stats.find((s) => s.id === id)?.remaining ?? [])
+  if (ELEVEN_ONLY) all = all.filter(isElevenTask)
+  if (GOOGLE_ONLY) all = all.filter(isGoogleCloudTask)
+  return applyGoogleBudget(applyElevenBudget(all))
 }
 
 async function seedCategories(
@@ -2391,6 +2428,55 @@ async function seedCategories(
 // Pro ~500k) nên không để script âm thầm tiêu hết. Đếm trên các tác vụ CHƯA có trong DB.
 const isElevenTask = (t: AnyTask): t is PatternTask =>
   t.type === 'pattern' && isValidElevenVoice(t.voice)
+
+// Tác vụ dùng Google Cloud TTS (Chirp 3 HD hoặc Studio) — không phải ElevenLabs, không phải Gemini TTS
+// (truyện; Gemini tính phí riêng nên không nằm trong mức miễn phí của Cloud TTS).
+const isGoogleCloudTask = (t: AnyTask): boolean =>
+  !isValidElevenVoice(t.voice) && !isValidGeminiVoice(t.voice)
+// Hai loại giọng có hạn mức miễn phí riêng.
+const googlePool = (t: AnyTask): 'studio' | 'chirp' =>
+  isValidStudioVoice(t.voice) ? 'studio' : 'chirp'
+// Ký tự bị tính phí: Google đếm đúng chuỗi gửi đi (từ điển gửi từ, câu gửi cả câu).
+const googleChars = (t: AnyTask): number => (t.type === 'pron' ? t.word.length : t.text.length)
+
+// Thứ tự dùng ngân sách Google: nhóm nhỏ/quan trọng trước (Luyện nói, CEFR, phát âm), giáo trình và
+// Cụm từ (lớn nhất) sau cùng; nhóm không có trong bảng xếp cuối.
+const GOOGLE_PRIORITY: CatId[] = [
+  'cefr',
+  'lessons-early',
+  'lessons-rest',
+  'pron',
+  'challenge',
+  'curriculum',
+  'patterns',
+]
+
+// Áp trần ký tự cho tác vụ Google Cloud TTS: sắp theo GOOGLE_PRIORITY (sort ổn định), mỗi loại giọng
+// tính riêng và DỪNG ở tác vụ đầu tiên làm lố (đúng như ElevenLabs) nên kết quả xác định, không nhảy
+// cóc sang tác vụ nhỏ hơn. Tác vụ ElevenLabs/Gemini giữ nguyên. Dùng CHUNG cho ước tính và seed thật.
+function applyGoogleBudget(tasks: AnyTask[]): AnyTask[] {
+  if (!Number.isFinite(GOOGLE_BUDGET)) return tasks
+  const rank = (t: AnyTask) => {
+    const i = GOOGLE_PRIORITY.indexOf(t.cat)
+    return i === -1 ? GOOGLE_PRIORITY.length : i
+  }
+  const google = tasks.filter(isGoogleCloudTask).sort((a, b) => rank(a) - rank(b))
+  const spent = { chirp: 0, studio: 0 }
+  const full = new Set<'chirp' | 'studio'>()
+  const kept: AnyTask[] = []
+  for (const t of google) {
+    const pool = googlePool(t)
+    if (full.has(pool)) continue
+    const cost = googleChars(t)
+    if (spent[pool] + cost > GOOGLE_BUDGET) {
+      full.add(pool)
+      continue
+    }
+    spent[pool] += cost
+    kept.push(t)
+  }
+  return [...tasks.filter((t) => !isGoogleCloudTask(t)), ...kept]
+}
 
 // Thứ tự dùng ngân sách: nhóm nhỏ/quan trọng trước, hai nhóm khổng lồ (giáo trình, Cụm từ) sau.
 const ELEVEN_PRIORITY: CatId[] = [
@@ -2462,6 +2548,38 @@ function printElevenEstimate(stats: CatStat[]): number {
     )
   }
   return chars
+}
+
+// Ước tính Google Cloud TTS cho lượt này (chỉ khi dùng --google-only/--google-budget): số tác vụ và số
+// ký tự theo nhóm × loại giọng, lấy từ ĐÚNG kế hoạch seed thật nên số hiển thị bằng số sẽ tiêu.
+function printGoogleEstimate(stats: CatStat[]): void {
+  const plan = planCategoryTasks(
+    stats,
+    CATEGORIES.map((c) => c.id),
+  ).filter(isGoogleCloudTask)
+  const rows = new Map<string, { sentences: number; chars: number }>()
+  const total = { chirp: 0, studio: 0 }
+  for (const t of plan) {
+    const key = `${t.cat} · ${googlePool(t) === 'studio' ? 'Studio' : 'Chirp 3 HD'}`
+    const row = rows.get(key) ?? { sentences: 0, chars: 0 }
+    row.sentences++
+    row.chars += googleChars(t)
+    rows.set(key, row)
+    total[googlePool(t)] += googleChars(t)
+  }
+  console.log(
+    '\n💸 ƯỚC TÍNH GOOGLE CLOUD TTS (chỉ tính tác vụ CHƯA có; có thể remap miễn phí một phần)',
+  )
+  if (rows.size === 0) console.log('   Không còn tác vụ Google nào cần seed.')
+  for (const [key, r] of rows) {
+    console.log(
+      `   • ${key}: ${r.sentences.toLocaleString('vi-VN')} audio · ${r.chars.toLocaleString('vi-VN')} ký tự`,
+    )
+  }
+  console.log(
+    `   ⇒ TỐI ĐA lượt này: Chirp 3 HD ${total.chirp.toLocaleString('vi-VN')} · Studio ${total.studio.toLocaleString('vi-VN')} ký tự` +
+      ` (trần mỗi loại ${GOOGLE_BUDGET.toLocaleString('vi-VN')}; hạn mức miễn phí tháng: 1.000.000 mỗi loại)`,
+  )
 }
 
 // Chặn trước khi tiêu tiền: có TTY → hỏi gõ "yes"; không TTY → bắt buộc có --yes.
@@ -2659,6 +2777,11 @@ async function main(): Promise<void> {
     }
   }
 
+  // ── Ước tính Google Cloud TTS (chỉ khi dùng --google-only/--google-budget) ──
+  if (CHECK_ONLY && (GOOGLE_ONLY || Number.isFinite(GOOGLE_BUDGET))) {
+    printGoogleEstimate(await audit(allByCat))
+  }
+
   // ── Chế độ chỉ xem báo cáo ────────────────────────────────────────────────
   if (CHECK_ONLY) {
     printReport(await audit(allByCat))
@@ -2697,6 +2820,7 @@ async function main(): Promise<void> {
   if (SEED_ALL_FLAG) {
     const stats = await audit(allByCat)
     printReport(stats)
+    if (GOOGLE_ONLY || Number.isFinite(GOOGLE_BUDGET)) printGoogleEstimate(stats)
     await seedCategories(
       stats,
       CATEGORIES.map((c) => c.id),
@@ -2739,6 +2863,10 @@ export {
   loadPatternTasks,
   hashText,
   applyElevenBudget,
+  applyGoogleBudget,
+  googleChars,
+  googlePool,
+  isGoogleCloudTask,
   planCategoryTasks,
   ELEVEN_TONE_BY_CAT,
   CATEGORIES,

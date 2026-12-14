@@ -284,6 +284,14 @@ npm run seed:all -- --eleven --eleven-budget=400000        # 2. Seed tối đa 4
   Google/Gemini còn thiếu, tốn tiền ngoài ý muốn. `--eleven-only` bỏ hết tác vụ Google/Gemini, chỉ chạy
   tác vụ ElevenLabs trong trần `--eleven-budget`. Lệnh đầy đủ:
   `npm run seed:all -- --all --yes --eleven --eleven-only --eleven-lang=en-US --eleven-cat=challenge,cefr --eleven-budget=37000`
+- **Google Cloud TTS trong mức miễn phí: `--google-only --google-budget=N`.** Google tính theo ký tự và có
+  hạn mức miễn phí tháng riêng cho từng loại giọng (Chirp 3 HD và Studio, mỗi loại 1 triệu ký tự theo trang
+  giá, kiểm 2026-12-14; vượt là $30 / $160 mỗi triệu). `--google-only` chỉ chạy tác vụ Google Cloud TTS
+  (bỏ ElevenLabs và Gemini) và BẮT BUỘC kèm `--google-budget=N` — trần N ký tự áp RIÊNG cho từng loại giọng
+  (không thể chạy không trần); không dùng chung với `--eleven-only`. Thứ tự: CEFR → hội thoại → phát âm →
+  Challenge → giáo trình → Cụm từ, dừng ở tác vụ đầu tiên làm lố. Kèm `--check` để chỉ xem ước tính.
+  Một phần tác vụ có thể remap miễn phí nên số ký tự thực gọi Google thường thấp hơn ước tính. Lệnh:
+  `npm run seed:all -- --all --yes --google-only --google-budget=800000`
 - **Thứ tự dùng ngân sách:** CEFR → Challenge → hội thoại (50 bài đầu, rồi còn lại) → giáo trình →
   Cụm từ. Nhóm nhỏ/quan trọng trước, hai nhóm khổng lồ sau cùng.
 - **Giọng điệu (cố định theo nhóm câu):** giáo trình + CEFR `[calm]` · hội thoại `[cheerful]` ·
