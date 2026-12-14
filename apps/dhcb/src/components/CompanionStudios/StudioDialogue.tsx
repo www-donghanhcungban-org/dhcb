@@ -122,8 +122,8 @@ export default function StudioDialogue({
     <div className="space-y-4 flex-1 flex flex-col">
       {/* Avatar & Multimodal Embodiment Section */}
       <div className="flex flex-col gap-3">
-        <div className="flex items-center justify-between">
-          <span className="text-xs font-semibold text-zinc-400">Hình đại diện</span>
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <span className="hidden text-sm font-semibold text-content sm:inline">Hình đại diện</span>
           <AvatarEmbodimentSelector currentMode={embodimentMode} onModeChange={setEmbodimentMode} />
         </div>
 
