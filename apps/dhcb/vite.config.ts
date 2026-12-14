@@ -413,6 +413,7 @@ const API_ROUTES: { prefix: string; module: string }[] = [
     module: '/apps/server/src/api/subjects/english/tutor-feedback.ts',
   },
   { prefix: '/api/admin-settings', module: '/apps/server/src/api/admin/admin-settings.ts' },
+  { prefix: '/api/offers', module: '/apps/server/src/api/platform/offers.ts' },
   { prefix: '/api/app-settings', module: '/apps/server/src/api/platform/app-settings.ts' },
   {
     prefix: '/api/avatar-visemes',

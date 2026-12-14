@@ -66,6 +66,7 @@ import { sendReminders, isLeakedVapidPublicKey } from './api/core/push.js'
 import { downgradeExpiredPlans } from './api/_lib/planExpiry.js'
 import { purgeOldSyncReceipts } from './api/_lib/syncReceipt.js'
 import { purgeExpiredAuthRows, purgeOldAnalyticsEvents } from './api/_lib/retentionCleanup.js'
+import { startOffers } from './offers/job.js'
 import { startDailyJob } from './dailyJob.js'
 import { backfillMemoryEmbeddings, purgeExpiredMemories } from '@dhcb/core-personal/memoryService'
 import { purgeOldDailyCards } from '@dhcb/core-personal/companionDailyCards'
@@ -552,6 +553,7 @@ const server = app.listen(PORT, () => {
   // (vá 2026-08-23, đề xuất N1 mục B5). Chạy ngoài PM2 thì biến không tồn tại → vẫn chạy.
   const pm2Instance = process.env.NODE_APP_INSTANCE
   if (pm2Instance === undefined || pm2Instance === '0') {
+    startOffers()
     startReminderScheduler()
     startPlanExpiryScheduler()
     startSyncReceiptCleanup()

@@ -147,6 +147,15 @@ export default function GuestHome() {
               </li>
             )
           })}
+          <li>
+            <Link
+              to="/uu-dai"
+              className="tap-44 flex flex-col justify-center rounded-2xl border border-line-subtle bg-surface-card px-4 py-3 text-sm font-semibold text-content"
+            >
+              Ưu đãi công nghệ
+              <span className="font-normal">Gói miễn phí, phần mềm và tín dụng đám mây</span>
+            </Link>
+          </li>
         </ul>
       </section>
     </div>
