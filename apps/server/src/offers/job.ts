@@ -20,6 +20,7 @@ export async function scanDay(key: string, dir = directory(), request = fetch, j
     await publish(dir, [...keep, ...rows], candidates.size ? 'verified' : 'no-candidates')
     console.info('[offers]', {
       day,
+      candidates: candidates.size,
       verified: rows.length,
       unavailable: ids.length - pages.size,
       hidden: pages.size - rows.length,
