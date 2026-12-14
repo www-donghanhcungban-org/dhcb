@@ -1,8 +1,7 @@
 // packages/core-ui/CompanionAvatar.tsx — Mặt Companion "Bạn Đồng Hành" (P0-2, 2026-09-17).
 //
 // SVG inline viết tay (không import file .svg — tránh thêm chunk, xem quy ước ⑥ của lát).
-// KHÁC `AvatarSpeaking.tsx` (viseme LED của trang Bạn Đồng Hành, dùng khi nói chuyện thời gian
-// thực) — hai avatar phục vụ hai mục đích khác nhau, hợp nhất là nợ ghi ở P2-11.
+// Chân dung trò chuyện của Bạn Đồng Hành nằm trong components/Companion3D.
 //
 // Animation qua class Tailwind (`companion-blink`/`companion-dot`/`companion-cheer`, khai ở
 // `apps/dhcb/tailwind.config.js`) — reduced-motion đã có luật CHẶN TOÀN CỤC ở

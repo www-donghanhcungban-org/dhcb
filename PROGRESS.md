@@ -11,7 +11,7 @@ Nhật ký: `docs/changelog/` (`npm run changelog`); nợ đã đóng: `docs/leg
 
 ## Tiếp theo
 
-- **[2026-12-14] Bạn Đồng Hành** — [0725](docs/changelog/0725-2026-12-14-chan-dung-dong-hanh.md) thiết kế lại chân dung và bộ chọn chế độ.
+- **[2026-12-15] Bạn Đồng Hành** — [0734](docs/changelog/0734-2026-12-15-chan-dung-3d-dong-hanh.md) (#1563) thêm An, Minh, Linh và Khoa vào bộ chọn [0725](docs/changelog/0725-2026-12-14-chan-dung-dong-hanh.md), khớp môi theo giọng đọc và gỡ trang thử.
 
 - **[2026-12-14] Ưu đãi công nghệ** — đã chạy production (#1552, #1556: 13 ưu đãi thật); [S3](docs/goals/2026-12-14-uu-dai.md) hướng dẫn đăng ký tiếng Việt bằng Sonnet medium: [0728](docs/changelog/0728-2026-12-14-huong-dan-dang-ky-uu-dai.md), chờ CI.
 

@@ -273,7 +273,7 @@ const FORBIDDEN_TECH_TERMS = [
   // 'Edge AI' (components/EdgeAi/EdgeAiIndicator.tsx + lib/edgeAi/* — tên module/tính năng)
   // 'WASM' (lib/pythonRunner.ts, workers/*.ts, ProgrammingPlayground.tsx — thuật ngữ kỹ
   //   thuật môn Lập trình, không nhắm người học tiếng Anh)
-  // 'Viseme' (components/AvatarSpeaking.tsx, Companion3D/CyberTutorAvatar3D.tsx, lib/viseme.ts
+  // 'Viseme' (Companion3D/CyberTutorAvatar3D.tsx, lib/viseme.ts
   //   — tên kỹ thuật hoạt hình avatar)
   // 'Socratic &' (components/MetacognitiveReflection/MetacognitiveReflectionModal.tsx)
   // 'Personal Companion' (pages/companion/Companion.tsx — file người khác đang sửa song song

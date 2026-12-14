@@ -1,0 +1,242 @@
+// Small WebGL renderer for companion.glb. Accepts only the bundled glTF layout.
+// World units are metres. The pivot is at the base of the skull.
+const vs = `
+attribute vec3 aPosition;
+attribute vec3 aNormal;
+attribute vec2 aUv;
+uniform vec2 uScale;
+uniform vec3 uPose;
+uniform vec3 uOffset;
+uniform vec2 uShift;
+varying vec2 vUv;
+varying float vLuma;
+mat2 rot(float a) {float c=cos(a), s=sin(a);return mat2(c,s,-s,c);}
+void main(){
+  vec3 p = aPosition*3200.;
+  vec3 n = aNormal;
+  p.zy=rot(uPose.y)*p.zy; n.zy=rot(uPose.y)*n.zy;
+  p.zx=rot(uPose.x)*p.zx; n.zx=rot(uPose.x)*n.zx;
+  p.xy=rot(uPose.z)*p.xy; n.xy=rot(uPose.z)*n.xy;
+  p+=uOffset;
+  gl_Position=vec4((p.xy + uShift)*uScale,-p.z*.001,1.);
+  vUv=aUv;
+  vLuma=1.+(n.x-aNormal.x)*.31+(n.y-aNormal.y)*.19;
+}`
+const fs = `
+precision mediump float;
+varying vec2 vUv;
+varying float vLuma;
+uniform sampler2D uAtlas;
+uniform vec4 uColor;
+void main(){
+  vec3 c=mix(vec3(1.),texture2D(uAtlas,vUv).rgb,uColor.a);
+  gl_FragColor=vec4(c*uColor.rgb*vLuma,1.);
+}`
+
+function loadBinary(buffer) {
+  const h = new DataView(buffer)
+  if (
+    h.getUint32(0, true) !== 0x46546c67 ||
+    h.getUint32(4, true) !== 2 ||
+    h.getUint32(8, true) !== buffer.byteLength
+  )
+    throw Error('Tệp GLB không hợp lệ')
+  const len = h.getUint32(12, true)
+  const doc = JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, 20, len)))
+  const offset = 28 + len
+  function view(id, type) {
+    const v = doc.bufferViews[id]
+    return new type(buffer, offset + (v.byteOffset || 0), v.byteLength / type.BYTES_PER_ELEMENT)
+  }
+  const get = (ref, type = Float32Array) => view(doc.accessors[ref].bufferView, type)
+  const meshes = doc.nodes
+    .filter((n) => n.mesh != null)
+    .map((node) => {
+      const m = doc.meshes[node.mesh],
+        p = m.primitives[0],
+        a = p.attributes
+      const b = doc.materials[p.material].pbrMetallicRoughness
+      const color = b.baseColorFactor.map((v) => Math.pow(v, 1 / 2.2))
+      color[3] = b.baseColorTexture ? 1 : 0
+      const targets = []
+      ;(p.targets || []).forEach((target, i) => {
+        const sp = doc.accessors[target.POSITION].sparse
+        if (sp)
+          targets.push({
+            key: m.extras.targetNames[i],
+            indices: view(sp.indices.bufferView, Uint16Array),
+            delta: view(sp.values.bufferView, Float32Array),
+          })
+      })
+      const position = get(a.POSITION)
+      return {
+        name: m.name,
+        head: doc.nodes[1].children.includes(doc.nodes.indexOf(node)),
+        position,
+        work: targets.length ? position.slice() : position,
+        normal: get(a.NORMAL),
+        uv: get(a.TEXCOORD_0),
+        faces: get(p.indices, Uint16Array),
+        targets,
+        color,
+      }
+    })
+  return { meshes, jpeg: view(doc.images[0].bufferView, Uint8Array) }
+}
+function morph(m, weights) {
+  if (!m.targets.length) return false
+  let changed = false
+  for (const t of m.targets) {
+    const w = weights[t.key] || 0
+    if (t.w !== w) changed = true
+    t.w = w
+  }
+  if (!changed) return false
+  const a = m.work
+  a.set(m.position)
+  for (const { w, indices, delta } of m.targets) {
+    if (!w) continue
+    for (let i = 0, k = 0; i < indices.length; i++, k += 3) {
+      const j = indices[i] * 3
+      a[j] += w * delta[k]
+      a[j + 1] += w * delta[k + 1]
+      a[j + 2] += w * delta[k + 2]
+    }
+  }
+  return true
+}
+function camera(width, height, frame) {
+  const { zoom = 1, center = 610 } = frame
+  const h = Math.max(1355, (1070 * height) / width) / zoom
+  return [(2 * height) / (h * width), 2 / h, 0, center - 520]
+}
+function transform(head, frame) {
+  const { yaw = 0, pitch = 0, roll = 0, breath = 0, drift = 0 } = frame
+  return head ? [yaw, pitch, roll, drift, breath, 0] : [0, 0, 0, 0, -733 + breath * 0.76, 0]
+}
+async function decodeJpeg(bytes) {
+  const blob = new Blob([bytes], { type: 'image/jpeg' })
+  if (typeof createImageBitmap === 'function') return createImageBitmap(blob)
+  const url = URL.createObjectURL(blob)
+  try {
+    const image = new Image()
+    image.src = url
+    await image.decode()
+    return image
+  } finally {
+    URL.revokeObjectURL(url)
+  }
+}
+function initGL(canvas, model, image) {
+  const gl = canvas.getContext('webgl', {
+    alpha: true,
+    antialias: true,
+    premultipliedAlpha: true,
+    preserveDrawingBuffer: false,
+  })
+  if (!gl) throw Error('Trình duyệt chưa bật WebGL')
+  const program = gl.createProgram()
+  function shader(type, source) {
+    const s = gl.createShader(type)
+    gl.shaderSource(s, source)
+    gl.compileShader(s)
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(s))
+    gl.attachShader(program, s)
+    gl.deleteShader(s)
+  }
+  shader(gl.VERTEX_SHADER, vs)
+  shader(gl.FRAGMENT_SHADER, fs)
+  gl.linkProgram(program)
+  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(program))
+  gl.useProgram(program)
+  const tex = gl.createTexture()
+  gl.bindTexture(gl.TEXTURE_2D, tex)
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image)
+  for (const key of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T])
+    gl.texParameteri(gl.TEXTURE_2D, key, gl.CLAMP_TO_EDGE)
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
+  gl.enable(gl.DEPTH_TEST)
+  gl.clearColor(0, 0, 0, 0)
+  const buffers = []
+  function upload(data, index = false, dynamic = false) {
+    const b = gl.createBuffer(),
+      type = index ? gl.ELEMENT_ARRAY_BUFFER : gl.ARRAY_BUFFER
+    buffers.push(b)
+    gl.bindBuffer(type, b)
+    gl.bufferData(type, data, dynamic ? gl.DYNAMIC_DRAW : gl.STATIC_DRAW)
+    return b
+  }
+  const attrs = ['aPosition', 'aNormal', 'aUv'].map((name) => gl.getAttribLocation(program, name))
+  const [scale, pose, offset, shift, color] = [
+    'uScale',
+    'uPose',
+    'uOffset',
+    'uShift',
+    'uColor',
+  ].map((name) => gl.getUniformLocation(program, name))
+  for (const a of attrs) gl.enableVertexAttribArray(a)
+  const data = model.meshes.map((m) => ({
+    m,
+    verts: [upload(m.work, false, !!m.targets.length), upload(m.normal), upload(m.uv)],
+    index: upload(m.faces, true),
+  }))
+  return {
+    draw(frame) {
+      const w = canvas.width,
+        h = canvas.height
+      gl.viewport(0, 0, w, h)
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
+      const [sx, sy, dx, dy] = camera(w, h, frame)
+      gl.uniform2f(scale, sx, sy)
+      gl.uniform2f(shift, dx, dy)
+      const body = transform(false, frame),
+        head = transform(true, frame)
+      for (const { m, verts, index } of data) {
+        const [y, p, r, x, v, z] = m.head ? head : body
+        gl.uniform3f(pose, y, p, r)
+        gl.uniform3f(offset, x, v, z)
+        gl.uniform4fv(color, m.color)
+        for (let i = 0; i < 3; i++) {
+          gl.bindBuffer(gl.ARRAY_BUFFER, verts[i])
+          if (!i && morph(m, frame.weights)) gl.bufferSubData(gl.ARRAY_BUFFER, 0, m.work)
+          gl.vertexAttribPointer(attrs[i], i === 2 ? 2 : 3, gl.FLOAT, false, 0, 0)
+        }
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, index)
+        gl.drawElements(gl.TRIANGLES, m.faces.length, gl.UNSIGNED_SHORT, 0)
+      }
+    },
+    destroy() {
+      for (const b of buffers) gl.deleteBuffer(b)
+      gl.deleteTexture(tex)
+      gl.deleteProgram(program)
+    },
+  }
+}
+async function renderer(canvas, bytes) {
+  const model = loadBinary(bytes),
+    image = await decodeJpeg(model.jpeg)
+  let state
+  try {
+    state = initGL(canvas, model, image)
+  } catch (err) {
+    image.close?.()
+    throw err
+  }
+  const lost = (e) => e.preventDefault(),
+    restore = () => {
+      state = initGL(canvas, model, image)
+    }
+  canvas.addEventListener('webglcontextlost', lost)
+  canvas.addEventListener('webglcontextrestored', restore)
+  return {
+    draw: (frame) => state.draw(frame),
+    destroy() {
+      canvas.removeEventListener('webglcontextlost', lost)
+      canvas.removeEventListener('webglcontextrestored', restore)
+      state.destroy()
+      image.close?.()
+    },
+  }
+}
+export { renderer, loadBinary, morph, camera, transform, vs, fs }

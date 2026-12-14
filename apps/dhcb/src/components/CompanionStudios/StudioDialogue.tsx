@@ -18,7 +18,7 @@ import {
 } from 'lucide-react'
 import CompanionLiveOrb from '../CompanionVoice/CompanionLiveOrb'
 import VoiceWaveformVisualizer from '../CompanionVoice/VoiceWaveformVisualizer'
-import CyberTutorAvatar3D from '../Companion3D/CyberTutorAvatar3D'
+import ConversationPortrait from '../Companion3D/ConversationPortrait'
 import AvatarEmbodimentSelector, { EmbodimentMode } from '../Companion3D/AvatarEmbodimentSelector'
 import EdgeAiIndicator from '../EdgeAi/EdgeAiIndicator'
 import InteractiveQuestionCard from './InteractiveQuestionCard'
@@ -128,13 +128,7 @@ export default function StudioDialogue({
         </div>
 
         {embodimentMode === '3d_cyber_avatar' && (
-          <CyberTutorAvatar3D
-            isSpeaking={loading}
-            isListening={false}
-            currentSpeechAmplitude={loading ? 0.75 : 0}
-            currentIpaPhoneme={loading ? 'aa' : 'sil'}
-            emotion="neutral"
-          />
+          <ConversationPortrait state={voice.state} thinking={loading} />
         )}
 
         {embodimentMode === 'live_orb' && (
