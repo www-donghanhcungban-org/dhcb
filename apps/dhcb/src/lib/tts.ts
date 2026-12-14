@@ -13,6 +13,7 @@ import { audioCacheKey, getAudioEntry, setAudioBuffer } from './audioCache'
 import { touchSettingsUpdated } from './storage'
 import { getSharedAudio, peekSharedAudio } from './sharedAudio'
 import type { VisemeFrame } from './viseme'
+import { bindSpeechTrack, clearSpeechTrack } from './speechTrack'
 import {
   isValidVoiceId,
   isKnownVoiceId,
@@ -61,6 +62,7 @@ let playToken = 0
 
 // Gỡ mọi handler cũ trên thẻ dùng chung trước khi gắn handler cho lượt phát mới
 function clearAudioHandlers(a: HTMLAudioElement) {
+  clearSpeechTrack(a)
   a.onplaying = null
   a.onended = null
   a.onerror = null
@@ -386,8 +388,7 @@ function resolveVoiceForLang(voice: Voice, lang: Lang): Voice {
   return STUDIO_TO_CHIRP_FALLBACK[voice] ?? voice
 }
 
-// Xuất công khai để dùng cho AvatarSpeaking PoC (src/pages/AvatarDemo.tsx) — cần ArrayBuffer
-// audio thô (đã giải mã) để tự quản lý thẻ <audio> riêng, không qua sharedAudio dùng chung.
+// Cho phép nạp trước bộ đệm âm thanh mà không phát.
 export async function ensureAudioBuffer(
   text: string,
   lang: Lang,
@@ -575,12 +576,11 @@ async function speakViaGoogle(
   const veTruocKhiTai = playToken
 
   // Lấy audio (ưu tiên IndexedDB; bộ nạp-trước thường đã tải sẵn câu này)
-  const { buffer, voice: actualVoice } = await ensureAudioWithTimeline(
-    text,
-    lang,
-    voice,
-    observation,
-  )
+  const {
+    buffer,
+    timeline,
+    voice: actualVoice,
+  } = await ensureAudioWithTimeline(text, lang, voice, observation)
 
   // Có ai đó chiếm vé trong lúc ta đang tải (stopSpeaking, hoặc một lượt phát khác) → BỎ lượt
   // này. Trả về vé CŨ (đã lạc hậu) chứ không phải `playToken` hiện tại, để nơi gọi —
@@ -620,6 +620,7 @@ async function speakViaGoogle(
     clearAudioHandlers(audio)
     audio.pause()
     audio.src = blobUrl
+    if (observation?.segment === 'speech') bindSpeechTrack(audio, blobUrl, timeline, buffer)
     audio.playbackRate = rate
     // Giữ nguyên cao độ giọng khi tăng/giảm tốc — không thì 1.25× nghe như "chuột
     // kêu", 0.75× nghe trầm/ù. Safari (kể cả iOS) chỉ hỗ trợ qua tiền tố webkit;
@@ -649,6 +650,7 @@ async function speakViaGoogle(
     }
 
     const cleanup = () => {
+      clearSpeechTrack(audio, blobUrl)
       // Blob URL là tạm — revoke ngay sau khi phát xong để giải phóng RAM.
       // Buffer gốc vẫn còn trong IndexedDB, lần sau tạo blob URL mới từ buffer đó.
       URL.revokeObjectURL(blobUrl)

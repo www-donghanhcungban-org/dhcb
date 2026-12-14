@@ -30,7 +30,7 @@ function estimateSyllables(word: string): number {
 }
 
 // Fallback: sinh dãy viseme cho từng từ bằng cách LẶP VÒNG cố định — dùng khi không có phoneme
-// thật (xem wordVisemesFromApi ở AvatarDemo.tsx / api/avatar-visemes.ts).
+// thật (xem api/avatar-visemes.ts).
 export function fallbackWordVisemes(words: string[]): Viseme[][] {
   let cursor = 0
   return words.map((word) => {

@@ -72,7 +72,6 @@ const AddFriend = lazyWithRetry(() => import('./pages/core/AddFriend'))
 const Companion = lazyWithRetry(() => import('./pages/companion/Companion'))
 const ActionCanvas = lazyWithRetry(() => import('./pages/companion/ActionCanvas'))
 const CompanionMemory = lazyWithRetry(() => import('./pages/companion/CompanionMemory'))
-const AvatarDemo = lazyWithRetry(() => import('./pages/companion/AvatarDemo'))
 
 // ── 3. Multi-Subject Learning & STEM Studio (Góc học tập & Luyện Tập Đa Môn)
 const Subjects = lazyWithRetry(() => import('./pages/learning/Subjects'))
@@ -918,18 +917,6 @@ export default function App() {
                           <RequireAccount>
                             <RequireAdmin>
                               <AdminDashboard />
-                            </RequireAdmin>
-                          </RequireAccount>
-                        }
-                      />
-                      {/* [audit 2026-09-30 minor 5] Trang thử nghiệm avatar — CHỈ admin. Trước đây
-                          bọc AllowGuest nên ai gõ URL cũng vào được một bản thử chưa hoàn thiện. */}
-                      <Route
-                        path="/avatar-demo"
-                        element={
-                          <RequireAccount>
-                            <RequireAdmin>
-                              <AvatarDemo />
                             </RequireAdmin>
                           </RequireAccount>
                         }
