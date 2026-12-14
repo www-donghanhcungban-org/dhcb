@@ -1,0 +1,321 @@
+// @vitest-environment node
+import { mkdtemp, rm, utimes, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, it, expect, vi } from 'vitest'
+import { guideSchema, type Guide, type Offer, type Program } from '@dhcb/core-contracts/offers'
+import * as ai from '@dhcb/core-ai/anthropicClient'
+import handler from '../api/platform/offers.js'
+import {
+  buildGuides,
+  fresh,
+  gather,
+  guideRoute,
+  hashSource,
+  relatedLinks,
+  ungrounded,
+  writeGuide,
+} from './guide.js'
+import { guideDay } from './job.js'
+import { claimGuides, publish, publishGuides, readGuides, releaseGuides } from './store.js'
+
+const now = new Date('2026-12-14T02:00:00Z')
+const offer = (id: Program): Offer => ({
+  id,
+  benefit: 'Up to $250,000 in credits',
+  condition: 'Eligible startups',
+  checkedAt: now.toISOString(),
+  expiresAt: null,
+})
+const content = {
+  summary: 'Chương trình tặng tín dụng đám mây cho startup đủ điều kiện.',
+  eligibility: ['Startup đã đăng ký và có website hoạt động'],
+  steps: [
+    { title: 'Mở trang chính thức', detail: 'Chọn nút đăng ký dành cho startup.' },
+    { title: 'Điền hồ sơ', detail: 'Cung cấp thông tin công ty và website.' },
+  ],
+  documents: [],
+  cautions: ['Đối chiếu lại điều kiện trên trang chính thức trước khi nộp.'],
+  notStated: ['Trang chính thức chưa nêu rõ thời gian duyệt hồ sơ.'],
+}
+const guideOf = (id: Program, at: Date, basis = '0123456789abcdef'): Guide => ({
+  id,
+  ...content,
+  generatedAt: at.toISOString(),
+  basis,
+})
+const site = (pages: Record<string, string>, robots = 'User-agent: *\nAllow: /'): typeof fetch =>
+  vi.fn(async (url: string | URL | Request) => {
+    const href = String(url)
+    if (href.endsWith('/robots.txt')) return new Response(robots)
+    const body = pages[href]
+    if (body === undefined) return new Response('nope', { status: 500 })
+    return new Response('<html><body><main>' + body + '</main></body></html>', {
+      headers: { 'Content-Type': 'text/html' },
+    })
+  }) as unknown as typeof fetch
+const reply = (body: unknown, stop = 'end_turn') => ({
+  stop_reason: stop,
+  model: 'claude-sonnet-5-5',
+  content: [{ type: 'text', text: JSON.stringify(body) }],
+})
+const mockClient = (create: ReturnType<typeof vi.fn>) =>
+  vi
+    .spyOn(ai, 'getAnthropicClient')
+    .mockReturnValue({ beta: { messages: { create } } } as unknown as ReturnType<
+      typeof ai.getAnthropicClient
+    >)
+
+let dir = ''
+afterEach(async () => {
+  if (dir) await rm(dir, { recursive: true, force: true })
+  dir = ''
+  vi.unstubAllEnvs()
+  vi.restoreAllMocks()
+})
+
+describe('Thu thập nhiều trang cho một ưu đãi', () => {
+  const home = 'https://www.cloudflare.com/startups/'
+  const html = (links: string[]) =>
+    '<html><body><nav><a href="/x">Menu</a></nav><main>' +
+    links.map((l) => '<a href="' + l + '">' + l + '</a>').join('') +
+    '</main></body></html>'
+
+  it('chỉ chọn liên kết cùng tên miền, HTTPS, ưu tiên đăng ký/điều kiện, tối đa 3', () => {
+    const links = relatedLinks(
+      html([
+        '/startups/apply/',
+        '/startups/eligibility/',
+        '/startups/faq/',
+        '/startups/terms/',
+        '/startups/credits-overview/',
+        'https://evil.example/apply',
+        'http://www.cloudflare.com/apply-insecure',
+        '/files/terms.pdf',
+        'mailto:a@b.c',
+        '/about-us/',
+        '/startups/',
+      ]),
+      home,
+    )
+    expect(links).toHaveLength(3)
+    expect(links.every((l) => l.startsWith('https://www.cloudflare.com/'))).toBe(true)
+    expect(links.join(' ')).not.toMatch(/evil|insecure|\.pdf|about-us/)
+    expect(links).not.toContain(home)
+    expect(links.join(' ')).toMatch(/apply|eligib|faq|terms/)
+  })
+
+  it('đọc trang chính + trang con, gắn nhãn URL, và bỏ trang bị robots chặn', async () => {
+    const request = site(
+      {
+        [home]: html(['/startups/apply/', '/startups/terms/']) + 'Main page text',
+        'https://www.cloudflare.com/startups/apply/': 'How to apply step text',
+        'https://www.cloudflare.com/startups/terms/': 'Terms text',
+      },
+      'User-agent: *\nDisallow: /startups/terms/',
+    )
+    const source = await gather('cf', request)
+    expect(source).toContain('[' + home + ']')
+    expect(source).toContain('Main page text')
+    expect(source).toContain('How to apply step text')
+    expect(source).not.toContain('Terms text')
+    expect(request).not.toHaveBeenCalledWith(
+      'https://www.cloudflare.com/startups/terms/',
+      expect.anything(),
+    )
+  })
+
+  it('trang con lỗi chỉ làm nguồn ngắn hơn; trang chính bị chặn hoặc lỗi thì không có nguồn', async () => {
+    const ok = await gather('cf', site({ [home]: html(['/startups/apply/']) + 'Main page text' }))
+    expect(ok).toContain('Main page text')
+    expect(await gather('cf', site({ [home]: 'x' }, 'User-agent: *\nDisallow: /'))).toBeNull()
+    expect(await gather('cf', site({}))).toBeNull()
+  })
+})
+
+describe('Kiểm bám nguồn', () => {
+  const g = guideOf('cf', now)
+  it('số tiền/năm/ngày không có trong nguồn bị bắt; số nhỏ và dấu phân cách VN/EN thì không', () => {
+    expect(ungrounded(g, 'Up to $250,000 in credits')).toEqual([])
+    const withNumbers = {
+      ...g,
+      summary: 'Tối đa 250.000 USD trong 12 tháng, 3 bước',
+    }
+    expect(ungrounded(withNumbers, 'Up to $250,000 in credits for 1 year')).toEqual([])
+    expect(ungrounded({ ...g, summary: 'Tặng 500.000 USD' }, 'Up to $250,000 in credits')).toEqual([
+      '500.000',
+    ])
+    expect(ungrounded({ ...g, summary: 'Hạn năm 2031' }, 'Up to $250,000')).toEqual(['2031'])
+  })
+  it('hợp đồng chặn liên kết, email và HTML trong văn bản AI', () => {
+    for (const bad of ['Xem https://evil.example', 'Gửi a@b.c', 'Mở www.evil.example', '<b>x</b>'])
+      expect(guideSchema.safeParse({ ...g, summary: bad }).success).toBe(false)
+    expect(guideSchema.safeParse(g).success).toBe(true)
+  })
+})
+
+describe('Viết hướng dẫn bằng Sonnet', () => {
+  const source = '[https://x/] Up to $250,000 in credits for eligible startups'
+  it('một lượt gọi claude-sonnet-5-5 ở mức medium, kèm schema và đếm token', async () => {
+    const create = vi.fn().mockResolvedValue(reply(content))
+    mockClient(create)
+    const guide = await writeGuide(offer('cf'), source, 'fake', '2026-12-14', now)
+    expect(guide).toMatchObject({ id: 'cf', basis: hashSource(source) })
+    expect(create).toHaveBeenCalledTimes(1)
+    const body = create.mock.calls[0]?.[0]
+    expect(body).toMatchObject({
+      model: 'claude-sonnet-5-5',
+      max_tokens: guideRoute.maxTokens,
+      output_config: { effort: 'medium', format: { type: 'json_schema' } },
+    })
+    expect(JSON.stringify(body.messages)).toContain('Up to $250,000')
+    expect(guideRoute.model).toBe('claude-sonnet-5-5')
+  })
+  it('từ chối câu trả lời cụt, không bám nguồn hoặc có liên kết', async () => {
+    const run = (body: unknown, stop?: string) => {
+      mockClient(vi.fn().mockResolvedValue(reply(body, stop)))
+      return writeGuide(offer('cf'), source, 'fake', '2026-12-14', now)
+    }
+    await expect(run(content, 'max_tokens')).rejects.toThrow('incomplete')
+    await expect(run({ ...content, summary: 'Tặng 900.000 USD tín dụng' })).rejects.toThrow(
+      'ungrounded',
+    )
+    await expect(run({ ...content, summary: 'Xem https://evil.example ngay' })).rejects.toThrow()
+    await expect(run({ ...content, steps: [content.steps[0]] })).rejects.toThrow()
+  })
+})
+
+describe('Điều phối từng ưu đãi', () => {
+  const page = (id: string) => 'Up to $250,000 in credits ' + id
+  const pages = {
+    'https://www.cloudflare.com/startups/': page('cf'),
+    'https://education.github.com/pack': page('pack'),
+  }
+  const offers = [offer('cf'), offer('pack')]
+
+  it('MỖI ưu đãi một lượt gọi riêng, ghi sau từng bản, lần sau dùng lại bản còn mới', async () => {
+    dir = await mkdtemp(join(tmpdir(), 'offers-'))
+    const write = vi.fn(async (o: Offer, src: string, _k: string, _d: string, at: Date) =>
+      guideOf(o.id, at, hashSource(src)),
+    )
+    const request = site(pages)
+    expect(await buildGuides(offers, dir, 'k', '2026-12-14', request, write, () => now)).toEqual({
+      written: 2,
+      failed: 0,
+      total: 2,
+    })
+    expect(write).toHaveBeenCalledTimes(2)
+    expect(write.mock.calls.map((c) => c[0].id)).toEqual(['cf', 'pack'])
+    expect((await readGuides(dir)).map((g) => g.id)).toEqual(['cf', 'pack'])
+    const later = () => new Date(+now + 86400000)
+    await buildGuides(offers, dir, 'k', '2026-12-15', request, write, later)
+    expect(write).toHaveBeenCalledTimes(2)
+  })
+
+  it('lỗi một ưu đãi không chặn ưu đãi khác và không xoá bản cũ', async () => {
+    dir = await mkdtemp(join(tmpdir(), 'offers-'))
+    await publishGuides(dir, [guideOf('cf', new Date(+now - 20 * 86400000))])
+    const write = vi.fn(async (o: Offer, src: string, _k: string, _d: string, at: Date) => {
+      if (o.id === 'cf') throw Error('boom')
+      return guideOf(o.id, at, hashSource(src))
+    })
+    const result = await buildGuides(offers, dir, 'k', '2026-12-14', site(pages), write, () => now)
+    expect(result).toEqual({ written: 1, failed: 1, total: 2 })
+    const saved = await readGuides(dir)
+    expect(saved.map((g) => g.id).sort()).toEqual(['cf', 'pack'])
+    expect(saved.find((g) => g.id === 'cf')?.basis).toBe('0123456789abcdef')
+  })
+
+  it('nguồn không tải được hoặc robots chặn thì không gọi AI', async () => {
+    dir = await mkdtemp(join(tmpdir(), 'offers-'))
+    const write = vi.fn()
+    const result = await buildGuides(
+      offers,
+      dir,
+      'k',
+      '2026-12-14',
+      site(pages, 'User-agent: *\nDisallow: /'),
+      write,
+      () => now,
+    )
+    expect(write).not.toHaveBeenCalled()
+    expect(result).toEqual({ written: 0, failed: 2, total: 2 })
+  })
+
+  it('quy tắc làm mới: nội dung y hệt giữ 14 ngày, nội dung đổi chỉ viết lại sau 3 ngày', () => {
+    const day = 86400000
+    const old = guideOf('cf', new Date(+now - 5 * day), 'aaaaaaaaaaaaaaaa')
+    expect(fresh(undefined, 'a', +now)).toBe(false)
+    expect(fresh(old, 'aaaaaaaaaaaaaaaa', +now)).toBe(true)
+    expect(fresh(old, 'bbbbbbbbbbbbbbbb', +now)).toBe(false)
+    expect(fresh({ ...old, generatedAt: new Date(+now - day).toISOString() }, 'b', +now)).toBe(true)
+    expect(
+      fresh({ ...old, generatedAt: new Date(+now - 15 * day).toISOString() }, old.basis, +now),
+    ).toBe(false)
+  })
+})
+
+describe('Khoá viết hướng dẫn và giai đoạn hằng ngày', () => {
+  it('khoá còn mới thì chặn, khoá mồ côi (quá hạn) thì giành lại được', async () => {
+    dir = await mkdtemp(join(tmpdir(), 'offers-'))
+    expect(await claimGuides(dir, Date.now())).toBe(true)
+    expect(await claimGuides(dir, Date.now())).toBe(false)
+    const old = new Date(Date.now() - 3 * 3600000)
+    await utimes(join(dir, 'guides.lock'), old, old)
+    expect(await claimGuides(dir, Date.now())).toBe(true)
+    await releaseGuides(dir)
+    expect(await claimGuides(dir, Date.now())).toBe(true)
+  })
+
+  it('guideDay không bao giờ ném lỗi và luôn nhả khoá', async () => {
+    dir = await mkdtemp(join(tmpdir(), 'offers-'))
+    await publish(dir, [{ ...offer('cf'), checkedAt: new Date().toISOString() }])
+    const write = vi.fn().mockRejectedValue(Error('boom'))
+    await expect(
+      guideDay('k', dir, site({ 'https://www.cloudflare.com/startups/': 'x' }), write),
+    ).resolves.toBeUndefined()
+    expect(await claimGuides(dir, Date.now())).toBe(true)
+  })
+
+  it('không có khoá API hoặc không có ưu đãi thì không làm gì', async () => {
+    dir = await mkdtemp(join(tmpdir(), 'offers-'))
+    const request = vi.fn()
+    await guideDay('', dir, request as unknown as typeof fetch)
+    await guideDay('k', dir, request as unknown as typeof fetch)
+    expect(request).not.toHaveBeenCalled()
+  })
+})
+
+describe('GET /api/offers?guide=', () => {
+  const call = (query: string) =>
+    handler(new Request('http://localhost/api/offers' + query, { method: 'GET' }))
+  it('chỉ phát hướng dẫn của ưu đãi đang hiển thị; danh sách cũ vẫn như trước', async () => {
+    dir = await mkdtemp(join(tmpdir(), 'offers-'))
+    vi.stubEnv('OFFERS_DIR', dir)
+    const fresh = new Date()
+    await publish(dir, [{ ...offer('cf'), checkedAt: fresh.toISOString() }])
+    await publishGuides(dir, [guideOf('cf', fresh), guideOf('pack', fresh)])
+    const list = await call('')
+    expect(list.status).toBe(200)
+    expect(await list.json()).toHaveLength(1)
+    const ok = await call('?guide=cf')
+    expect(ok.status).toBe(200)
+    expect(ok.headers.get('Cache-Control')).toBe('no-store')
+    expect(guideSchema.parse(await ok.json()).id).toBe('cf')
+    // pack có hướng dẫn nhưng ưu đãi không còn hiển thị → 404
+    expect((await call('?guide=pack')).status).toBe(404)
+    expect((await call('?guide=notaprogram')).status).toBe(404)
+    expect((await call('?guide=__proto__')).status).toBe(404)
+  })
+  it('đang chuẩn bị (chưa có guides.json) → 404; sai phương thức → 405; tệp hỏng → 503', async () => {
+    dir = await mkdtemp(join(tmpdir(), 'offers-'))
+    vi.stubEnv('OFFERS_DIR', dir)
+    await publish(dir, [{ ...offer('cf'), checkedAt: new Date().toISOString() }])
+    expect((await call('?guide=cf')).status).toBe(404)
+    expect(
+      (await handler(new Request('http://localhost/api/offers', { method: 'POST' }))).status,
+    ).toBe(405)
+    await writeFile(join(dir, 'guides.json'), '{not json')
+    expect((await call('?guide=cf')).status).toBe(503)
+  })
+})

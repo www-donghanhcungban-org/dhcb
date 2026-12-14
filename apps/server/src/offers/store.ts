@@ -1,7 +1,13 @@
 import { z } from 'zod'
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, rename, stat, unlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { currentOffers, snapshotSchema, type Offer } from '@dhcb/core-contracts/offers'
+import {
+  currentOffers,
+  guidesSchema,
+  snapshotSchema,
+  type Guide,
+  type Offer,
+} from '@dhcb/core-contracts/offers'
 
 export function directory() {
   return process.env.OFFERS_DIR || join(process.cwd(), '.dhcb-offers')
@@ -45,4 +51,40 @@ export async function claimDay(dir: string, day: string) {
     if ((error as NodeJS.ErrnoException).code === 'EEXIST') return false
     throw error
   }
+}
+
+// ── Hướng dẫn đăng ký: guides.json (ghi nguyên tử như public.json) ───────────────────────────────
+export async function readGuides(dir = directory()): Promise<Guide[]> {
+  try {
+    return guidesSchema.parse(JSON.parse(await readFile(join(dir, 'guides.json'), 'utf8')))
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return []
+    throw error
+  }
+}
+export async function publishGuides(dir: string, guides: Guide[]) {
+  await mkdir(dir, { recursive: true, mode: 0o700 })
+  const tmp = join(dir, 'next-' + crypto.randomUUID())
+  await writeFile(tmp, JSON.stringify(guidesSchema.parse(guides)), { mode: 0o600 })
+  await rename(tmp, join(dir, 'guides.json'))
+}
+// Khoá viết hướng dẫn: khác khoá theo ngày của lượt quét — tiến trình bị kill giữa chừng (deploy,
+// reload PM2) để lại khoá, nên khoá quá `staleMs` được coi là mồ côi và giành lại, thay vì chặn
+// cả ngày như khoá quét.
+export async function claimGuides(dir: string, now = Date.now(), staleMs = 45 * 60000) {
+  await mkdir(dir, { recursive: true, mode: 0o700 })
+  const file = join(dir, 'guides.lock')
+  try {
+    await writeFile(file, String(now), { flag: 'wx' })
+    return true
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error
+  }
+  const age = now - (await stat(file)).mtimeMs
+  if (age < staleMs) return false
+  await writeFile(file, String(now))
+  return true
+}
+export async function releaseGuides(dir: string) {
+  await unlink(join(dir, 'guides.lock')).catch(() => undefined)
 }

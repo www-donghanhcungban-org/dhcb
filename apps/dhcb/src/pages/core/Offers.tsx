@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { ArrowUpRight, ShieldAlert, TicketPercent } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { ArrowUpRight, BookOpenText, TicketPercent } from 'lucide-react'
 import { PageShell } from '@core/PageShell'
 import {
   programs,
@@ -11,6 +12,7 @@ import {
 import Layout from '../../components/Layout'
 import { useLang } from '../../context/useLang'
 import { usePageTitle } from '../../lib/usePageTitle'
+import OfferWarning from './OfferWarning'
 
 const field =
   'min-h-11 min-w-0 rounded-xl border border-line-strong bg-surface-card px-3 text-base text-content'
@@ -125,18 +127,7 @@ export default function Offers() {
             ))}
           </select>
         </div>
-        <aside
-          id="offer-warning"
-          className="rounded-2xl border border-line-strong bg-surface-raised p-4 text-sm leading-relaxed"
-        >
-          <h2 className="mb-1 flex items-center gap-2 font-bold">
-            <ShieldAlert size={18} aria-hidden="true" />
-            {vi ? 'Tránh phát sinh phí' : 'Avoid unexpected charges'}
-          </h2>
-          {vi
-            ? 'Kiểm tra giá sau ưu đãi. Nếu không muốn trả phí, hãy tắt gia hạn, hủy dịch vụ và xóa tài nguyên tính phí đúng hạn. Sau khi đăng ký, nên khóa thẻ nếu không cần dùng. Khóa thẻ có thể không chặn khoản thu định kỳ. Trong phạm vi pháp luật cho phép, DHCB không chịu trách nhiệm về phí do nhà cung cấp thu.'
-            : 'Check the price after the offer. To avoid charges, disable renewal, cancel services and delete billable resources on time. Consider locking your card after signup if unused. Recurring charges may still go through. To the extent permitted by law, DHCB is not liable for provider fees.'}
-        </aside>
+        <OfferWarning vi={vi} id="offer-warning" />
         {error ? (
           <p role="alert">
             {vi ? 'Không tải được ưu đãi.' : 'Could not load offers.'}{' '}
@@ -210,6 +201,13 @@ export default function Offers() {
                       <br />
                       {vi ? 'Máy kiểm tra' : 'Machine checked'} · {date(r.checkedAt)}
                     </p>
+                    <Link
+                      to={'/uu-dai/' + r.id}
+                      className="flex min-h-11 items-center justify-between rounded-xl bg-surface-raised px-4 font-semibold underline"
+                    >
+                      {vi ? 'Hướng dẫn đăng ký' : 'How to apply (Vietnamese)'}
+                      <BookOpenText aria-hidden="true" size={18} />
+                    </Link>
                     <a
                       href={p.url}
                       rel="noopener noreferrer"
