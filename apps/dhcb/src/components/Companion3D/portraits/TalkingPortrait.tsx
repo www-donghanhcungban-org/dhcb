@@ -35,12 +35,15 @@ export default function TalkingPortrait({ character, state, thinking, fallback }
     let cleanup: (() => void) | undefined
     async function mount(surface: HTMLCanvasElement) {
       if (!surface.getContext('webgl', { alpha: true, antialias: true })) throw Error('WebGL')
-      const [module, response] = await Promise.all([
-        import('./renderer.mjs'),
-        fetch(character.model, { signal: abort.signal }),
-      ])
+      // StrictMode có thể dọn lượt đầu ngay sau khi gắn. Chỉ lượt còn hiển thị
+      // sau khi nạp trình vẽ mới được tải GLB và giải mã ảnh.
+      const module = await import('./renderer.mjs')
+      if (abort.signal.aborted) return
+      const response = await fetch(character.model, { signal: abort.signal })
       if (!response.ok) throw Error(String(response.status))
-      const gpu = await module.renderer(surface, await response.arrayBuffer())
+      const bytes = await response.arrayBuffer()
+      if (abort.signal.aborted) return
+      const gpu = await module.renderer(surface, bytes)
       if (abort.signal.aborted) {
         gpu.destroy()
         return
