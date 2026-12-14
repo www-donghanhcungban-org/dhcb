@@ -155,7 +155,6 @@ const ALLOWED_PULSE_COUNT: Record<string, number> = {
 }
 
 const ALLOWED_PING_COUNT: Record<string, number> = {
-  'components/Companion3D/CyberTutorAvatar3D.tsx': 1, // đang nghe/đang nói (avatar 3D)
   'components/Home/HomeUniversalAiBar.tsx': 1, // đang lắng nghe (ghi âm)
   'components/Layout.tsx': 1, // CHỈ LÀ CHÚ THÍCH ghi lại lý do đã gỡ, không phải mã thật
   'components/chat/PresenceDot.tsx': 1, // đang trực tuyến
@@ -465,7 +464,6 @@ describe('U8 — không còn "Viết Hoa Mỗi Chữ" kiểu tiếng Anh trong c
 const UPPERCASE_TRACKING_PATTERN = /uppercase[^"'`]*tracking-|tracking-[^"'`]*uppercase/g
 const ALLOWED_UPPERCASE_TRACKING: Record<string, number> = {
   'components/ActionCanvas/InteractiveCanvasViewport.tsx': 1, // huy hiệu loại nút (mã ngắn)
-  'components/Companion3D/CyberTutorAvatar3D.tsx': 1, // huy hiệu trạng thái avatar
   'components/DebateArena/DebateArenaCard.tsx': 1, // huy hiệu nhỏ
   'components/MetacognitiveReflection/MetacognitiveJournalCard.tsx': 1, // huy hiệu nhỏ
   'components/PvPArena/PvPArenaCard.tsx': 1, // huy hiệu nhỏ

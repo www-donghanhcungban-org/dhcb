@@ -1,69 +1,38 @@
 import { Bot, Radio, Sparkles } from 'lucide-react'
-
 export type EmbodimentMode = '3d_cyber_avatar' | 'live_orb' | 'minimal'
-
 interface AvatarEmbodimentSelectorProps {
   currentMode: EmbodimentMode
   onModeChange: (mode: EmbodimentMode) => void
 }
-
+const modes = [
+  { id: '3d_cyber_avatar', label: 'Nhân vật 3D', short: 'Nhân vật', icon: Bot },
+  { id: 'live_orb', label: 'Quả cầu âm thanh', short: 'Quả cầu', icon: Radio },
+  { id: 'minimal', label: 'Gọn nhẹ', short: 'Gọn nhẹ', icon: Sparkles },
+] as const
 export default function AvatarEmbodimentSelector({
   currentMode,
   onModeChange,
 }: AvatarEmbodimentSelectorProps) {
-  const modes = [
-    {
-      id: '3d_cyber_avatar' as const,
-      label: 'Nhân vật 3D',
-      icon: Bot,
-      desc: 'Nhân vật 3D nhìn theo bạn, khẩu hình khớp lời nói',
-      badge: 'Đẹp nhất',
-    },
-    {
-      id: 'live_orb' as const,
-      label: 'Quả cầu âm thanh',
-      icon: Radio,
-      desc: 'Quả cầu hiệu ứng theo trạng thái ghi âm/trả lời',
-      badge: 'Nhẹ',
-    },
-    {
-      id: 'minimal' as const,
-      label: 'Gọn nhẹ',
-      icon: Sparkles,
-      desc: 'Chế độ văn bản tối giản tiết kiệm pin',
-      badge: 'Tiết kiệm pin',
-    },
-  ]
-
   return (
-    <div className="flex flex-wrap items-center gap-2 rounded-xl border border-zinc-800 bg-zinc-900/60 p-1.5 backdrop-blur-md">
-      {modes.map((mode) => {
-        const Icon = mode.icon
-        const isActive = currentMode === mode.id
+    <div
+      role="group"
+      aria-label="Hình đại diện"
+      className="flex w-full items-stretch gap-1 rounded-2xl border border-line-subtle bg-surface-card p-1 sm:w-auto"
+    >
+      {modes.map(({ id, label, short, icon: Icon }) => {
+        const active = id === currentMode
         return (
           <button
-            key={mode.id}
             type="button"
-            onClick={() => onModeChange(mode.id)}
-            className={`tap-44-y flex items-center gap-2 rounded-lg px-3 py-1.5 text-xs font-medium transition ${
-              isActive
-                ? 'bg-cyan-500/20 text-cyan-300 theme-light:text-cyan-800 shadow-[0_0_12px_rgba(6,182,212,0.25)] border border-cyan-500/40'
-                : 'text-zinc-400 hover:bg-zinc-800/60 hover:text-zinc-200 border border-transparent'
-            }`}
+            key={id}
+            aria-pressed={active}
+            aria-label={label}
+            onClick={() => onModeChange(id)}
+            className={`flex min-h-11 flex-1 items-center justify-center gap-1 rounded-xl border px-1 text-xs font-semibold transition-colors sm:flex-none sm:gap-2 sm:px-4 ${active ? 'border-cyan-500/60 bg-cyan-500/15 text-content' : 'border-transparent text-content-secondary hover:bg-surface-raised'}`}
           >
-            <Icon
-              className={`h-3.5 w-3.5 ${isActive ? 'text-cyan-400 theme-light:text-cyan-800' : 'text-zinc-500'}`}
-            />
-            <span>{mode.label}</span>
-            <span
-              className={`rounded px-1.5 py-0.2 text-[0.6875rem] font-semibold uppercase ${
-                isActive
-                  ? 'bg-cyan-500/30 text-cyan-200 theme-light:text-cyan-800'
-                  : 'bg-zinc-800 text-zinc-500'
-              }`}
-            >
-              {mode.badge}
-            </span>
+            <Icon size={16} aria-hidden="true" className="shrink-0" />
+            <span className="sm:hidden">{short}</span>
+            <span className="hidden sm:inline">{label}</span>
           </button>
         )
       })}
