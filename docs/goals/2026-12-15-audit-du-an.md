@@ -70,3 +70,15 @@ Chưa đo chi phí thực tế, chưa kiểm thử khôi phục dữ liệu trê
 | `8accd80`     | Quét phụ thuộc và kiểm tra bảo trì          |
 
 Chia theo nhóm thay đổi để có thể đánh giá và hoàn tác độc lập. Hoàn tác đồng thời máy khách và máy chủ trong nhóm giọng nói. Không cần migration. Các bước xác nhận trên hạ tầng thật và cập nhật thư viện là đề xuất tiếp theo. Chưa phát hành các thay đổi này.
+
+## 7. Triển khai sau kiểm toán
+
+Các mục 1–6 là kết quả tại thời điểm kiểm toán. [PR #1572](https://github.com/www-donghanhcungban-org/dhcb/pull/1572) đã hợp nhất vào main ở `700f425`. Kết quả bổ sung sau mốc ban đầu gồm các kiểm tra sau.
+
+- Khôi phục PostgreSQL 16.2 cục bộ khớp 5 hàng giả lập. Ba trường hợp SQL lỗi, bảng trống và gzip hỏng đều bị từ chối.
+- Thử riêng hàm giữ khóa TTS với PostgreSQL cục bộ, 48 yêu cầu cùng khóa có 1 lượt nhận quyền sinh giọng và 47 lượt dùng cache. Kiểm tra tiếp quản khóa cũ, nhả khóa muộn và đợi hết 20 giây đều đạt. Không gọi dịch vụ giọng nói thật.
+- Hai lượt Companion lỗi đồng thời được hoàn mỗi lượt một lần. Cơ chế này chỉ bảo vệ trong từng yêu cầu. Đảm bảo hoàn lượt qua nhiều tiến trình hoặc khi máy chủ khởi động lại cần thiết kế sổ giao dịch riêng.
+- Hai lần tra cứu đồng thời quan hệ phụ thuộc cho kết quả giống nhau. Tệp đệm được thay nguyên tử.
+- [Nâng 17 thư viện](../changelog/0743-2026-12-15-nang-cap-thu-vien.md) và đồng bộ dải ký tự Inter. Vitest đạt 23.100, bỏ qua 36. Giữ các bài kiểm tra nguyên vẹn.
+
+Việc còn lại cần môi trường phù hợp gồm thử phục hồi từ bản sao R2 trong khu vực cách ly, đối chiếu độ trễ và chi phí thật, kiểm tra micro trên thiết bị di động và duyệt thủ công cảnh báo nội dung. Không tự sửa hàng loạt học liệu.
