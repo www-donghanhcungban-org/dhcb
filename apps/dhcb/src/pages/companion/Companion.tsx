@@ -28,7 +28,11 @@ import {
 import type { CompanionMemorySettings } from '@dhcb/core-contracts/consentGrant'
 import type { ProposedAction } from '@dhcb/core-contracts/proposedAction'
 import type { ContextPackage } from '@dhcb/core-contracts/contextPackage'
-import { EmbodimentMode } from '../../components/Companion3D/AvatarEmbodimentSelector'
+import {
+  readPreference,
+  writePreference,
+  type Preference,
+} from '../../components/Companion3D/portraitPreference'
 import type {
   ChatMessage,
   StudioTab,
@@ -140,14 +144,19 @@ function CompanionSession() {
   const contextDialog = useDialogBehavior(closeContext, activeContext !== null)
   const [actionLoadingMap, setActionLoadingMap] = useState<Record<string, boolean>>({})
   const [viewMode, setViewMode] = useState<'chat' | 'voice'>('chat')
-  // [2026-09-22, audit UI/UX P0-2] Dưới 1024px mặc định "Gọn nhẹ": khung avatar 3D + hai hàng
-  // tab đẩy ô nhập tin nhắn xuống y≈1458px trên trang 1613px (đo 390×844) — việc chính của trang
-  // nằm ngoài màn hình đầu. Người dùng vẫn bật 3D bằng bộ chọn; desktop giữ 3D mặc định.
-  const [embodimentMode, setEmbodimentMode] = useState<EmbodimentMode>(() =>
-    typeof window !== 'undefined' && window.matchMedia('(max-width: 1023px)').matches
-      ? 'minimal'
-      : '3d_cyber_avatar',
+  // CompanionSession được gắn lại khi đổi người dùng. Chỉ lưu hình và chế độ trên thiết bị.
+  const [preference, setPreference] = useState(() =>
+    readPreference(
+      user?.id,
+      user && 'gender' in user ? user.gender : undefined,
+      typeof window !== 'undefined' && window.matchMedia('(max-width: 1023px)').matches,
+    ),
   )
+  const [saveFailed, setSaveFailed] = useState(false)
+  const choosePreference = (value: Preference) => {
+    setPreference(value)
+    setSaveFailed(!writePreference(user?.id, value))
+  }
   // Tải lịch sử hội thoại hỏng → dòng báo nhẹ; `historyAttempt` tăng = tải lại.
   const [historyFailed, setHistoryFailed] = useState(false)
   const [historyAttempt, setHistoryAttempt] = useState(0)
@@ -277,6 +286,7 @@ function CompanionSession() {
   // ── Chế độ giọng nói: STT → LLM → TTS (KHÔNG "live" — ghi âm xong mới gửi từng bước) ──
   const [voiceState, setVoiceState] = useState<CompanionVoiceState>('idle')
   const [voiceError, setVoiceError] = useState<string | null>(null)
+  const [requesting, setRequesting] = useState(false)
   const voiceSupported = isRecordingSupported()
   const loadingRef = useRef(false)
   const scopeRef = useRef<CompanionScope | null>(null)
@@ -308,6 +318,7 @@ function CompanionSession() {
   // Cùng khuôn điều chỉnh state khi scope đổi như deep link studio phía trên; cleanup chỉ dọn owner.
   if (observedScope !== scopeKey) {
     setObservedScope(scopeKey)
+    setRequesting(false)
     setVoiceState('idle')
     setVoiceError(null)
     setLoading(false)
@@ -391,6 +402,7 @@ function CompanionSession() {
   }
   const finishVoiceOwner = (owner: CompanionOwner) => {
     if (discardStaleVoiceOwner(owner)) return
+    setRequesting(false)
     voiceOwnerRef.current = null
     owner.metrics.end('ok')
     owner.controller.abort()
@@ -398,10 +410,15 @@ function CompanionSession() {
   }
 
   const startVoiceRecording = async () => {
-    if (voiceState !== 'idle' || voiceOwnerRef.current) return
+    if (voiceState !== 'idle' || voiceOwnerRef.current || loadingRef.current) return
+    if (!voiceSupported) {
+      setVoiceError('Trình duyệt không hỗ trợ micro. Bạn có thể tiếp tục bằng tin nhắn.')
+      return
+    }
     const owner = claimVoiceOwner()
     if (!owner) return
     setVoiceError(null)
+    setRequesting(true)
     try {
       const recorder = await startRecording('vi', {
         signal: owner.controller.signal,
@@ -413,6 +430,7 @@ function CompanionSession() {
         return
       }
       voiceRecorderRef.current = { owner, recorder }
+      setRequesting(false)
       setVoiceState('recording')
     } catch {
       if (discardStaleVoiceOwner(owner)) return
@@ -471,18 +489,30 @@ function CompanionSession() {
   }
 
   const cancelVoiceRecording = () => {
+    setRequesting(false)
     releaseVoiceOwner('user')
     stopSpeaking('user')
     setVoiceState('idle')
   }
 
   const stopVoiceSession = () => {
+    if (
+      voiceState === 'thinking' &&
+      sendOwnerRef.current?.metrics === voiceOwnerRef.current?.metrics
+    ) {
+      releaseSendOwner()
+      setLoading(false)
+      setToolStatus(null)
+      setMessages((prev) =>
+        prev.filter((m, i) => i !== prev.length - 1 || m.sender !== 'companion' || !!m.text),
+      )
+    }
+    setRequesting(false)
     releaseVoiceOwner('user')
     stopSpeaking('user')
     setVoiceState('idle')
   }
 
-  const messagesEndRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
 
   // ── Nhận câu hỏi người dùng đã gõ ở Trang chủ (đặc tả §④ A) ─────────────────────────────
@@ -526,18 +556,6 @@ function CompanionSession() {
     setDraftOffer(null)
   }, [draftOffer])
 
-  const scrollToBottom = () => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
-  }
-
-  useEffect(() => {
-    // Không cuộn khi mới mở trang chỉ có lời chào: cuộn lúc đó đẩy tiêu đề + bộ chọn ra khỏi
-    // màn hình (đo scrollY=753 ở 390px) mà chưa có gì mới để xem.
-    if (activeStudio === 'dialogue' && (messages.length > 1 || loading)) {
-      scrollToBottom()
-    }
-  }, [messages, loading, activeStudio])
-
   const handleSend = async (
     customText?: string,
     viaVoice = false,
@@ -557,11 +575,14 @@ function CompanionSession() {
     // Lối gọi hai tham số cũ vẫn hợp lệ; chỉ pipeline STT truyền owner đã claim ở tham số ba.
     if (!captureOwner && voiceOwnerRef.current) {
       releaseVoiceOwner()
+      setRequesting(false)
+      setVoiceState('idle')
       stopSpeaking('superseded')
     }
     const voiceOwner = viaVoice ? (captureOwner ?? claimVoiceOwner('typed')) : null
     if (viaVoice && !voiceOwner) return
     breakReminder.recordTurn()
+    setVoiceError(null)
     if (viaVoice) setVoiceState('thinking')
 
     const userMsg: ChatMessage = {
@@ -953,10 +974,14 @@ function CompanionSession() {
               setSelectedDomain={setSelectedDomain}
               viewMode={viewMode}
               setViewMode={setViewMode}
-              embodimentMode={embodimentMode}
-              setEmbodimentMode={setEmbodimentMode}
+              embodimentMode={preference.mode}
+              setEmbodimentMode={(mode) => choosePreference({ ...preference, mode })}
+              portrait={preference.portrait}
+              onChoose={(portrait) => choosePreference({ mode: '3d_cyber_avatar', portrait })}
+              saveFailed={saveFailed}
               voice={{
                 state: voiceState,
+                requesting,
                 error: voiceError,
                 supported: voiceSupported,
                 start: startVoiceRecording,
@@ -971,7 +996,6 @@ function CompanionSession() {
               actionLoadingMap={actionLoadingMap}
               setActiveContext={setActiveContext}
               getDomainLabel={getDomainLabel}
-              messagesEndRef={messagesEndRef}
               inputRef={inputRef}
               memory={{
                 settings: memorySettings,

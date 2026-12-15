@@ -1,3 +1,6 @@
+import { suggestedPortrait, type Portrait } from '../Companion3D/portraitPreference'
+import { useRegisterMic } from '../companionMic'
+import MessageWindow from './MessageWindow'
 import React from 'react'
 import {
   Send,
@@ -60,6 +63,7 @@ interface StudioDialogueProps {
   voice: {
     state: CompanionVoiceState
     error: string | null
+    requesting: boolean
     supported: boolean
     start: () => void
     stop: () => void
@@ -75,7 +79,9 @@ interface StudioDialogueProps {
   getDomainLabel: (domainId?: string) => string
   // React 19: useRef(null) trả RefObject<T | null>, nên kiểu prop phải nhận null — ref THẬT
   // SỰ có thể null (trước lần render đầu, sau khi node bị gỡ).
-  messagesEndRef: React.RefObject<HTMLDivElement | null>
+  portrait: Portrait
+  onChoose: (value: Portrait) => void
+  saveFailed: boolean
   inputRef: React.RefObject<HTMLTextAreaElement | null>
   // [GĐ2a] Ký ức & phiên không lưu — tuỳ chọn để các test/màn cũ không phải truyền.
   memory?: MemoryConsentCardProps
@@ -101,34 +107,36 @@ export default function StudioDialogue({
   actionLoadingMap,
   setActiveContext,
   getDomainLabel,
-  messagesEndRef,
+  portrait,
+  onChoose,
+  saveFailed,
   inputRef,
   memory,
 }: StudioDialogueProps) {
   const lastUserMsg = [...messages].reverse().find((m) => m.sender === 'user')
   const lastCompanionMsg = [...messages].reverse().find((m) => m.sender === 'companion')
 
-  // [audit UI/UX P1-1] Bản cũ: danh sách tin nhắn KHÔNG bị giới hạn chiều cao (chỉ `flex-1`,
-  // không `min-h-0`), nên nó không tự sinh thanh cuộn riêng — cả TRANG cuộn theo document. Ô
-  // nhập `sticky bottom-0` khi đó dính vào ĐÁY MÀN HÌNH bất kể nội dung phía trên đã cuộn tới
-  // đâu, nên hễ trang cao hơn khung nhìn (rất dễ xảy ra ở desktop khi có avatar 3D + bộ lọc +
-  // hàng gợi ý) là ô nhập đè lên đúng phần nội dung đang nằm ở dải cuối khung nhìn — thêm
-  // padding-bottom cho danh sách KHÔNG sửa được vì phần bị che đã tồn tại phía TRÊN, không phải
-  // trong phần đệm mới thêm. Sửa đúng gốc: khung chat có chiều cao GIỚI HẠN
-  // (`h-[min(68dvh,640px)]`), danh sách tin nhắn tự cuộn NỘI BỘ (`min-h-0 overflow-y-auto`), ô
-  // nhập nằm TRONG LUỒNG ở đáy khung (không còn `sticky`) — nhờ vậy nó không bao giờ chồng lên
-  // nội dung phía trên, ở mọi bề rộng màn hình.
+  const micState = voice.requesting ? 'requesting' : voice.state
+  useRegisterMic({
+    state: micState,
+    disabled: loading && micState === 'idle',
+    run:
+      micState === 'idle' ? voice.start : micState === 'recording' ? voice.stop : voice.stopSession,
+  })
   return (
-    <div className="space-y-4 flex-1 flex flex-col">
-      {/* Avatar & Multimodal Embodiment Section */}
-      <div className="flex flex-col gap-3">
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-          <span className="hidden text-sm font-semibold text-content sm:inline">Hình đại diện</span>
+    <div className="grid min-w-0 items-start gap-4 pb-[var(--bnav-h)] lg:grid-rows-[auto_1fr] lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+      <div className="flex min-w-0 flex-col gap-2 lg:row-span-2">
+        <div className="flex justify-center lg:[&_button]:min-w-0 lg:[&_button]:px-1.5">
           <AvatarEmbodimentSelector currentMode={embodimentMode} onModeChange={setEmbodimentMode} />
         </div>
 
         {embodimentMode === '3d_cyber_avatar' && (
-          <ConversationPortrait state={voice.state} thinking={loading} />
+          <ConversationPortrait
+            portrait={portrait}
+            onChoose={onChoose}
+            state={voice.state}
+            thinking={loading}
+          />
         )}
 
         {embodimentMode === 'live_orb' && (
@@ -136,12 +144,34 @@ export default function StudioDialogue({
             <CompanionLiveOrb state={orbStateFor(voice.state)} audioLevel={0} />
           </div>
         )}
+        <label className="flex min-h-11 items-center justify-between gap-2 text-xs text-content">
+          Gợi ý nhân vật
+          <select
+            className="min-h-11 min-w-0 rounded-xl border border-line-subtle bg-surface-card px-2 text-content"
+            aria-label="Gợi ý nhân vật theo giới tính của bạn"
+            value=""
+            onChange={(e) => {
+              if (e.target.value) onChoose(suggestedPortrait(e.target.value))
+            }}
+          >
+            <option value="" disabled>
+              Chọn nếu muốn
+            </option>
+            <option value="female">Tôi là nữ · Chọn Minh</option>
+            <option value="male">Tôi là nam · Chọn An</option>
+          </select>
+        </label>
+        {saveFailed && (
+          <p role="status" className="text-xs text-content">
+            Không thể lưu trên thiết bị này. Lựa chọn chỉ áp dụng trong phiên hiện tại.
+          </p>
+        )}
       </div>
-
       {/* View Mode Switcher (Chat vs Live Voice) */}
       <div className="flex items-center justify-between bg-zinc-900/60 p-1.5 rounded-2xl border border-zinc-800/80">
         <div className="flex items-center gap-1">
           <button
+            aria-pressed={viewMode === 'chat'}
             onClick={() => setViewMode('chat')}
             className={`tap-44-touch-y flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition ${
               viewMode === 'chat'
@@ -153,6 +183,7 @@ export default function StudioDialogue({
             Hội thoại văn bản
           </button>
           <button
+            aria-pressed={viewMode === 'voice'}
             onClick={() => setViewMode('voice')}
             className={`tap-44-touch-y flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition ${
               viewMode === 'voice'
@@ -166,14 +197,20 @@ export default function StudioDialogue({
         </div>
 
         {viewMode === 'voice' ? (
-          <div className="flex items-center gap-1.5 pr-2 text-xs font-medium">
+          <div className="hidden sm:flex items-center gap-1.5 pr-2 text-xs font-medium">
             <span
               className={`w-2 h-2 rounded-full ${
                 voice.state !== 'idle' ? 'bg-emerald-400 animate-pulse' : 'bg-zinc-600'
               }`}
             />
             <span className="text-zinc-300">
-              {voice.state === 'idle' ? 'Sẵn sàng' : 'Đang xử lý'}
+              {voice.requesting
+                ? 'Chờ micro'
+                : voice.state === 'idle'
+                  ? 'Sẵn sàng'
+                  : voice.state === 'recording'
+                    ? 'Đang nghe'
+                    : 'Đang xử lý'}
             </span>
           </div>
         ) : (
@@ -191,7 +228,7 @@ export default function StudioDialogue({
               Đàm thoại bằng giọng nói
             </h3>
             <p className="text-xs text-zinc-400 max-w-md">
-              Nhấn mic để nói, Companion sẽ nghe, trả lời và đọc câu trả lời cho bạn.
+              Nhấn micro để nói. Nhấn lần nữa để gửi và nghe câu trả lời.
             </p>
           </div>
 
@@ -202,7 +239,9 @@ export default function StudioDialogue({
             </div>
           )}
 
-          <CompanionLiveOrb state={orbStateFor(voice.state)} audioLevel={0} className="my-2" />
+          {embodimentMode === 'minimal' && (
+            <CompanionLiveOrb state={orbStateFor(voice.state)} audioLevel={0} className="my-2" />
+          )}
 
           <VoiceWaveformVisualizer
             audioLevel={0.5}
@@ -214,19 +253,21 @@ export default function StudioDialogue({
             <div className="flex items-center justify-between text-xs pb-2 border-b border-zinc-800">
               <span className="text-zinc-400 font-medium">Trạng thái Companion:</span>
               <span className="font-semibold text-accent-400 theme-light:text-accent-800 bg-accent-500/10 px-2 py-0.5 rounded-full">
-                {voice.state === 'recording'
-                  ? 'Đang nghe bạn...'
-                  : voice.state === 'transcribing'
-                    ? 'Đang nhận diện giọng nói...'
-                    : voice.state === 'thinking'
-                      ? 'Đang suy nghĩ...'
-                      : voice.state === 'speaking'
-                        ? 'Đang trả lời...'
-                        : 'Chưa kích hoạt'}
+                {voice.requesting
+                  ? 'Đang chờ quyền micro…'
+                  : voice.state === 'recording'
+                    ? 'Đang nghe bạn...'
+                    : voice.state === 'transcribing'
+                      ? 'Đang nhận diện giọng nói...'
+                      : voice.state === 'thinking'
+                        ? 'Đang suy nghĩ...'
+                        : voice.state === 'speaking'
+                          ? 'Đang trả lời...'
+                          : 'Chưa kích hoạt'}
               </span>
             </div>
 
-            <div className="min-h-[60px] text-xs space-y-1.5">
+            <MessageWindow voice sentId={lastUserMsg?.id}>
               {lastUserMsg && (
                 <div className="text-sky-300 theme-light:text-sky-800">
                   <span className="font-semibold text-zinc-400 mr-1.5">Bạn:</span>
@@ -246,19 +287,23 @@ export default function StudioDialogue({
                   Nhấn nút mic bên dưới để bắt đầu nói...
                 </p>
               )}
-              {voice.error && (
-                <p className="text-rose-400 theme-light:text-rose-800 text-center py-1">
-                  {voice.error}
-                </p>
-              )}
-            </div>
+            </MessageWindow>
+            {voice.error && (
+              <p className="text-rose-400 theme-light:text-rose-800 text-center py-1">
+                {voice.error}
+              </p>
+            )}
           </div>
 
           <div className="flex items-center gap-3 pt-2">
-            {voice.state === 'idle' ? (
+            {voice.requesting ? (
+              <button type="button" onClick={voice.cancel} className={buttonClass()}>
+                Huỷ chờ micro
+              </button>
+            ) : voice.state === 'idle' ? (
               <button
                 onClick={voice.start}
-                disabled={!voice.supported}
+                disabled={!voice.supported || loading}
                 className={buttonClass({ size: 'lg' })}
               >
                 <Mic className="w-5 h-5" />
@@ -295,10 +340,7 @@ export default function StudioDialogue({
           </div>
         </div>
       ) : (
-        // Khung chat bị GIỚI HẠN chiều cao — xem giải thích dài ở đầu component. Danh sách tin
-        // nhắn (`min-h-0 overflow-y-auto`) cuộn nội bộ TRONG khung này; ô nhập là item cuối
-        // cùng của cột flex, luôn nằm đúng trong luồng, không chồng lên nội dung phía trên.
-        <div className="flex flex-1 flex-col min-h-0 h-[min(68dvh,640px)]">
+        <div className="flex h-[clamp(24rem,calc(100dvh-26rem),34rem)] lg:h-[clamp(28rem,64dvh,40rem)] min-h-0 flex-none flex-col">
           {/* Domain Filter Pills */}
           <div className="flex items-center gap-2 overflow-x-auto pb-3 mb-2 scrollbar-none border-b border-zinc-800/60 shrink-0">
             <span className="text-xs text-zinc-400 font-semibold whitespace-nowrap pl-1">
@@ -324,10 +366,7 @@ export default function StudioDialogue({
             })}
           </div>
 
-          {/* Messages Stream — cuộn NỘI BỘ trong khung `h-[min(68dvh,640px)]` ở trên
-              (`min-h-0` bắt buộc để flexbox cho phép item co xuống dưới nội dung tự nhiên
-              của nó, nếu không `overflow-y-auto` không bao giờ kích hoạt). */}
-          <div className="flex-1 min-h-0 space-y-4 overflow-y-auto pr-1 pb-4">
+          <MessageWindow sentId={lastUserMsg?.id}>
             {messages.map((msg) => {
               const isBot = msg.sender === 'companion'
               return (
@@ -557,15 +596,34 @@ export default function StudioDialogue({
                 ))}
               </div>
             )}
-
-            <div ref={messagesEndRef} />
-          </div>
-
-          {/* Ô nhập — nằm TRONG luồng ở đáy khung chat bị giới hạn chiều cao (không còn
-              `sticky`, vì `sticky` chỉ hiện đúng khi nó là con của MỘT container cuộn có chiều
-              cao giới hạn; ở đây khung chat chính là container đó, và ô nhập là item cuối cùng
-              của cột flex nên tự nhiên nằm ở đáy). */}
-          <div className="pt-2 shrink-0 bg-zinc-950 pb-[calc(0.5rem+var(--bnav-h))]">
+          </MessageWindow>
+          <div className="shrink-0 bg-zinc-950 pt-2">
+            {(micState !== 'idle' || voice.error) && (
+              <div
+                role="status"
+                className="flex items-center justify-between gap-2 py-1 text-xs text-content"
+              >
+                {voice.error ||
+                  (micState === 'requesting'
+                    ? 'Đang chờ quyền micro…'
+                    : micState === 'recording'
+                      ? 'Đang nghe… Nhấn Gửi để gửi bản ghi.'
+                      : micState === 'transcribing'
+                        ? 'Đang nhận diện giọng nói…'
+                        : micState === 'thinking'
+                          ? 'Đang suy nghĩ…'
+                          : 'Đang đọc câu trả lời…')}
+                {micState !== 'idle' && (
+                  <button
+                    type="button"
+                    className="tap-44 shrink-0 rounded-lg bg-surface-card px-3"
+                    onClick={voice.stopSession}
+                  >
+                    {micState === 'speaking' ? 'Dừng đọc' : 'Huỷ'}
+                  </button>
+                )}
+              </div>
+            )}
             <form
               onSubmit={(e) => {
                 e.preventDefault()
@@ -578,7 +636,7 @@ export default function StudioDialogue({
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter' && !e.shiftKey) {
+                  if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
                     e.preventDefault()
                     handleSend()
                   }
