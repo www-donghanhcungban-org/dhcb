@@ -147,3 +147,43 @@ test('Chỉ đọc khi bấm và không gửi lại TTS sau khi đóng', async (
   expect(requests).toHaveLength(1)
   expect(requests[0]).toMatchObject({ text: 'Gợi ý đã kiểm tra.', ephemeral: true })
 })
+
+test('Nút Đóng vẫn trong vùng nhìn khi gợi ý tự cuộn trên màn hình thấp', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 664 })
+  await mockLogin(page)
+  await page.route('**/api/companion', (route) =>
+    route.fulfill({
+      contentType: 'text/event-stream',
+      body:
+        'event: done\ndata: ' +
+        JSON.stringify({ reply: 'Đây là gợi ý để bạn thử lại.\n\n'.repeat(34) }) +
+        '\n\n',
+    }),
+  )
+  await page.goto('/goc-hoc-tap/english/luyen-viet')
+  const trigger = page
+    .locator('[aria-haspopup="dialog"]:visible')
+    .filter({ hasText: /Đồng Hành/ })
+    .first()
+  await trigger.focus()
+  await trigger.click()
+  const dialog = page.getByRole('dialog', { name: 'Bạn Đồng Hành · Luyện viết' })
+  const close = dialog.getByRole('button', { name: 'Đóng', exact: true })
+  await expect(close).toBeInViewport({ ratio: 1 })
+  const topWithinDialog = () =>
+    close.evaluate((button) => {
+      const container = button.closest('dialog')!
+      return button.getBoundingClientRect().top - container.getBoundingClientRect().top
+    })
+  await dialog.getByLabel('Câu hỏi của bạn').fill('Cho mình một gợi ý.')
+  const before = await topWithinDialog()
+  await dialog.getByRole('button', { name: 'Gửi câu hỏi' }).click()
+  const reply = dialog.getByRole('region', { name: 'Gợi ý của Bạn Đồng Hành' })
+  await expect(reply).toBeInViewport({ ratio: 0.9 })
+  await expect(close).toBeInViewport({ ratio: 1 })
+  expect(await topWithinDialog()).toBeCloseTo(before, 1)
+  expect(await dialog.evaluate((element) => element.scrollTop)).toBe(0)
+  await close.click()
+  await expect(dialog).toHaveCount(0)
+  await expect(trigger).toBeFocused()
+})
