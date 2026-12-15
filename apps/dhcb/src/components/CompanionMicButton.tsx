@@ -17,7 +17,9 @@ export default function CompanionMicButton({
         ? [Square, 'Dừng ghi âm và gửi', 'Gửi']
         : state === 'speaking'
           ? [VolumeX, 'Dừng đọc câu trả lời', 'Dừng đọc']
-          : [X, 'Huỷ lượt nói', 'Huỷ']
+          : state === 'thinking'
+            ? [VolumeX, 'Tắt đọc, vẫn nhận văn bản', 'Tắt đọc']
+            : [X, 'Huỷ lượt nói', 'Huỷ']
   const bottom = placement === 'bottom'
   return (
     <button

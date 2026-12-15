@@ -410,7 +410,7 @@ function CompanionSession() {
   }
 
   const startVoiceRecording = async () => {
-    if (voiceState !== 'idle' || voiceOwnerRef.current || loadingRef.current) return
+    if (voiceState !== 'idle' || voiceOwnerRef.current) return
     if (!voiceSupported) {
       setVoiceError('Trình duyệt không hỗ trợ micro. Bạn có thể tiếp tục bằng tin nhắn.')
       return
@@ -495,23 +495,8 @@ function CompanionSession() {
     setVoiceState('idle')
   }
 
-  const stopVoiceSession = () => {
-    if (
-      voiceState === 'thinking' &&
-      sendOwnerRef.current?.metrics === voiceOwnerRef.current?.metrics
-    ) {
-      releaseSendOwner()
-      setLoading(false)
-      setToolStatus(null)
-      setMessages((prev) =>
-        prev.filter((m, i) => i !== prev.length - 1 || m.sender !== 'companion' || !!m.text),
-      )
-    }
-    setRequesting(false)
-    releaseVoiceOwner('user')
-    stopSpeaking('user')
-    setVoiceState('idle')
-  }
+  // Khi đã gửi, chỉ tắt phần đọc. Lượt gửi vẫn nhận đủ văn bản và biên nhận.
+  const stopVoiceSession = cancelVoiceRecording
 
   const inputRef = useRef<HTMLTextAreaElement>(null)
 

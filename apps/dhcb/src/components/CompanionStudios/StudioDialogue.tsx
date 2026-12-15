@@ -334,7 +334,7 @@ export default function StudioDialogue({
                 className={buttonClass({ variant: 'outline', size: 'sm', className: 'tap-44' })}
               >
                 <Volume2 className="w-4 h-4 text-amber-400 theme-light:text-amber-800" />
-                Dừng
+                {voice.state === 'thinking' ? 'Tắt đọc, vẫn nhận văn bản' : 'Dừng'}
               </button>
             )}
           </div>
@@ -619,7 +619,11 @@ export default function StudioDialogue({
                     className="tap-44 shrink-0 rounded-lg bg-surface-card px-3"
                     onClick={voice.stopSession}
                   >
-                    {micState === 'speaking' ? 'Dừng đọc' : 'Huỷ'}
+                    {micState === 'speaking'
+                      ? 'Dừng đọc'
+                      : micState === 'thinking'
+                        ? 'Tắt đọc'
+                        : 'Huỷ'}
                   </button>
                 )}
               </div>

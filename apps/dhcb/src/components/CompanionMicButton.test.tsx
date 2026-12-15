@@ -43,6 +43,7 @@ it('chỉ mở mic khi nhấn, dùng callback mới nhất và bỏ lệnh cũ k
     act(() => stop.click())
     expect(run).toHaveBeenCalledTimes(2)
     expect(render('transcribing').textContent).toBe('Huỷ')
+    expect(render('thinking').textContent).toBe('Tắt đọc')
     expect(render('speaking').textContent).toBe('Dừng đọc')
     expect(render('idle', true).disabled).toBe(true)
     act(() =>
