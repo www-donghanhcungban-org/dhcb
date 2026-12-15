@@ -1,5 +1,32 @@
 import { test, expect } from '@playwright/test'
 import { mockLogin } from './helpers/auth'
+
+test('Khung nhân vật và bộ chọn không tràn khi tăng chữ lên 200% ở 375px', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 920 })
+  const session = await page.context().newCDPSession(page)
+  await session.send('Page.setFontSizes', { fontSizes: { standard: 32 } })
+  await mockLogin(page)
+  await page.route('**/api/companion**', (route) => route.fulfill({ json: { messages: [] } }))
+  await page.goto('/ban-dong-hanh')
+  await page
+    .getByRole('group', { name: 'Hình đại diện' })
+    .getByRole('button', { name: 'Nhân vật 3D' })
+    .press('Enter')
+  const choices = page.getByRole('group', { name: 'Chọn chân dung' })
+  await choices.getByRole('button', { name: 'Linh' }).press('Enter')
+  await expect(page.getByText('Đang tải Linh…')).toHaveCount(0, { timeout: 15000 })
+  await expect(choices.getByRole('button', { pressed: true })).toHaveAccessibleName('Linh')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375)
+  const portrait = page.locator('canvas').first()
+  await expect(portrait).toBeVisible()
+  expect(await portrait.evaluate((el) => el.getBoundingClientRect().width)).toBeLessThanOrEqual(375)
+  expect(
+    await choices
+      .getByRole('button')
+      .evaluateAll((buttons) => buttons.every((b) => b.scrollWidth <= b.clientWidth)),
+  ).toBe(true)
+})
+
 for (const width of [390, 1440]) {
   test('Bộ chọn hình đại diện ở ' + width + 'px', async ({ page }) => {
     await page.setViewportSize({ width, height: 900 })

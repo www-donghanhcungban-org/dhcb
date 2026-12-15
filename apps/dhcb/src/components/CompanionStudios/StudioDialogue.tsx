@@ -135,7 +135,7 @@ export default function StudioDialogue({
             : voice.stopSession,
   })
   return (
-    <div className="grid min-w-0 items-start gap-4 pb-[var(--bnav-h)] lg:grid-rows-[auto_1fr] lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <div className="grid min-w-0 grid-cols-1 items-start gap-4 pb-[var(--bnav-h)] lg:grid-rows-[auto_1fr] lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
       <div className="flex min-w-0 flex-col gap-2 lg:row-span-2">
         <div className="flex justify-center lg:[&_button]:min-w-0 lg:[&_button]:px-1.5">
           <AvatarEmbodimentSelector currentMode={embodimentMode} onModeChange={setEmbodimentMode} />
@@ -179,8 +179,8 @@ export default function StudioDialogue({
         )}
       </div>
       {/* View Mode Switcher (Chat vs Live Voice) */}
-      <div className="flex items-center justify-between bg-zinc-900/60 p-1.5 rounded-2xl border border-zinc-800/80">
-        <div className="flex items-center gap-1">
+      <div className="flex items-center justify-between bg-zinc-900/60 p-1.5 rounded-2xl border border-zinc-800/80 max-[18rem]:flex-wrap">
+        <div className="flex items-center gap-1 max-[18rem]:flex-wrap">
           <button
             aria-pressed={viewMode === 'chat'}
             onClick={() => setViewMode('chat')}

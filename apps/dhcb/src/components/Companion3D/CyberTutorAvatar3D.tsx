@@ -1,4 +1,5 @@
 import { drawCompanion } from './drawCompanion'
+import { makeGestures } from './portraits/gestures'
 import styles from './Portrait.module.css'
 import React, { useEffect, useRef } from 'react'
 import { Oculus15Viseme, AvatarEmotionType } from '@dhcb/core-contracts/avatarEmbodiment'
@@ -12,6 +13,7 @@ const STATIC_FRAME_MS = 1000
 interface CyberTutorAvatar3DProps {
   isSpeaking?: boolean
   isListening?: boolean
+  isThinking?: boolean
   currentSpeechAmplitude?: number
   currentIpaPhoneme?: string
   emotion?: AvatarEmotionType
@@ -22,6 +24,7 @@ interface CyberTutorAvatar3DProps {
 export default function CyberTutorAvatar3D({
   isSpeaking = false,
   isListening = false,
+  isThinking = false,
   currentSpeechAmplitude = 0,
   currentIpaPhoneme = 'sil',
   emotion = 'neutral',
@@ -31,6 +34,14 @@ export default function CyberTutorAvatar3D({
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const containerRef = useRef<HTMLDivElement | null>(null)
   const gaze = useRef({ x: 0, y: 0 })
+  const gestures = useRef(makeGestures())
+  const phase = isSpeaking
+    ? 'speaking'
+    : isListening
+      ? 'recording'
+      : isThinking
+        ? 'thinking'
+        : 'idle'
   // Viseme đang hoạt động là GIÁ TRỊ DẪN XUẤT thuần từ props — không cần state
   // + effect (tránh setState đồng bộ trong effect gây render dây chuyền).
   const activeViseme: Oculus15Viseme =
@@ -65,7 +76,9 @@ export default function CyberTutorAvatar3D({
     let smoothedGazeX = 0
     let smoothedGazeY = 0
 
-    const render = (now: number) => {
+    const render = (timestamp: number) => {
+      const now = timestamp || STATIC_FRAME_MS
+      const gesture = gestures.current(now / 1000, phase, 0, !timestamp)
       const w = canvas.width
       const h = canvas.height
 
@@ -99,6 +112,7 @@ export default function CyberTutorAvatar3D({
       ctx.save()
       ctx.scale(w / 340, h / 300)
       drawCompanion(ctx, {
+        gesture,
         x: smoothedGazeX,
         y: smoothedGazeY,
         lift: Math.cos(now * 0.0015) * 2 + (1 - idle.breathPhase) * 2,
@@ -117,10 +131,10 @@ export default function CyberTutorAvatar3D({
     // xem `lib/motionAwareLoop.ts`.
     return startMotionAwareLoop({
       draw: render,
-      staticFrameTime: STATIC_FRAME_MS,
+      staticFrameTime: 0,
       target: containerRef.current,
     })
-  }, [isSpeaking, isListening, currentSpeechAmplitude, activeViseme, emotion, accentColor])
+  }, [isSpeaking, isListening, phase, currentSpeechAmplitude, activeViseme, emotion, accentColor])
 
   return (
     <div
@@ -167,7 +181,13 @@ export default function CyberTutorAvatar3D({
         <span
           className={`h-2 w-2 rounded-full ${isListening ? 'bg-emerald-400' : 'bg-cyan-400'}`}
         />
-        {isListening ? 'Đang nghe…' : isSpeaking ? 'Đang nói…' : 'Sẵn sàng'}
+        {isListening
+          ? 'Đang nghe…'
+          : isSpeaking
+            ? 'Đang nói…'
+            : isThinking
+              ? 'Đang nghĩ…'
+              : 'Sẵn sàng'}
       </div>
       <canvas
         ref={canvasRef}

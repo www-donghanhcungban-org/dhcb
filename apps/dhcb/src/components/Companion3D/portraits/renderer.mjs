@@ -1,34 +1,63 @@
-// Small WebGL renderer for companion.glb. Accepts only the bundled glTF layout.
-// World units are metres. The pivot is at the base of the skull.
+import { buildArmor } from './armor'
+import { armJoints } from './skeleton'
+
+// Gốc chung của GLB và giáp tại cổ. Một mét của GLB bằng 3200 đơn vị dựng hình.
 const vs = `
 attribute vec3 aPosition;
 attribute vec3 aNormal;
 attribute vec2 aUv;
+attribute vec4 aMetal;
+uniform mat4 uJoint;
+uniform bool uArmor;
+varying vec4 vMetal;
+varying vec3 vNormal;
 uniform vec2 uScale;
 uniform vec3 uPose;
 uniform vec3 uOffset;
 uniform vec2 uShift;
+uniform float uLean;
 varying vec2 vUv;
 varying float vLuma;
 mat2 rot(float a) {float c=cos(a), s=sin(a);return mat2(c,s,-s,c);}
 void main(){
-  vec3 p = aPosition*3200.;
-  vec3 n = aNormal;
+  vec3 p = uArmor ? (uJoint*vec4(aPosition,1.)).xyz : aPosition*3200.;
+  vec3 n = uArmor ? mat3(uJoint)*aNormal : aNormal;
   p.zy=rot(uPose.y)*p.zy; n.zy=rot(uPose.y)*n.zy;
   p.zx=rot(uPose.x)*p.zx; n.zx=rot(uPose.x)*n.zx;
   p.xy=rot(uPose.z)*p.xy; n.xy=rot(uPose.z)*n.xy;
   p+=uOffset;
-  gl_Position=vec4((p.xy + uShift)*uScale,-p.z*.001,1.);
+  p.xy=rot(uLean)*(p.xy+vec2(0.,1650.))-vec2(0.,1650.);
+  n.xy=rot(uLean)*n.xy;
+  gl_Position=vec4((p.xy + uShift)*uScale,-p.z*.0005,1.);
+  vMetal=aMetal;
+  vNormal=n;
   vUv=aUv;
   vLuma=1.+(n.x-aNormal.x)*.31+(n.y-aNormal.y)*.19;
 }`
 const fs = `
 precision mediump float;
+uniform bool uArmor;
+varying vec4 vMetal;
+varying vec3 vNormal;
 varying vec2 vUv;
 varying float vLuma;
 uniform sampler2D uAtlas;
 uniform vec4 uColor;
 void main(){
+  if(uArmor){
+    vec3 n=normalize(vNormal);
+    vec3 key=normalize(vec3(-.45,.7,.85));
+    vec3 rim=mix(vec3(.18,.81,1.),vec3(1.,.49,.31),smoothstep(-.45,.45,n.x));
+    float diffuse=max(0.,dot(n,key));
+    float sheen=pow(max(0.,dot(n,normalize(key+vec3(0.,0.,1.)))),105.);
+    float edge=pow(max(0.,1.-abs(n.z)),2.);
+    float strip=pow(max(0.,1.-abs(n.y+.3)),32.);
+    float softbox=pow(max(0.,dot(n,normalize(vec3(-.75,.12,.65)))),24.);
+    float back=pow(max(0.,dot(n,normalize(vec3(.71,.5,.39)))),32.);
+    vec3 color=vMetal.rgb*(.32+.56*diffuse+.13*n.z)+rim*(.55*edge+.22*strip+.56*softbox+.72*back)+.38*sheen;
+    gl_FragColor=vec4(mix(color,vMetal.rgb,vMetal.a),1.);
+    return;
+  }
   vec3 c=mix(vec3(1.),texture2D(uAtlas,vUv).rgb,uColor.a);
   gl_FragColor=vec4(c*uColor.rgb*vLuma,1.);
 }`
@@ -69,11 +98,20 @@ function loadBinary(buffer) {
           })
       })
       const position = get(a.POSITION)
+      // Mép cổ áo gốc bị cắt ngang. Uốn phần dưới để lọt vào đường viền cong
+      // của yếm ngực, giữ nguyên các đỉnh sát cổ và dữ liệu GLB ban đầu.
+      const work = targets.length || m.name.startsWith('Collar') ? position.slice() : position
+      if (m.name.startsWith('Collar')) {
+        for (let i = 0; i < work.length; i += 3) {
+          const rise = 19 + 130 * ((work[i] * 3200) / 460) ** 2
+          work[i + 1] += (rise / 3200) * Math.max(0, 1 - (work[i + 1] * 3200) / 190)
+        }
+      }
       return {
         name: m.name,
         head: doc.nodes[1].children.includes(doc.nodes.indexOf(node)),
         position,
-        work: targets.length ? position.slice() : position,
+        work,
         normal: get(a.NORMAL),
         uv: get(a.TEXCOORD_0),
         faces: get(p.indices, Uint16Array),
@@ -105,10 +143,9 @@ function morph(m, weights) {
   }
   return true
 }
-function camera(width, height, frame) {
-  const { zoom = 1, center = 610 } = frame
-  const h = Math.max(1355, (1070 * height) / width) / zoom
-  return [(2 * height) / (h * width), 2 / h, 0, center - 520]
+function camera(width, height) {
+  const h = Math.max(2350, (2230 * height) / width)
+  return [(2 * height) / (h * width), 2 / h, 0, 575]
 }
 function transform(head, frame) {
   const { yaw = 0, pitch = 0, roll = 0, breath = 0, drift = 0 } = frame
@@ -127,7 +164,7 @@ async function decodeJpeg(bytes) {
     URL.revokeObjectURL(url)
   }
 }
-function initGL(canvas, model, image) {
+function initGL(canvas, model, image, armor) {
   const gl = canvas.getContext('webgl', {
     alpha: true,
     antialias: true,
@@ -168,6 +205,10 @@ function initGL(canvas, model, image) {
     return b
   }
   const attrs = ['aPosition', 'aNormal', 'aUv'].map((name) => gl.getAttribLocation(program, name))
+  const metal = gl.getAttribLocation(program, 'aMetal')
+  const isArmor = gl.getUniformLocation(program, 'uArmor')
+  const joint = gl.getUniformLocation(program, 'uJoint')
+  const lean = gl.getUniformLocation(program, 'uLean')
   const [scale, pose, offset, shift, color] = [
     'uScale',
     'uPose',
@@ -176,22 +217,45 @@ function initGL(canvas, model, image) {
     'uColor',
   ].map((name) => gl.getUniformLocation(program, name))
   for (const a of attrs) gl.enableVertexAttribArray(a)
-  const data = model.meshes.map((m) => ({
-    m,
-    verts: [upload(m.work, false, !!m.targets.length), upload(m.normal), upload(m.uv)],
-    index: upload(m.faces, true),
-  }))
+  // Giáp vai cũ chỉ có nửa trên và cố định. Thay bằng chỏm xoay cùng cánh tay.
+  const data = model.meshes
+    .filter((m) => !m.name.startsWith('Shoulder.'))
+    .map((m) => ({
+      m,
+      verts: [upload(m.work, false, !!m.targets.length), upload(m.normal), upload(m.uv)],
+      index: upload(m.faces, true),
+    }))
+  function rigid(m) {
+    const verts = [upload(m.position), upload(m.normal), upload(m.metal)]
+    const index = upload(m.faces, true)
+    return (matrix) => {
+      gl.uniformMatrix4fv(joint, false, matrix)
+      for (let i = 0; i < 3; i++) {
+        gl.bindBuffer(gl.ARRAY_BUFFER, verts[i])
+        gl.vertexAttribPointer(i === 2 ? metal : attrs[i], i === 2 ? 4 : 3, gl.FLOAT, false, 0, 0)
+      }
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, index)
+      gl.drawElements(gl.TRIANGLES, m.faces.length, gl.UNSIGNED_SHORT, 0)
+    }
+  }
+  const torso = rigid(armor.torso)
+  const arm = armor.arm.map(rigid)
+  const identity = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1])
   return {
     draw(frame) {
       const w = canvas.width,
         h = canvas.height
       gl.viewport(0, 0, w, h)
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
-      const [sx, sy, dx, dy] = camera(w, h, frame)
+      const [sx, sy, dx, dy] = camera(w, h)
       gl.uniform2f(scale, sx, sy)
       gl.uniform2f(shift, dx, dy)
+      gl.uniform1f(lean, frame.gesture.lean * 0.55 + frame.drift * 0.0011)
       const body = transform(false, frame),
         head = transform(true, frame)
+      gl.uniform1i(isArmor, 0)
+      gl.disableVertexAttribArray(metal)
+      gl.enableVertexAttribArray(attrs[2])
       for (const { m, verts, index } of data) {
         const [y, p, r, x, v, z] = m.head ? head : body
         gl.uniform3f(pose, y, p, r)
@@ -205,6 +269,20 @@ function initGL(canvas, model, image) {
         gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, index)
         gl.drawElements(gl.TRIANGLES, m.faces.length, gl.UNSIGNED_SHORT, 0)
       }
+      gl.uniform1i(isArmor, 1)
+      gl.disableVertexAttribArray(attrs[2])
+      gl.enableVertexAttribArray(metal)
+      gl.uniform3f(pose, 0, 0, 0)
+      gl.uniform3f(offset, 0, body[4] + 733, 0)
+      torso(identity)
+      for (const side of [-1, 1]) {
+        const { upper, fore, hand, digits } = armJoints(
+          side,
+          side === -1 ? frame.gesture.right : frame.gesture.left,
+        )
+        const joints = [upper, fore, hand, ...digits.flat()]
+        arm.forEach((draw, i) => draw(joints[i]))
+      }
     },
     destroy() {
       for (const b of buffers) gl.deleteBuffer(b)
@@ -213,24 +291,30 @@ function initGL(canvas, model, image) {
     },
   }
 }
-async function renderer(canvas, bytes) {
+async function renderer(canvas, bytes, name) {
   const model = loadBinary(bytes),
+    armor = buildArmor(name),
     image = await decodeJpeg(model.jpeg)
   let state
   try {
-    state = initGL(canvas, model, image)
+    state = initGL(canvas, model, image, armor)
   } catch (err) {
     image.close?.()
     throw err
   }
+  let lastFrame
   const lost = (e) => e.preventDefault(),
     restore = () => {
-      state = initGL(canvas, model, image)
+      state = initGL(canvas, model, image, armor)
+      if (lastFrame) state.draw(lastFrame)
     }
   canvas.addEventListener('webglcontextlost', lost)
   canvas.addEventListener('webglcontextrestored', restore)
   return {
-    draw: (frame) => state.draw(frame),
+    draw(frame) {
+      lastFrame = frame
+      state.draw(frame)
+    },
     destroy() {
       canvas.removeEventListener('webglcontextlost', lost)
       canvas.removeEventListener('webglcontextrestored', restore)
