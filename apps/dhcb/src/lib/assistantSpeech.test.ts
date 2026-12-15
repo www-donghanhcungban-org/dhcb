@@ -17,3 +17,22 @@ it.each([
   ['- [x] `snake_case`\n- [ ] ~~thử~~', 'snake_case. thử'],
 ])('chuyển lời AI %s', (raw, expected) => expect(assistantSpeech(raw)).toBe(expected))
 it('giữ cách đọc tiếng Anh', () => expect(assistantSpeech('**2*3**', 'en-US')).toBe('2 times 3'))
+
+it.each([
+  ['Mục 2 **3.1**', 'vi-VN', 'Mục 2 3.1'],
+  ['**2** 3', 'vi-VN', '2 3'],
+  ['Mục 1 *2* 3', 'vi-VN', 'Mục 1 2 3'],
+  ['*x* y = z', 'vi-VN', 'x y = z'],
+  ['**x*y = z**', 'vi-VN', 'x nhân y = z'],
+  ['**x*y = z**', 'en-US', 'x times y = z'],
+  ['2**3 + 4**5', 'vi-VN', '2 mũ 3 + 4 mũ 5'],
+  ['2 ** 3 + 4 ** 5', 'vi-VN', '2 mũ 3 + 4 mũ 5'],
+  ['-2**-3', 'vi-VN', '-2 mũ -3'],
+  ['2**3 = 8', 'vi-VN', '2 mũ 3 = 8'],
+  ['x*y = z', 'vi-VN', 'x nhân y = z'],
+  ['2**3 = 8', 'en-US', '2 to the power of 3 = 8'],
+  ['x*y = z', 'en-US', 'x times y = z'],
+  ['Kết quả: **đúng** và *rõ ràng*.', 'vi-VN', 'Kết quả: đúng và rõ ràng.'],
+] as const)('không ghép các toán hạng trong lời đọc: %s (%s)', (raw, lang, expected) => {
+  expect(assistantSpeech(raw, lang)).toBe(expected)
+})

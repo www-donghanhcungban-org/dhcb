@@ -490,6 +490,7 @@ export function synthesizeReply(
 /** Tuỳ chọn thêm cho `synthesizeCompanionReply` — đều không bắt buộc để nơi gọi cũ không phải đổi. */
 export interface SynthesizeOptions {
   liveVoice?: boolean
+  learningHint?: boolean
   /** Nhận từng mẩu chữ khi nhà cung cấp hỗ trợ stream (hiện: Claude). Groq/Gemini không gọi. */
   onDelta?: (delta: string) => void
   ageGroup?: AgeGroup | null
@@ -552,7 +553,11 @@ export async function synthesizeCompanionReply(
     actionsSummary,
     ...(options.safety ? { safety: options.safety } : {}),
   }
-  const systemPrompt = buildCompanionSystemPrompt({ ...promptInput, liveVoice: live })
+  const systemPrompt = buildCompanionSystemPrompt({
+    ...promptInput,
+    liveVoice: live,
+    ...(options.learningHint ? { learningHint: true } : {}),
+  })
 
   // 1. Nhánh Anthropic Claude (AI chính — nhiệm vụ 'companion' → Sonnet, xem aiConfig.ts).
   // Stream thật: `onDelta` nhận chữ ngay khi model sinh ra. Nếu Claude hỏng GIỮA CHỪNG (đã phát
@@ -690,6 +695,7 @@ export async function synthesizeCompanionReply(
 /** Mọi thứ đã có TRƯỚC khi gọi AI sinh câu trả lời. */
 export interface PreparedCompanionTurn {
   liveVoice?: boolean
+  learningHint?: boolean
   personId: string
   /** `user_id` tài khoản (read model học tập, kho thẻ ôn đọc theo user, không theo person). */
   userId: string
@@ -774,6 +780,10 @@ async function prepareCompanionTurnObserved(
   // Cuộc gọi chỉ đối thoại. Không chuyển lời nhận diện tự động thành đề xuất ghi.
   const liveVoice = validated.liveVoice === true
   const agentActive = Boolean(!liveVoice && agent && anthropicKey)
+  // Hộp trợ giúp trong bài chỉ có quyền HẸP HƠN phiên thường: không công cụ,
+  // không đọc tiến độ, lịch sử hoặc ký ức. Giữ kiểm tra an toàn và hạn mức hiện hành.
+  const learningHint =
+    liveVoice && ephemeral && explicitIntent === 'learning_hint' && explicitDomain === 'learning'
 
   // Step 1: Intent & Domain Resolution — bảng từ khoá luôn tính (rẻ, tất định); chế độ tác tử hỏi
   // thêm Haiku khi client KHÔNG chỉ định miền/ý định. Chạy SONG SONG với đọc hồ sơ.
@@ -798,7 +808,7 @@ async function prepareCompanionTurnObserved(
   const contextPackage = await withTraceStage('context', async () => {
     // Step 2: Context Resolution (Context Engine with Domain Read Model)
     let domainState: ContextBuildOptions['domainState'] = undefined
-    if (domain === 'learning') {
+    if (!learningHint && domain === 'learning') {
       try {
         const learningModel = await getLearningReadModel(pool, { personId, userId })
         // Môn Lập trình có khuôn tiến độ riêng (bậc P1–P6, không phải CEFR) nên nối thêm một
@@ -815,7 +825,7 @@ async function prepareCompanionTurnObserved(
       } catch {
         // Graceful fallback
       }
-    } else {
+    } else if (!learningHint) {
       // Trụ Ghi chú (`work`) — cùng khuôn "read model nạp vào ngữ cảnh" như Learning. Hỏng thì đi
       // tiếp với ngữ cảnh rỗng: thiếu một khối tóm tắt vẫn hơn là không trả lời được. Việc khối
       // này có THỰC SỰ được nạp hay không do cổng `isConsentActive(personId, domain, purpose)`
@@ -902,6 +912,7 @@ async function prepareCompanionTurnObserved(
     userId,
     userMessage,
     ...(liveVoice ? { liveVoice: true } : {}),
+    ...(learningHint ? { learningHint: true } : {}),
     ephemeral,
     intent,
     domain,
@@ -959,6 +970,7 @@ async function synthesizePreparedReplyObserved(
       ...options,
       ageGroup: prepared.ageGroup,
       ...(prepared.liveVoice ? { liveVoice: true } : {}),
+      ...(prepared.learningHint ? { learningHint: true } : {}),
       ...(prepared.safety.level !== 'none' ? { safety: prepared.safety } : {}),
       ...(tools ? { tools } : {}),
     },

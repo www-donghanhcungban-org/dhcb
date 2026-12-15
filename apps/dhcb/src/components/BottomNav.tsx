@@ -1,3 +1,4 @@
+import { useLearningCompanionAction } from './learning/learningCompanionAction'
 // BottomNav — thanh điều hướng dưới cố định, hiện ở màn hình MOBILE/TABLET (<1024px).
 // Từ 1024px trở lên (`lg:`) bị ẩn (`lg:hidden`) — desktop dùng DesktopSidebar.tsx thay thế.
 // 5 Tab lõi (P1-7, lệnh 9): Trang chủ · Học · Đồng Hành (Agent) · Ôn tập · Tôi
@@ -28,6 +29,7 @@ export default function BottomNav({ companionHasNote = false }: Props) {
   const { T, lang } = useLang()
   const location = useLocation()
   const mic = useMicAction()
+  const openLearningCompanion = useLearningCompanionAction()
 
   // Cùng luật ẩn với DesktopSidebar (lib/studios.ts) — hai thanh ẩn/hiện y hệt nhau.
   if (isNavHidden(location.pathname, user)) return null
@@ -108,6 +110,8 @@ export default function BottomNav({ companionHasNote = false }: Props) {
         ) : (
           <Link
             to="/ban-dong-hanh"
+            onClick={openLearningCompanion}
+            aria-haspopup={openLearningCompanion ? 'dialog' : undefined}
             aria-current={isCompanion ? 'page' : undefined}
             className="bottom-nav-orb-link tap-44 relative flex flex-col items-center justify-center -mt-3.5 text-center text-xs font-medium transition-colors duration-200 group"
             title="Agent Bạn Đồng Hành"

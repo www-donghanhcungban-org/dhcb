@@ -22,6 +22,29 @@ export function assistantSpeech(text: string, lang: 'vi-VN' | 'en-US' = 'vi-VN')
       .replace(/^#{1,6}\s+/, '')
       .replace(/^[-+*•]\s+(?:\[[ xX]\]\s+)?/, '')
       .replace(/!?\[([^\]\n]+)\]\([^()\n]*(?:\([^()\n]*\)[^()\n]*)*\)/g, '$1')
+      // Mở cặp dấu nhấn trước để `2 **3 năm**` và `*x* y = z` không thành phép tính.
+      // Hai dấu ** giữa toàn toán hạng (vd 2**3 + 4**5) không phải cặp dấu nhấn.
+      .replace(
+        /\*\*((?:[^*]|\*(?!\*))+?)\*\*/g,
+        (full, content: string, offset: number, source: string) => {
+          const before = source[offset - 1] ?? ''
+          const after = source.slice(offset + full.length)
+          const betweenOperators =
+            /\d/.test(before) &&
+            /^[+-]?\d/.test(content) &&
+            /\d$/.test(content) &&
+            /^[+-]?\d/.test(after)
+          return content === content.trim() && !betweenOperators ? content : full
+        },
+      )
+      .replace(/(^|[^\p{L}\p{N}_*])\*([^\s*](?:[^*]*[^\s*])?)\*(?![\p{L}\p{N}_*])/gu, '$1$2')
+      // Đọc toán tử trước khi bỏ dấu Markdown còn lại, nếu không 2**3 thành 23.
+      .replace(/(\d)\s*\*\*(?=\s*[+-]?\d)/g, lang === 'vi-VN' ? '$1 mũ ' : '$1 to the power of ')
+      // Chỉ coi dấu sao giữa hai biến đơn là phép nhân khi có dấu bằng theo sau.
+      .replace(
+        /(^|[^\p{L}\p{N}_])([A-Za-z])\s*\*\s*([A-Za-z])(?=\s*=)/gu,
+        lang === 'vi-VN' ? '$1$2 nhân $3' : '$1$2 times $3',
+      )
       .replace(/\*{2,}|_{2,}|~{2,}|\x60+/g, '')
       .replace(/(^|[\s(])_([^_\n]+)_(?=$|[\s.,!?;:)])/g, '$1$2')
       .replace(/(\d)\s*\*(?=\s*\d)/g, lang === 'vi-VN' ? '$1 nhân ' : '$1 times ')

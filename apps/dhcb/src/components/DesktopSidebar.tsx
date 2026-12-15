@@ -1,3 +1,4 @@
+import { useLearningCompanionAction } from './learning/learningCompanionAction'
 // DesktopSidebar — thanh điều hướng dọc CỐ ĐỊNH bên trái, CHỈ hiện từ 1024px trở lên
 // (`hidden lg:flex`). Dưới ngưỡng đó vẫn là BottomNav như cũ, không đổi gì.
 //
@@ -160,6 +161,7 @@ export default function DesktopSidebar() {
   const { user } = useAuth()
   const location = useLocation()
   const mic = useMicAction()
+  const openLearningCompanion = useLearningCompanionAction()
   // Lựa chọn ĐÃ LƯU — chỉ áp từ 1280px.
   const [savedCollapsed, setSavedCollapsed] = useState(readCollapsed)
   // Mở rộng TẠM ở dải hẹp: nhớ ĐƯỜNG DẪN lúc bấm mở, không ghi localStorage. Người dùng mở rộng
@@ -326,6 +328,10 @@ export default function DesktopSidebar() {
       <li key={item.to} className="relative">
         <Link
           to={item.to}
+          onClick={item.to === '/ban-dong-hanh' ? openLearningCompanion : undefined}
+          aria-haspopup={
+            item.to === '/ban-dong-hanh' && openLearningCompanion ? 'dialog' : undefined
+          }
           // Icon-only vẫn phải có TÊN đọc được cho trình đọc màn hình: khi thu gọn, nhãn
           // chữ bị ẩn bằng `sr-only` chứ KHÔNG bị bỏ khỏi DOM (ẩn hẳn = link không tên).
           title={collapsed ? item.label : undefined}

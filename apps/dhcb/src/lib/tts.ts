@@ -37,6 +37,7 @@ export { unlockAudio } from './sharedAudio'
 type Lang = 'en-US' | 'vi-VN'
 export interface SpeechObservation {
   readonly ephemeral?: boolean
+  readonly signal?: AbortSignal
   readonly waveNet?: 'male' | 'female'
   readonly turn: TurnHandle
   readonly segment: 'speech' | 'feedback' | 'replay'
@@ -452,6 +453,8 @@ export async function ensureAudioWithTimeline(
   // Kiểm tra IndexedDB trước — nếu đã có thì khỏi gọi server. Entry cũ (lưu trước khi
   // /api/tts trả `voice`) không có giọng thật → dùng tạm giọng yêu cầu, đúng như hành vi cũ.
   const temporary = observation?.ephemeral
+  const signal = observation?.signal
+  signal?.throwIfAborted()
   const cached = temporary ? null : await getAudioEntry(cacheKey)
   if (cached) {
     observation?.playback.cache('local_hit')
@@ -474,12 +477,14 @@ export async function ensureAudioWithTimeline(
     // Không chặn khách ở đây: getAuthHeader() tự gắn `X-Guest-Id` khi chưa có phiên, server
     // quyết định hạn mức (cache HIT miễn phí, tạo mới trừ lượt dùng thử).
     const callTts = async (attempt: 1 | 2) => {
+      signal?.throwIfAborted()
       const auth = getAuthHeader()
       const request = observation?.turn.request('tts', attempt)
       let response: Response
       try {
         response = await fetch('/api/tts', {
           method: 'POST',
+          ...(signal ? { signal } : {}),
           headers: {
             'Content-Type': 'application/json',
             ...auth,
@@ -493,7 +498,8 @@ export async function ensureAudioWithTimeline(
           }),
         })
       } catch (error) {
-        request?.end('error', 'network')
+        if (signal?.aborted) request?.end('cancelled', 'user')
+        else request?.end('error', 'network')
         throw error
       }
       request?.headers()
@@ -821,7 +827,7 @@ export async function speak(
     )
   } catch {
     // Backend giữ nguyên vé của public call, nên guard này áp được cả lỗi tải lẫn play.
-    if (playToken !== initialTicket) {
+    if (playToken !== initialTicket || observation?.signal?.aborted) {
       playback?.end('cancelled', 'superseded')
       return initialTicket
     }
@@ -829,6 +835,24 @@ export async function speak(
     observation?.turn.fallback('server_tts_to_web_speech', 'unknown')
     // Lỗi Google TTS (hết lượt dùng thử, mất mạng, server lỗi...) → dùng Web Speech API tạm
     return await speakViaWebSpeech(text, lang, voice, rate, onWord, observation)
+  }
+}
+
+/** Một hộp thoại chỉ được huỷ lượt âm thanh của chính nó khi đóng. */
+export function startScopedSpeech(text: string, lang: Lang, observation: SpeechObservation) {
+  const controller = new AbortController()
+  const done = speak(text, lang, undefined, undefined, undefined, {
+    ...observation,
+    ephemeral: true,
+    signal: controller.signal,
+  })
+  const ticket = playToken
+  return {
+    done,
+    stop: () => {
+      controller.abort()
+      if (text.trim() && playToken === ticket) stopSpeaking()
+    },
   }
 }
 
