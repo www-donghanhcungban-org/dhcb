@@ -304,3 +304,22 @@ describe('canonicalizeVoiceId', () => {
     expect(canonicalizeVoiceId('khong-co')).toBe('khong-co')
   })
 })
+
+it.each([
+  ['male', 'B'],
+  ['female', 'A'],
+] as const)('gọi WaveNet tiếng Việt %s', async (gender, id) => {
+  process.env.GOOGLE_TTS_API_KEY = 'fixture'
+  delete process.env.GOOGLE_TTS_API_KEYS
+  const fetcher = vi.fn(async (_url: string, init: RequestInit) => {
+    expect(JSON.parse(String(init.body)).voice).toMatchObject({
+      languageCode: 'vi-VN',
+      name: 'vi-VN-Wavenet-' + id,
+    })
+    return Response.json({ audioContent: 'YWJj' })
+  })
+  vi.stubGlobal('fetch', fetcher)
+  const { generateCallAudio } = await import('./googleTts.js')
+  await generateCallAudio('Xin chào', gender)
+  expect(fetcher).toHaveBeenCalledOnce()
+})

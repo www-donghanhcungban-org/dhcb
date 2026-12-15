@@ -30,6 +30,7 @@ const CompanionApiRequestSchema = z
     domain: z.string().max(100).optional(),
     tokenBudget: z.number().int().positive().max(8000).optional(),
     stream: z.boolean().optional(),
+    liveVoice: z.boolean().optional(),
     // Phiên tạm (GĐ2a): không nhớ, không lưu — xem CompanionRequestSchema.
     ephemeral: z.boolean().optional(),
   })
@@ -106,6 +107,7 @@ export default async function handler(req: Request): Promise<Response> {
       (await hasStepUp(pool, auth.userId, readSessionCookie(req)))
     const turnInput = {
       personId: person.id,
+      ...(validation.data.liveVoice ? { liveVoice: true } : {}),
       userMessage: validation.data.message,
       intent: validation.data.intent,
       targetDomain: validation.data.domain,

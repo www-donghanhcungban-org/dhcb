@@ -664,6 +664,35 @@ describe('synthesizeCompanionReply with shared AI models', () => {
     schemaVersion: 1,
   }
 
+  it('đàm thoại chọn Groq nhẹ và giới hạn câu nói ngay cả khi có Claude', async () => {
+    vi.stubEnv('GROQ_API_KEY', 'test-groq')
+    vi.stubEnv('ANTHROPIC_API_KEY', 'test-anthropic')
+    try {
+      chatProvidersMock.callGroqChatWithKeyPool.mockResolvedValueOnce({
+        kind: 'success',
+        text: 'Chào bạn!',
+      })
+      const result = await synthesizeCompanionReply(
+        'Xin chào',
+        'general_conversation',
+        'learning',
+        [],
+        sampleContext,
+        { liveVoice: true },
+      )
+      expect(result.text).toBe('Chào bạn!')
+      expect(chatProvidersMock.callGroqChatWithKeyPool).toHaveBeenLastCalledWith(
+        'openai/gpt-oss-20b',
+        expect.stringContaining('ĐÀM THOẠI'),
+        expect.any(Array),
+        768,
+        12000,
+        'low',
+      )
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
   it('gọi Groq thành công khi có GROQ_API_KEY', async () => {
     process.env.GROQ_API_KEY = 'test-groq-key'
     chatProvidersMock.callGroqChatWithKeyPool.mockResolvedValueOnce({

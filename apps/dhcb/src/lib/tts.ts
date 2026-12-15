@@ -36,6 +36,7 @@ export { unlockAudio } from './sharedAudio'
 
 type Lang = 'en-US' | 'vi-VN'
 export interface SpeechObservation {
+  readonly waveNet?: 'male' | 'female'
   readonly turn: TurnHandle
   readonly segment: 'speech' | 'feedback' | 'replay'
 }
@@ -433,7 +434,10 @@ export async function ensureAudioWithTimeline(
   const voice = resolveVoiceForLang(voiceInput, lang)
   // Giọng ElevenLabs không phân biệt lang (xem ghi chú tương ứng trong api/tts.ts) — bỏ lang
   // khỏi cacheKey để khớp với hash cache phía server (không tách 2 bản audio giống hệt nhau).
-  const cacheKey = speechCacheKey(text, lang, voiceInput)
+  const waveNet = lang === 'vi-VN' ? observation?.waveNet : undefined
+  const cacheKey = waveNet
+    ? JSON.stringify(['companion-wavenet-v1', waveNet, lang, text])
+    : speechCacheKey(text, lang, voiceInput)
 
   // Kiểm tra IndexedDB trước — nếu đã có thì khỏi gọi server. Entry cũ (lưu trước khi
   // /api/tts trả `voice`) không có giọng thật → dùng tạm giọng yêu cầu, đúng như hành vi cũ.
@@ -469,7 +473,7 @@ export async function ensureAudioWithTimeline(
             'Content-Type': 'application/json',
             ...auth,
           },
-          body: JSON.stringify({ text, lang, voice }),
+          body: JSON.stringify({ text, lang, voice, ...(waveNet ? { waveNet } : {}) }),
         })
       } catch (error) {
         request?.end('error', 'network')
@@ -733,12 +737,12 @@ function speakViaWebSpeech(
     }
 
     // Cố chọn giọng nam/nữ khớp ngôn ngữ nếu trình duyệt có sẵn (không phải lúc nào cũng có)
-    const isMale = MALE_VOICE_IDS.has(voice)
+    const isMale = observation?.waveNet ? observation.waveNet === 'male' : MALE_VOICE_IDS.has(voice)
     const wanted = window.speechSynthesis.getVoices().find((v) => {
       if (!v.lang.startsWith(lang.slice(0, 2))) return false
       const n = v.name.toLowerCase()
       return isMale
-        ? n.includes('male') || n.includes('david') || n.includes('nam')
+        ? (n.includes('male') && !n.includes('female')) || n.includes('david') || n.includes('nam')
         : n.includes('female') || n.includes('zira') || n.includes('samantha') || n.includes('nữ')
     })
     if (wanted) utt.voice = wanted

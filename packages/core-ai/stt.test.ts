@@ -141,3 +141,17 @@ describe('handler /api/stt — luồng nhận diện', () => {
     expect(res.status).toBe(400)
   })
 })
+
+it('đàm thoại thiếu Groq thì dừng trước khi tính lượt, không chuyển sang OpenAI', async () => {
+  vi.stubEnv('GROQ_API_KEY', '')
+  try {
+    const res = await handler(
+      makeRequest({ audio_b64: 'YWJj', mime: 'audio/wav', lang: 'vi', liveVoice: true }),
+    )
+    expect(res.status).toBe(503)
+    expect(mockedConsume).not.toHaveBeenCalled()
+    expect(mockedTranscribe).not.toHaveBeenCalled()
+  } finally {
+    vi.unstubAllEnvs()
+  }
+})

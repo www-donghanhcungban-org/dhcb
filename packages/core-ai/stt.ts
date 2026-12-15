@@ -11,6 +11,7 @@
 // auth + rate limit + giới hạn dung lượng. API key giữ ở server — xem api/_lib/openaiStt.ts
 // (ưu tiên GROQ_API_KEY, fallback OPENAI_API_KEY).
 
+import { hasGroqKey } from './groqKeyPool.js'
 import { z } from 'zod'
 import { transcribeAudio, type SttLang } from './openaiStt.js'
 import { withConcurrencyLimit } from '@dhcb/core-db/concurrencyLimiter'
@@ -36,6 +37,7 @@ function isValidLang(v: string): v is SttLang {
 }
 
 const SttBodySchema = z.object({
+  liveVoice: z.boolean().optional(),
   audio_b64: z
     .string({ error: 'Thiếu audio_b64' })
     .trim()
@@ -97,6 +99,9 @@ export default async function handler(req: Request): Promise<Response> {
     return jsonResponse({ error: parsed.error.message }, parsed.error.status, allHeaders)
   }
 
+  if (parsed.data.liveVoice && !hasGroqKey()) {
+    return jsonResponse({ error: 'Đàm thoại chưa sẵn sàng.' }, 503, allHeaders)
+  }
   const audioB64 = parsed.data.audio_b64
   const mime = parsed.data.mime || 'audio/webm'
   const lang = parsed.data.lang

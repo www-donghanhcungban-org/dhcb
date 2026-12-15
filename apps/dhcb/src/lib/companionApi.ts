@@ -14,6 +14,7 @@ export interface CompanionExecutionSummary {
 }
 
 export interface CompanionResponse {
+  isFallback?: boolean
   reply: string
   intent: string
   targetDomain: string
@@ -28,6 +29,7 @@ export interface CompanionResponse {
 }
 
 export interface SendCompanionMessageParams {
+  liveVoice?: boolean
   message: string
   intent?: string
   domain?: string

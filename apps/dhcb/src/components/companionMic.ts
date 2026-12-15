@@ -4,7 +4,7 @@ import type { CompanionVoiceState } from './CompanionStudios/studioTypes'
 // Layout và hai thanh điều hướng là các nhánh React khác nhau. Chỉ studio
 // hội thoại đang gắn trên trang mới được cung cấp lệnh cho các nút này.
 export type MicAction = {
-  state: CompanionVoiceState | 'requesting'
+  state: CompanionVoiceState | 'requesting' | 'call'
   disabled: boolean
   run: () => void
 }

@@ -27,6 +27,7 @@ import { z } from 'zod'
 import { getPgPool } from '@dhcb/core-db/pgPool'
 import {
   generateAudioFromGoogle,
+  generateCallAudio,
   generateStudioAudioFromGoogle,
   isValidVoice,
   isValidStudioVoice,
@@ -155,6 +156,7 @@ async function claimTtsGeneration(
 }
 
 const TtsBodySchema = z.object({
+  waveNet: z.enum(['male', 'female']).optional(),
   text: z
     .string({ error: 'Thiếu text' })
     .trim()
@@ -258,7 +260,8 @@ export default async function handler(req: Request): Promise<Response> {
   // coi như gói 'free', tức chỉ được các giọng miễn phí. Quyền lợi giọng VIP vẫn do server
   // quyết định hoàn toàn, y như cũ.
   const plan = actor.kind === 'user' ? (await ensureProfileRow(actor.userId, '')).plan : 'free'
-  let voice = await clampVoiceToPlan(parsed.data.voice, plan)
+  const waveNet = lang === 'vi-VN' ? parsed.data.waveNet : undefined
+  let voice = await clampVoiceToPlan(waveNet ? DEFAULT_VOICE : parsed.data.voice, plan)
 
   // Studio CHỈ có tiếng Anh (Google không có giọng Studio cho vi-VN) — nếu lỡ nhận Studio
   // cho câu tiếng Việt (client fallback lỗi, hoặc gọi thẳng API), hạ về Chirp3-HD cùng giới
@@ -293,7 +296,11 @@ export default async function handler(req: Request): Promise<Response> {
   // input tự do). Nếu thật sự cần đổi, phải làm kèm migration remap hash (đã có sẵn
   // decryptAudio() để hỗ trợ remap, xem ttsCrypto.ts) và cập nhật ĐỒNG BỘ cả 2 script seed.
   const hashLangPart = isValidElevenVoice(voice) ? '' : lang
-  const textHash = await hashText(text + hashLangPart + voice + VOICE_VERSION)
+  const textHash = await hashText(
+    waveNet
+      ? JSON.stringify(['companion-wavenet-v1', waveNet, lang, text])
+      : text + hashLangPart + voice + VOICE_VERSION,
+  )
 
   const { rows: cachedRows } = await pool.query<{
     audio_url: string
@@ -441,7 +448,9 @@ export default async function handler(req: Request): Promise<Response> {
     // những giọng đó giữ nguyên cách client tự ước lượng.
     let visemeTimeline: VisemeFrame[] | null = null
     try {
-      if (isValidElevenVoice(voice)) {
+      if (waveNet) {
+        audioData = await runProvider('google-tts', () => generateCallAudio(text, waveNet))
+      } else if (isValidElevenVoice(voice)) {
         const result = await runProvider('elevenlabs', () =>
           generateAudioFromElevenLabs(text, voice),
         )
