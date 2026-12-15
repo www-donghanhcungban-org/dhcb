@@ -1,3 +1,4 @@
+import { assistantSpeech } from '../../../lib/assistantSpeech'
 import { voiceMetrics } from '../../../lib/voiceMetricsLocal'
 import type { TurnHandle } from '../../../lib/voiceMetrics'
 import type { Reason, Status, TurnOptions } from '@dhcb/core-contracts/voiceMetrics'
@@ -354,7 +355,7 @@ function SpeakFeedbackBlock({
           ✅
         </span>
         <HighlightText
-          text={msg.feedbackVi ?? ''}
+          text={assistantSpeech(msg.feedbackVi ?? '', dir === 'A' ? 'vi-VN' : 'en-US')}
           active={feedbackActive}
           wordIdx={wordSync?.wordIdx ?? null}
           className="text-amber-200 theme-light:text-amber-800 font-medium flex-1"
@@ -524,7 +525,7 @@ function SpeakBubble({
             </button>
           )}
           <HighlightText
-            text={msg.speechEn ?? ''}
+            text={assistantSpeech(msg.speechEn ?? '', dir === 'A' ? 'en-US' : 'vi-VN')}
             active={speechActive}
             wordIdx={wordSync?.wordIdx ?? null}
             className="flex-1 min-w-0 font-medium"
@@ -804,8 +805,8 @@ export default function Speaking() {
     setSpeaking(true)
     try {
       await speakBilingual(
-        msg.speechEn,
-        msg.feedbackVi ?? '',
+        assistantSpeech(msg.speechEn, scope.dir === 'A' ? 'en-US' : 'vi-VN'),
+        assistantSpeech(msg.feedbackVi ?? '', scope.dir === 'A' ? 'vi-VN' : 'en-US'),
         scope.dir === 'A' ? 'en-US' : 'vi-VN',
         scope.dir === 'A' ? 'vi-VN' : 'en-US',
         undefined,

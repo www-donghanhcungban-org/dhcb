@@ -18,6 +18,7 @@ import {
   isRecordingSupported,
   type Recorder,
 } from '../../lib/sttServer'
+import { assistantSpeech } from '../../lib/assistantSpeech'
 import { speak, stopSpeaking } from '../../lib/tts'
 import { useAuth } from '../../context/useAuth'
 import { useToast } from '@core/ToastProvider'
@@ -791,12 +792,13 @@ function CompanionSession() {
                 stopLive('Đàm thoại tạm gián đoạn. Bạn có thể nhắn tin.')
                 return
               }
-              if (finalResp.reply.trim()) {
+              const spoken = assistantSpeech(finalResp.reply)
+              if (spoken) {
                 if (call) call.speaking = true
                 setVoiceState('speaking')
                 const finishSpeech = () => finishVoiceOwner(voiceOwner)
                 // Lỗi TTS vẫn kết thúc owner hiện tại; không tạo fallback/request mới ở trang.
-                void speak(finalResp.reply, 'vi-VN', undefined, undefined, undefined, {
+                void speak(spoken, 'vi-VN', undefined, undefined, undefined, {
                   ...(call
                     ? {
                         waveNet:
