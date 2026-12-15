@@ -1,3 +1,4 @@
+import { useLearningCompanionAction } from './learning/learningCompanionAction'
 import { useMicAction } from './companionMic'
 import CompanionMicButton from './CompanionMicButton'
 import { useState, useEffect, useMemo, useRef, type ReactNode } from 'react'
@@ -85,6 +86,7 @@ export default function Layout({
   const nav = useNavigate()
   const location = useLocation()
   const mic = useMicAction()
+  const openLearningCompanion = useLearningCompanionAction()
   const { user } = useAuth()
   const { T } = useLang()
   // [P0-4, 2026-09-17] Dưới 1024px, header chỉ giữ 4 khe (Back/Logo · title · AI/streak ·
@@ -323,7 +325,18 @@ export default function Layout({
             <CompanionMicButton action={mic} placement="header" />
           ) : (
             <button
-              onClick={() => nav('/ban-dong-hanh')}
+              onClick={(event) => {
+                if (
+                  openLearningCompanion &&
+                  !event.altKey &&
+                  !event.ctrlKey &&
+                  !event.metaKey &&
+                  !event.shiftKey
+                )
+                  openLearningCompanion(event)
+                else nav('/ban-dong-hanh')
+              }}
+              aria-haspopup={openLearningCompanion ? 'dialog' : undefined}
               // [U4 · WCAG 3.1.2] nhãn viết cứng tiếng Việt — đúng giọng khi trang là tiếng Anh.
               lang="vi"
               aria-label="Mở Bạn Đồng Hành AI"

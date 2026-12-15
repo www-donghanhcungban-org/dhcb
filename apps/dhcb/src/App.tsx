@@ -9,6 +9,7 @@ import { useAuth } from './context/useAuth'
 import { CardListSkeleton } from './components/Skeleton'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import BottomNav from './components/BottomNav'
+import LearningCompanionHost from './components/learning/LearningCompanionHost'
 import DesktopSidebar from './components/DesktopSidebar'
 import { SkipLink } from '@core/SkipLink'
 import PromoEndingBanner from './components/PromoEndingBanner'
@@ -1014,6 +1015,7 @@ export default function App() {
               {/* Tải ngầm dữ liệu học ngoại tuyến — chỉ khi đủ điều kiện (audit M14). */}
               <DataPrecacheGate />
               <BottomNav />
+              <LearningCompanionHost />
             </BrowserRouter>
           </ToastProvider>
         </LangProvider>

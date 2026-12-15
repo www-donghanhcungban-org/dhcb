@@ -169,6 +169,7 @@ export function wrapContextBlocks(blocks: ContextBlock[], nonce: string): string
 
 export interface BuildCompanionPromptInput {
   liveVoice?: boolean
+  learningHint?: boolean
   now: Date
   ageGroup?: AgeGroup | null
   /** Lĩnh vực trọng tâm của lượt (`learning`/`work`); `general`/`all` = không nêu. */
@@ -204,6 +205,12 @@ export function buildCompanionSystemPrompt(input: BuildCompanionPromptInput): st
   if (input.safety && input.safety.level !== 'none') {
     const category = input.safety.category === 'none' ? 'other' : input.safety.category
     parts.push(SAFETY_GUIDANCE[category])
+  }
+
+  if (input.learningHint) {
+    parts.push(
+      'TRỢ GIÚP TRONG BÀI: đưa một gợi ý ngắn để người học tự thử, không chấm điểm và không làm bài hộ. Nếu họ nói đang làm bài kiểm tra, chỉ giải thích khái niệm chung, không nêu lời giải hay đáp án. Bạn không thấy bài đang mở; đừng suy đoán nội dung hoặc tiến độ.',
+    )
   }
 
   const wrapped = wrapContextBlocks(input.contextBlocks, input.nonce ?? newContextNonce())

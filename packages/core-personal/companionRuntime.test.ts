@@ -1614,6 +1614,34 @@ describe('executeCompanionTurn — phiên tạm (ephemeral, GĐ2a)', () => {
     expect(inserts).toHaveLength(0)
   })
 
+  it('trợ giúp trong bài chỉ dùng câu hỏi tạm, không đọc tiến độ hay tạo hành động', async () => {
+    const { pool: livePool, query } = recordingPool()
+    const result = await executeCompanionTurn(livePool, {
+      personId: PERSON_ID,
+      userMessage: 'Hoạt động: Luyện nghe.\nCâu hỏi của người học: Cho gợi ý.',
+      targetDomain: 'learning',
+      intent: 'learning_hint',
+      ephemeral: true,
+      liveVoice: true,
+      tokenBudget: 700,
+    })
+    const options = contextEngineMock.buildContextPackage.mock.lastCall?.[1]
+    expect(options).toMatchObject({
+      includePersonalContext: false,
+      includeCompanionHistory: false,
+      tokenBudget: 700,
+    })
+    expect(options).not.toHaveProperty('domainState')
+    expect(result.proposedActions).toEqual([])
+    expect(proposedActionMock.proposeAction).not.toHaveBeenCalled()
+    expect(query.mock.calls.flat().join(' ')).not.toContain(
+      'insert into personal.companion_messages',
+    )
+    expect(chatProvidersMock.callGroqChatWithKeyPool.mock.lastCall?.[1]).toContain(
+      'TRỢ GIÚP TRONG BÀI',
+    )
+  })
+
   it('câu "ghi nhớ…" trong phiên tạm → KHÔNG tạo bước memory.create_record, không đề xuất hành động', async () => {
     const { pool: livePool } = recordingPool()
     const res = await executeCompanionTurn(livePool, {
