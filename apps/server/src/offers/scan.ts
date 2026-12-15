@@ -68,8 +68,19 @@ const windowBefore = 380
 const maxWindows = 3
 // Chữ đọc được của trang: bỏ mã, menu, chân trang; gộp khoảng trắng. Dùng chung cho lượt quét
 // ưu đãi (excerpt) và bộ viết hướng dẫn đăng ký.
+// RAM: cây DOM của linkedom nặng gấp nhiều lần chữ thô, mà trang như cloud.google.com nặng ~2 MB phần lớn là
+// mã nhúng (script/style/svg) rồi cũng bị gỡ ngay sau đó. Đo thật (2026-12-14): bước gom nguồn hướng dẫn làm RSS
+// một worker nhảy ~130 → ~385 MB, vượt `max_memory_restart: 400M` của PM2 nên worker bị khởi động lại giữa chừng.
+// Cắt các khối nặng NGAY TRÊN CHUỖI trước khi dựng DOM, rồi chặn trần để một trang khổng lồ không phình RAM.
+const heavy = /<(script|style|noscript|svg|template)\b[\s\S]*?<\/\1\s*>|<!--[\s\S]*?-->/gi
+export const maxParseChars = 700_000
+export function lean(html: string) {
+  const stripped = html.replace(heavy, ' ')
+  return stripped.length > maxParseChars ? stripped.slice(0, maxParseChars) : stripped
+}
+
 export function readableText(html: string) {
-  const { document } = parseHTML(html)
+  const { document } = parseHTML(lean(html))
   document
     .querySelectorAll('script,style,noscript,svg,nav,footer,header,template,[hidden]')
     .forEach((el) => el.remove())
