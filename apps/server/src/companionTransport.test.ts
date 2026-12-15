@@ -14,7 +14,7 @@ const fakes = vi.hoisted(() => ({
   history: vi.fn(),
   tokenUsage: vi.fn(),
   consume: vi.fn(),
-  refund: vi.fn(),
+  finish: vi.fn(),
   propose: vi.fn(),
   bridgeDone: vi.fn(),
 }))
@@ -62,8 +62,8 @@ vi.mock('@dhcb/core-ai/aiTokenUsage', async (original) => ({
 }))
 vi.mock('@dhcb/core-billing/usage', async (original) => ({
   ...(await original<typeof import('@dhcb/core-billing/usage')>()),
-  checkAndConsumeUsage: fakes.consume,
-  refundUsage: fakes.refund,
+  beginCompanionUsage: fakes.consume,
+  finishCompanionUsage: fakes.finish,
 }))
 vi.mock('@dhcb/core-personal/safetyGuard', async (original) => ({
   ...(await original<typeof import('@dhcb/core-personal/safetyGuard')>()),
@@ -92,8 +92,8 @@ beforeEach(() => {
     createdAt: '2026-10-16T00:00:00.000Z',
     schemaVersion: 1,
   })
-  fakes.consume.mockResolvedValue({ ok: true, day: '2026-10-16' })
-  fakes.refund.mockResolvedValue(undefined)
+  fakes.consume.mockResolvedValue({ ok: true, turnId: 'turn-transport' })
+  fakes.finish.mockResolvedValue(undefined)
   fakes.history.mockResolvedValue(undefined)
   fakes.tokenUsage.mockResolvedValue(undefined)
 })
@@ -256,7 +256,11 @@ describe('Companion HTTP integration', () => {
             expect(body).toContain('event: done')
             expect(body).toContain('"isFallback":false')
           }
-          expect(fakes.refund).not.toHaveBeenCalled()
+          expect(fakes.finish).toHaveBeenCalledExactlyOnceWith(
+            '33333333-3333-4333-8333-333333333333',
+            'turn-transport',
+            'complete',
+          )
         } finally {
           release()
           client.close()
@@ -335,7 +339,11 @@ describe('Companion HTTP integration', () => {
         expect(fakes.history).toHaveBeenCalledTimes(2)
         expect(fakes.consume).toHaveBeenCalledTimes(1)
         expect(fakes.tokenUsage).toHaveBeenCalledTimes(1)
-        expect(fakes.refund).not.toHaveBeenCalled()
+        expect(fakes.finish).toHaveBeenCalledExactlyOnceWith(
+          '33333333-3333-4333-8333-333333333333',
+          'turn-transport',
+          'complete',
+        )
       } finally {
         release()
         client.close()
@@ -343,7 +351,7 @@ describe('Companion HTTP integration', () => {
     })
   })
 
-  it('câu mẫu fallback vẫn hoàn đúng một lần theo ngày đã consume, không gọi provider', async () => {
+  it('câu mẫu fallback vẫn hoàn đúng một lần theo mã đã ghi, không gọi provider', async () => {
     vi.stubEnv('ANTHROPIC_API_KEY', '')
     vi.spyOn(console, 'warn').mockImplementation(() => {})
     const fetcher = vi.fn<typeof fetch>(async () => {
@@ -355,10 +363,10 @@ describe('Companion HTTP integration', () => {
       expect(body).toContain('event: done')
       expect(body).toContain('"isFallback":true')
       expect(fakes.consume).toHaveBeenCalledTimes(1)
-      expect(fakes.refund).toHaveBeenCalledExactlyOnceWith(
+      expect(fakes.finish).toHaveBeenCalledExactlyOnceWith(
         '33333333-3333-4333-8333-333333333333',
-        'chat',
-        '2026-10-16',
+        'turn-transport',
+        'refund',
       )
       expect(fakes.history).toHaveBeenCalledTimes(2)
       expect(fakes.tokenUsage).not.toHaveBeenCalled()
