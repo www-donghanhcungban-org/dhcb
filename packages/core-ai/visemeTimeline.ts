@@ -1,23 +1,14 @@
-// api/_lib/visemeTimeline.ts — Dựng timeline khẩu hình (viseme) từ mốc thời gian THẬT của TTS.
-//
-// Khác gì bản cũ? src/lib/viseme.ts chia đều thời lượng audio cho toàn bộ âm tiết trong câu →
-// sai số dồn dần, cuối câu miệng lệch hẳn so với giọng. Ở đây mỗi TỪ có mốc bắt đầu/kết thúc
-// THẬT (ElevenLabs /with-timestamps trả timestamp từng ký tự), nên sai số không bao giờ vượt
-// quá độ dài một từ (~200ms) và không tích luỹ.
-//
-// Bên trong một từ vẫn chia đều cho các viseme của từ đó — muốn chính xác hơn nữa phải có
-// timestamp mức phoneme, thứ không provider TTS nào hiện trả về.
-
+// Mốc từ lấy từ alignment. Trong từ chỉ ước lượng độ dài từng tư thế theo nhóm âm.
+import {
+  legacyViseme,
+  shapeFrames,
+  type SpeechShape,
+  type VisemeFrame,
+} from '@dhcb/core-contracts/speechShapes'
 import { wordVisemesFromEspeak, type Viseme } from './espeakPhonemes.js'
 import type { ElevenAlignment } from './elevenLabsTts.js'
 
-export type { Viseme }
-
-export interface VisemeFrame {
-  viseme: Viseme
-  startMs: number
-  endMs: number
-}
+export type { Viseme, VisemeFrame }
 
 export interface WordSpan {
   word: string
@@ -67,7 +58,11 @@ export function wordSpansFromAlignment(alignment: ElevenAlignment): WordSpan[] {
 
 // Ghép mốc thời gian thật của từng từ với dãy viseme của từ đó → timeline hoàn chỉnh.
 // Khoảng lặng giữa hai từ (và trước từ đầu tiên) được lấp bằng REST để miệng khép lại.
-export function framesFromWordSpans(spans: WordSpan[], wordVisemes: Viseme[][]): VisemeFrame[] {
+export function framesFromWordSpans(
+  spans: WordSpan[],
+  wordVisemes: SpeechShape[][],
+  detailed = false,
+): VisemeFrame[] {
   if (spans.length === 0 || spans.length !== wordVisemes.length) return []
 
   const frames: VisemeFrame[] = []
@@ -89,6 +84,11 @@ export function framesFromWordSpans(spans: WordSpan[], wordVisemes: Viseme[][]):
       return
     }
 
+    if (detailed) {
+      frames.push(...shapeFrames(visemes, Math.max(prevEndMs, span.startMs), span.endMs))
+      prevEndMs = Math.max(prevEndMs, span.endMs)
+      return
+    }
     const msPerViseme = durationMs / visemes.length
     visemes.forEach((viseme, vIdx) => {
       const startMs = Math.round(span.startMs + msPerViseme * vIdx)
@@ -97,7 +97,7 @@ export function framesFromWordSpans(spans: WordSpan[], wordVisemes: Viseme[][]):
         vIdx === visemes.length - 1
           ? span.endMs
           : Math.round(span.startMs + msPerViseme * (vIdx + 1))
-      frames.push({ viseme, startMs, endMs })
+      frames.push({ viseme: legacyViseme(viseme), startMs, endMs })
     })
 
     prevEndMs = span.endMs
@@ -119,10 +119,12 @@ export async function visemeTimelineFromAlignment(
   const wordVisemes = await wordVisemesFromEspeak(
     spans.map((s) => s.word),
     lang,
+    true,
   )
   if (!wordVisemes) return null
 
-  const frames = framesFromWordSpans(spans, wordVisemes)
+  if (wordVisemes.reduce((sum, word) => sum + word.length, 0) > MAX_FRAMES) return null
+  const frames = framesFromWordSpans(spans, wordVisemes, true)
   if (frames.length === 0 || frames.length > MAX_FRAMES) return null
 
   return frames

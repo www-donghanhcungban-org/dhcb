@@ -6,6 +6,7 @@ export interface SpeechTrack {
   src: string
   timeline: VisemeFrame[] | null
   buffer: ArrayBuffer
+  vietnameseText?: string
 }
 
 const tracks = new WeakMap<HTMLAudioElement, SpeechTrack>()
@@ -15,8 +16,9 @@ export function bindSpeechTrack(
   src: string,
   timeline: VisemeFrame[] | null,
   buffer: ArrayBuffer,
+  vietnameseText?: string,
 ) {
-  tracks.set(audio, { src, timeline, buffer })
+  tracks.set(audio, { src, timeline, buffer, vietnameseText })
 }
 
 export function clearSpeechTrack(audio: HTMLAudioElement, src?: string) {

@@ -26,8 +26,15 @@ const visemes = {
   SS: [0.19, 0.04, 0.48, 0, 0, 0.28],
   SH: [0.23, 0.48, 0.02, 0, 0, 0.5],
   UH: [0.47, 0.1, 0.05],
+  EH: [0.58, 0, 0.54],
+  IH: [0.29, 0.01, 0.33],
+  UW: [0.22, 1, 0],
+  ER: [0.35, 0.38, 0, 0, 0, 0.28],
+  TH: [0.24, 0, 0.25, 0, 0, 0.91, 0.64],
+  DD: [0.17, 0, 0.18, 0, 0, 0.76, 0.19],
+  KK: [0.32, 0.06, 0.1, 0, 0, 0.09],
 }
-function cueAt(cues, ms) {
+function upperBound(cues, ms) {
   let a = 0,
     b = cues.length
   while (a < b) {
@@ -35,7 +42,11 @@ function cueAt(cues, ms) {
     if (cues[i].startMs <= ms) a = i + 1
     else b = i
   }
-  const f = cues[a - 1]
+  return a
+}
+function cueAt(cues, ms) {
+  const f = cues[upperBound(cues, ms) - 1]
+  if (f && ms < f.endMs && Object.hasOwn(visemes, f.shape)) return f.shape
   return f && ms < f.endMs && Object.hasOwn(visemes, f.viseme) ? f.viseme : 'REST'
 }
 function mouthAt(cues, ms) {
@@ -52,6 +63,16 @@ function mouthAt(cues, ms) {
     const v = visemes[cueAt(cues, ms + dt)]
     v.forEach((x, i) => (weights[channels[i]] = (weights[channels[i]] || 0) + alpha * x))
   }
+  // Hai môi phải chạm nhau ở /p b m/ kể cả khi hai nguyên âm kề bên còn mở.
+  // Tính trước khi lọc, áp ràng buộc sau khi lọc để không mất phụ âm ngắn.
+  let seal = 0
+  for (let i = Math.max(0, upperBound(cues, ms - 12) - 1); i < cues.length; i++) {
+    const f = cues[i]
+    if (f.startMs > ms + 48) break
+    if (f.viseme === 'PP' && f.endMs > f.startMs)
+      seal = Math.max(seal, ease((ms - f.startMs + 48) / 53) * ease((f.endMs - ms + 12) / 22))
+  }
+  weights.seal = seal
   return weights
 }
 function amplitudeShape(rms, low, middle, high, sibilant) {
@@ -71,10 +92,11 @@ function amplitudeShape(rms, low, middle, high, sibilant) {
 }
 const moods = {
   natural: [0.2, 0, 0.06, 0, 0, 0, 0],
+  speaking: [0.31, 0, 0.11, 0, 0, 0.005, 0.003],
   happy: [0.9, 0, 0.37, 0, 0, 0.033, 0.018],
   focus: [0.0, 0, 0, 0.77, 0, -0.016, -0.027],
   surprise: [0.02, 0, 0.94, 0, 0.82, -0.026, 0.033],
-  empathy: [0.04, 0.44, 0.35, 0.29, 0, 0.054, -0.016],
+  empathy: [0.14, 0.04, 0.22, 0.1, 0, 0.054, -0.016],
 }
 function makeMotion(random = Math.random) {
   let blinkStart = 1.24,
@@ -83,6 +105,12 @@ function makeMotion(random = Math.random) {
     gazeY = 0,
     eyeX = 0,
     eyeY = 0
+  let stress = 0,
+    headBeat = 0,
+    quiet = 0,
+    lastBlink = 0,
+    lastBeat = -1,
+    lastLevel = 0
   let time = -1,
     pose = moods.natural.slice(),
     last = {},
@@ -101,7 +129,21 @@ function makeMotion(random = Math.random) {
       k = 1 - Math.exp(-dt * 6.5)
     pose = pose.map((v, i) => blend(v, exp[i], k))
     const [smile, frown, brow, knit, wide, tilt, nod] = pose
+    const level = talking && !reduced ? (mouth.energy ?? mouth.jawOpen ?? 0) : 0
+    const attack = talking && !reduced ? (mouth.onset ?? Math.max(0, level - lastLevel)) : 0
+    lastLevel = level
+    if (attack > 0.23 && now - lastBeat > 0.39) {
+      stress = clamp(attack * 1.18)
+      lastBeat = now
+    }
+    headBeat = blend(headBeat, stress, 1 - Math.exp(-dt * 10))
+    stress *= Math.exp(-dt * 5.8)
+    quiet = level < 0.09 ? quiet + dt : 0
+    // Ưu tiên chớp mắt lúc ngừng câu, không chớp liên tục theo từng âm tiết.
+    if (talking && quiet > 0.14 && quiet - dt <= 0.14 && now - lastBlink > 2.2 && now < blinkStart)
+      blinkStart = now
     const age = now - blinkStart
+    if (age >= 0 && age < 0.24) lastBlink = now
     let close = age < 0 ? 0 : age < 0.073 ? ease(age / 0.073) : 1 - ease((age - 0.106) / 0.122)
     if (age > 0.24) blinkStart = now + 2.35 + random() * 3.4
     if (now > saccade) {
@@ -121,17 +163,26 @@ function makeMotion(random = Math.random) {
       weights[ch] = blend(last[ch] || 0, goal, 1 - Math.exp(-dt * (goal > 0 ? 42 : 34)))
       if (weights[ch] < 0.001) weights[ch] = 0
     }
-    last = weights
+    last = { ...weights }
+    const seal = clamp(mouth.seal || 0)
+    if (seal > 0) {
+      for (const key of ['jawOpen', 'mouthStretch', 'mouthFunnel', 'mouthLowerLipBite'])
+        weights[key] *= 1 - seal
+      weights.mouthPress = Math.max(weights.mouthPress, 0.86 * seal)
+    }
     const accent = weights.jawOpen
     const pulse = energy * Math.sin(now * 1.87)
     Object.assign(weights, {
       eyeBlinkLeft: close,
       eyeBlinkRight: close,
       mouthSmile: clamp(
-        smile * (1 - weights.mouthFunnel * 0.49) * (1 - weights.mouthPress * 0.4) + pulse * 0.029,
+        (smile + headBeat * 0.16 + pulse * 0.025) *
+          (1 - weights.mouthFunnel * 0.79) *
+          (1 - weights.mouthPress * 0.7) *
+          (1 - weights.mouthLowerLipBite * 0.5),
       ),
       mouthFrown: frown * (1 - weights.mouthFunnel * 0.38),
-      browUp: clamp(brow + accent * 0.17 + pulse * 0.03),
+      browUp: clamp(brow + accent * 0.09 + pulse * 0.03 + stress * 0.31),
       browKnit: knit,
       eyeWide: wide * (1 - close),
       lookLeft: clamp(eyeX),
@@ -144,7 +195,10 @@ function makeMotion(random = Math.random) {
     return {
       weights,
       yaw: 0.037 * followX + energy * (0.017 * Math.sin(now * 0.86) + 0.006 * Math.sin(now * 1.7)),
-      pitch: 0.026 * followY + nod + energy * (breathe * 0.008 - 0.012 * close + accent * 0.018),
+      pitch:
+        0.026 * followY +
+        nod +
+        energy * (breathe * 0.008 - 0.012 * close + headBeat * 0.047 - stress * 0.021),
       roll: tilt + energy * (0.011 * Math.sin(now * 0.95) + 0.005 * Math.sin(now * 1.75)),
       breath: energy * 3.4 * breathe,
       drift: energy * 3.6 * Math.sin(now * 0.8),

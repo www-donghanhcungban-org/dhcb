@@ -104,3 +104,19 @@ describe('wordVisemesFromEspeak', () => {
     )
   })
 })
+
+describe('Khẩu hình chi tiết cho TTS', () => {
+  it('giữ âm cuối, âm lướt và âm răng trong tiếng Anh và tiếng Việt', async () => {
+    mockExecSuccess('ɛm hɔp̚ ɓɯː6 θɪŋk faɪv t͡ʃiːz')
+    expect(
+      await wordVisemesFromEspeak(['em', 'họp', 'bự', 'think', 'five', 'cheese'], 'vi-VN', true),
+    ).toEqual([
+      ['EH', 'PP'],
+      ['OO', 'PP'],
+      ['PP', 'IH'],
+      ['TH', 'IH', 'KK'],
+      ['FF', 'AA', 'IH', 'FF'],
+      ['SH', 'EE', 'SS'],
+    ])
+  })
+})
