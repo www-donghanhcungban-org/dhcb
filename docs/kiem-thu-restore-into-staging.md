@@ -54,7 +54,9 @@ npm run restore:r2 -- --restore-into dhcb_restore_test --yes
 
 Kỳ vọng thấy log tuần tự: tải file `.sql.gz` về `.restore-*.sql.gz` → `drop database if exists
 dhcb_restore_test` → `create database dhcb_restore_test` → `gunzip | psql`
-chạy không lỗi → dòng `✅ Khôi phục xong vào database "dhcb_restore_test"`.
+chạy không lỗi và cả ba bảng `public.users`, `public.profiles`, `public.app_settings` có dữ liệu → dòng `✅ Khôi phục xong vào database "dhcb_restore_test"`.
+
+Việc kiểm tra ba bảng diễn ra sau khi đã nạp dump. Nếu kiểm tra thất bại, giữ database thử để chẩn đoán và không đưa vào phục vụ. Kiểm tra tự động không thay thế đối chiếu dữ liệu ở bước 5.
 
 **Nếu lệnh báo lỗi** (thiếu quyền, sai connection string, gunzip lỗi định dạng…) — đây chính là
 mục tiêu của bài test: phát hiện lỗi TRƯỚC lúc sự cố thật, không phải lúc server đang sập. Sửa

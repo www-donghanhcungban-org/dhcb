@@ -16,6 +16,7 @@ Nhật ký: `docs/changelog/` (`npm run changelog`); nợ đã đóng: `docs/leg
 - **[2026-12-15] Giảm tải khi gọi** — [0744](docs/changelog/0744-2026-12-15-giam-tai-silero.md) giảm 82% dung lượng gzip của JavaScript vendor-vad, kiểm tra phiên bản tài nguyên và định dạng WAV.
 - **[2026-12-15] Nâng cấp thư viện** — [0743](docs/changelog/0743-2026-12-15-nang-cap-thu-vien.md) nâng 17 thư viện, đồng bộ phông Inter và giữ ưu tiên tải tiếng Việt. Đã kiểm tra cài đặt, dung lượng, Vitest và Chromium.
 - **[2026-12-15] Kiểm toán dự án** — [0742](docs/changelog/0742-2026-12-15-kiem-toan-du-an.md) bảo vệ phiên tạm và sao lưu, giảm tải giọng nói, avatar và công cụ phân tích. Đã kiểm tra cục bộ, 5 ca trình duyệt cần chạy lại đều đạt. Thử phục hồi PostgreSQL trên dữ liệu giả đạt 4 ca.
+- **[2026-12-15] Xác minh phục hồi** — [0747](docs/changelog/0747-2026-12-15-xac-minh-phuc-hoi.md) từ chối bản phục hồi thiếu dữ liệu ở một trong ba bảng lõi.
 - **[2026-12-15] Gọi trực tiếp** — [0741](docs/changelog/0741-2026-12-15-dam-thoai-truc-tiep.md) (#1571) Bạn Đồng Hành tự tách lời bằng Silero trên thiết bị, dùng Groq và WaveNet, hỗ trợ ngắt lời và gác máy.
 - **[2026-12-15] Ngữ cảnh AI** — [0740](docs/changelog/0740-2026-12-15-ngu-canh-tro-chuyen.md) (#1570) rút trích phản hồi cũ theo câu hỏi trong Bạn Đồng Hành, giữ nguyên dữ liệu đã lưu.
 - **[2026-12-15] Trò chuyện** — [0739](docs/changelog/0739-2026-12-15-tro-chuyen-lien-mach.md) (#1569) nhớ nhân vật theo tài khoản trên thiết bị, đổi nút Đồng Hành thành micro trong Trò chuyện và cuộn tin nhắn riêng.

@@ -8,7 +8,7 @@
 //   thật, và giả định file backup còn nằm local — không đúng khi cả VPS đã sập.)
 //
 // ⚠️ SCRIPT NÀY CÓ THỂ PHÁ HUỶ DỮ LIỆU nếu chạy nhầm target — mục --restore-into sẽ DROP +
-// TẠO LẠI database đích trước khi restore. Đọc kỹ docs/ke-hoach-khoi-phuc-su-co.md trước khi
+// TẠO LẠI database đích trước khi restore. Đọc kỹ docs/ke-hoach-khoi-phuc-su-co-server.md trước khi
 // chạy trên bất kỳ database nào đang có dữ liệu thật muốn giữ.
 //
 // Cách dùng:
@@ -167,7 +167,7 @@ async function cmdRestoreInto(targetDb: string): Promise<void> {
   if (!hasFlag('yes')) {
     fail(
       'Thiếu --yes. Lệnh này sẽ XOÁ VÀ TẠO LẠI database đích trước khi khôi phục — bắt buộc ' +
-        'xác nhận rõ ràng bằng --yes. Đọc docs/ke-hoach-khoi-phuc-su-co.md trước khi chạy.',
+        'xác nhận rõ ràng bằng --yes. Đọc docs/ke-hoach-khoi-phuc-su-co-server.md trước khi chạy.',
     )
   }
   const psqlUrl = process.env.RESTORE_PSQL_URL
@@ -209,10 +209,18 @@ async function cmdRestoreInto(targetDb: string): Promise<void> {
 
   console.log(`[restore:r2] ⚠️  Xoá + tạo lại database "${targetDb}"...`)
   try {
-    execFileSync('psql', [psqlUrl, '-c', `drop database if exists ${targetDb};`], {
-      stdio: 'inherit',
-    })
-    execFileSync('psql', [psqlUrl, '-c', `create database ${targetDb};`], { stdio: 'inherit' })
+    execFileSync(
+      'psql',
+      ['-X', '-v', 'ON_ERROR_STOP=1', psqlUrl, '-c', `drop database if exists ${targetDb};`],
+      {
+        stdio: 'inherit',
+      },
+    )
+    execFileSync(
+      'psql',
+      ['-X', '-v', 'ON_ERROR_STOP=1', psqlUrl, '-c', `create database ${targetDb};`],
+      { stdio: 'inherit' },
+    )
   } catch (err) {
     rethrowWithoutCommand(err, `Xoá/tạo lại database "${targetDb}"`)
   }
@@ -271,7 +279,7 @@ export function assertGzipIntact(localPath: string): void {
  */
 export async function runRestorePipeline(localPath: string, targetUrl: string): Promise<void> {
   const gunzip = spawn('gunzip', ['-c', '--', localPath], { stdio: ['ignore', 'pipe', 'inherit'] })
-  const psql = spawn('psql', ['-v', 'ON_ERROR_STOP=1', targetUrl], {
+  const psql = spawn('psql', ['-X', '-v', 'ON_ERROR_STOP=1', targetUrl], {
     stdio: ['pipe', 'inherit', 'inherit'],
   })
   // psql dừng sớm (ON_ERROR_STOP) → gunzip ghi vào ống đã đóng (EPIPE). Mã thoát của hai tiến
@@ -303,22 +311,37 @@ function exitCodeOf(child: ChildProcess): Promise<number | null> {
   })
 }
 
-/** Kiểm dữ liệu sau restore: bảng lõi đọc được và trả về số. Ném lỗi nếu không. */
+/** Kiểm dữ liệu sau restore: cùng điều kiện với verify-pg-backup.sh. Không tính lại toàn bộ bảng phụ. */
 export function verifyRestoredDatabase(targetUrl: string): number {
   let out: string
   try {
     out = execFileSync(
       'psql',
-      ['-X', '-v', 'ON_ERROR_STOP=1', '-At', '-c', 'select count(*) from public.users;', targetUrl],
+      [
+        '-X',
+        '-v',
+        'ON_ERROR_STOP=1',
+        '-At',
+        '-c',
+        `select (select count(*) from public.users),
+              exists (select 1 from public.profiles),
+              exists (select 1 from public.app_settings);`,
+        targetUrl,
+      ],
       { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] },
     ).trim()
   } catch (err) {
-    rethrowWithoutCommand(err, 'Kiểm sau restore (select count(*) from public.users)')
+    rethrowWithoutCommand(err, 'Kiểm ba bảng lõi sau restore')
   }
-  if (!/^\d+$/.test(out)) {
-    throw new Error(`Kiểm sau restore trả kết quả lạ: "${out.slice(0, 80)}"`)
+  const match = /^(\d+)\|([tf])\|([tf])$/.exec(out)
+  if (!match || !Number.isSafeInteger(Number(match[1]))) {
+    throw new Error('Kết quả kiểm tra ba bảng lõi sau khôi phục không hợp lệ.')
   }
-  return Number(out)
+  const users = Number(match[1])
+  if (users === 0) throw new Error('Bảng public.users rỗng sau khôi phục.')
+  if (match[2] !== 't') throw new Error('Bảng public.profiles rỗng sau khôi phục.')
+  if (match[3] !== 't') throw new Error('Bảng public.app_settings rỗng sau khôi phục.')
+  return users
 }
 
 async function main(): Promise<void> {
