@@ -1,6 +1,7 @@
 // Mỗi phiên tự sở hữu stream, AudioContext và Silero. Không lưu PCM, không tải
 // mô hình hoặc xin quyền trước khi người dùng chủ động nhấn Gọi.
-import type { MicVAD } from '@ricky0123/vad-web'
+import type { MicVAD } from '@ricky0123/vad-web/dist/real-time-vad.js'
+import { voiceAssetRoot } from './voiceAssetRoot'
 
 export type LiveEvents = {
   ready(): void
@@ -83,18 +84,19 @@ export function openLiveCall(events: LiveEvents) {
         stream = value
         for (const track of value.getAudioTracks()) track.addEventListener('ended', disconnected)
       })
-    const [{ MicVAD, utils }] = await Promise.all([
-      import('@ricky0123/vad-web'),
+    // Điểm vào chung còn kéo NonRealTimeVAD và bản ONNX đầy đủ vào cuộc gọi.
+    const [{ MicVAD }, { encodeWAV }] = await Promise.all([
+      import('@ricky0123/vad-web/dist/real-time-vad.js'),
+      import('@ricky0123/vad-web/dist/utils.js'),
       capture,
       context.resume(),
     ])
     if (closed || !stream) return
     const source = stream
-    const root = '/assets/voice-vad/0.0.31-1.22.0/'
     const vad = await MicVAD.new({
       model: 'v5',
-      baseAssetPath: root,
-      onnxWASMBasePath: root,
+      baseAssetPath: voiceAssetRoot,
+      onnxWASMBasePath: voiceAssetRoot,
       ortConfig: (ort) => {
         ort.env.wasm.numThreads = 1
         ort.env.wasm.proxy = false
@@ -123,7 +125,7 @@ export function openLiveCall(events: LiveEvents) {
         resetIdle()
         if (!accepted) return
         accepted = false
-        events.utterance(utils.encodeWAV(samples, 1, 16000, 1, 16))
+        events.utterance(encodeWAV(samples, 1, 16000, 1, 16))
       },
       onVADMisfire() {
         if (closed) return
