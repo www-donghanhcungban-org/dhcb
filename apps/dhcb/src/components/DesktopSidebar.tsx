@@ -16,6 +16,8 @@
 // học ép cột bài còn ~424px — hẹp hơn cả máy tính bảng 768px. Mở rộng ở dải này là việc TẠM
 // (không ghi localStorage, tự thu lại khi chọn một trang): lựa chọn đã lưu chỉ áp từ 1280px, để
 // người bấm "mở rộng" ở màn 1440px không vô tình ép cột chữ khi sang laptop 1024px.
+import { useMicAction } from './companionMic'
+import CompanionMicButton from './CompanionMicButton'
 import { useLayoutEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import {
@@ -157,6 +159,7 @@ function readCollapsed(): boolean {
 export default function DesktopSidebar() {
   const { user } = useAuth()
   const location = useLocation()
+  const mic = useMicAction()
   // Lựa chọn ĐÃ LƯU — chỉ áp từ 1280px.
   const [savedCollapsed, setSavedCollapsed] = useState(readCollapsed)
   // Mở rộng TẠM ở dải hẹp: nhớ ĐƯỜNG DẪN lúc bấm mở, không ghi localStorage. Người dùng mở rộng
@@ -307,6 +310,13 @@ export default function DesktopSidebar() {
   }
 
   function renderItem(item: Item) {
+    if (mic && item.to === '/ban-dong-hanh') {
+      return (
+        <li key={item.to}>
+          <CompanionMicButton action={mic} placement={collapsed ? 'collapsed' : 'sidebar'} />
+        </li>
+      )
+    }
     const Icon = item.icon
     const active = item.to === activeTo
     const hasChildren = !!item.children && !collapsed

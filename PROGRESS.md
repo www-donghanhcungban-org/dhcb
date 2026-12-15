@@ -11,6 +11,7 @@ Nhật ký: `docs/changelog/` (`npm run changelog`); nợ đã đóng: `docs/leg
 
 ## Tiếp theo
 
+- **[2026-12-15] Trò chuyện** — [0739](docs/changelog/0739-2026-12-15-tro-chuyen-lien-mach.md) (#1569) nhớ nhân vật theo tài khoản trên thiết bị, đổi nút Đồng Hành thành micro trong Trò chuyện và cuộn tin nhắn riêng.
 - **[2026-12-15] Bạn Đồng Hành** — [0738](docs/changelog/0738-2026-12-15-khau-hinh-va-nhip-noi.md) (#1568) nâng cấp 18 tư thế miệng và biểu cảm theo nhịp nói cho [bốn chân dung 3D](docs/changelog/0734-2026-12-15-chan-dung-3d-dong-hanh.md) (#1563).
 
 - **[2026-12-14] Ưu đãi công nghệ** — đã chạy production (#1552, #1556: 13 ưu đãi thật); [S3](docs/goals/2026-12-14-uu-dai.md) hướng dẫn đăng ký tiếng Việt bằng Sonnet medium: [0728](docs/changelog/0728-2026-12-14-huong-dan-dang-ky-uu-dai.md), chờ CI.

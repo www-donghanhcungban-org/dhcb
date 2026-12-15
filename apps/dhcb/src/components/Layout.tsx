@@ -1,3 +1,5 @@
+import { useMicAction } from './companionMic'
+import CompanionMicButton from './CompanionMicButton'
 import { useState, useEffect, useMemo, useRef, type ReactNode } from 'react'
 import { Link, useNavigate, useLocation } from 'react-router-dom'
 import { ArrowLeft, BookOpen, Bot, Home as HomeIcon } from 'lucide-react'
@@ -82,6 +84,7 @@ export default function Layout({
 }: Props) {
   const nav = useNavigate()
   const location = useLocation()
+  const mic = useMicAction()
   const { user } = useAuth()
   const { T } = useLang()
   // [P0-4, 2026-09-17] Dưới 1024px, header chỉ giữ 4 khe (Back/Logo · title · AI/streak ·
@@ -315,22 +318,25 @@ export default function Layout({
             thường là lối AI DUY NHẤT ở đó. */}
         {/* `transition` (màu + transform), KHÔNG `transition-all`: hover đổi nền/viền, active đổi
             scale — `transition-all` còn làm viền lấy nét hiện dần 200ms (audit M17, changelog 0500). */}
-        {(isDesktop || focus) && (
-          <button
-            onClick={() => nav('/ban-dong-hanh')}
-            // [U4 · WCAG 3.1.2] nhãn viết cứng tiếng Việt — đúng giọng khi trang là tiếng Anh.
-            lang="vi"
-            aria-label="Mở Bạn Đồng Hành AI"
-            title="Bạn Đồng Hành AI (Live Voice & Executive Suite)"
-            className="tap-44 relative flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-accent-500/15 hover:bg-accent-500/25 border border-accent-500/30 text-accent-300 theme-light:text-accent-800 text-xs font-semibold transition active:scale-95 group shadow-sm shrink-0"
-          >
-            <Bot className="w-3.5 h-3.5 text-accent-400 group-hover:scale-110 transition-transform" />
-            <span className="hidden md:inline">Đồng Hành AI</span>
-            {/* [2026-09-03, đợt B] Gỡ chấm `animate-ping`: nó chạy VĨNH VIỄN trên mọi trang mà
+        {(isDesktop || focus) &&
+          (mic ? (
+            <CompanionMicButton action={mic} placement="header" />
+          ) : (
+            <button
+              onClick={() => nav('/ban-dong-hanh')}
+              // [U4 · WCAG 3.1.2] nhãn viết cứng tiếng Việt — đúng giọng khi trang là tiếng Anh.
+              lang="vi"
+              aria-label="Mở Bạn Đồng Hành AI"
+              title="Bạn Đồng Hành AI (Live Voice & Executive Suite)"
+              className="tap-44 relative flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-accent-500/15 hover:bg-accent-500/25 border border-accent-500/30 text-accent-300 theme-light:text-accent-800 text-xs font-semibold transition active:scale-95 group shadow-sm shrink-0"
+            >
+              <Bot className="w-3.5 h-3.5 text-accent-400 group-hover:scale-110 transition-transform" />
+              <span className="hidden md:inline">Đồng Hành AI</span>
+              {/* [2026-09-03, đợt B] Gỡ chấm `animate-ping`: nó chạy VĨNH VIỄN trên mọi trang mà
                 không báo hiệu bất cứ thay đổi nào — không có tin nhắn mới, không có tác vụ đang
                 chạy. Đây là điểm chuyển động duy nhất luôn hiện trong tầm mắt lúc ngồi học. */}
-          </button>
-        )}
+            </button>
+          ))}
 
         {/* Nút đổi giao diện: Sáng / Tối / Xanh đêm — dưới 1024px đã có ở trang Hồ sơ/`/cai-dat`
             (P0-4), ẩn ở đây để header mobile chỉ còn 4 khe. */}

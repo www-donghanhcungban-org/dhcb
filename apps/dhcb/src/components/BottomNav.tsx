@@ -1,6 +1,8 @@
 // BottomNav — thanh điều hướng dưới cố định, hiện ở màn hình MOBILE/TABLET (<1024px).
 // Từ 1024px trở lên (`lg:`) bị ẩn (`lg:hidden`) — desktop dùng DesktopSidebar.tsx thay thế.
 // 5 Tab lõi (P1-7, lệnh 9): Trang chủ · Học · Đồng Hành (Agent) · Ôn tập · Tôi
+import { useMicAction } from './companionMic'
+import CompanionMicButton from './CompanionMicButton'
 import { Link, useLocation } from 'react-router-dom'
 import { Home, GraduationCap, Brain, Sparkles, User } from 'lucide-react'
 import { useAuth } from '../context/useAuth'
@@ -25,6 +27,7 @@ export default function BottomNav({ companionHasNote = false }: Props) {
   const { user } = useAuth()
   const { T, lang } = useLang()
   const location = useLocation()
+  const mic = useMicAction()
 
   // Cùng luật ẩn với DesktopSidebar (lib/studios.ts) — hai thanh ẩn/hiện y hệt nhau.
   if (isNavHidden(location.pathname, user)) return null
@@ -100,41 +103,45 @@ export default function BottomNav({ companionHasNote = false }: Props) {
         </SubjectsLink>
 
         {/* Tab 3: Agent Bạn Đồng Hành (Nút tâm điểm Orb Glow) */}
-        <Link
-          to="/ban-dong-hanh"
-          aria-current={isCompanion ? 'page' : undefined}
-          className="bottom-nav-orb-link tap-44 relative flex flex-col items-center justify-center -mt-3.5 text-center text-xs font-medium transition-colors duration-200 group"
-          title="Agent Bạn Đồng Hành"
-        >
-          <div
-            className={`bottom-nav-orb relative flex items-center justify-center w-12 h-12 rounded-2xl bg-gradient-to-tr from-accent-600 via-accent-500 to-indigo-500 text-zinc-950 shadow-lg transition duration-200 group-hover:scale-110 group-active:scale-95 ${
-              isCompanion ? 'ring-2 ring-accent-400 ring-offset-2 ring-offset-zinc-950' : ''
-            }`}
+        {mic ? (
+          <CompanionMicButton action={mic} placement="bottom" />
+        ) : (
+          <Link
+            to="/ban-dong-hanh"
+            aria-current={isCompanion ? 'page' : undefined}
+            className="bottom-nav-orb-link tap-44 relative flex flex-col items-center justify-center -mt-3.5 text-center text-xs font-medium transition-colors duration-200 group"
+            title="Agent Bạn Đồng Hành"
           >
-            <Sparkles className="w-6 h-6 text-zinc-950" />
-            {/* Chấm báo "có ghi chú mới" — nguồn dữ liệu thật nối ở P2-11, đây chỉ render khi
+            <div
+              className={`bottom-nav-orb relative flex items-center justify-center w-12 h-12 rounded-2xl bg-gradient-to-tr from-accent-600 via-accent-500 to-indigo-500 text-zinc-950 shadow-lg transition duration-200 group-hover:scale-110 group-active:scale-95 ${
+                isCompanion ? 'ring-2 ring-accent-400 ring-offset-2 ring-offset-zinc-950' : ''
+              }`}
+            >
+              <Sparkles className="w-6 h-6 text-zinc-950" />
+              {/* Chấm báo "có ghi chú mới" — nguồn dữ liệu thật nối ở P2-11, đây chỉ render khi
                 prop bật. */}
-            {companionHasNote && (
-              <span
-                aria-hidden="true"
-                className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-rose-500 ring-2 ring-zinc-950"
-              />
-            )}
-          </div>
-          <span
-            className={`truncate max-w-[5.25rem] tracking-tight mt-0.5 text-[0.6875rem] font-bold ${
-              isCompanion
-                ? 'text-accent-300 theme-light:text-accent-800'
-                : 'text-zinc-300 group-hover:text-white'
-            }`}
-          >
-            {/* Nhãn RÚT GỌN: "Agent Bạn Đồng Hành" bị cắt cụt ("Agent Bạn Đồn…") trên máy
+              {companionHasNote && (
+                <span
+                  aria-hidden="true"
+                  className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-rose-500 ring-2 ring-zinc-950"
+                />
+              )}
+            </div>
+            <span
+              className={`truncate max-w-[5.25rem] tracking-tight mt-0.5 text-[0.6875rem] font-bold ${
+                isCompanion
+                  ? 'text-accent-300 theme-light:text-accent-800'
+                  : 'text-zinc-300 group-hover:text-white'
+              }`}
+            >
+              {/* Nhãn RÚT GỌN: "Agent Bạn Đồng Hành" bị cắt cụt ("Agent Bạn Đồn…") trên máy
                 390px vì ô tab chỉ rộng 1/5 màn hình — xem audit 2026-08-31 mục A6. Tên đầy
                 đủ vẫn còn ở thuộc tính `title` cho người dùng chuột. */}
-            Đồng Hành
-          </span>
-          {companionHasNote && <span className="sr-only">Có ghi chú mới</span>}
-        </Link>
+              Đồng Hành
+            </span>
+            {companionHasNote && <span className="sr-only">Có ghi chú mới</span>}
+          </Link>
+        )}
 
         {/* Tab 4: Ôn tập — trước đây "Luyện tập" (đổi ở P1-7 lệnh 9): hàng đợi ôn tập xuyên
             môn (S12-1) hữu ích hơn hub luyện tập ở vị trí tab chính; `/luyen-tap` vẫn vào

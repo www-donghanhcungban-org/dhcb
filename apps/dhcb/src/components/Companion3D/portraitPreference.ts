@@ -1,0 +1,43 @@
+import type { EmbodimentMode } from './AvatarEmbodimentSelector'
+import { characters, type Character } from './portraits/characters'
+
+export type Portrait = Character['name'] | 'Robot'
+export type Preference = { mode: EmbodimentMode; portrait: Portrait }
+
+export function suggestedPortrait(gender: unknown): Portrait {
+  return gender === 'female' ? 'Minh' : gender === 'male' ? 'An' : 'Robot'
+}
+
+const key = (id: string) => 'dhcb:companion:portrait:v1:' + id
+
+export function readPreference(
+  id: string | undefined,
+  gender: unknown,
+  small: boolean,
+): Preference {
+  if (id) {
+    try {
+      const saved = JSON.parse(localStorage.getItem(key(id)) ?? 'null')
+      if (
+        ['minimal', 'live_orb', '3d_cyber_avatar'].includes(saved?.mode) &&
+        (saved.portrait === 'Robot' || characters.some((c) => c.name === saved.portrait))
+      ) {
+        return { mode: saved.mode, portrait: saved.portrait }
+      }
+    } catch {
+      /* Bộ nhớ bị chặn hoặc dữ liệu cũ hỏng. */
+    }
+  }
+  const portrait = suggestedPortrait(gender)
+  return { portrait, mode: small && portrait === 'Robot' ? 'minimal' : '3d_cyber_avatar' }
+}
+
+export function writePreference(id: string | undefined, { mode, portrait }: Preference) {
+  if (!id) return false
+  try {
+    localStorage.setItem(key(id), JSON.stringify({ mode, portrait }))
+    return true
+  } catch {
+    return false
+  }
+}
