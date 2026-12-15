@@ -2,9 +2,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { openLiveCall } from './liveCall'
 import type { RealTimeVADOptions } from '@ricky0123/vad-web'
 const create = vi.hoisted(() => vi.fn())
-vi.mock('@ricky0123/vad-web', () => ({
+vi.mock('@ricky0123/vad-web/dist/real-time-vad.js', () => ({
   MicVAD: { new: create },
-  utils: { encodeWAV: () => new ArrayBuffer(512) },
 }))
 const stop = vi.fn()
 const track = { stop, addEventListener: vi.fn(), removeEventListener: vi.fn() }
@@ -47,6 +46,12 @@ it('không gửi nhiễu hay đoạn trong lúc bận, đóng khi rời trang', 
   vad.onSpeechRealStart()
   vad.onSpeechEnd(new Float32Array(512))
   expect(events.utterance).toHaveBeenCalledOnce()
+  const wav = new DataView(events.utterance.mock.calls[0]![0] as ArrayBuffer)
+  expect(wav.getUint32(0)).toBe(0x52494646) // RIFF
+  expect(wav.getUint16(22, true)).toBe(1)
+  expect(wav.getUint32(24, true)).toBe(16000)
+  expect(wav.getUint16(34, true)).toBe(16)
+  expect(wav.getUint32(40, true)).toBe(512 * 2)
   window.dispatchEvent(new Event('pagehide'))
   close()
   vad.onSpeechRealStart()

@@ -8,6 +8,7 @@ import { createReadStream, existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { createApiEdgeDevMiddleware } from '../../scripts/lib/apiEdgeDevMiddleware.ts'
 import { deferBootScriptsWhilePrerendered, injectGuestPrerender } from './src/lib/guestPrerender.ts'
+import { voiceAssetRoot } from './src/lib/voiceAssetRoot.ts'
 import { DESKTOP_VIEWPORT_QUERY } from './src/lib/useIsDesktopViewport.ts'
 
 // Alias CHỈ áp dụng cho src/ (frontend, do Vite bundle) — KHÔNG áp dụng cho api/.
@@ -46,7 +47,14 @@ const sqlJsSrcDir = fileURLToPath(new URL('../../node_modules/sql.js/dist', impo
 
 // Chỉ phục vụ bốn tệp runtime cùng origin, không chép cả onnxruntime-web.
 function callAssets(): Plugin {
-  const prefix = 'assets/voice-vad/0.0.31-1.22.0/'
+  const prefix = voiceAssetRoot.slice(1)
+  const versions = ['@ricky0123/vad-web', 'onnxruntime-web'].map((pkg) => {
+    const file = path.join(repoRoot, 'node_modules', pkg, 'package.json')
+    return (JSON.parse(readFileSync(file, 'utf8')) as { version: string }).version
+  })
+  if (prefix !== `assets/voice-vad/${versions.join('-')}/`) {
+    throw new Error('Cần kiểm tra bộ Silero và cập nhật voiceAssetRoot cho phiên bản đã cài.')
+  }
   const files = new Map([
     ['silero_vad_v5.onnx', '@ricky0123/vad-web'],
     ['vad.worklet.bundle.min.js', '@ricky0123/vad-web'],

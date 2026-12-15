@@ -19,5 +19,10 @@
     "name": "Initial CSS (brotli)",
     "path": "dist/assets/index-*.css",
     "limit": "26 kB"
+  },
+  {
+    "name": "Silero JS (chỉ tải khi gọi, brotli)",
+    "path": "dist/js/vendor-vad-*.js",
+    "limit": "25 kB"
   }
 ]
