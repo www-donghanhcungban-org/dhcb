@@ -1,3 +1,4 @@
+import { lessonHasAudioOwner } from './lessonAudioOwnership'
 import type { PlaybackHandle, TurnHandle } from './voiceMetrics'
 import type { Reason } from '@dhcb/core-contracts/voiceMetrics'
 // Text-to-Speech — gọi Google TTS qua /api/tts (server-side, có cache dùng chung)
@@ -63,22 +64,12 @@ let currentResolve: (() => void) | null = null
 // speak TRẢ VỀ vé riêng để speakBilingual bỏ phần giải thích nếu đã hủy/đổi lượt.
 let playToken = 0
 let pendingSpeechTicket: number | null = null
-const lessonAudioOwners = new Set<symbol>()
-
-/** Một chuỗi nghe hoặc lượt thu âm/trả lời giữ chỗ cả khi chưa có tiếng. */
-export function holdLessonAudio(): () => void {
-  const owner = Symbol()
-  lessonAudioOwners.add(owner)
-  return () => {
-    lessonAudioOwners.delete(owner)
-  }
-}
 
 /** Trợ giúp chỉ phát khi bài đã rảnh; không thay thẻ audio đang phát/dừng giữa chừng. */
 export function isLessonAudioBusy(): boolean {
   const audio = peekSharedAudio()
   return (
-    lessonAudioOwners.size > 0 ||
+    lessonHasAudioOwner() ||
     pendingSpeechTicket !== null ||
     currentAudioId !== null ||
     Boolean(audio && !audio.paused && !audio.ended) ||

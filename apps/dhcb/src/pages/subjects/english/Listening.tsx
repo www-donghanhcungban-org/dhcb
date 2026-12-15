@@ -1,3 +1,4 @@
+import { holdLessonAudio } from '../../../lib/lessonAudioOwnership'
 // Listening — trang "Thư viện Nghe" (/listening), gom mọi nội dung để NGHE-HIỂU (khác /phrases và
 // mục "Nghe" ở /practice vốn là bài tập CÓ CHẤM ĐIỂM). 2 tab: Mẫu câu · Hội thoại.
 // Tab Truyện trước đây ở đây đã tách thành trang riêng /stories (2026-08-02, xem Stories.tsx)
@@ -21,7 +22,7 @@ import { useAuth } from '../../../context/useAuth'
 import { useLang } from '../../../context/useLang'
 import { getDirection } from '../../../lib/storage'
 import { markViewed, markLastOpened, suggestContinue } from '../../../lib/viewedTracking'
-import { holdLessonAudio, speak, stopSpeaking, unlockAudio, type Voice } from '../../../lib/tts'
+import { speak, stopSpeaking, unlockAudio, type Voice } from '../../../lib/tts'
 import { pickRandomVoice } from '../../../lib/voiceTiers'
 import type { Plan } from '../../../types'
 import { loadIndex, loadSubject } from '../../../data/patterns/loader'

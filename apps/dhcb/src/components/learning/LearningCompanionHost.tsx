@@ -1,17 +1,12 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
-import { Link, useLocation } from 'react-router-dom'
-import { useAuth } from '../../context/useAuth'
-import { learningActivity } from '../../lib/learningCompanion'
+import { Link } from 'react-router-dom'
 import { ErrorBoundary } from '../ErrorBoundary'
-import { OPEN_LEARNING_COMPANION } from './learningCompanionAction'
+import { OPEN_LEARNING_COMPANION, useLearningCompanionContext } from './learningCompanionAction'
 
 const Helper = lazy(() => import('./LearningCompanionPanel'))
 
 export default function LearningCompanionHost() {
-  const { user, isGuest, loading } = useAuth()
-  const location = useLocation()
-  const activity = !isGuest && !loading && user ? learningActivity(location.pathname) : undefined
-  const scope = activity ? JSON.stringify([user?.id, location.key]) : ''
+  const { user, activity, scope } = useLearningCompanionContext()
   const [state, setState] = useState({ scope, open: false })
   if (state.scope !== scope) setState({ scope, open: false })
   const open = !!scope && scope === state.scope && state.open

@@ -1,3 +1,4 @@
+import { holdLessonAudio } from '../../../lib/lessonAudioOwnership'
 import { assistantSpeech } from '../../../lib/assistantSpeech'
 import { voiceMetrics } from '../../../lib/voiceMetricsLocal'
 import type { TurnHandle } from '../../../lib/voiceMetrics'
@@ -41,13 +42,7 @@ import {
 } from '../../../prompts'
 import { startListening, isSTTSupported, type StopListening } from '../../../lib/stt'
 import { startRecording, isRecordingSupported, type Recorder } from '../../../lib/sttServer'
-import {
-  speakBilingual,
-  stopSpeaking,
-  isTTSSupported,
-  getRatePref,
-  holdLessonAudio,
-} from '../../../lib/tts'
+import { speakBilingual, stopSpeaking, isTTSSupported, getRatePref } from '../../../lib/tts'
 import { effectivePlan } from '../../../lib/promo'
 import { hasReachedDailyLimit } from '../../../lib/appSettings'
 import { haptics } from '../../../lib/haptics'

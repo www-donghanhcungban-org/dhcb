@@ -22,7 +22,7 @@ export function learningActivity(path: string): LearningActivity | undefined {
   if (parts[0] !== 'goc-hoc-tap') return
   const [, subject, tool] = parts
   if (subject === 'on-tap' || tool === 'on-tap') return review
-  // Loại cả tuyến lộ trình CEFR: cùng URL có thể đang làm bài thi cuối cấp.
+  // Tuyến CEFR chỉ nhận opt-in từ màn đang học, không mở hộp chỉ vì URL khớp.
   if (subject === 'english') return english.get(tool as Parameters<typeof english.get>[0])
   if (subject === 'programming') {
     if (tool && ['bai-hoc', 'chay-thu', 'du-an', 'khoa-hoc', 'bac', 'huong'].includes(tool))

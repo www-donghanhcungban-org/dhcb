@@ -9,5 +9,7 @@ Mục tiêu là nghe câu trả lời tự nhiên và hỏi tiếp mà không m�
 
 - Lối vào ở Hội thoại, Luyện nói, Luyện nghe, Luyện viết và các tuyến học cho phép; dùng chung chân dung 3D và không thay bộ chấm.
 - Không tự đọc hay bật mic; ở tuyến phụ thuộc âm thanh bài chỉ hiển thị gợi ý chữ để không tranh thiết bị. Cần nghiệm thu bảo toàn vị trí phát khi mở/đóng trên điện thoại thật trước khi bật nghe gợi ý tại các tuyến này.
-- Không bật ở tuyến thi/chẩn đoán, kể cả lộ trình CEFR khi chưa phân biệt được chế độ thi trong cùng URL.
+- Không bật ở tuyến thi/chẩn đoán. CEFR chỉ mở trợ giúp khi màn học đăng ký, tắt ở bài thi cùng URL.
 - Cục bộ sử dụng nhà cung cấp giả lập. Chưa khẳng định độ trễ, chi phí thực tế hay rollout khi chưa thấy kết quả CI và triển khai.
+
+Lát CEFR: kiểm tra trên màn hẹp và rộng rằng đóng hộp vẫn giữ vòng học; bước từ lộ trình vào thi bỏ lối mở tại chỗ dù URL không thay đổi. Không gọi AI thật trong kiểm thử.

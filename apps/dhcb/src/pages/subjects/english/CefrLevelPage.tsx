@@ -1,3 +1,4 @@
+import { useCefrCompanionScope } from '../../../components/learning/cefrCompanionScope'
 // ──────────────────────────────────────────────────────────────────────
 // TRANG RIÊNG CỦA 1 CẤP CEFR — /learning-path/a1 · a2 · b1 · b2
 //
@@ -388,6 +389,19 @@ export default function CefrLevelPage() {
 
   const uid = user?.id ?? ''
   const level = levels.find((l) => l.id === (levelId ?? '').toUpperCase())
+  useCefrCompanionScope(
+    uid,
+    !level || examing
+      ? undefined
+      : dialogue
+        ? 'dialogue'
+        : circle
+          ? 'vocabulary'
+          : lesson
+            ? 'grammar'
+            : 'roadmap',
+    manConDangMo ?? 'roadmap',
+  )
   usePageTitle(level ? `Trình độ ${level.id} | Môn tiếng Anh` : 'Lộ trình CEFR | Môn tiếng Anh')
 
   // Hội thoại của TOÀN CẤP (mọi unit) — dùng cho tab "Nghe" (③ N3, dictation lấy
