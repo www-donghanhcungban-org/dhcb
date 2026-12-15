@@ -100,6 +100,7 @@ describe('runRestorePipeline — không báo thành công giả', () => {
   it('gọi psql với ON_ERROR_STOP=1 và nạp đủ nội dung dump', async () => {
     await runRestorePipeline(writeDump('ok.sql.gz', 'select 42;\n'), TARGET)
     const args = fs.readFileSync(process.env.FAKE_PSQL_ARGS!, 'utf8').split('\n')
+    expect(args).toContain('-X')
     expect(args).toContain('ON_ERROR_STOP=1')
     expect(args).toContain(TARGET)
     expect(fs.readFileSync(process.env.FAKE_PSQL_STDIN!, 'utf8')).toBe('select 42;\n')
@@ -133,9 +134,24 @@ describe('runRestorePipeline — đường dẫn có ký tự shell không chạ
 
 describe('verifyRestoredDatabase — kiểm dữ liệu trước khi báo xong', () => {
   it('đọc được số người dùng → trả về số đó', () => {
-    process.env.FAKE_PSQL_STDOUT = '17\n'
+    process.env.FAKE_PSQL_STDOUT = '17|t|t\n'
     expect(verifyRestoredDatabase(TARGET)).toBe(17)
   })
+  it.each([
+    ['0|t|t', 'public.users'],
+    ['17|f|t', 'public.profiles'],
+    ['17|t|f', 'public.app_settings'],
+  ])('từ chối kết quả %s khi bảng %s rỗng', (out, table) => {
+    process.env.FAKE_PSQL_STDOUT = out
+    expect(() => verifyRestoredDatabase(TARGET)).toThrow(table)
+  })
+  it.each(['17', '17|t', '17|t|t\n17|t|t', '9007199254740992|t|t'])(
+    'từ chối kết quả thiếu hoặc bất thường %s',
+    (out) => {
+      process.env.FAKE_PSQL_STDOUT = out
+      expect(() => verifyRestoredDatabase(TARGET)).toThrow(/không hợp lệ/)
+    },
+  )
   it('truy vấn lỗi (bảng không có) → ném lỗi', () => {
     process.env.FAKE_PSQL_EXIT = '1'
     expect(() => verifyRestoredDatabase(TARGET)).toThrow()
