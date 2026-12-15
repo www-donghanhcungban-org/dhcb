@@ -1,3 +1,4 @@
+import { holdLessonAudio } from '../../../lib/lessonAudioOwnership'
 // Listening — trang "Thư viện Nghe" (/listening), gom mọi nội dung để NGHE-HIỂU (khác /phrases và
 // mục "Nghe" ở /practice vốn là bài tập CÓ CHẤM ĐIỂM). 2 tab: Mẫu câu · Hội thoại.
 // Tab Truyện trước đây ở đây đã tách thành trang riêng /stories (2026-08-02, xem Stories.tsx)
@@ -504,39 +505,47 @@ function SentenceListPlayer({
   const [playing, setPlaying] = useState(false)
   const [activeIdx, setActiveIdx] = useState<number | null>(null)
   const [wordIdx, setWordIdx] = useState<number | null>(null)
-  const stopRef = useRef(false)
+  const playbackOwner = useRef<(() => void) | null>(null)
 
   useEffect(
     () => () => {
-      stopRef.current = true
+      playbackOwner.current?.()
+      playbackOwner.current = null
       stopSpeaking()
     },
     [],
   )
 
   async function playAll() {
-    if (sentences.length === 0) return
+    if (sentences.length === 0 || playbackOwner.current) return
     unlockAudio()
-    stopRef.current = false
+    const release = holdLessonAudio()
+    playbackOwner.current = release
     setPlaying(true)
     const lang = isA ? 'en-US' : 'vi-VN'
-    for (let i = 0; i < sentences.length; i++) {
-      if (stopRef.current) break
-      const s = sentences[i]
-      if (!s) continue
-      setActiveIdx(i)
-      setWordIdx(null)
-      await speak(isA ? s.en : s.vi, lang, undefined, undefined, (wi) => setWordIdx(wi))
-      if (!stopRef.current) await new Promise((r) => setTimeout(r, 250))
+    try {
+      for (let i = 0; i < sentences.length && playbackOwner.current === release; i++) {
+        const s = sentences[i]
+        if (!s) continue
+        setActiveIdx(i)
+        setWordIdx(null)
+        await speak(isA ? s.en : s.vi, lang, undefined, undefined, (wi) => setWordIdx(wi))
+        if (playbackOwner.current === release) await new Promise((r) => setTimeout(r, 250))
+      }
+    } finally {
+      if (playbackOwner.current === release) {
+        playbackOwner.current = null
+        release()
+        setPlaying(false)
+        setActiveIdx(null)
+        setWordIdx(null)
+      }
     }
-    stopRef.current = false
-    setPlaying(false)
-    setActiveIdx(null)
-    setWordIdx(null)
   }
 
   function stopAll() {
-    stopRef.current = true
+    playbackOwner.current?.()
+    playbackOwner.current = null
     stopSpeaking()
     setPlaying(false)
     setActiveIdx(null)
@@ -629,7 +638,7 @@ function DialoguePlayer({
   const [playing, setPlaying] = useState(false)
   const [activeIdx, setActiveIdx] = useState<number | null>(null)
   const [wordIdx, setWordIdx] = useState<number | null>(null)
-  const stopRef = useRef(false)
+  const playbackOwner = useRef<(() => void) | null>(null)
 
   // Chọn giọng cho A/B theo giới tính nhân vật (mẫu tái dùng từ CefrLessonViews.tsx
   // DialogueView) — đổi mỗi lần mở hội thoại khác.
@@ -645,36 +654,44 @@ function DialoguePlayer({
 
   useEffect(
     () => () => {
-      stopRef.current = true
+      playbackOwner.current?.()
+      playbackOwner.current = null
       stopSpeaking()
     },
     [],
   )
 
   async function playAll() {
-    if (dialogue.lines.length === 0) return
+    if (dialogue.lines.length === 0 || playbackOwner.current) return
     unlockAudio()
-    stopRef.current = false
+    const release = holdLessonAudio()
+    playbackOwner.current = release
     setPlaying(true)
     const lang = isA ? 'en-US' : 'vi-VN'
-    for (let i = 0; i < dialogue.lines.length; i++) {
-      if (stopRef.current) break
-      const ln = dialogue.lines[i]
-      if (!ln) continue
-      setActiveIdx(i)
-      setWordIdx(null)
-      const voice = ln.who === 'A' ? voices.voiceA : voices.voiceB
-      await speak(isA ? ln.en : ln.vi, lang, voice, undefined, (wi) => setWordIdx(wi))
-      if (!stopRef.current) await new Promise((r) => setTimeout(r, 300))
+    try {
+      for (let i = 0; i < dialogue.lines.length && playbackOwner.current === release; i++) {
+        const ln = dialogue.lines[i]
+        if (!ln) continue
+        setActiveIdx(i)
+        setWordIdx(null)
+        const voice = ln.who === 'A' ? voices.voiceA : voices.voiceB
+        await speak(isA ? ln.en : ln.vi, lang, voice, undefined, (wi) => setWordIdx(wi))
+        if (playbackOwner.current === release) await new Promise((r) => setTimeout(r, 300))
+      }
+    } finally {
+      if (playbackOwner.current === release) {
+        playbackOwner.current = null
+        release()
+        setPlaying(false)
+        setActiveIdx(null)
+        setWordIdx(null)
+      }
     }
-    stopRef.current = false
-    setPlaying(false)
-    setActiveIdx(null)
-    setWordIdx(null)
   }
 
   function stopAll() {
-    stopRef.current = true
+    playbackOwner.current?.()
+    playbackOwner.current = null
     stopSpeaking()
     setPlaying(false)
     setActiveIdx(null)

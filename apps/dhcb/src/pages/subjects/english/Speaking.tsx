@@ -1,3 +1,4 @@
+import { holdLessonAudio } from '../../../lib/lessonAudioOwnership'
 import { assistantSpeech } from '../../../lib/assistantSpeech'
 import { voiceMetrics } from '../../../lib/voiceMetricsLocal'
 import type { TurnHandle } from '../../../lib/voiceMetrics'
@@ -590,6 +591,7 @@ interface SpeakingTurn {
   readonly metrics: TurnHandle
   readonly scope: SpeakingScope
   readonly controller: AbortController
+  readonly releaseAudio: () => void
 }
 
 interface SpeakingPlayback {
@@ -720,6 +722,7 @@ export default function Speaking() {
     stopRecRef.current = null
     owner?.metrics.end(status, reason)
     owner?.controller.abort()
+    owner?.releaseAudio()
     capture?.recorder.cancel()
     native?.stop()
     if (recTimerRef.current) clearTimeout(recTimerRef.current)
@@ -769,6 +772,7 @@ export default function Speaking() {
       }),
       scope,
       controller: new AbortController(),
+      releaseAudio: holdLessonAudio(),
     }
     turnRef.current = owner
     phaseRef.current = phase
