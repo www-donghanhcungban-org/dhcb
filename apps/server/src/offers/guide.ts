@@ -149,8 +149,22 @@ export function ungrounded(guide: Guide, haystack: string) {
 // của guideSchema khi đó làm cả bản hướng dẫn bị bỏ (đo thật 2026-12-15: cf và mongo kẹt vì `cautions`/`eligibility`
 // quá trần). Cắt cho vừa TRƯỚC khi kiểm: mục thừa ở cuối bị bỏ — riêng `cautions` giữ mục CUỐI vì prompt đặt lưu ý
 // "đối chiếu lại trang chính thức" ở đó. Chỉ cắt độ dài/số mục; liên kết, số liệu không bám nguồn… vẫn bị từ chối.
-const fitText = (text: string, max: number) =>
-  text.length > max ? text.slice(0, max - 1).trimEnd() + '…' : text
+// Liên kết/email/thẻ HTML KHÔNG được lọt vào văn bản AI (guideText từ chối). Thay vì bỏ cả bản vì một địa chỉ viết
+// kèm trong câu (đo thật: mongo kẹt ở `steps[1].detail`), gỡ phần tạo liên kết — vẫn giữ tên miền dạng chữ thường,
+// không bấm được — rồi để schema làm chốt chặn cuối. Nút "Mở trang chính thức" vẫn chỉ lấy URL từ `programs`.
+export function scrub(text: string) {
+  return text
+    .replace(/https?:\/{0,2}/gi, '')
+    .replace(/www\./gi, '')
+    .replace(/@/g, ' (at) ')
+    .replace(/[<>]/g, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim()
+}
+const fitText = (text: string, max: number) => {
+  const clean = scrub(text)
+  return clean.length > max ? clean.slice(0, max - 1).trimEnd() + '…' : clean
+}
 const fitList = (items: string[], max: number, textMax: number, keepLast = false) =>
   (items.length > max && keepLast
     ? [...items.slice(0, max - 1), items[items.length - 1]!]

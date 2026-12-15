@@ -14,6 +14,7 @@ import {
   hashSource,
   relatedLinks,
   fit,
+  scrub,
   ungrounded,
   writeGuide,
   young,
@@ -181,7 +182,7 @@ describe('Viết hướng dẫn bằng Sonnet', () => {
     expect(JSON.stringify(body.messages)).toContain('Up to $250,000')
     expect(guideRoute.model).toBe('claude-sonnet-5-5')
   })
-  it('từ chối câu trả lời cụt, không bám nguồn hoặc có liên kết', async () => {
+  it('từ chối câu trả lời cụt hoặc số liệu không bám nguồn', async () => {
     const run = (body: unknown, stop?: string) => {
       mockClient(vi.fn().mockResolvedValue(reply(body, stop)))
       return writeGuide(offer('cf'), source, 'fake', '2026-12-14', now)
@@ -190,7 +191,6 @@ describe('Viết hướng dẫn bằng Sonnet', () => {
     await expect(run({ ...content, summary: 'Tặng 900.000 USD tín dụng' })).rejects.toThrow(
       'ungrounded',
     )
-    await expect(run({ ...content, summary: 'Xem https://evil.example ngay' })).rejects.toThrow()
     await expect(run({ ...content, steps: [content.steps[0]] })).rejects.toThrow()
   })
   it('model viết dư số mục hoặc độ dài thì cắt cho vừa schema thay vì bỏ cả bản', async () => {
@@ -225,6 +225,31 @@ describe('Viết hướng dẫn bằng Sonnet', () => {
     expect(guide.notStated).toHaveLength(4)
     expect(guide.cautions).toEqual([...cautions.slice(0, 4), 'Đối chiếu lại trang chính thức'])
     expect(guideSchema.safeParse(guide).success).toBe(true)
+  })
+  it('scrub gỡ liên kết/email/thẻ HTML nhưng giữ tên miền dạng chữ', () => {
+    expect(scrub('Xem https://www.mongodb.com/startups để nộp')).toBe(
+      'Xem mongodb.com/startups để nộp',
+    )
+    expect(scrub('Gửi thư tới startups@mongodb.com')).toBe('Gửi thư tới startups (at) mongodb.com')
+    expect(scrub('Bấm <b>Apply</b> ở trang')).toBe('Bấm bApply/b ở trang')
+    expect(scrub('Không có gì cần gỡ')).toBe('Không có gì cần gỡ')
+  })
+  it('đầu ra có địa chỉ/email trong câu thành bản hợp lệ thay vì bị bỏ cả bản', async () => {
+    const withLinks = {
+      ...content,
+      steps: [
+        {
+          title: 'Mở trang đăng ký',
+          detail: 'Vào https://www.mongodb.com/startups rồi chọn Apply.',
+        },
+        { title: 'Gửi hồ sơ', detail: 'Hỏi thêm qua email startups@mongodb.com nếu cần.' },
+      ],
+    }
+    mockClient(vi.fn().mockResolvedValue(reply(withLinks)))
+    const guide = await writeGuide(offer('cf'), source, 'fake', '2026-12-14', now)
+    expect(guideSchema.safeParse(guide).success).toBe(true)
+    expect(JSON.stringify(guide)).not.toMatch(/https?:|www\.|@|[<>]/i)
+    expect(guide.steps[0]?.detail).toBe('Vào mongodb.com/startups rồi chọn Apply.')
   })
   it('fit giữ nguyên nội dung đã vừa', () => {
     expect(fit(content)).toEqual(content)
