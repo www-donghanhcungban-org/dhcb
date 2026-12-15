@@ -17,7 +17,7 @@ const moods: Record<CompanionVoiceState, Mood> = {
   recording: 'empathy',
   transcribing: 'focus',
   thinking: 'focus',
-  speaking: 'happy',
+  speaking: 'speaking',
 }
 
 export default function TalkingPortrait({ character, state, thinking, fallback }: Props) {
@@ -51,13 +51,14 @@ export default function TalkingPortrait({ character, state, thinking, fallback }
       cleanup = () => gpu.destroy()
       const start = performance.now()
       const motion = makeMotion()
-      let last = -100
+      let nextFrame = 0
       function draw(now: number) {
         const reduced = now === 0
-        if (!reduced && now - last < 32) return
-        last = now
         const { state: phase, thinking: waiting } = activity.current
         const speaking = phase === 'speaking' && !reduced
+        if (!reduced && now + 0.5 < nextFrame) return
+        const period = 1000 / (speaking ? 60 : 30)
+        nextFrame = reduced ? 0 : Math.max(now - period * 0.5, nextFrame) + period
         const frame = motion.tick(reduced ? 0 : (now - start) / 1000, {
           reduced,
           talking: speaking,

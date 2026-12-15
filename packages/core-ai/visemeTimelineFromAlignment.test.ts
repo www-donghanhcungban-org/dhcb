@@ -5,9 +5,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ElevenAlignment } from './elevenLabsTts.js'
 import type { Viseme } from './espeakPhonemes.js'
 
-const wordVisemesFromEspeak = vi.fn<(words: string[], lang: string) => Promise<Viseme[][] | null>>()
+const wordVisemesFromEspeak =
+  vi.fn<(words: string[], lang: string, detailed: boolean) => Promise<Viseme[][] | null>>()
 vi.mock('./espeakPhonemes.js', () => ({
-  wordVisemesFromEspeak: (words: string[], lang: string) => wordVisemesFromEspeak(words, lang),
+  wordVisemesFromEspeak: (words: string[], lang: string, detailed: boolean) =>
+    wordVisemesFromEspeak(words, lang, detailed),
 }))
 
 const { visemeTimelineFromAlignment, wordSpansFromAlignment, framesFromWordSpans } =
@@ -51,12 +53,12 @@ describe('visemeTimelineFromAlignment — trả null = "không có timing thật
   it('đường thường: gửi đúng từ + ngôn ngữ cho eSpeak, trả timeline có REST giữa hai từ', async () => {
     wordVisemesFromEspeak.mockResolvedValue([['PP', 'AA'], ['FF']])
     const frames = await visemeTimelineFromAlignment(makeAlignment('ba f'), 'en-US')
-    expect(wordVisemesFromEspeak).toHaveBeenCalledWith(['ba', 'f'], 'en-US')
+    expect(wordVisemesFromEspeak).toHaveBeenCalledWith(['ba', 'f'], 'en-US', true)
     expect(frames).toEqual([
-      { viseme: 'PP', startMs: 0, endMs: 100 },
-      { viseme: 'AA', startMs: 100, endMs: 200 },
+      { viseme: 'PP', shape: 'PP', startMs: 0, endMs: 66 },
+      { viseme: 'AA', shape: 'AA', startMs: 66, endMs: 200 },
       { viseme: 'REST', startMs: 200, endMs: 300 },
-      { viseme: 'FF', startMs: 300, endMs: 400 },
+      { viseme: 'FF', shape: 'FF', startMs: 300, endMs: 400 },
     ])
   })
 
@@ -108,4 +110,23 @@ describe('framesFromWordSpans — từ không có viseme', () => {
       { viseme: 'PP', startMs: 300, endMs: 400 },
     ])
   })
+})
+
+it('khung chi tiết dùng trọng số, không lùi mốc khi hai từ giao nhau', () => {
+  const frames = framesFromWordSpans(
+    [
+      { word: 'em', startMs: 0, endMs: 210 },
+      { word: 'đi', startMs: 200, endMs: 360 },
+    ],
+    [
+      ['EH', 'PP'],
+      ['DD', 'EE'],
+    ],
+    true,
+  )
+  expect(frames.map((f) => f.viseme)).toEqual(['AA', 'PP', 'AA', 'AA'])
+  expect(frames.map((f) => f.shape)).toEqual(['EH', 'PP', 'DD', 'EE'])
+  expect(frames[0]!.endMs).toBeGreaterThan(105)
+  expect(frames[2]!.startMs).toBe(210)
+  expect(frames.at(-1)?.endMs).toBe(360)
 })

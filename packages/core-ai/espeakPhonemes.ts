@@ -4,14 +4,48 @@
 // (hướng B) — Google TTS Chirp3-HD (giọng đang dùng, googleTts.ts) không hỗ trợ SSML nên không
 // có timepoints thật; MBROLA (cho timing phoneme thật) cần cài thêm giọng riêng, nặng và không
 // đáng cho VPS 1 vCPU của dự án — ở đây chỉ dùng eSpeak-ng để lấy DANH SÁCH phoneme (--ipa),
-// vẫn phải chia đều theo thời lượng audio thật (như PoC cũ), nhưng HÌNH MIỆNG chọn đúng theo
-// ngữ âm thay vì lặp vòng cố định.
+// phân bổ thời lượng theo trọng số bên trong từng từ khi có mốc căn chỉnh.
 //
 // CHỈ chạy ở server (spawn tiến trình con) — không bao giờ import từ code phía browser (src/).
 
 import { execFile } from 'node:child_process'
 
-export type Viseme = 'PP' | 'FF' | 'AA' | 'OO' | 'REST'
+import type { SpeechShape, Viseme } from '@dhcb/core-contracts/speechShapes'
+export type { Viseme }
+
+// Nhánh TTS chi tiết giữ cả phụ âm cuối. /avatar-visemes vẫn trả 5 nhãn như cũ.
+const phones: [string, SpeechShape][] = [
+  ['pbmɓ', 'PP'],
+  ['fvɱ', 'FF'],
+  ['aɑɐæ', 'AA'],
+  ['ɛe', 'EH'],
+  ['ij', 'EE'],
+  ['ɪɯɨɘ', 'IH'],
+  ['əɤʌɜ', 'UH'],
+  ['oɔɒ', 'OO'],
+  ['uʊʉwy', 'UW'],
+  ['ɚɝ', 'ER'],
+  ['ɹrɾ', 'R'],
+  ['lɫ', 'L'],
+  ['sz', 'SS'],
+  ['ʃʒɕʑʂʐ', 'SH'],
+  ['θð', 'TH'],
+  ['tdnɗɲ', 'DD'],
+  ['kgɡŋxɣ', 'KK'],
+]
+export function speechShapesFromIpa(token: string): SpeechShape[] {
+  const result: SpeechShape[] = []
+  for (const ch of token
+    .replace(/\([^)]*\)/g, '')
+    .normalize('NFD')
+    .replace(/[\p{M}]/gu, '')
+    .replace(/tʃ/g, 'ʃ')
+    .replace(/dʒ/g, 'ʒ')) {
+    const shape = phones.find(([chars]) => chars.includes(ch))?.[1]
+    if (shape && result.at(-1) !== shape) result.push(shape)
+  }
+  return result.length ? result : ['UH']
+}
 
 const ESPEAK_TIMEOUT_MS = 5_000
 const ESPEAK_BIN = process.env.ESPEAK_NG_BIN?.trim() || 'espeak-ng'
@@ -71,10 +105,20 @@ export function tokenToVisemes(rawToken: string): Viseme[] {
 // Trả về danh sách viseme cho TỪNG TỪ trong câu (theo đúng thứ tự `words` truyền vào) — mảng
 // rỗng (không throw) nếu eSpeak-ng không cài hoặc lỗi, để nơi gọi tự fallback về cách ước lượng
 // cũ (đếm nguyên âm chữ viết, xem src/lib/viseme.ts).
+export function wordVisemesFromEspeak(
+  words: string[],
+  lang: 'en-US' | 'vi-VN',
+): Promise<Viseme[][] | null>
+export function wordVisemesFromEspeak(
+  words: string[],
+  lang: 'en-US' | 'vi-VN',
+  detailed: true,
+): Promise<SpeechShape[][] | null>
 export async function wordVisemesFromEspeak(
   words: string[],
   lang: 'en-US' | 'vi-VN',
-): Promise<Viseme[][] | null> {
+  detailed = false,
+): Promise<SpeechShape[][] | null> {
   if (words.length === 0) return []
 
   const text = words.join(' ')
@@ -113,5 +157,5 @@ export async function wordVisemesFromEspeak(
     return null
   }
 
-  return tokens.map(tokenToVisemes)
+  return detailed ? tokens.map(speechShapesFromIpa) : tokens.map(tokenToVisemes)
 }

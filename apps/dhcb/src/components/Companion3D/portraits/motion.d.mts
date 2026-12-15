@@ -1,6 +1,6 @@
 import type { VisemeFrame } from '../../../lib/viseme'
 export type Weights = Record<string, number>
-export type Mood = 'happy' | 'natural' | 'focus' | 'empathy' | 'surprise'
+export type Mood = 'speaking' | 'happy' | 'natural' | 'focus' | 'empathy' | 'surprise'
 export interface Frame {
   yaw: number
   pitch: number

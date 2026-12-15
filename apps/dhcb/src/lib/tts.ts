@@ -620,7 +620,14 @@ async function speakViaGoogle(
     clearAudioHandlers(audio)
     audio.pause()
     audio.src = blobUrl
-    if (observation?.segment === 'speech') bindSpeechTrack(audio, blobUrl, timeline, buffer)
+    if (observation?.segment === 'speech')
+      bindSpeechTrack(
+        audio,
+        blobUrl,
+        timeline,
+        buffer,
+        !timeline?.length && lang === 'vi-VN' ? text : undefined,
+      )
     audio.playbackRate = rate
     // Giữ nguyên cao độ giọng khi tăng/giảm tốc — không thì 1.25× nghe như "chuột
     // kêu", 0.75× nghe trầm/ù. Safari (kể cả iOS) chỉ hỗ trợ qua tiền tố webkit;

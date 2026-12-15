@@ -6,13 +6,8 @@
 // vẫn phải CHIA ĐỀU thời lượng audio THẬT (đã biết từ audio.duration) theo số đơn vị phát âm
 // ước lượng — không có timing chính xác từng phoneme.
 
-export type Viseme = 'PP' | 'FF' | 'AA' | 'OO' | 'REST'
-
-export interface VisemeFrame {
-  viseme: Viseme
-  startMs: number
-  endMs: number
-}
+import type { Viseme, VisemeFrame } from '@dhcb/core-contracts/speechShapes'
+export type { Viseme, VisemeFrame }
 
 // Chu kỳ hình miệng dùng khi KHÔNG có phoneme thật (server không cài eSpeak-ng, hoặc lỗi) —
 // không map theo phoneme thật, chỉ đủ tạo cảm giác chuyển động khi lướt qua các âm tiết.
