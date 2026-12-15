@@ -452,6 +452,13 @@ describe('Companion public owner regressions', () => {
     expect(output('voice')).toBe('idle')
     expect(boundary.speak).not.toHaveBeenCalled()
   })
+  it('giữ Markdown trong hội thoại, chỉ chuyển văn bản thuần cho giọng nói', async () => {
+    await render()
+    await click('DIRECT-VOICE')
+    await finishSend(0, '** 1. Xin chào **')
+    expect(output('messages')).toContain('** 1. Xin chào **')
+    expect(boundary.speak.mock.calls[0]?.[0]).toBe('Xin chào')
+  })
   it('old TTS finalizer cannot idle a new owner that is speaking', async () => {
     holdSpeech()
     await render()

@@ -1,3 +1,4 @@
+import { assistantSpeech } from '../../../lib/assistantSpeech'
 import { buttonClass, buttonVariantClass } from '@core/buttonStyles'
 import { useState, useRef, useEffect, useMemo } from 'react'
 import { thongDiepLoiThanThien } from '../../../lib/friendlyError'
@@ -268,7 +269,7 @@ function Bubble({
         <div className="bg-zinc-900/90 text-zinc-100 rounded-3xl rounded-tl-xs p-4.5 border border-zinc-800/80 break-words shadow-sm">
           {speechText && (
             <KaraokeText
-              text={speechText}
+              text={assistantSpeech(speechText, speechLang)}
               lang={speechLang}
               textClass="text-sm leading-relaxed text-zinc-100 font-medium"
             />
@@ -329,7 +330,7 @@ function FeedbackBlock({
           ✅
         </span>
         <KaraokeText
-          text={feedback}
+          text={assistantSpeech(feedback, lang)}
           lang={lang}
           textClass="text-xs leading-relaxed text-amber-200 theme-light:text-amber-800 font-medium"
           buttonClass="flex-1"
