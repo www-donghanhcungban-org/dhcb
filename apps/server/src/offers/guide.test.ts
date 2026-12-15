@@ -13,6 +13,7 @@ import {
   guideRoute,
   hashSource,
   relatedLinks,
+  fit,
   ungrounded,
   writeGuide,
   young,
@@ -191,6 +192,42 @@ describe('Viết hướng dẫn bằng Sonnet', () => {
     )
     await expect(run({ ...content, summary: 'Xem https://evil.example ngay' })).rejects.toThrow()
     await expect(run({ ...content, steps: [content.steps[0]] })).rejects.toThrow()
+  })
+  it('model viết dư số mục hoặc độ dài thì cắt cho vừa schema thay vì bỏ cả bản', async () => {
+    const cautions = [
+      'Lưu ý 1',
+      'Lưu ý 2',
+      'Lưu ý 3',
+      'Lưu ý 4',
+      'Lưu ý 5',
+      'Đối chiếu lại trang chính thức',
+    ]
+    const over = {
+      ...content,
+      summary: 'x'.repeat(500),
+      eligibility: Array.from({ length: 8 }, (_, i) => 'Điều kiện ' + i),
+      steps: Array.from({ length: 10 }, (_, i) => ({
+        title: 'Bước ' + i,
+        detail: 'y'.repeat(600),
+      })),
+      documents: Array.from({ length: 9 }, (_, i) => 'Giấy tờ ' + i),
+      cautions,
+      notStated: Array.from({ length: 6 }, (_, i) => 'Chưa rõ ' + i),
+    }
+    mockClient(vi.fn().mockResolvedValue(reply(over)))
+    const guide = await writeGuide(offer('cf'), source, 'fake', '2026-12-14', now)
+    expect(guide.summary).toHaveLength(400)
+    expect(guide.summary.endsWith('…')).toBe(true)
+    expect(guide.eligibility).toHaveLength(6)
+    expect(guide.steps).toHaveLength(8)
+    expect(guide.steps[0]?.detail).toHaveLength(420)
+    expect(guide.documents).toHaveLength(6)
+    expect(guide.notStated).toHaveLength(4)
+    expect(guide.cautions).toEqual([...cautions.slice(0, 4), 'Đối chiếu lại trang chính thức'])
+    expect(guideSchema.safeParse(guide).success).toBe(true)
+  })
+  it('fit giữ nguyên nội dung đã vừa', () => {
+    expect(fit(content)).toEqual(content)
   })
 })
 

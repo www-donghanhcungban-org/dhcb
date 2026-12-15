@@ -145,6 +145,30 @@ export function ungrounded(guide: Guide, haystack: string) {
   })
 }
 
+// Model đôi khi viết dư (vd 6 lưu ý khi trần là 5, câu dài hơn trần) dù prompt đã nêu giới hạn; schema nghiêm ngặt
+// của guideSchema khi đó làm cả bản hướng dẫn bị bỏ (đo thật 2026-12-15: cf và mongo kẹt vì `cautions`/`eligibility`
+// quá trần). Cắt cho vừa TRƯỚC khi kiểm: mục thừa ở cuối bị bỏ — riêng `cautions` giữ mục CUỐI vì prompt đặt lưu ý
+// "đối chiếu lại trang chính thức" ở đó. Chỉ cắt độ dài/số mục; liên kết, số liệu không bám nguồn… vẫn bị từ chối.
+const fitText = (text: string, max: number) =>
+  text.length > max ? text.slice(0, max - 1).trimEnd() + '…' : text
+const fitList = (items: string[], max: number, textMax: number, keepLast = false) =>
+  (items.length > max && keepLast
+    ? [...items.slice(0, max - 1), items[items.length - 1]!]
+    : items.slice(0, max)
+  ).map((item) => fitText(item, textMax))
+export function fit(raw: z.infer<typeof answer>): z.infer<typeof answer> {
+  return {
+    summary: fitText(raw.summary, 400),
+    eligibility: fitList(raw.eligibility, 6, 240),
+    steps: raw.steps
+      .slice(0, 8)
+      .map((s) => ({ title: fitText(s.title, 90), detail: fitText(s.detail, 420) })),
+    documents: fitList(raw.documents, 6, 200),
+    cautions: fitList(raw.cautions, 5, 300, true),
+    notStated: fitList(raw.notStated, 4, 240),
+  }
+}
+
 export function hashSource(source: string) {
   return createHash('sha256').update(source).digest('hex').slice(0, 16)
 }
@@ -191,7 +215,7 @@ export async function writeGuide(
   if (res.stop_reason !== 'end_turn') throw Error('incomplete')
   const guide = guideSchema.parse({
     id: offer.id,
-    ...answer.parse(JSON.parse(extractText(res.content))),
+    ...fit(answer.parse(JSON.parse(extractText(res.content)))),
     generatedAt: now.toISOString(),
     basis: hashSource(source),
   })
