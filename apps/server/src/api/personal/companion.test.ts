@@ -38,13 +38,13 @@ const messageService = vi.hoisted(() => ({
 
 // Đếm lượt: mock để khẳng định được đường GET (đọc lịch sử) KHÔNG tiêu hạn mức của người dùng.
 const usageMock = vi.hoisted(() => ({
-  checkAndConsumeUsage: vi.fn(),
-  refundUsage: vi.fn(),
+  beginCompanionUsage: vi.fn(),
+  finishCompanionUsage: vi.fn(),
 }))
 
 vi.mock('@dhcb/core-billing/usage', () => ({
-  checkAndConsumeUsage: (...a: unknown[]) => usageMock.checkAndConsumeUsage(...a),
-  refundUsage: (...a: unknown[]) => usageMock.refundUsage(...a),
+  beginCompanionUsage: (...a: unknown[]) => usageMock.beginCompanionUsage(...a),
+  finishCompanionUsage: (...a: unknown[]) => usageMock.finishCompanionUsage(...a),
 }))
 
 vi.mock('@dhcb/core-personal/companionMessageService', () => ({
@@ -73,8 +73,8 @@ beforeEach(() => {
   twoFactor.hasStepUp.mockResolvedValue(false)
   authState.user = { userId: 'user-1' }
   rateLimitOk = true
-  usageMock.checkAndConsumeUsage.mockResolvedValue({ ok: true, day: '2026-08-25' })
-  usageMock.refundUsage.mockResolvedValue(undefined)
+  usageMock.beginCompanionUsage.mockResolvedValue({ ok: true, turnId: 'turn-a' })
+  usageMock.finishCompanionUsage.mockResolvedValue(undefined)
   getOrCreatePerson.mockResolvedValue({ id: PERSON })
   runtime.executeCompanionTurn.mockResolvedValue({
     reply: 'Xin chào!',
@@ -194,11 +194,31 @@ describe('POST /api/companion — câu mẫu dự phòng (mọi nhà cung cấp 
   it('AI trả lời thật → KHÔNG hoàn lượt', async () => {
     const res = await handler(req('POST', { message: 'hi' }))
     expect(res.status).toBe(200)
-    expect(usageMock.refundUsage).not.toHaveBeenCalled()
+    expect(usageMock.finishCompanionUsage.mock.calls).toEqual([['user-1', 'turn-a', 'complete']])
+  })
+
+  it('SSE thành công kết thúc đúng mã, không công khai mã', async () => {
+    const base = await runtime.executeCompanionTurn()
+    runtime.streamCompanionTurn.mockImplementationOnce(async function* () {
+      yield { type: 'done', data: base }
+    })
+    const res = await handler(req('POST', { message: 'hi', stream: true }))
+    expect(await res.text()).not.toContain('turn-a')
+    expect(usageMock.finishCompanionUsage.mock.calls).toEqual([['user-1', 'turn-a', 'complete']])
+  })
+
+  it('không gọi AI nếu không có chứng từ', async () => {
+    usageMock.beginCompanionUsage.mockResolvedValueOnce({ ok: false, message: 'Dừng' })
+    expect((await handler(req('POST', { message: 'hi' }))).status).toBe(429)
+    expect(runtime.executeCompanionTurn).not.toHaveBeenCalled()
+    expect(usageMock.finishCompanionUsage).not.toHaveBeenCalled()
   })
 
   it('hai lượt cùng tài khoản lỗi sau khi yêu cầu hoàn chỉ hoàn một lần mỗi lượt', async () => {
     const base = await runtime.executeCompanionTurn()
+    usageMock.beginCompanionUsage
+      .mockResolvedValueOnce({ ok: true, turnId: 'turn-a' })
+      .mockResolvedValueOnce({ ok: true, turnId: 'turn-b' })
     const broken = { ...base, isFallback: true, reply: BigInt(42) }
     runtime.executeCompanionTurn.mockResolvedValueOnce(broken).mockResolvedValueOnce(broken)
     const log = vi.spyOn(console, 'error').mockImplementation(() => {})
@@ -207,10 +227,10 @@ describe('POST /api/companion — câu mẫu dự phòng (mọi nhà cung cấp 
         ['a', 'b'].map((message) => handler(req('POST', { message }))),
       )
       expect(results.map((r) => r.status)).toEqual([500, 500])
-      expect(usageMock.checkAndConsumeUsage).toHaveBeenCalledTimes(2)
-      expect(usageMock.refundUsage.mock.calls).toEqual([
-        ['user-1', 'chat', '2026-08-25'],
-        ['user-1', 'chat', '2026-08-25'],
+      expect(usageMock.beginCompanionUsage).toHaveBeenCalledTimes(2)
+      expect(usageMock.finishCompanionUsage.mock.calls).toEqual([
+        ['user-1', 'turn-a', 'refund'],
+        ['user-1', 'turn-b', 'refund'],
       ])
     } finally {
       log.mockRestore()
@@ -222,8 +242,8 @@ describe('POST /api/companion — câu mẫu dự phòng (mọi nhà cung cấp 
     runtime.executeCompanionTurn.mockResolvedValueOnce({ ...base, isFallback: true })
     const res = await handler(req('POST', { message: 'hi' }))
     expect(res.status).toBe(200)
-    expect(usageMock.refundUsage).toHaveBeenCalledTimes(1)
-    expect(usageMock.refundUsage).toHaveBeenCalledWith('user-1', 'chat', '2026-08-25')
+    expect(usageMock.finishCompanionUsage.mock.calls).toEqual([['user-1', 'turn-a', 'refund']])
+    expect(usageMock.finishCompanionUsage).toHaveBeenCalledWith('user-1', 'turn-a', 'refund')
   })
 
   it('stream: sự kiện done mang isFallback → hoàn lượt ĐÚNG MỘT lần', async () => {
@@ -233,7 +253,7 @@ describe('POST /api/companion — câu mẫu dự phòng (mọi nhà cung cấp 
     })
     const res = await handler(req('POST', { message: 'hi', stream: true }))
     await res.text()
-    expect(usageMock.refundUsage).toHaveBeenCalledTimes(1)
+    expect(usageMock.finishCompanionUsage.mock.calls).toEqual([['user-1', 'turn-a', 'refund']])
   })
 
   it('stream: lượt khủng hoảng imminent → chuyển tiếp sự kiện safety, hoàn lượt một lần, tắt đệm Nginx', async () => {
@@ -253,7 +273,7 @@ describe('POST /api/companion — câu mẫu dự phòng (mọi nhà cung cấp 
     const body = await res.text()
     expect(body).toContain('event: safety')
     expect(body).toContain('"phone":"111"')
-    expect(usageMock.refundUsage).toHaveBeenCalledTimes(1)
+    expect(usageMock.finishCompanionUsage.mock.calls).toEqual([['user-1', 'turn-a', 'refund']])
   })
 
   it('JSON: lượt khủng hoảng imminent → 200 kèm safety và HOÀN lượt', async () => {
@@ -270,7 +290,7 @@ describe('POST /api/companion — câu mẫu dự phòng (mọi nhà cung cấp 
     expect(res.status).toBe(200)
     const json = (await res.json()) as { safety?: { level: string } }
     expect(json.safety?.level).toBe('imminent')
-    expect(usageMock.refundUsage).toHaveBeenCalledWith('user-1', 'chat', '2026-08-25')
+    expect(usageMock.finishCompanionUsage).toHaveBeenCalledWith('user-1', 'turn-a', 'refund')
   })
 
   it('stream lỗi không phải AppError → client KHÔNG nhận thông điệp nội bộ', async () => {
@@ -283,7 +303,7 @@ describe('POST /api/companion — câu mẫu dự phòng (mọi nhà cung cấp 
     const body = await res.text()
     expect(body).toContain('event: error')
     expect(body).not.toContain('ECONNREFUSED')
-    expect(usageMock.refundUsage).toHaveBeenCalledTimes(1)
+    expect(usageMock.finishCompanionUsage.mock.calls).toEqual([['user-1', 'turn-a', 'refund']])
     error.mockRestore()
   })
 })
@@ -304,7 +324,7 @@ describe('GET /api/companion — lịch sử hội thoại', () => {
   it('KHÔNG đếm lượt — đọc lịch sử không gọi model AI nên không được tốn hạn mức', async () => {
     messageService.listRecentCompanionMessages.mockResolvedValue([])
     await handler(req('GET'))
-    expect(usageMock.checkAndConsumeUsage).not.toHaveBeenCalled()
+    expect(usageMock.beginCompanionUsage).not.toHaveBeenCalled()
   })
 
   it('chưa đăng nhập → 401, không đọc dữ liệu của ai cả', async () => {

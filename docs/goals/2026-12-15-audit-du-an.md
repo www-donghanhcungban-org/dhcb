@@ -92,3 +92,9 @@ Việc còn lại cần môi trường phù hợp gồm thử phục hồi từ 
 ## 9. Hoàn lượt khi có nhiều tiến trình
 
 [PR #1574](https://github.com/www-donghanhcungban-org/dhcb/pull/1574) đã hợp nhất ở `32465b0`, kiểm tra cục bộ đạt 23.100 bài, 36 bỏ qua. Bước kế tiếp theo [đặc tả](../specs/2026-12-15-companion-hoan-luot.md) là bảo vệ từng lượt bằng bản ghi giao dịch có thể kiểm chứng trên PostgreSQL cô lập. Giữ lượt chưa rõ kết quả để đối soát. Chưa chạy migration trong bước lập đặc tả.
+
+## 10. Kiểm tra giao dịch Companion
+
+[Đặc tả #1575](https://github.com/www-donghanhcungban-org/dhcb/pull/1575) hợp nhất ở `5e7fbee`. [Đợt 0746](../changelog/0746-2026-12-15-hoan-luot-companion.md) dùng mã riêng cho từng lượt đã ghi. Trên PostgreSQL 16.2 cô lập, đúng 5 trong 15 yêu cầu đồng thời qua hạn mức giả lập 5. Với 24 yêu cầu cùng hoàn, bộ đếm chỉ giảm một. Thử thêm lỗi trùng khóa, sai chủ, đổi ngày, phát lại và khởi động lại đều đúng. Bài kiểm tra lặp lại trong kho mã dùng 12 tiến trình psql.
+
+Phạm vi chỉ gồm lượt chat của Companion. Vẫn cần đối soát có thẩm quyền đối với lượt chưa rõ kết quả, đo độ trễ và chi phí thực tế, và thử khôi phục bản sao từ R2 ở môi trường phù hợp.

@@ -1,6 +1,13 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { getPgPool } from '@dhcb/core-db/pgPool'
-import { checkAiCircuitBreaker, checkAndConsumeUsage, refundUsage, isUsageMode } from './usage.js'
+import {
+  beginCompanionUsage,
+  finishCompanionUsage,
+  checkAiCircuitBreaker,
+  checkAndConsumeUsage,
+  refundUsage,
+  isUsageMode,
+} from './usage.js'
 import { hasUnlimitedAiTurns } from './aiUsagePolicy'
 import { invalidateSettingsCache } from '@dhcb/core-db/settings'
 
@@ -68,6 +75,10 @@ function mockPool(opts: {
       }
     // Free VÀ VIP: cùng một hạn mức TỔNG/ngày, chỉ khác con số (GĐ1 2026-09-12) — vẫn tăng đúng
     // cột theo mode, nhưng ngưỡng chặn là SUM mọi cột (consume_usage_total, migration 0016).
+    if (sql.includes('insert into public.companion_pending_usage')) {
+      if (opts.meterError) throw opts.meterError
+      return { rowCount: opts.consumeResult === false ? 0 : 1 }
+    }
     if (sql.includes('consume_usage_total'))
       return {
         rows: [
@@ -372,5 +383,59 @@ describe('checkAiCircuitBreaker', () => {
   it('không đọc được cấu hình → FAIL-CLOSED', async () => {
     mockedGetPool.mockReturnValue(mockPool({ queryError: new Error('db down') }))
     expect((await checkAiCircuitBreaker()).ok).toBe(false)
+  })
+})
+
+describe('Chứng từ Companion', () => {
+  it.each([
+    { plan: 'free' as const, limited: true },
+    { plan: 'vip' as const, limited: false },
+    { subjectEnforced: false, limited: false },
+  ])('ghi một lần đúng nhánh %j', async (opts) => {
+    const pool = mockPool(opts)
+    mockedGetPool.mockReturnValue(pool)
+    const a = await beginCompanionUsage('u1')
+    const b = await beginCompanionUsage('u1')
+    if (!a.ok || !b.ok) throw new Error('Thiếu chứng từ')
+    expect(a.turnId).not.toBe(b.turnId)
+    const calls = vi
+      .mocked(pool.query)
+      .mock.calls.filter(([q]) => String(q).includes('companion_pending_usage'))
+    expect(calls).toHaveLength(2)
+    expect(calls[0]?.[0]).toContain(opts.limited ? 'consume_usage_total' : 'on conflict')
+    expect(calls[0]?.[1]).toEqual([
+      a.turnId,
+      'u1',
+      expect.stringMatching(/^\d{4}-\d\d-\d\d$/),
+      'english',
+      ...(opts.limited ? [30] : []),
+    ])
+  })
+  it.each([{ consumeResult: false }, { aiCircuitBreaker: true }, { meterError: new Error('pg') }])(
+    'từ chối khi thiếu chứng từ %j',
+    async (opts) => {
+      mockedGetPool.mockReturnValue(mockPool(opts))
+      expect((await beginCompanionUsage('u1')).ok).toBe(false)
+    },
+  )
+  it('mất phản hồi chỉ phát lại đúng lệnh kết thúc', async () => {
+    const pool = mockPool({})
+    mockedGetPool.mockReturnValue(pool)
+    vi.mocked(pool.query).mockRejectedValueOnce(new Error('disconnected'))
+    await finishCompanionUsage('u1', 'turn-a', 'refund')
+    expect(pool.query).toHaveBeenCalledTimes(2)
+    expect(vi.mocked(pool.query).mock.calls[0]).toEqual(vi.mocked(pool.query).mock.calls[1])
+    expect(pool.query).toHaveBeenCalledWith(expect.stringContaining('finish_companion_usage'), [
+      'u1',
+      'turn-a',
+      true,
+    ])
+  })
+  it('hai lần ghi đều lỗi thì cảnh báo, không hoàn theo ngày', async () => {
+    const pool = mockPool({ queryError: new Error('offline') })
+    mockedGetPool.mockReturnValue(pool)
+    await finishCompanionUsage('u1', 'turn-a', 'complete')
+    expect(pool.query).toHaveBeenCalledTimes(2)
+    expect(console.warn).toHaveBeenCalledWith(expect.stringContaining('đối soát'))
   })
 })
