@@ -1,7 +1,7 @@
 // api/tts.ts — Vercel Edge Function / chạy qua server.ts (Express) khi deploy VPS
 // Endpoint: POST /api/tts
 // Body: { text: string, lang: 'en-US' | 'vi-VN', voice?: 'female' | 'female2' | 'male' | 'male2' }
-// Trả về: { audio_url, key_b64, iv_b64, cached, viseme_timeline }
+// Trả về: { audio_url, key_b64, iv_b64, cached, viseme_timeline }. Phiên tạm dùng cipher_b64 thay cho audio_url.
 //   viseme_timeline: [{ viseme, startMs, endMs }] | null — mốc khẩu hình THẬT cho avatar nói
 //   chuyện, chỉ có với giọng ElevenLabs (endpoint /with-timestamps). null = client tự ước lượng.
 //
@@ -79,10 +79,11 @@ function isValidLang(value: string): value is Lang {
 // thành công là "leader" (đi sinh audio), thua thì là "follower" (chờ rồi đọc lại tts_cache).
 const TTS_CLAIM_STALE_MS = 30_000 // leader trước bị crash/treo giữa chừng -> coi khoá hết hạn
 const TTS_CLAIM_POLL_MS = 300
-const TTS_CLAIM_MAX_WAIT_MS = 20_000 // follower chờ quá lâu -> tự làm leader (fallback hiếm gặp)
+const TTS_CLAIM_MAX_WAIT_MS = 20_000
 
 type TtsClaim =
-  | { role: 'leader' }
+  | { role: 'leader'; stamp: string }
+  | { role: 'busy' }
   | {
       role: 'cached'
       audioUrl: string
@@ -91,71 +92,77 @@ type TtsClaim =
       iv: string | null
     }
 
-async function claimTtsGeneration(
-  pool: ReturnType<typeof getPgPool>,
+type CachePool = ReturnType<typeof getPgPool>
+async function readCached(
+  pool: CachePool,
   hash: string,
-): Promise<TtsClaim> {
-  const deadline = Date.now() + TTS_CLAIM_MAX_WAIT_MS
-  for (;;) {
-    const { rows: claimedRows } = await pool.query<{ hash: string }>(
-      `insert into public.tts_cache_pending (hash) values ($1)
-       on conflict (hash) do nothing
-       returning hash`,
-      [hash],
-    )
-    if (claimedRows[0]) return { role: 'leader' }
-
-    // Thua claim — người khác đang sinh audio (hoặc dòng khoá cũ bị treo do leader trước
-    // crash giữa chừng, không kịp xoá). Kiểm tra tuổi dòng khoá để phân biệt 2 trường hợp.
-    const { rows: pendingRows } = await pool.query<{ created_at: string }>(
-      'select created_at from public.tts_cache_pending where hash = $1',
-      [hash],
-    )
-    const pendingCreatedAt = pendingRows[0]?.created_at
-    const pendingAgeMs = pendingCreatedAt
-      ? Date.now() - new Date(pendingCreatedAt).getTime()
-      : Infinity
-
-    if (pendingAgeMs > TTS_CLAIM_STALE_MS) {
-      // Khoá cũ đã hết hạn — dọn rồi vòng lặp tự thử claim lại (điều kiện created_at khớp
-      // tránh xoá nhầm dòng khoá MỚI nếu có leader khác vừa claim lại đúng lúc).
-      await pool
-        .query('delete from public.tts_cache_pending where hash = $1 and created_at = $2', [
-          hash,
-          pendingCreatedAt,
-        ])
-        .catch((err: unknown) => console.warn('[tts] dọn khoá cache hết hạn lỗi:', err))
-      continue
-    }
-
-    // Khoá còn hợp lệ — kiểm tra xem leader đã sinh xong audio chưa (có thể xong đúng lúc ta
-    // vừa claim thua).
-    const { rows: cachedRows } = await pool.query<{
-      audio_url: string
-      viseme_timeline: VisemeFrame[] | null
-      iv: string | null
-    }>('select audio_url, viseme_timeline, iv from public.tts_cache where hash = $1', [hash])
-    // Cùng luật với BƯỚC 1: URL không phục vụ được (audio local chết ở chế độ R2) KHÔNG tính
-    // là leader đã sinh xong — cứ chờ tiếp/tự làm leader để sinh lại.
-    if (cachedRows[0]?.audio_url && isServableUrl(cachedRows[0].audio_url)) {
-      return {
-        role: 'cached',
-        audioUrl: cachedRows[0].audio_url,
-        visemeTimeline: cachedRows[0].viseme_timeline ?? null,
-        iv: cachedRows[0].iv ?? null,
-      }
-    }
-
-    if (Date.now() > deadline) {
-      // Chờ quá lâu (leader bất thường chậm) — tự làm leader luôn thay vì bắt người dùng chờ
-      // vô hạn. Chấp nhận rủi ro hiếm là sinh trùng audio 1 lần, còn hơn treo response.
-      return { role: 'leader' }
-    }
-    await new Promise((resolve) => setTimeout(resolve, TTS_CLAIM_POLL_MS))
+): Promise<Extract<TtsClaim, { role: 'cached' }> | null> {
+  const { rows } = await pool.query<{
+    audio_url: string
+    viseme_timeline: VisemeFrame[] | null
+    iv: string | null
+  }>('select audio_url, viseme_timeline, iv from public.tts_cache where hash = $1', [hash])
+  const row = rows[0]
+  if (!row || !isServableUrl(row.audio_url)) return null
+  return {
+    role: 'cached',
+    audioUrl: row.audio_url,
+    visemeTimeline: row.viseme_timeline ?? null,
+    iv: row.iv ?? null,
   }
 }
 
+async function releaseClaim(pool: CachePool, hash: string, stamp: string) {
+  // Giữ nguyên độ chính xác micro giây của Postgres. Không gỡ khoá của lượt kế tiếp.
+  await pool
+    .query('delete from public.tts_cache_pending where hash = $1 and created_at = $2', [
+      hash,
+      stamp,
+    ])
+    .catch((err: unknown) => console.warn('[tts] xoá khoá cache hết hạn lỗi:', err))
+}
+
+async function claimTtsGeneration(pool: CachePool, hash: string): Promise<TtsClaim> {
+  const deadline = Date.now() + TTS_CLAIM_MAX_WAIT_MS
+  while (Date.now() <= deadline) {
+    const cached = await readCached(pool, hash)
+    if (cached) return cached
+    const { rows } = await pool.query<{ stamp: string }>(
+      `insert into public.tts_cache_pending (hash) values ($1)
+       on conflict (hash) do nothing
+       returning created_at::text as stamp`,
+      [hash],
+    )
+    if (rows[0]) {
+      const { stamp } = rows[0]
+      // Lượt khác có thể vừa ghi cache và nhả khoá sau lần đọc đầu.
+      let generating = false
+      try {
+        const ready = await readCached(pool, hash)
+        if (ready) return ready
+        generating = true
+        return { role: 'leader', stamp }
+      } finally {
+        if (!generating) await releaseClaim(pool, hash, stamp)
+      }
+    }
+    const pending = await pool.query<{ created_at: string }>(
+      'select created_at::text as created_at from public.tts_cache_pending where hash = $1',
+      [hash],
+    )
+    const stamp = pending.rows[0]?.created_at
+    if (stamp && Date.now() - Date.parse(stamp) > TTS_CLAIM_STALE_MS) {
+      await releaseClaim(pool, hash, stamp)
+    }
+    // Kể cả khi khoá vừa biến mất hoặc dọn khoá lỗi, không truy vấn dồn dập.
+    await new Promise((resolve) => setTimeout(resolve, TTS_CLAIM_POLL_MS))
+  }
+  // Hết thời gian đợi không cho phép gọi thêm một nhà cung cấp hay tự gỡ khoá.
+  return { role: 'busy' }
+}
+
 const TtsBodySchema = z.object({
+  ephemeral: z.boolean().optional(),
   waveNet: z.enum(['male', 'female']).optional(),
   text: z
     .string({ error: 'Thiếu text' })
@@ -253,7 +260,9 @@ export default async function handler(req: Request): Promise<Response> {
     return jsonResponse({ error: parsed.error.message }, parsed.error.status, allHeaders)
   }
 
-  const { text, lang } = parsed.data
+  const { text, lang, ephemeral } = parsed.data
+  if (ephemeral && actor.kind !== 'user')
+    return jsonResponse({ error: 'Cần đăng nhập để dùng phiên tạm' }, 401, allHeaders)
   // Không tin voice client gửi lên — hạ về giọng cho phép đúng gói của user (fail-safe,
   // không lỗi cứng: UI đã tự ẩn lựa chọn ngoài quyền, nhánh này chỉ chặn gọi thẳng API).
   // Khách chưa có hàng nào trong `profiles` (và KHÔNG được tạo — họ không phải người dùng):
@@ -296,57 +305,18 @@ export default async function handler(req: Request): Promise<Response> {
   // input tự do). Nếu thật sự cần đổi, phải làm kèm migration remap hash (đã có sẵn
   // decryptAudio() để hỗ trợ remap, xem ttsCrypto.ts) và cập nhật ĐỒNG BỘ cả 2 script seed.
   const hashLangPart = isValidElevenVoice(voice) ? '' : lang
-  const textHash = await hashText(
-    waveNet
-      ? JSON.stringify(['companion-wavenet-v1', waveNet, lang, text])
-      : text + hashLangPart + voice + VOICE_VERSION,
-  )
-
-  const { rows: cachedRows } = await pool.query<{
-    audio_url: string
-    viseme_timeline: VisemeFrame[] | null
-    iv: string | null
-  }>('select audio_url, viseme_timeline, iv from public.tts_cache where hash = $1', [textHash])
-
-  // isServableUrl: ở chế độ R2, dòng cache trỏ về /uploads/... (ghi từ thời STORAGE_DRIVER=local
-  // hoặc từ nhánh fallback local đã bỏ) là audio CHẾT — coi như MISS để sinh lại và ghi đè bằng
-  // URL R2 thật, thay vì trả URL 404 cho client mãi mãi. Xem fileStorage.ts.
-  const cachedUrl = isServableUrl(cachedRows[0]?.audio_url) ? cachedRows[0]?.audio_url : undefined
-  if (cachedUrl) {
-    // Cập nhật last_accessed_at (bắn rồi quên — CHỈ để thống kê/theo dõi dung lượng, KHÔNG
-    // dùng để tự động xoá — chính sách chốt 2026-08-06: cache không hết hạn theo mức dùng,
-    // chỉ xoá orphan qua --clean-orphans, xem docs/migration-thoat-ly-supabase.md mục 3.3).
-    // Không chặn response.
-    void pool
-      .query(TOUCH_TTS_CACHE_SQL, [textHash])
-      .catch((err: unknown) => console.warn('[tts] cập nhật last_accessed_at lỗi:', err))
-    recordTtsCacheEvent(pool, { lang, voice, hit: true })
-    // iv của CHÍNH bản ghi này (null với bản ghi trước migration 0038 → rơi về iv suy từ hash).
-    const { key_b64, iv_b64 } = await getClientKeyMaterial(textHash, cachedRows[0]?.iv)
-    return jsonResponse(
-      {
-        audio_url: cachedUrl,
-        key_b64,
-        iv_b64,
-        cached: true,
-        // Giọng THẬT SỰ đã dùng (đã qua clampVoiceToPlan + hạ Studio cho tiếng Việt) — client
-        // PHẢI dựa vào đây, không phải giọng nó gửi lên: khác nhau ở chỗ Gemini trả WAV còn
-        // các provider khác trả mp3, đoán sai là gắn sai mimeType cho Blob (iOS/Safari không
-        // phát được). Xem blobMimeTypeForVoice() trong apps/dhcb/src/lib/tts.ts.
-        voice,
-        // null với audio cũ (cache trước migration 0028) hoặc giọng không có timestamp —
-        // client tự ước lượng như trước, không phải lỗi.
-        viseme_timeline: cachedRows[0]?.viseme_timeline ?? null,
-      },
-      200,
-      allHeaders,
-    )
-  }
-
-  // ── BƯỚC 1.5: Giành quyền sinh audio cho hash này (chống race condition) ────────────────
-  // Request khác đang/đã sinh xong audio cho CÙNG câu này → trả luôn kết quả cache, không
-  // gọi Google TTS lần nữa.
-  const claim = await claimTtsGeneration(pool, textHash)
+  const textHash = ephemeral
+    ? await hashText(crypto.randomUUID())
+    : await hashText(
+        waveNet
+          ? JSON.stringify(['companion-wavenet-v1', waveNet, lang, text])
+          : text + hashLangPart + voice + VOICE_VERSION,
+      )
+  const claim = ephemeral
+    ? { role: 'temporary' as const }
+    : await claimTtsGeneration(pool, textHash)
+  if (claim.role === 'busy')
+    return jsonResponse({ error: 'Giọng đọc đang được tạo, vui lòng thử lại.' }, 503, allHeaders)
   if (claim.role === 'cached') {
     void pool
       .query(TOUCH_TTS_CACHE_SQL, [textHash])
@@ -504,6 +474,22 @@ export default async function handler(req: Request): Promise<Response> {
     // encryptAudio() cho mỗi hash — không còn 2 request đồng thời mã hoá 2 audio bytes khác
     // nhau bằng cùng 1 (khoá, iv) suy ra từ hash.
     const { cipher: encryptedData, iv_b64: storedIvB64 } = await encryptAudio(audioData, textHash)
+    if (ephemeral) {
+      // Dùng cùng cổng tính lượt và mã hoá. Trả thẳng, không ghi audio, văn bản hoặc hash vào kho cache.
+      const material = await getClientKeyMaterial(textHash, storedIvB64)
+      recordTtsCacheEvent(pool, { lang, voice, hit: false })
+      return jsonResponse(
+        {
+          cipher_b64: Buffer.from(encryptedData).toString('base64'),
+          ...material,
+          cached: false,
+          voice,
+          viseme_timeline: visemeTimeline,
+        },
+        200,
+        { ...allHeaders, 'Cache-Control': 'private, no-store' },
+      )
+    }
     // Giọng Gemini trả WAV thật (không phải mp3 như các provider khác — xem geminiTts.ts),
     // đặt đúng đuôi file cho dễ debug; nội dung đã bị mã hoá nên đuôi file không ảnh hưởng
     // việc phát (client tự khai mimeType đúng khi tạo Blob, xem blobMimeTypeForVoice() phía
@@ -574,9 +560,7 @@ export default async function handler(req: Request): Promise<Response> {
         await refundGuestTrial(actor.guestKey, clientIp).catch(() => {})
       }
     }
-    await pool
-      .query('delete from public.tts_cache_pending where hash = $1', [textHash])
-      .catch((err: unknown) => console.warn('[tts] xoá khoá tts_cache_pending lỗi:', err))
+    if (claim.role === 'leader') await releaseClaim(pool, textHash, claim.stamp)
   }
 }
 

@@ -45,7 +45,7 @@ npm run build
 npm run size
 ```
 
-Báo cáo phân tích trực quan được sinh tự động tại `dist/stats.html` (`rollup-plugin-visualizer`).
+Dùng `ANALYZE_BUNDLE=1 npm run build` để sinh báo cáo tại `node_modules/.cache/dhcb/stats.html`. Khi cần ánh xạ lỗi cục bộ, dùng `BUILD_SOURCEMAPS=1 npm run build`. Không phát hành bản có source map.
 
 ---
 

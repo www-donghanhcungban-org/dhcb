@@ -98,6 +98,15 @@ export default async function handler(req: Request): Promise<Response> {
     return jsonResponse({ error: gate.message }, 429, headers)
   }
 
+  // Một lần trừ có thể đi qua cả nhánh dự phòng lẫn nhánh lỗi khi mã hoá
+  // JSON hoặc gửi SSE. Đặt cờ trước khi gọi để hai nhánh dùng chung một lần hoàn.
+  let refundRequested = false
+  const refundOnce = () => {
+    if (refundRequested) return
+    refundRequested = true
+    void refundUsage(auth.userId, 'chat', gate.day).catch(() => {})
+  }
+
   try {
     const pool = getPgPool()
     const person = await getOrCreatePerson(pool, auth.userId)
@@ -122,14 +131,6 @@ export default async function handler(req: Request): Promise<Response> {
       const stream = new ReadableStream({
         async start(controller) {
           const encoder = new TextEncoder()
-          // Hoàn lượt TỐI ĐA một lần: nhánh câu mẫu dự phòng và nhánh lỗi đều hoàn, mà nhánh lỗi
-          // vẫn có thể chạy SAU khi đã hoàn (vd `enqueue` ném vì client đã đóng kết nối).
-          let refunded = false
-          const refundOnce = () => {
-            if (refunded) return
-            refunded = true
-            refundUsage(auth.userId, 'chat', gate.day).catch(() => {})
-          }
           try {
             for await (const event of streamCompanionTurn(pool, turnInput, toolkit)) {
               // Không AI nào trả lời được (câu mẫu dự phòng) → hoàn lượt như khi lỗi. Lượt
@@ -142,7 +143,7 @@ export default async function handler(req: Request): Promise<Response> {
               }
               // Metadata công khai chỉ chứa số liệu, không gửi raw context qua SSE.
               const data =
-                event.type === 'meta'
+                event.type === 'meta' || event.type === 'done'
                   ? { ...event.data, contextPackage: { ...event.data.contextPackage, items: [] } }
                   : event.data
               const sseChunk = `event: ${event.type}\ndata: ${JSON.stringify(data)}\n\n`
@@ -190,7 +191,7 @@ export default async function handler(req: Request): Promise<Response> {
     // (audit 2026-10-10, E1). Lượt vẫn trả 200 vì hành động đề xuất/đã chạy là kết quả thật.
     // Lượt khủng hoảng `imminent` (câu cố định, không gọi AI sinh lời) → cũng hoàn.
     if (response.isFallback || response.safety?.level === 'imminent') {
-      refundUsage(auth.userId, 'chat', gate.day).catch(() => {})
+      refundOnce()
     }
 
     return jsonResponse(
@@ -200,7 +201,7 @@ export default async function handler(req: Request): Promise<Response> {
     )
   } catch (err: unknown) {
     // Lỗi trước khi có phản hồi AI → trả lại lượt (cùng quy ước /api/agent)
-    refundUsage(auth.userId, 'chat', gate.day).catch(() => {})
+    refundOnce()
     if (isAppError(err)) {
       return jsonResponse(toErrorBody(err), err.status, headers)
     }

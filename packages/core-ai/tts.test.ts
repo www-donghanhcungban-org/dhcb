@@ -226,7 +226,8 @@ describe('handler /api/tts — trả về giọng THẬT SỰ đã dùng', () =>
       makePool(async (sql) => {
         if (sql.includes('select audio_url, viseme_timeline, iv from public.tts_cache where'))
           return { rows: [] }
-        if (sql.startsWith('insert into public.tts_cache_pending')) return { rows: [{ hash: 'h' }] }
+        if (sql.startsWith('insert into public.tts_cache_pending'))
+          return { rows: [{ stamp: '2026-12-15 00:00:00.123456+00' }] }
         return { rows: [] }
       }) as never,
     )
@@ -242,11 +243,57 @@ describe('handler /api/tts — cache MISS, leader sinh audio (Google Chirp3-HD)'
     return async (sql) => {
       if (sql.includes('select audio_url, viseme_timeline, iv from public.tts_cache where'))
         return { rows: [] } // chưa có cache
-      if (sql.startsWith('insert into public.tts_cache_pending')) return { rows: [{ hash: 'h' }] } // giành được quyền leader
+      if (sql.startsWith('insert into public.tts_cache_pending'))
+        return { rows: [{ stamp: '2026-12-15 00:00:00.123456+00' }] } // giành được quyền leader
       return { rows: [] }
     }
   }
 
+  it('lượt khác ghi xong ngay trước khi lấy khoá thì đọc lại, không trừ thêm lượt', async () => {
+    let acquired = false
+    const pool = makePool(async (sql) => {
+      if (sql.startsWith('insert into public.tts_cache_pending')) {
+        acquired = true
+        return { rows: [{ stamp: '2026-12-15 00:00:00.123456+00' }] }
+      }
+      return {
+        rows:
+          acquired && sql.startsWith('select audio_url')
+            ? [{ audio_url: 'https://cdn.test/ready.mp3' }]
+            : [],
+      }
+    })
+    mockedGetPool.mockReturnValue(pool as never)
+    const response = await handler(makeRequest())
+    expect(await response.json()).toMatchObject({ cached: true })
+    expect(pool.query).toHaveBeenCalledWith(
+      'delete from public.tts_cache_pending where hash = $1 and created_at = $2',
+      [expect.any(String), '2026-12-15 00:00:00.123456+00'],
+    )
+    expect(mockedGenGoogle).not.toHaveBeenCalled()
+    expect(checkAndConsumeUsage).not.toHaveBeenCalled()
+  })
+  it('phiên tạm giữ kiểm tra lượt, không ghi tệp, khoá hay cache', async () => {
+    const pool = makePool(poolLeaderFlow())
+    mockedGetPool.mockReturnValue(pool as never)
+    const response = await handler(
+      makeRequest({ text: 'Xin chào', lang: 'vi-VN', voice: 'Kore', ephemeral: true }),
+    )
+    expect(response.headers.get('Cache-Control')).toContain('no-store')
+    expect(await response.json()).toMatchObject({
+      cached: false,
+      cipher_b64: expect.any(String),
+      iv_b64: expect.any(String),
+    })
+    expect(mockedGenGoogle).toHaveBeenCalledOnce()
+    expect(checkAndConsumeUsage).toHaveBeenCalledOnce()
+    expect(mockedSaveAudio).not.toHaveBeenCalled()
+    expect(
+      pool.query.mock.calls.filter(
+        ([sql]) => sql.includes('public.tts_cache') && !sql.includes('public.tts_cache_stats'),
+      ),
+    ).toEqual([])
+  })
   it('sinh audio mới bằng Google, lưu file + DB, trả cached:false', async () => {
     mockedGetPool.mockReturnValue(makePool(poolLeaderFlow()) as never)
     const res = await handler(makeRequest())
@@ -297,7 +344,8 @@ describe('handler /api/tts — cache MISS, leader sinh audio (Google Chirp3-HD)'
       makePool(async (sql) => {
         if (sql.includes('select audio_url, viseme_timeline, iv from public.tts_cache where'))
           return { rows: [] }
-        if (sql.startsWith('insert into public.tts_cache_pending')) return { rows: [{ hash: 'h' }] }
+        if (sql.startsWith('insert into public.tts_cache_pending'))
+          return { rows: [{ stamp: '2026-12-15 00:00:00.123456+00' }] }
         if (sql.startsWith('insert into public.tts_cache')) throw new Error('db down')
         return { rows: [] }
       }) as never,
@@ -317,9 +365,11 @@ describe('handler /api/tts — khoá claim cũ (leader trước crash) tự dọ
         if (sql.startsWith('insert into public.tts_cache_pending')) {
           insertCount += 1
           // Lần đầu thua claim (khoá cũ còn đó), lần 2 (sau khi dọn) thắng claim.
-          return insertCount === 1 ? { rows: [] } : { rows: [{ hash: 'h' }] }
+          return insertCount === 1
+            ? { rows: [] }
+            : { rows: [{ stamp: '2026-12-15 00:00:00.123456+00' }] }
         }
-        if (sql.startsWith('select created_at from public.tts_cache_pending'))
+        if (sql.startsWith('select created_at::text as created_at from public.tts_cache_pending'))
           return { rows: [{ created_at: new Date(Date.now() - 40_000).toISOString() }] } // > 30s, đã hết hạn
         if (sql.startsWith('delete from public.tts_cache_pending')) return { rows: [] }
         return { rows: [] }
@@ -333,6 +383,21 @@ describe('handler /api/tts — khoá claim cũ (leader trước crash) tự dọ
 })
 
 describe('handler /api/tts — follower nhận kết quả cache từ leader (claim thua)', () => {
+  it('hết thời gian chờ không chiếm quyền, trừ lượt hay gỡ khoá của bên khác', async () => {
+    const pool = makePool(async (sql) => {
+      if (sql.startsWith('select created_at')) {
+        const now = Date.now()
+        vi.spyOn(Date, 'now').mockReturnValue(now + 21000)
+        return { rows: [{ created_at: new Date(now).toISOString() }] }
+      }
+      return { rows: [] }
+    })
+    mockedGetPool.mockReturnValue(pool as never)
+    expect((await handler(makeRequest())).status).toBe(503)
+    expect(mockedGenGoogle).not.toHaveBeenCalled()
+    expect(checkAndConsumeUsage).not.toHaveBeenCalled()
+    expect(pool.query.mock.calls.some(([sql]) => sql.startsWith('delete'))).toBe(false)
+  })
   it('claim thua nhưng leader đã sinh xong → trả luôn kết quả cache, không gọi Google', async () => {
     // Đếm số lần gọi câu SELECT tts_cache: lần 1 = kiểm tra cache ban đầu (chưa có),
     // lần 2 = kiểm tra lại BÊN TRONG claimTtsGeneration sau khi thua claim (đã có, do leader
@@ -348,7 +413,7 @@ describe('handler /api/tts — follower nhận kết quả cache từ leader (cl
           return { rows: [{ audio_url: 'https://cdn.test/leader.mp3', viseme_timeline: null }] }
         }
         if (sql.startsWith('insert into public.tts_cache_pending')) return { rows: [] } // thua claim
-        if (sql.startsWith('select created_at from public.tts_cache_pending'))
+        if (sql.startsWith('select created_at::text as created_at from public.tts_cache_pending'))
           return { rows: [{ created_at: new Date().toISOString() }] } // khoá còn mới (không stale)
         return { rows: [] }
       }) as never,
@@ -367,7 +432,8 @@ describe('handler /api/tts — giọng ElevenLabs (VIP) và Studio', () => {
     return async (sql) => {
       if (sql.includes('select audio_url, viseme_timeline, iv from public.tts_cache where'))
         return { rows: [] }
-      if (sql.startsWith('insert into public.tts_cache_pending')) return { rows: [{ hash: 'h' }] }
+      if (sql.startsWith('insert into public.tts_cache_pending'))
+        return { rows: [{ stamp: '2026-12-15 00:00:00.123456+00' }] }
       return { rows: [] }
     }
   }
@@ -433,7 +499,9 @@ describe('TTS — ngân sách AI chung cho cache MISS', () => {
   beforeEach(() => {
     mockedGetPool.mockReturnValue(
       makePool(async (sql) => ({
-        rows: sql.startsWith('insert into public.tts_cache_pending') ? [{ hash: 'h' }] : [],
+        rows: sql.startsWith('insert into public.tts_cache_pending')
+          ? [{ stamp: '2026-12-15 00:00:00.123456+00' }]
+          : [],
       })) as never,
     )
   })
@@ -453,7 +521,7 @@ describe('TTS — ngân sách AI chung cho cache MISS', () => {
       expect(mockedGenGoogle).not.toHaveBeenCalled()
       expect(refundUsage).not.toHaveBeenCalled()
       expect(mockedGetPool().query).toHaveBeenCalledWith(
-        'delete from public.tts_cache_pending where hash = $1',
+        'delete from public.tts_cache_pending where hash = $1 and created_at = $2',
         expect.any(Array),
       )
     },

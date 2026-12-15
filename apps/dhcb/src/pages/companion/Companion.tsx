@@ -805,6 +805,7 @@ function CompanionSession() {
                             : ('female' as const),
                       }
                     : {}),
+                  ...(ephemeral ? { ephemeral: true } : {}),
                   turn: voiceOwner.metrics,
                   segment: 'speech',
                 }).then(finishSpeech, () => {

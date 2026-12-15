@@ -137,6 +137,18 @@ describe('resolveIntentAndDomain', () => {
     expect(res.domain).toBe('profile')
   })
 
+  it('lời nhờ ghi nhớ có cụm tôi là không bị chuyển thành sửa hồ sơ', () => {
+    const message = 'Nhớ giúp tôi là tôi mệt'
+    expect(resolveIntentAndDomain(message)).toEqual({ intent: 'create_memory', domain: 'personal' })
+    expect(resolveIntentAndDomain(message, 'general_conversation', 'work')).toEqual({
+      intent: 'general_conversation',
+      domain: 'work',
+    })
+    expect(resolveIntentAndDomain('Tôi là học sinh')).toEqual({
+      intent: 'update_profile_fact',
+      domain: 'profile',
+    })
+  })
   it('detects memory creation intent', () => {
     const res = resolveIntentAndDomain('Ghi nhớ giúp tôi cuộc họp ngày mai')
     expect(res.intent).toBe('create_memory')

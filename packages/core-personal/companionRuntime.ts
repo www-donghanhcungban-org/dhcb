@@ -311,6 +311,12 @@ export function resolveIntentAndDomain(
     }
   }
 
+  // “Nhớ giúp tôi là…” chứa “tôi là” nhưng yêu cầu ghi nhớ, không sửa hồ sơ.
+  // Chỉ ưu tiên lời nhờ trực tiếp, tránh đảo thứ tự mọi từ khoá như “note”.
+  if (/^(?:hãy\s+)?(?:ghi\s+)?nhớ\s+giúp\s+(?:tôi|mình)(?:[\s,:.!?]|$)/u.test(msg)) {
+    return { intent: explicitIntent ?? 'create_memory', domain: explicitDomain ?? 'personal' }
+  }
+
   // Profile / Fact update patterns
   if (
     msg.includes('tôi thích') ||

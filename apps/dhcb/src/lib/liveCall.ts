@@ -90,7 +90,7 @@ export function openLiveCall(events: LiveEvents) {
     ])
     if (closed || !stream) return
     const source = stream
-    const root = '/voice-vad/0.0.31-1.22.0/'
+    const root = '/assets/voice-vad/0.0.31-1.22.0/'
     const vad = await MicVAD.new({
       model: 'v5',
       baseAssetPath: root,

@@ -264,6 +264,39 @@ describe('ensureAudioBuffer / ensureAudioWithTimeline — đường gọi /api/t
     vi.restoreAllMocks()
   })
 
+  it('phiên tạm không chạm IndexedDB hoặc tải thêm URL âm thanh', async () => {
+    const { getAudioEntry, setAudioBuffer } = await import('./audioCache')
+    const { createVoiceObserver } = await import('./voiceMetrics')
+    const { ensureAudioWithTimeline } = await import('./tts')
+    vi.mocked(getAudioEntry).mockClear()
+    vi.mocked(setAudioBuffer).mockClear()
+    const request = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(async () =>
+      Response.json({ cipher_b64: 'YWJj', key_b64: 'YWJj', iv_b64: 'YWJj' }),
+    )
+    vi.stubGlobal('fetch', request)
+    const observer = createVoiceObserver()
+    const turn = observer.startTurn({
+      mode: 'companion',
+      direction: 'vi_only',
+      input: 'microphone',
+    })
+    const audio = await ensureAudioWithTimeline('Riêng tư', 'vi-VN', 'Kore', {
+      turn,
+      segment: 'speech',
+      playback: turn.playback({ kind: 'html_audio', segment: 'speech' }),
+      ephemeral: true,
+      waveNet: 'male',
+    })
+    expect(request).toHaveBeenCalledOnce()
+    expect(JSON.parse(String(request.mock.calls[0][1].body))).toMatchObject({
+      ephemeral: true,
+      waveNet: 'male',
+    })
+    expect(audio.buffer.byteLength).toBe(4)
+    expect(getAudioEntry).not.toHaveBeenCalled()
+    expect(setAudioBuffer).not.toHaveBeenCalled()
+    observer.dispose()
+  })
   it('gọi /api/tts, giải mã audio, lưu vào cache → trả buffer', async () => {
     vi.stubGlobal(
       'fetch',

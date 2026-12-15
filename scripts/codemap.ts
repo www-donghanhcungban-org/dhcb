@@ -10,8 +10,8 @@
 //
 // Cách dùng:
 //   npm run codemap                              # quét lại, ghi .codemap/graph.json
-//   npm run codemap -- impact api/_lib/usage.ts  # file nào bị ảnh hưởng nếu sửa file này
-//   npm run codemap -- callers api/_lib/usage.ts#checkUsage
+//   npm run codemap -- impact packages/core-billing/usage.ts  # file nào bị ảnh hưởng nếu sửa file này
+//   npm run codemap -- callers packages/core-billing/usage.ts#checkUsage
 //   npm run codemap -- hotspots                  # file bị import nhiều nhất (sửa = rủi ro cao)
 //   npm run codemap -- cycles                    # chu trình import
 //   npm run codemap -- orphans                   # file không ai import (KIỂM TRA TAY trước khi xoá)
@@ -19,7 +19,19 @@
 // Lệnh tra cứu tự quét lại nếu CHƯA CÓ .codemap/graph.json, hoặc nếu bản đồ đã CŨ hơn mã nguồn
 // (audit 2026-09-05, F2 — trước đây bản đồ cũ vẫn được dùng im lặng).
 
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import {
+  closeSync,
+  fstatSync,
+  openSync,
+  renameSync,
+  unlinkSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs'
 import path from 'node:path'
 
 import {
@@ -52,16 +64,39 @@ function listScriptEntryPoints(): string[] {
     .map((name) => `scripts/${name}`)
 }
 
-const ENTRY_POINTS = ['apps/server/src/server.ts', ...listScriptEntryPoints()]
+const ENTRY_POINTS = [
+  'apps/server/src/server.ts',
+  'apps/dhcb/src/main.tsx',
+  'apps/dhcb/src/runner/main.ts',
+  'apps/hub/src/main.tsx',
+  ...listScriptEntryPoints(),
+]
 
 /** Dựng lại đồ thị từ mã nguồn thật của repo này. */
-function buildGraph(): CodeGraph {
-  return scanGraph({ rootDir: REPO_ROOT, scanRoots: SCAN_ROOTS, entryPoints: ENTRY_POINTS })
+function buildGraph(importsOnly = false): CodeGraph {
+  return scanGraph({
+    rootDir: REPO_ROOT,
+    scanRoots: SCAN_ROOTS,
+    entryPoints: ENTRY_POINTS,
+    importsOnly,
+  })
 }
 
-function saveGraph(graph: CodeGraph): void {
+function saveGraph(graph: CodeGraph, output = OUTPUT_FILE): void {
   mkdirSync(path.dirname(OUTPUT_FILE), { recursive: true })
-  writeFileSync(OUTPUT_FILE, JSON.stringify(graph), 'utf8')
+  const temp = output + '.' + process.pid + '.tmp'
+  const fd = openSync(temp, 'wx')
+  try {
+    try {
+      writeFileSync(fd, JSON.stringify(graph), 'utf8')
+    } finally {
+      closeSync(fd)
+    }
+    renameSync(temp, output)
+  } catch (error) {
+    unlinkSync(temp)
+    throw error
+  }
 }
 
 /** Thời điểm sửa gần nhất trong toàn bộ mã nguồn được quét (ms). */
@@ -86,20 +121,29 @@ function newestSourceMtimeMs(): number {
  * Quét lại tốn ~12 giây — rẻ hơn nhiều so với việc trả lời "sửa file này không ảnh hưởng ai"
  * dựa trên bản đồ của tuần trước (audit 2026-09-05, F2).
  */
-function loadGraph(): CodeGraph {
-  if (!existsSync(OUTPUT_FILE)) {
-    console.log('Chưa có bản đồ — đang quét lần đầu...')
-    const graph = buildGraph()
-    saveGraph(graph)
-    return graph
+function loadGraph(importsOnly: boolean): CodeGraph {
+  // Đồ thị nhẹ không được ghi đè bản đầy đủ mà callers sử dụng.
+  const fast = path.join(REPO_ROOT, '.codemap', 'imports.json')
+  const newest = newestSourceMtimeMs()
+  for (const file of importsOnly ? [fast, OUTPUT_FILE] : [OUTPUT_FILE]) {
+    let fd: number
+    try {
+      fd = openSync(file, 'r')
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') continue
+      throw error
+    }
+    try {
+      if (isGraphStale(fstatSync(fd).mtimeMs, newest)) continue
+      const graph = JSON.parse(readFileSync(fd, 'utf8')) as CodeGraph
+      if (graph.files.every((name) => existsSync(path.join(REPO_ROOT, name)))) return graph
+    } finally {
+      closeSync(fd)
+    }
   }
-  if (isGraphStale(statSync(OUTPUT_FILE).mtimeMs, newestSourceMtimeMs())) {
-    console.log('Bản đồ đã cũ hơn mã nguồn — đang quét lại...')
-    const graph = buildGraph()
-    saveGraph(graph)
-    return graph
-  }
-  return JSON.parse(readFileSync(OUTPUT_FILE, 'utf8')) as CodeGraph
+  const graph = buildGraph(importsOnly)
+  saveGraph(graph, importsOnly ? fast : OUTPUT_FILE)
+  return graph
 }
 
 function printUsage(): void {
@@ -147,13 +191,15 @@ function main(): void {
     return
   }
 
-  const graph = loadGraph()
+  const graph = loadGraph(command !== 'callers')
 
   switch (command) {
     case 'impact': {
       const target = args[1]
       if (!target) {
-        console.error('Thiếu đường dẫn file. Ví dụ: npm run codemap -- impact api/_lib/usage.ts')
+        console.error(
+          'Thiếu đường dẫn file. Ví dụ: npm run codemap -- impact packages/core-billing/usage.ts',
+        )
         process.exit(1)
       }
       if (!graph.files.includes(target)) {
@@ -173,7 +219,7 @@ function main(): void {
     case 'callers': {
       const target = args[1]
       if (!target?.includes('#')) {
-        console.error('Cần dạng <file>#<tênHàm>. Ví dụ: api/_lib/usage.ts#checkUsage')
+        console.error('Cần dạng <file>#<tênHàm>. Ví dụ: packages/core-billing/usage.ts#checkUsage')
         process.exit(1)
       }
       const callers = findCallers(graph, target, readDepthFlag(args, 1))
@@ -206,9 +252,11 @@ function main(): void {
     }
 
     case 'orphans': {
-      const orphans = findOrphanFiles(graph, ENTRY_POINTS)
+      const orphans = findOrphanFiles(graph, ENTRY_POINTS).filter(
+        (file) => !file.match(/\.(test|spec)\.tsx?$/),
+      )
       console.log(
-        `${orphans.length} file không ai import. LƯU Ý: test, script chạy tay, trang route ` +
+        `${orphans.length} file không ai import. LƯU Ý: script chạy tay, trang route ` +
           'vốn dĩ không ai import — KIỂM TRA TAY trước khi xoá bất cứ thứ gì.',
       )
       for (const file of orphans) console.log(`  ${file}`)

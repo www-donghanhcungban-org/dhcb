@@ -36,6 +36,7 @@ export { unlockAudio } from './sharedAudio'
 
 type Lang = 'en-US' | 'vi-VN'
 export interface SpeechObservation {
+  readonly ephemeral?: boolean
   readonly waveNet?: 'male' | 'female'
   readonly turn: TurnHandle
   readonly segment: 'speech' | 'feedback' | 'replay'
@@ -311,13 +312,7 @@ function base64ToBytes(b64: string): Uint8Array {
   return bytes
 }
 
-// Tải + giải mã audio → trả ArrayBuffer (lưu được vào IndexedDB, không chiếm RAM liên tục)
-async function decryptToBuffer(
-  audioUrl: string,
-  keyB64: string,
-  ivB64: string,
-  metrics?: TurnHandle,
-): Promise<ArrayBuffer> {
+async function downloadCipher(audioUrl: string, metrics?: TurnHandle) {
   const request = metrics?.request('audio_download')
   let cipherRes: Response
   try {
@@ -338,7 +333,22 @@ async function decryptToBuffer(
   }
   request?.end('ok')
 
+  return cipherBuffer
+}
+
+// Tải + giải mã audio → trả ArrayBuffer (lưu được vào IndexedDB, không chiếm RAM liên tục)
+async function decryptToBuffer(
+  audioUrl: string,
+  keyB64: string,
+  ivB64: string,
+  metrics?: TurnHandle,
+  inline?: string,
+): Promise<ArrayBuffer> {
+  const cipherBuffer = inline
+    ? base64ToBytes(inline).slice().buffer
+    : await downloadCipher(audioUrl, metrics)
   const keyBytes = base64ToBytes(keyB64)
+
   const ivBytes = base64ToBytes(ivB64)
   // Ép kiểu BufferSource: @types/node làm Uint8Array generic theo ArrayBufferLike, lệch với
   // kiểu BufferSource của lib DOM — chỉ là vấn đề kiểu TypeScript, không ảnh hưởng runtime.
@@ -441,7 +451,8 @@ export async function ensureAudioWithTimeline(
 
   // Kiểm tra IndexedDB trước — nếu đã có thì khỏi gọi server. Entry cũ (lưu trước khi
   // /api/tts trả `voice`) không có giọng thật → dùng tạm giọng yêu cầu, đúng như hành vi cũ.
-  const cached = await getAudioEntry(cacheKey)
+  const temporary = observation?.ephemeral
+  const cached = temporary ? null : await getAudioEntry(cacheKey)
   if (cached) {
     observation?.playback.cache('local_hit')
     return {
@@ -452,7 +463,7 @@ export async function ensureAudioWithTimeline(
   }
 
   // Đang có yêu cầu tải cùng câu này (vd: bộ nạp-trước) → dùng chung, không tải lại
-  const running = inflight.get(cacheKey)
+  const running = temporary ? null : inflight.get(cacheKey)
   if (running) {
     observation?.playback.cache('shared_inflight')
     return running
@@ -473,7 +484,13 @@ export async function ensureAudioWithTimeline(
             'Content-Type': 'application/json',
             ...auth,
           },
-          body: JSON.stringify({ text, lang, voice, ...(waveNet ? { waveNet } : {}) }),
+          body: JSON.stringify({
+            text,
+            lang,
+            voice,
+            ...(temporary ? { ephemeral: true } : {}),
+            ...(waveNet ? { waveNet } : {}),
+          }),
         })
       } catch (error) {
         request?.end('error', 'network')
@@ -508,12 +525,14 @@ export async function ensureAudioWithTimeline(
     }
     request?.end('ok')
     const {
+      cipher_b64,
       audio_url,
       key_b64,
       iv_b64,
       viseme_timeline = null,
       voice: serverVoice,
     } = data as {
+      cipher_b64?: string
       audio_url: string
       key_b64: string
       iv_b64: string
@@ -525,12 +544,20 @@ export async function ensureAudioWithTimeline(
     // Chirp3-HD (mp3) thay cho giọng Gemini (WAV) mà client yêu cầu. Bám theo giọng server
     // trả về, nếu không sẽ gắn nhầm mimeType cho Blob và iOS/Safari không phát được.
     const actualVoice = serverVoice && isKnownVoiceId(serverVoice) ? serverVoice : voice
-    const buffer = await decryptToBuffer(audio_url, key_b64, iv_b64, observation?.turn)
+    if (temporary && !cipher_b64) throw new Error('Thiếu âm thanh phiên tạm')
+    const buffer = await decryptToBuffer(
+      audio_url,
+      key_b64,
+      iv_b64,
+      observation?.turn,
+      temporary ? cipher_b64 : undefined,
+    )
     // Lưu vào IndexedDB để lần sau (kể cả mở lại app) dùng ngay không cần fetch
-    void setAudioBuffer(cacheKey, buffer, viseme_timeline, actualVoice)
+    if (!temporary) void setAudioBuffer(cacheKey, buffer, viseme_timeline, actualVoice)
     return { buffer, timeline: viseme_timeline, voice: actualVoice }
   })()
 
+  if (temporary) return job
   inflight.set(cacheKey, job)
   try {
     return await job
