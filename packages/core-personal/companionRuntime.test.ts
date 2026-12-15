@@ -688,6 +688,54 @@ describe('synthesizeCompanionReply with shared AI models', () => {
     delete process.env.GROQ_API_KEY
   })
 
+  it('chỉ rút bản gửi nhà cung cấp, bỏ qua rút gọn khi có cảnh báo an toàn', async () => {
+    process.env.GROQ_API_KEY = 'test-groq-key'
+    const call = chatProvidersMock.callGroqChatWithKeyPool
+    const ok = { kind: 'success', text: 'Đã hiểu', latencyMs: 1 }
+    call.mockResolvedValueOnce(ok).mockResolvedValueOnce(ok)
+    const question = 'Tập phát âm tiếng Anh mỗi ngày'
+    const answer =
+      'Bắt đầu chậm. ' +
+      'Chuẩn bị vở ghi và chọn nơi yên tĩnh để học. '.repeat(12) +
+      'Luyện phát âm từ cuối câu. Dừng khi thấy mệt.'
+    const base = sampleContext.items[0]!
+    const context = {
+      ...sampleContext,
+      items: [
+        { ...base, sourceType: 'current_request' as const, content: question },
+        ...Array.from({ length: 5 }, () => [
+          {
+            ...base,
+            sourceType: 'recent_episodic_context' as const,
+            provenance: 'companion_message:user:learning',
+            content: 'Bắt đầu từ đâu?',
+          },
+          {
+            ...base,
+            sourceType: 'recent_episodic_context' as const,
+            provenance: 'companion_message:companion:learning',
+            content: answer,
+          },
+        ]).flat(),
+      ],
+    }
+    try {
+      await synthesizeCompanionReply(question, 'general_conversation', 'learning', [], context)
+      await synthesizeCompanionReply(question, 'general_conversation', 'learning', [], context, {
+        safety: { level: 'concern', category: 'other', source: 'keyword' },
+      })
+      expect(call).toHaveBeenCalledTimes(2)
+      const first = call.mock.calls[0]![2] as { content: string }[]
+      const safe = call.mock.calls[1]![2] as { content: string }[]
+      expect(first[1]?.content).toContain('[…]')
+      expect(first.at(-1)?.content).toBe(question)
+      expect(safe[1]?.content).toBe(answer)
+      expect(context.items[2]?.content).toBe(answer)
+    } finally {
+      delete process.env.GROQ_API_KEY
+    }
+  })
+
   it('nguồn không phải transcript không được trở thành assistant message dù giả provenance', async () => {
     process.env.GROQ_API_KEY = 'test-groq-key'
     chatProvidersMock.callGroqChatWithKeyPool.mockResolvedValueOnce({
