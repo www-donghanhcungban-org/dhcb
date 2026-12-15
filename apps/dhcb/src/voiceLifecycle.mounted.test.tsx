@@ -19,6 +19,7 @@ import {
 
 Reflect.set(globalThis, 'IS_REACT_ACT_ENVIRONMENT', true)
 const boundary = vi.hoisted(() => ({
+  open: vi.fn<(events: import('./lib/liveCall').LiveEvents) => () => void>(),
   user: { id: 'voice-user-1', name: 'Fixture learner', plan: 'free' },
   speak: vi.fn(async () => 1),
   speakBilingual: vi.fn(async () => 1),
@@ -31,6 +32,8 @@ const boundary = vi.hoisted(() => ({
     ) => Promise<CompanionResponse>
   >(),
 }))
+vi.mock('./lib/liveCall', () => ({ openLiveCall: boundary.open }))
+vi.mock('./lib/sharedAudio', () => ({ unlockAudio: vi.fn() }))
 vi.mock('./components/Layout', () => ({ default: () => null }))
 vi.mock('./components/MeshTelemetry/RealtimeTelemetryBar', () => ({ default: () => null }))
 vi.mock('./components/EvaluationResultView', () => ({ default: () => null }))
@@ -39,6 +42,8 @@ vi.mock('./components/CompanionStudios/StudioDialogue', () => ({
   default: ({ voice }: Pick<StudioDialogueProps, 'voice'>) => (
     <div>
       <output data-testid="companion-voice-state">{voice?.state}</output>
+      <button onClick={voice?.startLive}>LIVE</button>
+      <button onClick={voice?.stopLive}>END</button>
       <button onClick={voice?.start}>COMPANION-START</button>
       <button onClick={voice?.stop}>COMPANION-STOP</button>
       <button onClick={voice?.cancel}>COMPANION-CANCEL</button>
@@ -241,6 +246,48 @@ afterEach(async () => {
 })
 
 describe('Companion mount + actual server STT', () => {
+  it('đàm thoại tự gửi một lần, ngắt đọc và bỏ kết quả STT khi gác máy', async () => {
+    const close = vi.fn()
+    boundary.open.mockReturnValue(close)
+    boundary.speak.mockImplementationOnce(() => new Promise<number>(() => {}))
+    await renderPage('companion')
+    await click('LIVE')
+    const events = boundary.open.mock.calls.at(-1)![0]
+    await act(async () => {
+      events.ready()
+      expect(events.begin()).toBe(true)
+      events.utterance(new ArrayBuffer(1200))
+      expect(events.begin()).toBe(false)
+    })
+    await drain()
+    expect(JSON.parse(String(fixture.sttRequests[0].init?.body))).toMatchObject({
+      liveVoice: true,
+      mime: 'audio/wav',
+    })
+    fixture.respond('Xin chào')
+    await drain()
+    expect(boundary.send.mock.calls[0][0]).toMatchObject({ liveVoice: true })
+    expect(boundary.speak).toHaveBeenCalledWith(
+      expect.any(String),
+      'vi-VN',
+      undefined,
+      undefined,
+      undefined,
+      expect.objectContaining({ waveNet: expect.stringMatching(/^(female|male)$/) }),
+    )
+    await act(async () => {
+      expect(events.begin()).toBe(true)
+      events.utterance(new ArrayBuffer(1200))
+    })
+    await drain()
+    expect(boundary.stopSpeaking).toHaveBeenCalledWith('user')
+    await click('END')
+    expect(close).toHaveBeenCalledOnce()
+    fixture.respond('Không gửi', 1)
+    await drain()
+    expect(events.begin()).toBe(false)
+    expect(boundary.send).toHaveBeenCalledOnce()
+  })
   it('CONTROL: active recording -> transcript -> one AI and one TTS', async () => {
     await renderPage('companion')
     await click('COMPANION-START')

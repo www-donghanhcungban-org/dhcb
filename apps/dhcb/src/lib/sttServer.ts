@@ -200,6 +200,22 @@ export async function startRecording(
 // còn đang xử lý, nhưng vẫn phải có giới hạn để không treo vô thời hạn khi mất mạng.
 const CLIENT_STT_TIMEOUT_MS = 60_000
 
+// Silero trả PCM 16 kHz, đã đóng WAV. Tái sử dụng cùng endpoint và biên nhận STT.
+export async function transcribeCall(
+  wav: ArrayBuffer,
+  signal: AbortSignal,
+  metrics: TurnHandle,
+  current: () => boolean,
+) {
+  const check = () => {
+    if (signal.aborted || !current()) throw captureAborted()
+  }
+  check()
+  const encoded = await blobToBase64(new Blob([wav], { type: 'audio/wav' }))
+  check()
+  return transcribe(encoded, 'audio/wav', 'vi', check, metrics, true)
+}
+
 // Gửi audio base64 lên /api/stt và nhận lại văn bản.
 async function transcribe(
   audioB64: string,
@@ -207,6 +223,7 @@ async function transcribe(
   lang: 'en' | 'vi',
   beforeFetch: () => void,
   metrics?: TurnHandle,
+  liveVoice = false,
 ): Promise<string> {
   const auth = await getAuthHeader()
   // Không dùng capture signal làm transport signal: sau fetch, accounting cần receipt thật.
@@ -219,7 +236,12 @@ async function transcribe(
     resp = await fetch('/api/stt', {
       method: 'POST',
       headers: { 'content-type': 'application/json', ...auth },
-      body: JSON.stringify({ audio_b64: audioB64, mime, lang }),
+      body: JSON.stringify({
+        audio_b64: audioB64,
+        mime,
+        lang,
+        ...(liveVoice ? { liveVoice: true } : {}),
+      }),
       signal: controller.signal,
     })
   } catch (e) {

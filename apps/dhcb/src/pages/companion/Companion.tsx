@@ -10,7 +10,14 @@ import Layout from '../../components/Layout'
 import RealtimeTelemetryBar from '../../components/MeshTelemetry/RealtimeTelemetryBar'
 import StudioLoadingSkeleton from '../../components/CompanionStudios/StudioLoadingSkeleton'
 import { lazyWithRetry } from '../../lib/lazyWithRetry'
-import { startRecording, isRecordingSupported, type Recorder } from '../../lib/sttServer'
+import { openLiveCall } from '../../lib/liveCall'
+import { unlockAudio } from '../../lib/sharedAudio'
+import {
+  transcribeCall,
+  startRecording,
+  isRecordingSupported,
+  type Recorder,
+} from '../../lib/sttServer'
 import { speak, stopSpeaking } from '../../lib/tts'
 import { useAuth } from '../../context/useAuth'
 import { useToast } from '@core/ToastProvider'
@@ -64,6 +71,7 @@ const StudioProactive = lazyWithRetry(
   () => import('../../components/CompanionStudios/StudioProactive'),
 )
 
+type LiveSession = { close: () => void; speaking: boolean }
 interface CompanionScopeSnapshot {
   readonly userId: string | null
   readonly sessionMarker: string | null
@@ -287,6 +295,8 @@ function CompanionSession() {
   const [voiceState, setVoiceState] = useState<CompanionVoiceState>('idle')
   const [voiceError, setVoiceError] = useState<string | null>(null)
   const [requesting, setRequesting] = useState(false)
+  const liveRef = useRef<LiveSession | null>(null)
+  const [live, setLive] = useState<'off' | 'starting' | 'listening'>('off')
   const voiceSupported = isRecordingSupported()
   const loadingRef = useRef(false)
   const scopeRef = useRef<CompanionScope | null>(null)
@@ -313,11 +323,12 @@ function CompanionSession() {
   const quickGenerationRef = useRef(0)
   const pendingQuickRef = useRef<QuickPromptIntent | null>(null)
   const [quickIntent, setQuickIntent] = useState<QuickPromptIntent | null>(null)
-  const committedSendRef = useRef<((text: string) => Promise<void>) | null>(null)
+  const committedSendRef = useRef<typeof handleSend | null>(null)
   const [observedScope, setObservedScope] = useState(scopeKey)
   // Cùng khuôn điều chỉnh state khi scope đổi như deep link studio phía trên; cleanup chỉ dọn owner.
   if (observedScope !== scopeKey) {
     setObservedScope(scopeKey)
+    setLive('off')
     setRequesting(false)
     setVoiceState('idle')
     setVoiceError(null)
@@ -359,6 +370,9 @@ function CompanionSession() {
     scopeRef.current = scope
     return () => {
       if (scopeRef.current === scope) scopeRef.current = null
+      const call = liveRef.current
+      liveRef.current = null
+      call?.close()
       releaseVoiceOwner('unknown')
       releaseSendOwner()
       stopSpeaking('unknown')
@@ -410,7 +424,7 @@ function CompanionSession() {
   }
 
   const startVoiceRecording = async () => {
-    if (voiceState !== 'idle' || voiceOwnerRef.current) return
+    if (liveRef.current || voiceState !== 'idle' || voiceOwnerRef.current) return
     if (!voiceSupported) {
       setVoiceError('Trình duyệt không hỗ trợ micro. Bạn có thể tiếp tục bằng tin nhắn.')
       return
@@ -497,6 +511,15 @@ function CompanionSession() {
 
   // Khi đã gửi, chỉ tắt phần đọc. Lượt gửi vẫn nhận đủ văn bản và biên nhận.
   const stopVoiceSession = cancelVoiceRecording
+  const stopLive = (message?: string) => {
+    const call = liveRef.current
+    if (!call) return
+    liveRef.current = null
+    call.close()
+    cancelVoiceRecording()
+    setLive('off')
+    setVoiceError(message ?? null)
+  }
 
   const inputRef = useRef<HTMLTextAreaElement>(null)
 
@@ -541,10 +564,86 @@ function CompanionSession() {
     setDraftOffer(null)
   }, [draftOffer])
 
+  const startLive = () => {
+    const scope = scopeRef.current
+    if (
+      !scope ||
+      liveRef.current ||
+      voiceOwnerRef.current ||
+      loadingRef.current ||
+      getStoredToken() !== scope.snapshot.sessionMarker
+    )
+      return
+    unlockAudio()
+    const call: LiveSession = { close: () => {}, speaking: false }
+    liveRef.current = call
+    setVoiceError(null)
+    setLive('starting')
+    const current = () => liveRef.current === call && scopeRef.current === scope
+    call.close = openLiveCall({
+      ready() {
+        if (current()) setLive('listening')
+      },
+      begin() {
+        if (!current() || loadingRef.current) return false
+        if (getStoredToken() !== scope.snapshot.sessionMarker) {
+          stopLive('Phiên đăng nhập đã thay đổi.')
+          return false
+        }
+        if (voiceOwnerRef.current) {
+          if (!call.speaking) return false
+          releaseVoiceOwner('user')
+          stopSpeaking('user')
+        }
+        call.speaking = false
+        if (!claimVoiceOwner()) return false
+        setVoiceError(null)
+        setVoiceState('recording')
+        return true
+      },
+      utterance(wav) {
+        const owner = voiceOwnerRef.current
+        if (!current() || !owner) return
+        if (!isVoiceCurrent(owner)) {
+          stopLive()
+          return
+        }
+        setVoiceState('transcribing')
+        owner.metrics.capture('stop_requested')
+        owner.metrics.capture('stopped')
+        void transcribeCall(
+          wav,
+          owner.controller.signal,
+          owner.metrics,
+          () => current() && isVoiceCurrent(owner),
+        )
+          .then(async (text) => {
+            if (!current() || discardStaleVoiceOwner(owner)) return
+            if (!text.trim()) {
+              finishVoiceOwner(owner)
+              setVoiceError('Chưa nghe rõ, bạn nói lại nhé.')
+              return
+            }
+            await committedSendRef.current?.(text, true, owner, call)
+          })
+          .catch(() => {
+            if (current() && voiceOwnerRef.current === owner) {
+              owner.metrics.end('error', 'unknown')
+              stopLive('Chưa nhận diện được giọng nói. Hãy kiểm tra kết nối và lượt còn lại.')
+            }
+          })
+      },
+      end(message) {
+        if (current()) stopLive(message)
+      },
+    })
+  }
+
   const handleSend = async (
     customText?: string,
     viaVoice = false,
     captureOwner?: CompanionOwner,
+    call?: LiveSession,
   ) => {
     const textToSend = (customText || input).trim()
     const scope = scopeRef.current
@@ -623,6 +722,7 @@ function CompanionSession() {
         {
           message: textToSend,
           domain: selectedDomain === 'all' ? undefined : selectedDomain,
+          ...(call ? { liveVoice: true } : {}),
           ...(ephemeral ? { ephemeral: true } : {}),
         },
         {
@@ -687,11 +787,24 @@ function CompanionSession() {
               ),
             )
             if (voiceOwner && isVoiceCurrent(voiceOwner)) {
+              if (call && finalResp.isFallback) {
+                stopLive('Đàm thoại tạm gián đoạn. Bạn có thể nhắn tin.')
+                return
+              }
               if (finalResp.reply.trim()) {
+                if (call) call.speaking = true
                 setVoiceState('speaking')
                 const finishSpeech = () => finishVoiceOwner(voiceOwner)
                 // Lỗi TTS vẫn kết thúc owner hiện tại; không tạo fallback/request mới ở trang.
                 void speak(finalResp.reply, 'vi-VN', undefined, undefined, undefined, {
+                  ...(call
+                    ? {
+                        waveNet:
+                          preference.portrait === 'Minh' || preference.portrait === 'Khoa'
+                            ? ('male' as const)
+                            : ('female' as const),
+                      }
+                    : {}),
                   turn: voiceOwner.metrics,
                   segment: 'speech',
                 }).then(finishSpeech, () => {
@@ -735,7 +848,8 @@ function CompanionSession() {
             : m,
         ),
       )
-      if (voiceOwner) finishVoiceOwner(voiceOwner)
+      if (call && liveRef.current === call) stopLive(message)
+      else if (voiceOwner) finishVoiceOwner(voiceOwner)
     } finally {
       if (!voiceOwner) owner.metrics.end('ok')
       // Finalizer cũ không được mở khóa hoặc xóa nhãn của request thuộc scope/owner mới.
@@ -966,6 +1080,9 @@ function CompanionSession() {
               saveFailed={saveFailed}
               voice={{
                 state: voiceState,
+                live,
+                startLive,
+                stopLive: () => stopLive(),
                 requesting,
                 error: voiceError,
                 supported: voiceSupported,

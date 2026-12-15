@@ -75,12 +75,16 @@ export async function callGroqChat(
   messages: unknown[],
   maxTokens: number,
   timeoutMs: number = CHAT_PROVIDER_TIMEOUT_MS,
+  reasoning?: 'low',
 ): Promise<ChatCallResult> {
   return traceModelCall(
     'groq',
     model,
     (observer) =>
-      callGroqChatObserved([apiKey, model, system, messages, maxTokens, timeoutMs], observer),
+      callGroqChatObserved(
+        [apiKey, model, system, messages, maxTokens, timeoutMs, reasoning],
+        observer,
+      ),
     (result) => result.kind === 'success' && Boolean(result.text.trim()),
   )
 }
@@ -89,7 +93,15 @@ async function callGroqChatObserved(
   args: Parameters<typeof callGroqChat>,
   observer: ModelTrace | undefined,
 ): Promise<ChatCallResult> {
-  const [apiKey, model, system, messages, maxTokens, timeoutMs = CHAT_PROVIDER_TIMEOUT_MS] = args
+  const [
+    apiKey,
+    model,
+    system,
+    messages,
+    maxTokens,
+    timeoutMs = CHAT_PROVIDER_TIMEOUT_MS,
+    reasoning,
+  ] = args
   const groqMessages = [...(system ? [{ role: 'system', content: system }] : []), ...messages]
   const startedAt = Date.now()
 
@@ -101,7 +113,14 @@ async function callGroqChatObserved(
       {
         method: 'POST',
         headers: { Authorization: `Bearer ${apiKey}`, 'content-type': 'application/json' },
-        body: JSON.stringify({ model, max_tokens: maxTokens, messages: groqMessages }),
+        body: JSON.stringify({
+          model,
+          max_tokens: maxTokens,
+          messages: groqMessages,
+          ...(reasoning && model === 'openai/gpt-oss-20b'
+            ? { reasoning_effort: reasoning, include_reasoning: false }
+            : {}),
+        }),
       },
       timeoutMs,
     )
@@ -148,6 +167,7 @@ export async function callGroqChatWithKeyPool(
   messages: unknown[],
   maxTokens: number,
   timeoutMs: number = CHAT_PROVIDER_TIMEOUT_MS,
+  reasoning?: 'low',
 ): Promise<ChatCallResult> {
   const pool = groqKeyPool()
   if (pool.length === 0) {
@@ -170,7 +190,15 @@ export async function callGroqChatWithKeyPool(
   for (const currentModel of models) {
     for (let i = 0; i < pool.length; i++) {
       const apiKey = pool[(startIndex + i) % pool.length]!
-      lastResult = await callGroqChat(apiKey, currentModel, system, messages, maxTokens, timeoutMs)
+      lastResult = await callGroqChat(
+        apiKey,
+        currentModel,
+        system,
+        messages,
+        maxTokens,
+        timeoutMs,
+        reasoning,
+      )
 
       if (lastResult.kind === 'success') {
         return lastResult

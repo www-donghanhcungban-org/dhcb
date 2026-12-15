@@ -44,6 +44,43 @@ const pyodideSrcDir = fileURLToPath(new URL('../../node_modules/pyodide', import
 const SQLJS_FILES = ['sql-wasm.wasm']
 const sqlJsSrcDir = fileURLToPath(new URL('../../node_modules/sql.js/dist', import.meta.url))
 
+// Chỉ phục vụ bốn tệp runtime cùng origin, không chép cả onnxruntime-web.
+function callAssets(): Plugin {
+  const prefix = 'voice-vad/0.0.31-1.22.0/'
+  const files = new Map([
+    ['silero_vad_v5.onnx', '@ricky0123/vad-web'],
+    ['vad.worklet.bundle.min.js', '@ricky0123/vad-web'],
+    ['ort-wasm-simd-threaded.mjs', 'onnxruntime-web'],
+    ['ort-wasm-simd-threaded.wasm', 'onnxruntime-web'],
+  ])
+  const source = (pkg: string, name: string) =>
+    path.join(repoRoot, 'node_modules', pkg, 'dist', name)
+  return {
+    name: 'dhcb-voice-assets',
+    async closeBundle() {
+      const dest = path.join(repoRoot, 'dist', prefix)
+      await mkdir(dest, { recursive: true })
+      for (const [name, pkg] of files) await cp(source(pkg, name), path.join(dest, name))
+    },
+    configureServer(server) {
+      server.middlewares.use('/' + prefix, (req, res, next) => {
+        const name = (req.url ?? '').split('?')[0]?.slice(1) ?? ''
+        const pkg = files.get(name)
+        if (!pkg) return next()
+        res.setHeader(
+          'Content-Type',
+          name.endsWith('.wasm')
+            ? 'application/wasm'
+            : name.endsWith('.onnx')
+              ? 'application/octet-stream'
+              : 'application/javascript',
+        )
+        createReadStream(source(pkg, name)).on('error', next).pipe(res)
+      })
+    },
+  }
+}
+
 function sqlJsSelfHostPlugin(): Plugin {
   return {
     name: 'dhcb-sqljs-self-host',
@@ -221,6 +258,7 @@ export default defineConfig(({ mode }) => {
       pyodideSelfHostPlugin(),
       // Tự host sql.js (SQLite WASM cho bài SQL — PR-L7b2), cùng lý do: không CDN ngoài.
       sqlJsSelfHostPlugin(),
+      callAssets(),
       // Gzip + Brotli compression cho production
       compress({
         gzip: {
@@ -346,6 +384,13 @@ export default defineConfig(({ mode }) => {
               !(id.includes('/zod/v4/core/') && !/json-schema|to-json-schema/.test(id))
             ) {
               return 'vendor-zod'
+            }
+            // Chỉ tải bộ nhận diện khi người dùng chủ động gọi.
+            if (
+              id.includes('node_modules/@ricky0123/vad-web/') ||
+              id.includes('node_modules/onnxruntime-')
+            ) {
+              return 'vendor-vad'
             }
             // Nhóm 4: Mọi thư viện còn lại gộp chung vào 1 file "vendor-misc".
             // Trước đây tách MỖI package 1 file (vendor-libs-<tên>) → sinh ra nhiều

@@ -338,6 +338,19 @@ async function callGoogleTtsWithKeyPool(
   throw lastError
 }
 
+// Hai giọng WaveNet tiêu chuẩn cho cuộc gọi, không lấy tên provider từ client.
+export function generateCallAudio(text: string, gender: 'male' | 'female') {
+  const male = gender === 'male'
+  return callGoogleTtsWithKeyPool(
+    text,
+    {
+      name: male ? 'vi-VN-Wavenet-B' : 'vi-VN-Wavenet-A',
+      ssmlGender: male ? 'MALE' : 'FEMALE',
+    },
+    'vi-VN',
+  )
+}
+
 export async function generateAudioFromGoogle(
   text: string,
   voice: VoiceId = DEFAULT_VOICE,

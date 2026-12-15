@@ -100,6 +100,7 @@ export const CompanionRequestSchema = z.object({
   // PHIÊN TẠM (GĐ2a): không đọc ký ức/hồ sơ/lịch sử, không lưu transcript, không đề xuất "lưu
   // ký ức". Lớp an toàn vẫn chạy. Tóm tắt môn học vẫn nạp (dữ liệu app người dùng vốn thấy).
   ephemeral: z.boolean().default(false),
+  liveVoice: z.boolean().optional(),
 })
 
 export type CompanionRequest = z.input<typeof CompanionRequestSchema>
@@ -482,6 +483,7 @@ export function synthesizeReply(
 
 /** Tuỳ chọn thêm cho `synthesizeCompanionReply` — đều không bắt buộc để nơi gọi cũ không phải đổi. */
 export interface SynthesizeOptions {
+  liveVoice?: boolean
   /** Nhận từng mẩu chữ khi nhà cung cấp hỗ trợ stream (hiện: Claude). Groq/Gemini không gọi. */
   onDelta?: (delta: string) => void
   ageGroup?: AgeGroup | null
@@ -506,9 +508,10 @@ export async function synthesizeCompanionReply(
   contextPackage: ContextPackage,
   options: SynthesizeOptions = {},
 ): Promise<CompanionReplyResult> {
+  const live = options.liveVoice === true
   const groqKey = process.env.GROQ_API_KEY
-  const geminiKey = process.env.GEMINI_API_KEY
-  const anthropicKey = process.env.ANTHROPIC_API_KEY
+  const geminiKey = !live && process.env.GEMINI_API_KEY
+  const anthropicKey = !live && process.env.ANTHROPIC_API_KEY
   const fallback = (): CompanionReplyResult => ({
     text: `${synthesizeReply(userMessage, intent, proposedActions, contextPackage)} ${AI_UNAVAILABLE_NOTE}`,
     isFallback: true,
@@ -543,7 +546,7 @@ export async function synthesizeCompanionReply(
     actionsSummary,
     ...(options.safety ? { safety: options.safety } : {}),
   }
-  const systemPrompt = buildCompanionSystemPrompt(promptInput)
+  const systemPrompt = buildCompanionSystemPrompt({ ...promptInput, liveVoice: live })
 
   // 1. Nhánh Anthropic Claude (AI chính — nhiệm vụ 'companion' → Sonnet, xem aiConfig.ts).
   // Stream thật: `onDelta` nhận chữ ngay khi model sinh ra. Nếu Claude hỏng GIỮA CHỪNG (đã phát
@@ -608,7 +611,16 @@ export async function synthesizeCompanionReply(
   if (groqKey) {
     try {
       const groqRes = await withTraceStage('fallback', () =>
-        callGroqChatWithKeyPool(GROQ_CHAT_MODEL, systemPrompt, messages, 2048, 30_000),
+        live
+          ? callGroqChatWithKeyPool(
+              'openai/gpt-oss-20b',
+              systemPrompt,
+              messages,
+              768,
+              12_000,
+              'low',
+            )
+          : callGroqChatWithKeyPool(GROQ_CHAT_MODEL, systemPrompt, messages, 2048, 30_000),
       )
       if (groqRes.kind === 'success' && groqRes.text.trim()) {
         // Ghi chi phí AI theo token THẬT (mục N4) — mode 'companion' để tách khỏi lượt gia sư
@@ -671,6 +683,7 @@ export async function synthesizeCompanionReply(
 
 /** Mọi thứ đã có TRƯỚC khi gọi AI sinh câu trả lời. */
 export interface PreparedCompanionTurn {
+  liveVoice?: boolean
   personId: string
   /** `user_id` tài khoản (read model học tập, kho thẻ ôn đọc theo user, không theo person). */
   userId: string
@@ -752,7 +765,9 @@ async function prepareCompanionTurnObserved(
 
   // Chế độ tác tử chỉ thật sự bật khi có Claude — Groq/Gemini không có vòng công cụ.
   const anthropicKey = process.env.ANTHROPIC_API_KEY
-  const agentActive = Boolean(agent && anthropicKey)
+  // Cuộc gọi chỉ đối thoại. Không chuyển lời nhận diện tự động thành đề xuất ghi.
+  const liveVoice = validated.liveVoice === true
+  const agentActive = Boolean(!liveVoice && agent && anthropicKey)
 
   // Step 1: Intent & Domain Resolution — bảng từ khoá luôn tính (rẻ, tất định); chế độ tác tử hỏi
   // thêm Haiku khi client KHÔNG chỉ định miền/ý định. Chạy SONG SONG với đọc hồ sơ.
@@ -843,7 +858,9 @@ async function prepareCompanionTurnObserved(
   // Chế độ tác tử: KHÔNG chạy planner từ khoá — model tự đề xuất qua công cụ (có cấu trúc, thay
   // vì lưu nguyên câu người dùng).
   const plannedSteps = (
-    safety.level === 'none' && !agentActive ? generatePlan(intent, domain, userMessage) : []
+    safety.level === 'none' && !liveVoice && !agentActive
+      ? generatePlan(intent, domain, userMessage)
+      : []
   ).filter((step) => !(ephemeral && step.capabilityId === 'memory.create_record'))
 
   // Step 4 & 5: Policy Gate & Capability/Tool Router (State Proposal via proposeAction)
@@ -878,6 +895,7 @@ async function prepareCompanionTurnObserved(
     personId,
     userId,
     userMessage,
+    ...(liveVoice ? { liveVoice: true } : {}),
     ephemeral,
     intent,
     domain,
@@ -934,6 +952,7 @@ async function synthesizePreparedReplyObserved(
     {
       ...options,
       ageGroup: prepared.ageGroup,
+      ...(prepared.liveVoice ? { liveVoice: true } : {}),
       ...(prepared.safety.level !== 'none' ? { safety: prepared.safety } : {}),
       ...(tools ? { tools } : {}),
     },

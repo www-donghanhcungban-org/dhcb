@@ -65,6 +65,9 @@ interface StudioDialogueProps {
     error: string | null
     requesting: boolean
     supported: boolean
+    live?: 'off' | 'starting' | 'listening'
+    startLive?: () => void
+    stopLive?: () => void
     start: () => void
     stop: () => void
     cancel: () => void
@@ -116,12 +119,20 @@ export default function StudioDialogue({
   const lastUserMsg = [...messages].reverse().find((m) => m.sender === 'user')
   const lastCompanionMsg = [...messages].reverse().find((m) => m.sender === 'companion')
 
-  const micState = voice.requesting ? 'requesting' : voice.state
+  const calling = voice.live === 'starting' || voice.live === 'listening'
+  const callStatus = voice.live === 'starting' ? 'Đang mở micro…' : 'Mời bạn nói'
+  const micState = calling ? 'call' : voice.requesting ? 'requesting' : voice.state
   useRegisterMic({
     state: micState,
     disabled: loading && micState === 'idle',
     run:
-      micState === 'idle' ? voice.start : micState === 'recording' ? voice.stop : voice.stopSession,
+      calling && voice.stopLive
+        ? voice.stopLive
+        : micState === 'idle'
+          ? voice.start
+          : micState === 'recording'
+            ? voice.stop
+            : voice.stopSession,
   })
   return (
     <div className="grid min-w-0 items-start gap-4 pb-[var(--bnav-h)] lg:grid-rows-[auto_1fr] lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
@@ -200,14 +211,16 @@ export default function StudioDialogue({
           <div className="hidden sm:flex items-center gap-1.5 pr-2 text-xs font-medium">
             <span
               className={`w-2 h-2 rounded-full ${
-                voice.state !== 'idle' ? 'bg-emerald-400 animate-pulse' : 'bg-zinc-600'
+                calling || voice.state !== 'idle' ? 'bg-emerald-400 animate-pulse' : 'bg-zinc-600'
               }`}
             />
             <span className="text-zinc-300">
               {voice.requesting
                 ? 'Chờ micro'
                 : voice.state === 'idle'
-                  ? 'Sẵn sàng'
+                  ? calling
+                    ? callStatus
+                    : 'Sẵn sàng'
                   : voice.state === 'recording'
                     ? 'Đang nghe'
                     : 'Đang xử lý'}
@@ -228,11 +241,13 @@ export default function StudioDialogue({
               Đàm thoại bằng giọng nói
             </h3>
             <p className="text-xs text-zinc-400 max-w-md">
-              Nhấn micro để nói. Nhấn lần nữa để gửi và nghe câu trả lời.
+              {calling
+                ? 'Dùng tai nghe để tránh vọng. Bạn có thể nói ngắt lời khi đang nghe trả lời.'
+                : 'Khi gọi, mỗi đoạn nói sẽ tự gửi và tính theo lượt sử dụng. Bạn cũng có thể nhấn micro để gửi từng câu.'}
             </p>
           </div>
 
-          {!voice.supported && (
+          {!calling && !voice.supported && (
             <div className="text-amber-400 theme-light:text-amber-800 text-xs bg-amber-500/10 border border-amber-500/25 rounded-2xl px-4 py-3 text-center max-w-sm">
               Trình duyệt không hỗ trợ ghi âm. Dùng <strong>Chrome</strong> hoặc{' '}
               <strong>Edge</strong>, hoặc chuyển sang Hội thoại văn bản.
@@ -252,7 +267,10 @@ export default function StudioDialogue({
           <div className="w-full max-w-lg bg-zinc-900/80 border border-zinc-800/80 rounded-2xl p-4 shadow-xl space-y-3">
             <div className="flex items-center justify-between text-xs pb-2 border-b border-zinc-800">
               <span className="text-zinc-400 font-medium">Trạng thái Companion:</span>
-              <span className="font-semibold text-accent-400 theme-light:text-accent-800 bg-accent-500/10 px-2 py-0.5 rounded-full">
+              <span
+                role="status"
+                className="font-semibold text-accent-400 theme-light:text-accent-800 bg-accent-500/10 px-2 py-0.5 rounded-full"
+              >
                 {voice.requesting
                   ? 'Đang chờ quyền micro…'
                   : voice.state === 'recording'
@@ -263,7 +281,9 @@ export default function StudioDialogue({
                         ? 'Đang suy nghĩ...'
                         : voice.state === 'speaking'
                           ? 'Đang trả lời...'
-                          : 'Chưa kích hoạt'}
+                          : calling
+                            ? callStatus
+                            : 'Chưa kích hoạt'}
               </span>
             </div>
 
@@ -284,7 +304,7 @@ export default function StudioDialogue({
               )}
               {!lastUserMsg && !lastCompanionMsg && (
                 <p className="text-zinc-400 italic text-center py-2">
-                  Nhấn nút mic bên dưới để bắt đầu nói...
+                  {calling ? 'Lời thoại sẽ hiện ở đây.' : 'Chọn gọi trực tiếp hoặc nhấn để nói.'}
                 </p>
               )}
             </MessageWindow>
@@ -295,20 +315,42 @@ export default function StudioDialogue({
             )}
           </div>
 
-          <div className="flex items-center gap-3 pt-2">
-            {voice.requesting ? (
+          <div className="flex flex-wrap justify-center items-center gap-3 pt-2">
+            {calling ? (
+              <button
+                type="button"
+                onClick={voice.stopLive}
+                className={buttonClass({ size: 'lg' })}
+              >
+                <MicOff aria-hidden="true" className="h-5 w-5" />
+                Gác máy
+              </button>
+            ) : voice.requesting ? (
               <button type="button" onClick={voice.cancel} className={buttonClass()}>
                 Huỷ chờ micro
               </button>
             ) : voice.state === 'idle' ? (
-              <button
-                onClick={voice.start}
-                disabled={!voice.supported || loading}
-                className={buttonClass({ size: 'lg' })}
-              >
-                <Mic className="w-5 h-5" />
-                Nhấn để nói
-              </button>
+              <>
+                {voice.startLive && (
+                  <button
+                    type="button"
+                    onClick={voice.startLive}
+                    disabled={loading}
+                    className={buttonClass({ size: 'lg' })}
+                  >
+                    <Mic aria-hidden="true" className="h-5 w-5" />
+                    Gọi trực tiếp
+                  </button>
+                )}
+                <button
+                  onClick={voice.start}
+                  disabled={!voice.supported || loading}
+                  className={buttonClass({ size: 'lg' })}
+                >
+                  <Mic className="w-5 h-5" />
+                  Nhấn để nói
+                </button>
+              </>
             ) : voice.state === 'recording' ? (
               <>
                 <button

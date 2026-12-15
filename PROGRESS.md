@@ -11,6 +11,7 @@ Nhật ký: `docs/changelog/` (`npm run changelog`); nợ đã đóng: `docs/leg
 
 ## Tiếp theo
 
+- **[2026-12-15] Gọi trực tiếp** — [0741](docs/changelog/0741-2026-12-15-dam-thoai-truc-tiep.md) (#1571) Bạn Đồng Hành tự tách lời bằng Silero trên thiết bị, dùng Groq và WaveNet, hỗ trợ ngắt lời và gác máy.
 - **[2026-12-15] Ngữ cảnh AI** — [0740](docs/changelog/0740-2026-12-15-ngu-canh-tro-chuyen.md) (#1570) rút trích phản hồi cũ theo câu hỏi trong Bạn Đồng Hành, giữ nguyên dữ liệu đã lưu.
 - **[2026-12-15] Trò chuyện** — [0739](docs/changelog/0739-2026-12-15-tro-chuyen-lien-mach.md) (#1569) nhớ nhân vật theo tài khoản trên thiết bị, đổi nút Đồng Hành thành micro trong Trò chuyện và cuộn tin nhắn riêng.
 - **[2026-12-15] Bạn Đồng Hành** — [0738](docs/changelog/0738-2026-12-15-khau-hinh-va-nhip-noi.md) (#1568) nâng cấp 18 tư thế miệng và biểu cảm theo nhịp nói cho [bốn chân dung 3D](docs/changelog/0734-2026-12-15-chan-dung-3d-dong-hanh.md) (#1563).

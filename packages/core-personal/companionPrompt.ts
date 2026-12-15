@@ -168,6 +168,7 @@ export function wrapContextBlocks(blocks: ContextBlock[], nonce: string): string
 }
 
 export interface BuildCompanionPromptInput {
+  liveVoice?: boolean
   now: Date
   ageGroup?: AgeGroup | null
   /** Lĩnh vực trọng tâm của lượt (`learning`/`work`); `general`/`all` = không nêu. */
@@ -214,7 +215,11 @@ export function buildCompanionSystemPrompt(input: BuildCompanionPromptInput): st
 
   // Khi đang xử lý khủng hoảng thì không mời tick chọn — khối JSON lạc lõng trong câu an ủi.
   if (!input.safety || input.safety.level === 'none') {
-    parts.push(INTERACTIVE_QUESTION_PROMPT_GUIDE.trim())
+    parts.push(
+      input.liveVoice
+        ? 'ĐÀM THOẠI: trả lời bằng tiếng Việt tự nhiên trong một đến ba câu ngắn, dễ đọc thành tiếng. Không dùng Markdown, JSON hay bảng. Mỗi lượt chỉ hỏi một ý. Không có công cụ thao tác dữ liệu trong cuộc gọi.'
+        : INTERACTIVE_QUESTION_PROMPT_GUIDE.trim(),
+    )
   }
 
   parts.push('Hãy trả lời người dùng dựa trên hướng dẫn và dữ liệu ở trên.')
