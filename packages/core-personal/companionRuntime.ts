@@ -27,7 +27,8 @@ import {
 import { buildContextPackage, type ContextBuildOptions } from './contextEngine.js'
 import { appendCompanionMessage } from './companionMessageService.js'
 import { proposeAction, type ProposeActionInput } from './proposedActionService.js'
-import { buildCompanionSystemPrompt, type ContextBlock } from './companionPrompt.js'
+import { packCompanionContext } from './companionContextPack.js'
+import { buildCompanionSystemPrompt } from './companionPrompt.js'
 import { assessSafety, type SafetyAssessment } from './safetyGuard.js'
 import { routeIntent } from './intentRouter.js'
 import {
@@ -493,8 +494,6 @@ export interface SynthesizeOptions {
   onToolStart?: (label: string) => void
 }
 
-const HISTORY_PROVENANCE = /^companion_message:(user|companion):/
-
 /**
  * Sinh câu trả lời bằng nhà cung cấp AI thật (Anthropic → Groq → Gemini). Mọi nhánh lỗi đều GHI
  * LOG; hết nhánh (hoặc không có key nào) thì trả câu mẫu tất định kèm `isFallback: true`.
@@ -520,14 +519,10 @@ export async function synthesizeCompanionReply(
     return withTraceStage('fallback', async () => fallback())
   }
 
-  const historyItems = contextPackage.items.filter(
-    (item) =>
-      item.sourceType === 'recent_episodic_context' && HISTORY_PROVENANCE.test(item.provenance),
+  const { contextBlocks, messages } = packCompanionContext(
+    contextPackage.items,
+    (options.safety?.level ?? 'none') !== 'none' || proposedActions.length > 0,
   )
-  // Dữ liệu người dùng (hồ sơ, ký ức, ghi chú, tiến độ) → bọc thẻ chống chèn lệnh ở prompt.
-  const contextBlocks: ContextBlock[] = contextPackage.items
-    .filter((item) => item.sourceType !== 'current_request' && !historyItems.includes(item))
-    .map((item) => ({ source: item.sourceType, content: item.content }))
 
   const actionsSummary =
     proposedActions.length > 0
@@ -549,20 +544,6 @@ export async function synthesizeCompanionReply(
     ...(options.safety ? { safety: options.safety } : {}),
   }
   const systemPrompt = buildCompanionSystemPrompt(promptInput)
-
-  // Lịch sử đứng TRƯỚC tin nhắn hiện tại, đúng thứ tự thời gian — nhà cung cấp LLM nào cũng đọc
-  // mảng messages theo thứ tự này để hiểu mạch hội thoại.
-  const messages = [
-    ...historyItems.map((item) => ({
-      role: item.provenance.startsWith('companion_message:user:') ? 'user' : 'assistant',
-      content: item.content,
-    })),
-    {
-      role: 'user',
-      content:
-        contextPackage.items.find((item) => item.sourceType === 'current_request')?.content ?? '',
-    },
-  ]
 
   // 1. Nhánh Anthropic Claude (AI chính — nhiệm vụ 'companion' → Sonnet, xem aiConfig.ts).
   // Stream thật: `onDelta` nhận chữ ngay khi model sinh ra. Nếu Claude hỏng GIỮA CHỪNG (đã phát
