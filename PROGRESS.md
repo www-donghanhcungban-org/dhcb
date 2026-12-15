@@ -11,6 +11,7 @@ Nhật ký: `docs/changelog/` (`npm run changelog`); nợ đã đóng: `docs/leg
 
 ## Tiếp theo
 
+- **[2026-12-15] Nâng cấp thư viện** — [0743](docs/changelog/0743-2026-12-15-nang-cap-thu-vien.md) nâng 17 thư viện, đồng bộ phông Inter và giữ ưu tiên tải tiếng Việt. Đã kiểm tra cài đặt, dung lượng, Vitest và Chromium.
 - **[2026-12-15] Kiểm toán dự án** — [0742](docs/changelog/0742-2026-12-15-kiem-toan-du-an.md) bảo vệ phiên tạm và sao lưu, giảm tải giọng nói, avatar và công cụ phân tích. Đã kiểm tra cục bộ, 5 ca trình duyệt cần chạy lại đều đạt. Thử phục hồi PostgreSQL trên dữ liệu giả đạt 4 ca.
 - **[2026-12-15] Gọi trực tiếp** — [0741](docs/changelog/0741-2026-12-15-dam-thoai-truc-tiep.md) (#1571) Bạn Đồng Hành tự tách lời bằng Silero trên thiết bị, dùng Groq và WaveNet, hỗ trợ ngắt lời và gác máy.
 - **[2026-12-15] Ngữ cảnh AI** — [0740](docs/changelog/0740-2026-12-15-ngu-canh-tro-chuyen.md) (#1570) rút trích phản hồi cũ theo câu hỏi trong Bạn Đồng Hành, giữ nguyên dữ liệu đã lưu.
