@@ -45,32 +45,34 @@ export default function LearningCompanionHost() {
         event.preventDefault()
         setState({ scope, open: false })
       }}
-      className="m-auto max-h-[88dvh] w-[min(94vw,42rem)] max-w-none overflow-y-auto rounded-2xl border border-line-subtle bg-surface-card p-4 text-content shadow-xl backdrop:bg-black/70 sm:p-6"
+      className="m-auto max-h-[88dvh] w-[min(94vw,42rem)] max-w-none flex-col overflow-hidden rounded-2xl border border-line-subtle bg-surface-card p-0 text-content shadow-xl backdrop:bg-black/70 open:flex"
     >
-      <div className="mb-3 flex items-center justify-between gap-3">
+      <header className="flex shrink-0 items-center justify-between gap-3 px-4 pt-4 pb-3 sm:px-6 sm:pt-6">
         <h2 id="learning-companion-title" className="text-lg font-bold">
           Bạn Đồng Hành · {activity[0]}
         </h2>
         <button
           type="button"
-          className="tap-44 rounded-lg border border-line-subtle px-3"
+          className="tap-44 shrink-0 rounded-lg border border-line-subtle px-3"
           onClick={() => setState({ scope, open: false })}
         >
           Đóng
         </button>
+      </header>
+      <div className="min-h-0 overflow-y-auto px-4 pb-4 sm:px-6 sm:pb-6">
+        <Link to="/ban-dong-hanh" className="inline-flex min-h-11 items-center underline">
+          Mở Bạn Đồng Hành toàn trang
+        </Link>
+        <ErrorBoundary>
+          <Suspense fallback={<p role="status">Đang mở trợ giúp…</p>}>
+            <Helper
+              activity={activity}
+              userId={user.id}
+              gender={'gender' in user ? user.gender : undefined}
+            />
+          </Suspense>
+        </ErrorBoundary>
       </div>
-      <Link to="/ban-dong-hanh" className="inline-flex min-h-11 items-center underline">
-        Mở Bạn Đồng Hành toàn trang
-      </Link>
-      <ErrorBoundary>
-        <Suspense fallback={<p role="status">Đang mở trợ giúp…</p>}>
-          <Helper
-            activity={activity}
-            userId={user.id}
-            gender={'gender' in user ? user.gender : undefined}
-          />
-        </Suspense>
-      </ErrorBoundary>
     </dialog>
   )
 }

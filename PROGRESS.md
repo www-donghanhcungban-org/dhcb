@@ -11,6 +11,8 @@ Nhật ký: `docs/changelog/` (`npm run changelog`); nợ đã đóng: `docs/leg
 
 ## Tiếp theo
 
+- **[2026-12-15] Trợ giúp trên màn nhỏ** — [0752](docs/changelog/0752-2026-12-15-nut-dong-tro-giup.md) giữ nút Đóng trong vùng nhìn khi gợi ý tự cuộn.
+
 - **[2026-12-15] Trợ giúp CEFR** — [0750](docs/changelog/0750-2026-12-15-dong-hanh-cefr.md) mở trong lộ trình, từ vựng, ngữ pháp, hội thoại; không mở trong bài thi cùng URL.
 - **[2026-12-15] Trợ giúp 3D trong bài** — [0749](docs/changelog/0749-2026-12-15-dong-hanh-trong-bai.md) giữ bài và bản nháp, trợ giúp tạm không đọc tiến độ; chờ CI và kiểm tra thiết bị thật.
 - **[2026-12-15] Giọng đọc lời AI** — [0748](docs/changelog/0748-2026-12-15-giong-doc-tro-giang.md) bỏ định dạng Markdown khỏi lời đọc và xác định phạm vi trợ giúp trong bài.
