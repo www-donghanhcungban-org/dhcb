@@ -1,5 +1,9 @@
+import type { Gesture } from './portraits/gestures'
+import { armJoints, point, fingers, fractions, type Joint } from './portraits/skeleton'
+
 // Tọa độ thiết kế 340 × 300. Cổ cố định sau mặt nạ, mắt và vỏ dịch chuyển khác nhau.
 interface Pose {
+  gesture: Gesture
   x: number
   y: number
   lift: number
@@ -75,20 +79,18 @@ export function drawCompanion(c: CanvasRenderingContext2D, p: Pose) {
     oval(x, y, r, r, '#98f9ff')
   }
   glow(0)
-  // Vai tròn và khớp nối bằng kim loại.
+  c.translate(0, -58)
+  c.scale(0.7, 0.7)
+  // Cổ, thắt lưng và thân áo phía sau hai tay.
   const steel = vertical(78, 175, '#304b74', '#0c1936', '#102d49', '#09142c')
   panel(-33, 41, 66, 85, 18, steel, '#66829b', 2)
   for (const y of [73, 82, 91]) panel(-31, y, 62, 4, 2, '#385a77')
-  for (const side of [-1, 1]) {
-    c.save()
-    c.scale(side, 1)
-    c.translate(80, 160)
-    c.rotate(-0.32)
-    oval(0, 0, 33, 48, steel, '#7397b7', 2)
-    oval(4, 2, 28, 42, vertical(-40, 30, '#e5fcff', '#9ab9dc', '#426085', '#1f3755'), '#b0eeff')
-    panel(14, -14, 4, 24, 2, p.color)
-    c.restore()
-  }
+  panel(-66, 154, 132, 199, 42, steel, '#91b6ce', 2)
+  for (const y of [194, 222, 250])
+    panel(-55, y, 110, 26, 11, vertical(y, y + 26, '#5782aa', '#213854', '#18263d'))
+  panel(-73, 290, 146, 53, 14, steel, '#68a7c5', 2)
+  panel(-26, 293, 52, 28, 6, pearl)
+  panel(-13, 301, 26, 4, 2, p.color)
   c.beginPath()
   c.moveTo(-79, 179)
   c.bezierCurveTo(-91, 98, -46, 99, -31, 92)
@@ -101,7 +103,7 @@ export function drawCompanion(c: CanvasRenderingContext2D, p: Pose) {
   c.moveTo(-56, 124)
   c.quadraticCurveTo(0, 139, 56, 124)
   c.lineTo(36, 179)
-  c.lineTo(-36, 179)
+  c.quadraticCurveTo(0, 204, -36, 179)
   paint(steel, '#8caec9', 2)
   oval(0, 151, 18, 18, '#081931', '#487ca0', 2)
   glow(7)
@@ -114,9 +116,55 @@ export function drawCompanion(c: CanvasRenderingContext2D, p: Pose) {
   }
   paint('#bdffff')
   glow(0)
+  // Chiếu chính bộ khớp của WebGL lên Canvas để Robot vẫn cử động khi thiếu WebGL.
+  type XY = [number, number]
+  function xy(m: Joint, y = 0): XY {
+    const [u, v] = point(m, 0, y)
+    return [u * 0.185, -v * 0.185]
+  }
+  function link([x, y]: XY, [x2, y2]: XY, r: number, edge = 1.6) {
+    c.save()
+    c.translate(x, y)
+    c.rotate(Math.atan2(y2 - y, x2 - x))
+    const length = Math.hypot(x2 - x, y2 - y)
+    panel(
+      -r,
+      -r,
+      length + 2 * r,
+      2 * r,
+      r,
+      vertical(-r, r, '#f6ffff', '#b8d8f3', '#446b93'),
+      '#142944',
+      edge,
+    )
+    c.restore()
+  }
+  for (const side of [-1, 1] as const) {
+    const { upper, fore, hand, digits } = armJoints(
+      side,
+      side < 0 ? p.gesture.right : p.gesture.left,
+    )
+    const shoulder = xy(upper),
+      elbow = xy(fore),
+      wrist = xy(hand)
+    link(shoulder, elbow, 21)
+    oval(...shoulder, 29, 29, steel, '#7197ba', 2)
+    oval(...shoulder, 24, 24, vertical(86, 140, '#fcffff', '#9bbcdc', '#274464'), '#c0f8ff')
+    oval(...shoulder, 11, 11, steel, p.color, 2)
+    oval(...elbow, 22, 22, steel, '#6287a3', 2)
+    link(xy(fore, 92), wrist, 20)
+    oval(...wrist, 17, 17, steel, p.color, 2)
+    link(xy(hand, 63), xy(hand, 142), 18)
+    for (const [i, digit] of digits.entries()) {
+      for (const [j, bone] of digit.entries()) {
+        const end = xy(bone, fingers[i]!.length * fractions[j]!)
+        link(xy(bone), end, i === 4 ? 4.8 : 3.9, 1.3)
+      }
+    }
+  }
   // Vỏ đầu và hai bên tai nghe.
-  c.translate(p.x * 8, p.lift + p.y * 5)
-  c.rotate(p.x * 0.055)
+  c.translate(p.x * 8, p.lift + p.y * 5 - p.gesture.nod * 68)
+  c.rotate(p.x * 0.055 - p.gesture.lean)
   for (const sign of [-1, 1]) {
     c.save()
     c.scale(sign, 1)
@@ -178,8 +226,9 @@ export function drawCompanion(c: CanvasRenderingContext2D, p: Pose) {
     oval(0, 20, 5 + 15 * p.width, 2 + 11 * p.height, p.color, '#d9ffff', p.light)
   } else {
     c.beginPath()
-    c.moveTo(-11, 15)
-    c.quadraticCurveTo(0, 28, 11, 15)
+    const smile = 11 + p.gesture.smile * 12
+    c.moveTo(-smile, 15)
+    c.quadraticCurveTo(0, 28 + p.gesture.smile * 8, smile, 15)
     c.lineCap = 'round'
     c.strokeStyle = p.color
     c.lineWidth = 3.6

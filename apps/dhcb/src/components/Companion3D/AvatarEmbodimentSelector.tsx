@@ -17,7 +17,7 @@ export default function AvatarEmbodimentSelector({
     <div
       role="group"
       aria-label="Hình đại diện"
-      className="flex w-full items-stretch gap-1 rounded-2xl border border-line-subtle bg-surface-card p-1 sm:w-auto"
+      className="flex w-full items-stretch gap-1 rounded-2xl border border-line-subtle bg-surface-card p-1 max-[18rem]:flex-wrap sm:w-auto"
     >
       {modes.map(({ id, label, short, icon: Icon }) => {
         const active = id === currentMode

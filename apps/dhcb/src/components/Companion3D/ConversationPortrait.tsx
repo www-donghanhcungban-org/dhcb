@@ -21,6 +21,7 @@ export default function ConversationPortrait({
     <CyberTutorAvatar3D
       isSpeaking={speaking}
       isListening={state === 'recording'}
+      isThinking={thinking || state === 'thinking' || state === 'transcribing'}
       currentSpeechAmplitude={speaking ? 0.75 : 0}
       currentIpaPhoneme={speaking ? 'aa' : 'sil'}
     />
@@ -38,7 +39,11 @@ export default function ConversationPortrait({
       ) : (
         robot
       )}
-      <div role="group" aria-label="Chọn chân dung" className="grid grid-cols-5 gap-1">
+      <div
+        role="group"
+        aria-label="Chọn chân dung"
+        className="grid grid-cols-5 gap-1 max-[18rem]:grid-cols-2"
+      >
         {[null, ...characters].map((item) => (
           <button
             type="button"

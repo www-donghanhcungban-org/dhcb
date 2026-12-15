@@ -5,6 +5,7 @@ import type { CompanionVoiceState } from '../../CompanionStudios/studioTypes'
 import { background, type Character } from './characters'
 import { makeMotion, type Mood } from './motion.mjs'
 import { speechMouth } from './speechMotion'
+import { makeGestures } from './gestures'
 
 type Props = {
   character: Character
@@ -43,7 +44,7 @@ export default function TalkingPortrait({ character, state, thinking, fallback }
       if (!response.ok) throw Error(String(response.status))
       const bytes = await response.arrayBuffer()
       if (abort.signal.aborted) return
-      const gpu = await module.renderer(surface, bytes)
+      const gpu = await module.renderer(surface, bytes, character.name)
       if (abort.signal.aborted) {
         gpu.destroy()
         return
@@ -51,6 +52,7 @@ export default function TalkingPortrait({ character, state, thinking, fallback }
       cleanup = () => gpu.destroy()
       const start = performance.now()
       const motion = makeMotion()
+      const gestures = makeGestures()
       let nextFrame = 0
       function draw(now: number) {
         const reduced = now === 0
@@ -59,12 +61,21 @@ export default function TalkingPortrait({ character, state, thinking, fallback }
         if (!reduced && now + 0.5 < nextFrame) return
         const period = 1000 / (speaking ? 60 : 30)
         nextFrame = reduced ? 0 : Math.max(now - period * 0.5, nextFrame) + period
-        const frame = motion.tick(reduced ? 0 : (now - start) / 1000, {
+        const time = reduced ? 0 : (now - start) / 1000
+        const mouth = speaking ? speechMouth(peekSharedAudio()) : {}
+        const gesture = gestures(
+          time,
+          waiting && phase === 'idle' ? 'thinking' : phase,
+          mouth.onset,
+          reduced,
+          mouth.energy,
+        )
+        const frame = motion.tick(time, {
           reduced,
           talking: speaking,
           look: gaze.current,
           emotion: waiting && phase === 'idle' ? 'focus' : moods[phase],
-          mouth: speaking ? speechMouth(peekSharedAudio()) : {},
+          mouth,
         })
         if (reduced)
           Object.assign(frame, {
@@ -75,8 +86,14 @@ export default function TalkingPortrait({ character, state, thinking, fallback }
             drift: 0,
             breath: 0,
           })
-        const an = character.name === 'An'
-        gpu.draw({ ...frame, center: an ? 569 : 596, zoom: an ? 1.01 : 1.09 })
+        if (gesture.smile && !speaking)
+          frame.weights.mouthSmile = Math.min(1, (frame.weights.mouthSmile ?? 0) + gesture.smile)
+        gpu.draw({
+          ...frame,
+          gesture,
+          roll: frame.roll + gesture.lean,
+          pitch: frame.pitch + gesture.nod,
+        })
       }
       const stop = startMotionAwareLoop({ draw, target: surface, staticFrameTime: 0 })
       cleanup = () => {
@@ -112,14 +129,11 @@ export default function TalkingPortrait({ character, state, thinking, fallback }
       style={{ backgroundImage: 'url("' + background + '")' }}
     >
       <canvas
-        width={640}
-        height={640}
+        width={800}
+        height={800}
         role="img"
         aria-label={'Bạn đồng hành ' + character.name}
-        className="block aspect-square h-auto w-full max-w-80"
-        style={{
-          maskImage: 'linear-gradient(to right, transparent, black 7%, black 93%, transparent)',
-        }}
+        className="block aspect-square h-auto w-full max-w-[min(24rem,60dvh)]"
         ref={canvas}
         onPointerMove={(event) => {
           const rect = event.currentTarget.getBoundingClientRect()
