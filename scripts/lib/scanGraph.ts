@@ -19,10 +19,17 @@ export interface ScanOptions {
   scanRoots: string[]
   /** File điểm vào — vốn dĩ không ai import, không tính là "mồ côi". */
   entryPoints?: string[]
+  /** Chỉ callers cần phân giải symbol của lời gọi hàm. */
+  importsOnly?: boolean
 }
 
 /** Dựng đồ thị bằng TypeScript compiler API — dùng type checker nên bám đúng khai báo thật. */
-export function scanGraph({ rootDir, scanRoots, entryPoints = [] }: ScanOptions): CodeGraph {
+export function scanGraph({
+  rootDir,
+  scanRoots,
+  entryPoints = [],
+  importsOnly = false,
+}: ScanOptions): CodeGraph {
   /** Đổi đường dẫn tuyệt đối thành tương đối gốc repo, luôn dùng `/` để ổn định giữa các máy. */
   const toRepoPath = (absolutePath: string): string =>
     path.relative(rootDir, absolutePath).split(path.sep).join('/')
@@ -61,7 +68,7 @@ export function scanGraph({ rootDir, scanRoots, entryPoints = [] }: ScanOptions)
     // Không cần lỗi kiểu chính xác, chỉ cần phân giải được symbol → bỏ check .d.ts cho nhanh.
     skipLibCheck: true,
   })
-  const checker = program.getTypeChecker()
+  const checker = importsOnly ? undefined : program.getTypeChecker()
 
   const files: string[] = []
   const imports: ImportEdge[] = []
@@ -129,7 +136,7 @@ export function scanGraph({ rootDir, scanRoots, entryPoints = [] }: ScanOptions)
       }
 
       // ── Cạnh lời gọi hàm ──
-      if (ts.isCallExpression(node)) {
+      if (checker && ts.isCallExpression(node)) {
         const symbol = checker.getSymbolAtLocation(
           ts.isPropertyAccessExpression(node.expression) ? node.expression.name : node.expression,
         )

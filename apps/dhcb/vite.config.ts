@@ -46,7 +46,7 @@ const sqlJsSrcDir = fileURLToPath(new URL('../../node_modules/sql.js/dist', impo
 
 // Chỉ phục vụ bốn tệp runtime cùng origin, không chép cả onnxruntime-web.
 function callAssets(): Plugin {
-  const prefix = 'voice-vad/0.0.31-1.22.0/'
+  const prefix = 'assets/voice-vad/0.0.31-1.22.0/'
   const files = new Map([
     ['silero_vad_v5.onnx', '@ricky0123/vad-web'],
     ['vad.worklet.bundle.min.js', '@ricky0123/vad-web'],
@@ -57,7 +57,7 @@ function callAssets(): Plugin {
     path.join(repoRoot, 'node_modules', pkg, 'dist', name)
   return {
     name: 'dhcb-voice-assets',
-    async closeBundle() {
+    async writeBundle() {
       const dest = path.join(repoRoot, 'dist', prefix)
       await mkdir(dest, { recursive: true })
       for (const [name, pkg] of files) await cp(source(pkg, name), path.join(dest, name))
@@ -259,24 +259,20 @@ export default defineConfig(({ mode }) => {
       // Tự host sql.js (SQLite WASM cho bài SQL — PR-L7b2), cùng lý do: không CDN ngoài.
       sqlJsSelfHostPlugin(),
       callAssets(),
-      // Gzip + Brotli compression cho production
+      // Nginx gzip_static phục vụ cả mô hình 3D và bộ nhận diện giọng nói.
       compress({
-        gzip: {
-          threshold: 1024, // chỉ compress file > 1KB
-          deleteOriginFile: false,
-        },
-        brotli: {
-          threshold: 1024,
-          deleteOriginFile: false,
-        },
+        algorithm: 'gzip',
+        threshold: 1024,
+        deleteOriginFile: false,
+        filter: /\.(js|mjs|json|css|html|glb|wasm|onnx|xml)$/i,
       }),
-      // Bundle size analyzer
-      visualizer({
-        open: false,
-        gzipSize: true,
-        brotliSize: true,
-        filename: 'dist/stats.html',
-      }),
+      env.ANALYZE_BUNDLE === '1' &&
+        visualizer({
+          open: false,
+          gzipSize: true,
+          brotliSize: true,
+          filename: path.join(repoRoot, 'node_modules/.cache/dhcb/stats.html'),
+        }),
     ],
     build: {
       // Output GIỮ NGUYÊN ở dist/ gốc repo — nginx/deploy.sh/.size-limit.json không phải đổi
@@ -286,7 +282,7 @@ export default defineConfig(({ mode }) => {
       chunkSizeWarningLimit: 500,
       minify: 'esbuild',
       // Tối ưu source maps cho production (mapping lỗi)
-      sourcemap: 'hidden',
+      sourcemap: env.BUILD_SOURCEMAPS === '1' ? 'hidden' : false,
       // Tree-shaking: loại bỏ code không dùng
       rollupOptions: {
         // Ba trang: app chính + hai trang của origin chạy code `run.…` (đặc tả

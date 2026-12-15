@@ -29,6 +29,9 @@
 
 import * as dotenv from 'dotenv'
 import * as fs from 'node:fs'
+import { createGunzip } from 'node:zlib'
+import { pipeline } from 'node:stream/promises'
+import { Writable } from 'node:stream'
 import * as path from 'node:path'
 import {
   S3Client,
@@ -80,9 +83,13 @@ export function keysToPrune(
   keepDays: number,
   now: number,
 ): string[] {
-  if (keepDays === 0) return []
+  if (!Number.isFinite(keepDays) || keepDays <= 0) return []
   const cutoff = now - keepDays * 24 * 60 * 60 * 1000
-  return objects.filter((o) => o.lastModified.getTime() < cutoff).map((o) => o.key)
+  const dumps = objects.filter((o) => /^pg-backups\/[^/]+\.sql\.gz$/.test(o.key))
+  // Nếu tất cả đều quá hạn, giữ nguyên toàn bộ cho đến khi có bản mới.
+  if (!dumps.some((o) => o.lastModified.getTime() >= cutoff && o.lastModified.getTime() <= now))
+    return []
+  return dumps.filter((o) => o.lastModified.getTime() < cutoff).map((o) => o.key)
 }
 
 function getClient(): S3Client {
@@ -139,9 +146,30 @@ async function uploadOne(
 }
 
 // Xoá backup cũ hơn KEEP_DAYS trên R2 (quyết định bằng keysToPrune() — hàm thuần, có test).
-async function pruneRemote(client: S3Client, bucket: string): Promise<number> {
+// Đọc theo luồng, không giữ nội dung bản sao trong RAM. Gzip hợp lệ chưa chứng
+// minh khôi phục được, vẫn cần verify-pg-backup.sh với PostgreSQL biệt lập.
+export async function verifyDumpFile(filePath: string) {
+  let bytes = 0
+  await pipeline(
+    fs.createReadStream(filePath),
+    createGunzip(),
+    new Writable({
+      write(chunk, _encoding, done) {
+        bytes += chunk.length
+        done()
+      },
+    }),
+  )
+  if (!bytes) throw new Error('Bản sao PostgreSQL rỗng')
+}
+
+export async function pruneRemote(
+  client: S3Client,
+  bucket: string,
+  verified: Map<string, number>,
+): Promise<number> {
   if (KEEP_DAYS === 0) return 0
-  const objects: Array<{ key: string; lastModified: Date }> = []
+  const objects: Array<{ key: string; lastModified: Date; size: number | undefined }> = []
 
   let token: string | undefined
   do {
@@ -150,12 +178,26 @@ async function pruneRemote(client: S3Client, bucket: string): Promise<number> {
     )
     for (const obj of res.Contents ?? []) {
       if (obj.Key && obj.LastModified)
-        objects.push({ key: obj.Key, lastModified: obj.LastModified })
+        objects.push({ key: obj.Key, lastModified: obj.LastModified, size: obj.Size })
     }
     token = res.IsTruncated ? res.NextContinuationToken : undefined
   } while (token)
 
-  const stale = keysToPrune(objects, KEEP_DAYS, Date.now())
+  const now = Date.now()
+  const cutoff = now - KEEP_DAYS * 86400000
+  if (
+    !objects.some(
+      (o) =>
+        o.size &&
+        verified.get(o.key) === o.size &&
+        o.lastModified.getTime() >= cutoff &&
+        o.lastModified.getTime() <= now,
+    )
+  ) {
+    console.warn('[backup:r2] Bỏ qua dọn dẹp vì chưa đối chiếu được bản mới trên R2.')
+    return 0
+  }
+  const stale = keysToPrune(objects, KEEP_DAYS, now)
   if (stale.length === 0) return 0
   if (DRY_RUN) {
     console.log(`[backup:r2] (dry-run) sẽ xoá ${stale.length} backup cũ hơn ${KEEP_DAYS} ngày`)
@@ -165,12 +207,14 @@ async function pruneRemote(client: S3Client, bucket: string): Promise<number> {
   // DeleteObjects giới hạn 1000 key/lần
   for (let i = 0; i < stale.length; i += 1000) {
     const batch = stale.slice(i, i + 1000)
-    await client.send(
+    const result = await client.send(
       new DeleteObjectsCommand({
         Bucket: bucket,
         Delete: { Objects: batch.map((Key) => ({ Key })) },
       }),
     )
+    if (result.Errors?.length)
+      throw new Error('R2 báo lỗi khi xoá ' + result.Errors.length + ' bản cũ')
   }
   return stale.length
 }
@@ -220,6 +264,22 @@ async function main(): Promise<void> {
   const toUpload = filesNeedingUpload(localWithSize, remote, KEY_PREFIX)
   const skipped = localWithSize.length - toUpload.length
 
+  const verified = new Map<string, number>()
+  const cutoff = Date.now() - KEEP_DAYS * 86400000
+  const pending = new Set(toUpload.map((f) => f.name))
+  // Kiểm tra mọi bản sắp tải lên và tối đa một bản gần đây đã có trên R2.
+  // Không giải nén lại cả tuần sao lưu chỉ để dọn bản hết hạn.
+  for (const { name, size } of [...localWithSize].reverse()) {
+    const file = path.join(BACKUP_DIR, name)
+    const before = fs.statSync(file)
+    const recent = KEEP_DAYS > 0 && before.mtimeMs >= cutoff && before.mtimeMs <= Date.now()
+    if (!pending.has(name) && (!recent || verified.size > 0)) continue
+    await verifyDumpFile(file)
+    const after = fs.statSync(file)
+    if (after.size !== size || after.mtimeMs !== before.mtimeMs)
+      throw new Error('Bản sao thay đổi khi đang kiểm tra')
+    if (recent) verified.set(KEY_PREFIX + name, size)
+  }
   let uploaded = 0
   for (const { name, size } of toUpload) {
     const filePath = path.join(BACKUP_DIR, name)
@@ -237,7 +297,7 @@ async function main(): Promise<void> {
     uploaded++
   }
 
-  const pruned = await pruneRemote(client, bucket)
+  const pruned = await pruneRemote(client, bucket, verified)
 
   console.log(
     `[backup:r2] ✅ Hoàn tất — upload ${uploaded}, bỏ qua ${skipped} (đã có), xoá cũ ${pruned}.`,

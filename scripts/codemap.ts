@@ -52,16 +52,27 @@ function listScriptEntryPoints(): string[] {
     .map((name) => `scripts/${name}`)
 }
 
-const ENTRY_POINTS = ['apps/server/src/server.ts', ...listScriptEntryPoints()]
+const ENTRY_POINTS = [
+  'apps/server/src/server.ts',
+  'apps/dhcb/src/main.tsx',
+  'apps/dhcb/src/runner/main.ts',
+  'apps/hub/src/main.tsx',
+  ...listScriptEntryPoints(),
+]
 
 /** Dựng lại đồ thị từ mã nguồn thật của repo này. */
-function buildGraph(): CodeGraph {
-  return scanGraph({ rootDir: REPO_ROOT, scanRoots: SCAN_ROOTS, entryPoints: ENTRY_POINTS })
+function buildGraph(importsOnly = false): CodeGraph {
+  return scanGraph({
+    rootDir: REPO_ROOT,
+    scanRoots: SCAN_ROOTS,
+    entryPoints: ENTRY_POINTS,
+    importsOnly,
+  })
 }
 
-function saveGraph(graph: CodeGraph): void {
+function saveGraph(graph: CodeGraph, output = OUTPUT_FILE): void {
   mkdirSync(path.dirname(OUTPUT_FILE), { recursive: true })
-  writeFileSync(OUTPUT_FILE, JSON.stringify(graph), 'utf8')
+  writeFileSync(output, JSON.stringify(graph), 'utf8')
 }
 
 /** Thời điểm sửa gần nhất trong toàn bộ mã nguồn được quét (ms). */
@@ -86,20 +97,18 @@ function newestSourceMtimeMs(): number {
  * Quét lại tốn ~12 giây — rẻ hơn nhiều so với việc trả lời "sửa file này không ảnh hưởng ai"
  * dựa trên bản đồ của tuần trước (audit 2026-09-05, F2).
  */
-function loadGraph(): CodeGraph {
-  if (!existsSync(OUTPUT_FILE)) {
-    console.log('Chưa có bản đồ — đang quét lần đầu...')
-    const graph = buildGraph()
-    saveGraph(graph)
-    return graph
+function loadGraph(importsOnly: boolean): CodeGraph {
+  // Đồ thị nhẹ không được ghi đè bản đầy đủ mà callers sử dụng.
+  const fast = path.join(REPO_ROOT, '.codemap', 'imports.json')
+  const newest = newestSourceMtimeMs()
+  for (const file of importsOnly ? [fast, OUTPUT_FILE] : [OUTPUT_FILE]) {
+    if (!existsSync(file) || isGraphStale(statSync(file).mtimeMs, newest)) continue
+    const graph = JSON.parse(readFileSync(file, 'utf8')) as CodeGraph
+    if (graph.files.every((name) => existsSync(path.join(REPO_ROOT, name)))) return graph
   }
-  if (isGraphStale(statSync(OUTPUT_FILE).mtimeMs, newestSourceMtimeMs())) {
-    console.log('Bản đồ đã cũ hơn mã nguồn — đang quét lại...')
-    const graph = buildGraph()
-    saveGraph(graph)
-    return graph
-  }
-  return JSON.parse(readFileSync(OUTPUT_FILE, 'utf8')) as CodeGraph
+  const graph = buildGraph(importsOnly)
+  saveGraph(graph, importsOnly ? fast : OUTPUT_FILE)
+  return graph
 }
 
 function printUsage(): void {
@@ -147,7 +156,7 @@ function main(): void {
     return
   }
 
-  const graph = loadGraph()
+  const graph = loadGraph(command !== 'callers')
 
   switch (command) {
     case 'impact': {
@@ -206,9 +215,11 @@ function main(): void {
     }
 
     case 'orphans': {
-      const orphans = findOrphanFiles(graph, ENTRY_POINTS)
+      const orphans = findOrphanFiles(graph, ENTRY_POINTS).filter(
+        (file) => !file.match(/\.(test|spec)\.tsx?$/),
+      )
       console.log(
-        `${orphans.length} file không ai import. LƯU Ý: test, script chạy tay, trang route ` +
+        `${orphans.length} file không ai import. LƯU Ý: script chạy tay, trang route ` +
           'vốn dĩ không ai import — KIỂM TRA TAY trước khi xoá bất cứ thứ gì.',
       )
       for (const file of orphans) console.log(`  ${file}`)

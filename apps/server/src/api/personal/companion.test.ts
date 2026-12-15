@@ -197,6 +197,26 @@ describe('POST /api/companion — câu mẫu dự phòng (mọi nhà cung cấp 
     expect(usageMock.refundUsage).not.toHaveBeenCalled()
   })
 
+  it('hai lượt cùng tài khoản lỗi sau khi yêu cầu hoàn chỉ hoàn một lần mỗi lượt', async () => {
+    const base = await runtime.executeCompanionTurn()
+    const broken = { ...base, isFallback: true, reply: BigInt(42) }
+    runtime.executeCompanionTurn.mockResolvedValueOnce(broken).mockResolvedValueOnce(broken)
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      const results = await Promise.all(
+        ['a', 'b'].map((message) => handler(req('POST', { message }))),
+      )
+      expect(results.map((r) => r.status)).toEqual([500, 500])
+      expect(usageMock.checkAndConsumeUsage).toHaveBeenCalledTimes(2)
+      expect(usageMock.refundUsage.mock.calls).toEqual([
+        ['user-1', 'chat', '2026-08-25'],
+        ['user-1', 'chat', '2026-08-25'],
+      ])
+    } finally {
+      log.mockRestore()
+    }
+  })
+
   it('isFallback → vẫn 200 nhưng HOÀN lượt đúng ngày đã trừ', async () => {
     const base = (await runtime.executeCompanionTurn()) as Record<string, unknown>
     runtime.executeCompanionTurn.mockResolvedValueOnce({ ...base, isFallback: true })
@@ -366,7 +386,7 @@ describe('cổng dữ liệu T2 Companion', () => {
     const response = await handler(req('POST', { message: 'hello' }))
     expect(await response.text()).not.toContain('PRIVATE_CONTEXT')
   })
-  it('SSE meta không trả raw context', async () => {
+  it('SSE meta và done chỉ trả số liệu ngữ cảnh', async () => {
     runtime.streamCompanionTurn.mockImplementation(async function* () {
       yield {
         type: 'meta',
@@ -376,11 +396,21 @@ describe('cổng dữ liệu T2 Companion', () => {
           contextPackage: { items: [{ content: 'PRIVATE_CONTEXT' }], tokenUsed: 4 },
         },
       }
-      yield { type: 'reply_delta', data: { text: 'hello' } }
+      yield { type: 'chunk', data: { delta: 'hello' } }
+      yield {
+        type: 'done',
+        data: {
+          reply: 'hello',
+          contextPackage: { items: [{ content: 'PRIVATE_CONTEXT' }], tokenUsed: 4 },
+        },
+      }
     })
     const response = await handler(req('POST', { message: 'hello', stream: true }))
     const text = await response.text()
     expect(text).toContain('event: meta')
+    expect(text).toContain('event: done')
+    expect(text.match(/"tokenUsed":4/g)).toHaveLength(2)
+    expect(text.match(/"items":\[\]/g)).toHaveLength(2)
     expect(text).toContain('hello')
     expect(text).not.toContain('PRIVATE_CONTEXT')
   })

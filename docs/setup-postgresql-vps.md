@@ -253,7 +253,11 @@ sudo -u postgres crontab -l
 ```
 
 `pg_dump` (user `postgres`, 3:00) chạy trước, `/root/backup-all.sh` (user `root`, 3:10) chạy sau —
-đủ 10 phút để file `.sql.gz` ghi xong local trước khi `backup:r2` upload. `verify-pg-backup.sh`
+khoảng cách 10 phút không bảo đảm tệp đã ghi xong. Để tránh đẩy tệp dở dang, nên dùng Bash
+với `set -o pipefail`, ghi vào tệp tạm đuôi `.part` cùng thư mục, chạy `gzip -t`, sau đó
+đổi tên thành `.sql.gz` khi mọi bước thành công. Chỉ dọn bản cũ sau khi xác nhận có bản mới.
+Lệnh `backup:r2` kiểm tra gzip và đối chiếu kích thước với R2 trước khi dọn. Kiểm tra
+này chưa xác nhận được tính đầy đủ của dữ liệu SQL. `verify-pg-backup.sh`
 (test khôi phục vào DB tạm) vẫn chạy riêng, chủ nhật hàng tuần, không đổi.
 
 ```bash

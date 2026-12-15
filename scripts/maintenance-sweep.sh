@@ -218,22 +218,22 @@ run_gate_script() {
 }
 sweep_gates() {
   sec "6. Cổng khung"
-  if [ -f .codemap/graph.json ] || npm run codemap >/dev/null 2>&1; then
-    local cycles
-    cycles="$(npm run codemap -- cycles 2>/dev/null | grep -c "Chu trình" || true)"
-    line "- codemap cycles: $([ "${cycles:-0}" -eq 0 ] && echo "0 ✅" || echo "$cycles ❌")"
-    [ "${cycles:-0}" -gt 0 ] && red "Cổng" "codemap phát hiện chu trình import" "npm run codemap -- cycles để xem chi tiết"
+  local result
+  # Không suy diễn “0 chu trình” khi lệnh chết. Đọc đúng định dạng của codemap.
+  if result="$(node --import tsx scripts/codemap.ts cycles 2>&1)" && grep -Fxq 'Không có chu trình import.' <<<"$result"; then
+    line "- codemap cycles: 0 ✅"
+  elif grep -Eq '^[0-9]+ chu trình import:' <<<"$result"; then
+    red "Cổng" "codemap phát hiện chu trình import" "npm run codemap -- cycles để xem chi tiết"
+    block <<<"$(head -n 10 <<<"$result")"
   else
-    line "- codemap: chưa quét được"
+    red "Cổng" "không xác minh được chu trình import" "kiểm tra Node và tsx"
   fi
-  if [ -x scripts/check-spec-paths.ts ] || [ -f scripts/check-spec-paths.ts ]; then
-    if npm run check:specs >/tmp/maint-specs.$$ 2>&1; then
-      line "- check:specs: ✅"
-    else
-      line "- check:specs: ❌"; block <<<"$(tail -n 15 /tmp/maint-specs.$$)"
-      red "Cổng" "đặc tả Approved trỏ tới path không tồn tại" "npm run check:specs -- --ci để xem chi tiết"
-    fi
-    rm -f /tmp/maint-specs.$$
+  # Thiếu đường dẫn chỉ trả mã lỗi khi truyền --ci. Tránh tệp tạm có tên đoán được.
+  if result="$(node --import tsx scripts/check-spec-paths.ts --ci 2>&1)"; then
+    line "- check:specs: ✅"
+  else
+    line "- check:specs: ❌"; block <<<"$(tail -n 15 <<<"$result")"
+    red "Cổng" "kiểm tra đường dẫn đặc tả thất bại" "npm run check:specs -- --ci để xem chi tiết"
   fi
   if [ "$RUN_GATE" -eq 1 ]; then
     run_gate_script "typecheck" npm run typecheck

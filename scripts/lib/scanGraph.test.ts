@@ -77,6 +77,18 @@ const hasImport = (from: string, to: string): boolean =>
   graph.imports.some((edge) => edge.from === from && edge.to === to)
 
 describe('scanGraph — cạnh import', () => {
+  it('quét nhẹ giữ nguyên tất cả tệp và cạnh import, không dựng cạnh lời gọi', () => {
+    const fast = scanGraph({
+      rootDir: root,
+      scanRoots: ['src'],
+      entryPoints: ['server.ts'],
+      importsOnly: true,
+    })
+    expect(fast.files).toEqual(graph.files)
+    expect(fast.imports).toEqual(graph.imports)
+    expect(fast.calls).toEqual([])
+    expect(graph.calls.length).toBeGreaterThan(0)
+  }, 30000)
   it('bắt import tĩnh', () => {
     expect(hasImport('src/staticImport.ts', 'src/target.ts')).toBe(true)
   })
