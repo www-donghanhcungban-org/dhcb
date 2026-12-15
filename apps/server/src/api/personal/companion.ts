@@ -21,7 +21,7 @@ import {
 import { isAppError, toErrorBody } from '@dhcb/core-errors/appError'
 import { validateBody, readJsonBody } from '@dhcb/core-http/validation'
 import { jsonResponse, getClientIp, internalErrorResponse } from '@dhcb/core-http/http'
-import { checkAndConsumeUsage, refundUsage } from '@dhcb/core-billing/usage'
+import { beginCompanionUsage, finishCompanionUsage } from '@dhcb/core-billing/usage'
 
 const CompanionApiRequestSchema = z
   .object({
@@ -92,20 +92,16 @@ export default async function handler(req: Request): Promise<Response> {
 
   // Đếm lượt như chế độ 'chat' — Companion gọi đúng các model trả phí của /api/agent nên
   // phải chịu cùng hạn mức Free/Pro (lỗ hổng chi phí vá 2026-08-23, xem đề xuất N1 mục B3).
-  const gate = await checkAndConsumeUsage(auth.userId, 'chat')
+  const gate = await beginCompanionUsage(auth.userId)
   if (!gate.ok) {
     logSecurityEvent('USAGE_LIMIT', clientIp, { path: '/api/companion' })
     return jsonResponse({ error: gate.message }, 429, headers)
   }
 
-  // Một lần trừ có thể đi qua cả nhánh dự phòng lẫn nhánh lỗi khi mã hoá
-  // JSON hoặc gửi SSE. Đặt cờ trước khi gọi để hai nhánh dùng chung một lần hoàn.
-  let refundRequested = false
-  const refundOnce = () => {
-    if (refundRequested) return
-    refundRequested = true
-    void refundUsage(auth.userId, 'chat', gate.day).catch(() => {})
-  }
+  // Dùng cùng kết quả nếu nhánh dự phòng còn gặp lỗi ghi JSON/SSE.
+  let finishing: Promise<void> | undefined
+  const finishOnce = (outcome: 'refund' | 'complete') =>
+    (finishing ??= finishCompanionUsage(auth.userId, gate.turnId, outcome))
 
   try {
     const pool = getPgPool()
@@ -139,7 +135,7 @@ export default async function handler(req: Request): Promise<Response> {
                 event.type === 'done' &&
                 (event.data.isFallback || event.data.safety?.level === 'imminent')
               ) {
-                refundOnce()
+                await finishOnce('refund')
               }
               // Metadata công khai chỉ chứa số liệu, không gửi raw context qua SSE.
               const data =
@@ -150,9 +146,10 @@ export default async function handler(req: Request): Promise<Response> {
               controller.enqueue(encoder.encode(sseChunk))
             }
             controller.close()
+            await finishOnce('complete')
           } catch (streamErr) {
             // Provider lỗi giữa chừng → trả lại lượt vừa trừ (cùng quy ước /api/agent)
-            refundOnce()
+            await finishOnce('refund')
             // Lỗi không phải AppError có thể mang thông điệp nội bộ (pg, nhà cung cấp AI) → chỉ
             // ghi log phía server, client nhận thông điệp chung (audit 2026-10-10, E1).
             if (!isAppError(streamErr)) {
@@ -191,17 +188,19 @@ export default async function handler(req: Request): Promise<Response> {
     // (audit 2026-10-10, E1). Lượt vẫn trả 200 vì hành động đề xuất/đã chạy là kết quả thật.
     // Lượt khủng hoảng `imminent` (câu cố định, không gọi AI sinh lời) → cũng hoàn.
     if (response.isFallback || response.safety?.level === 'imminent') {
-      refundOnce()
+      await finishOnce('refund')
     }
 
-    return jsonResponse(
+    const result = jsonResponse(
       { ...response, contextPackage: { ...response.contextPackage, items: [] } },
       200,
       headers,
     )
+    await finishOnce('complete')
+    return result
   } catch (err: unknown) {
     // Lỗi trước khi có phản hồi AI → trả lại lượt (cùng quy ước /api/agent)
-    refundOnce()
+    await finishOnce('refund')
     if (isAppError(err)) {
       return jsonResponse(toErrorBody(err), err.status, headers)
     }

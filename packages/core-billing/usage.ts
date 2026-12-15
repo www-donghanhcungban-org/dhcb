@@ -4,6 +4,7 @@
 // Postgres tự host (cùng 2 hàm SQL, giờ gọi thẳng qua `pg`) — xem postgres/schema.sql.
 // Cổng chi phí từ chối khi không xác minh được cấu hình hoặc trừ lượt.
 
+import { randomUUID } from 'node:crypto'
 import { getPgPool } from '@dhcb/core-db/pgPool'
 import { vnDateStr } from '@dhcb/core-db/date'
 import { resolvePlan, type Plan } from './plan.js'
@@ -218,4 +219,65 @@ export async function refundUsage(userId: string, mode: UsageMode, day = today()
   } catch (err) {
     console.warn('[usage] hoàn lượt lỗi → bỏ qua (fail-open):', err)
   }
+}
+
+// Mỗi lần trừ và ghi chứng từ là một câu SQL. Không giữ giao dịch trong lúc
+// gọi AI, không thử lại lệnh trừ khi mất kết nối sau commit.
+export async function beginCompanionUsage(
+  userId: string,
+): Promise<{ ok: true; turnId: string } | { ok: false; message: string }> {
+  const blocked = { ok: false, message: CIRCUIT_BREAKER_MESSAGE } as const
+  try {
+    const { aiCircuitBreaker, limits } = await getAppSettings({ requireAvailable: true })
+    if (aiCircuitBreaker) return blocked
+    const plan = (await isSubjectEnforced(DEFAULT_SUBJECT)) ? await lookupPlan(userId) : null
+    const turnId = randomUUID()
+    const params = [turnId, userId, today(), DEFAULT_SUBJECT]
+    const pool = getPgPool()
+    const result =
+      plan === null || hasUnlimitedAiTurns(plan)
+        ? await pool.query(
+            `with charged as (
+            insert into public.daily_usage (user_id, day, subject, chat_count)
+            values ($2::uuid, $3::text, $4::text, 1)
+            on conflict (user_id, day, subject) do update
+              set chat_count = public.daily_usage.chat_count + 1
+            returning user_id, day, subject
+          )
+          insert into public.companion_pending_usage (turn_id, user_id, day, subject)
+          select $1, user_id, day, subject from charged`,
+            params,
+          )
+        : await pool.query(
+            `insert into public.companion_pending_usage (turn_id, user_id, day, subject)
+          select $1::uuid, $2::uuid, $3::text, $4::text
+          where public.consume_usage_total($2, $3, 'chat_count', $5, $4)`,
+            [...params, limits[plan]],
+          )
+    if (result.rowCount === 1) return { ok: true, turnId }
+    return result.rowCount === 0 ? { ok: false, message: LIMIT_MESSAGE } : blocked
+  } catch {
+    console.warn('[usage] Không ghi nhận được lượt Companion')
+    return blocked
+  }
+}
+
+export async function finishCompanionUsage(
+  userId: string,
+  turnId: string,
+  outcome: 'refund' | 'complete',
+): Promise<void> {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      await getPgPool().query('select public.finish_companion_usage($1, $2, $3)', [
+        userId,
+        turnId,
+        outcome === 'refund',
+      ])
+      return
+    } catch {
+      // Mất phản hồi sau commit vẫn có thể phát lại cùng mã. Không hoàn theo ngày.
+    }
+  }
+  console.warn('[usage] Chưa xác nhận kết thúc lượt Companion, cần đối soát')
 }

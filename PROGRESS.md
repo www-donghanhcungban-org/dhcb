@@ -11,6 +11,7 @@ Nhật ký: `docs/changelog/` (`npm run changelog`); nợ đã đóng: `docs/leg
 
 ## Tiếp theo
 
+- **[2026-12-15] Hoàn lượt Companion** — [0746](docs/changelog/0746-2026-12-15-hoan-luot-companion.md) ghi mã lượt nguyên tử, chỉ hoàn một lần khi xác nhận lỗi và giữ lượt chưa rõ kết quả để đối soát.
 - **[2026-12-15] Đặc tả hoàn lượt** — [0745](docs/changelog/0745-2026-12-15-dac-ta-hoan-luot.md) chỉ hoàn lỗi đã xác nhận, giữ lượt chưa rõ kết quả để đối soát.
 - **[2026-12-15] Giảm tải khi gọi** — [0744](docs/changelog/0744-2026-12-15-giam-tai-silero.md) giảm 82% dung lượng gzip của JavaScript vendor-vad, kiểm tra phiên bản tài nguyên và định dạng WAV.
 - **[2026-12-15] Nâng cấp thư viện** — [0743](docs/changelog/0743-2026-12-15-nang-cap-thu-vien.md) nâng 17 thư viện, đồng bộ phông Inter và giữ ưu tiên tải tiếng Việt. Đã kiểm tra cài đặt, dung lượng, Vitest và Chromium.
