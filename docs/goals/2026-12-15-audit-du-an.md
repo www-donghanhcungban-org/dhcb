@@ -88,3 +88,7 @@ Việc còn lại cần môi trường phù hợp gồm thử phục hồi từ 
 [PR #1573](https://github.com/www-donghanhcungban-org/dhcb/pull/1573) đã hợp nhất ở `7148d4f`. [Đợt 0744](../changelog/0744-2026-12-15-giam-tai-silero.md) bỏ bộ xử lý ngoại tuyến khỏi JavaScript đàm thoại và đặt giới hạn kích thước riêng.
 
 Để xác minh trên thiết bị, đo từ lúc nhấn gọi đến khi sẵn sàng, tách lần đầu và lần đã có cache. Ghi riêng thời gian cấp quyền. Với mỗi lượt có tiếng, đo từ khi kết thúc nói tới âm đầu tiên. Báo cáo p50, p95, số lần lỗi, số giây STT, token đầu vào và đầu ra, ký tự TTS theo loại giọng. Tách số lần trúng cache, đối chiếu đơn giá của kỳ hóa đơn. Không ghi lời thoại, âm thanh hay định danh người học. Cần thiết bị thật và số liệu tổng hợp trước khi kết luận chi phí.
+
+## 9. Hoàn lượt khi có nhiều tiến trình
+
+[PR #1574](https://github.com/www-donghanhcungban-org/dhcb/pull/1574) đã hợp nhất ở `32465b0`, kiểm tra cục bộ đạt 23.100 bài, 36 bỏ qua. Bước kế tiếp theo [đặc tả](../specs/2026-12-15-companion-hoan-luot.md) là bảo vệ từng lượt bằng bản ghi giao dịch có thể kiểm chứng trên PostgreSQL cô lập. Giữ lượt chưa rõ kết quả để đối soát. Chưa chạy migration trong bước lập đặc tả.
