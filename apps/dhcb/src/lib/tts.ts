@@ -62,6 +62,29 @@ let currentResolve: (() => void) | null = null
 // Speech giữ nguyên vé đó: câu cũ không được chiếm vé mới trong lúc câu mới còn tải.
 // speak TRẢ VỀ vé riêng để speakBilingual bỏ phần giải thích nếu đã hủy/đổi lượt.
 let playToken = 0
+let pendingSpeechTicket: number | null = null
+const lessonAudioOwners = new Set<symbol>()
+
+/** Một chuỗi nghe hoặc lượt thu âm/trả lời giữ chỗ cả khi chưa có tiếng. */
+export function holdLessonAudio(): () => void {
+  const owner = Symbol()
+  lessonAudioOwners.add(owner)
+  return () => {
+    lessonAudioOwners.delete(owner)
+  }
+}
+
+/** Trợ giúp chỉ phát khi bài đã rảnh; không thay thẻ audio đang phát/dừng giữa chừng. */
+export function isLessonAudioBusy(): boolean {
+  const audio = peekSharedAudio()
+  return (
+    lessonAudioOwners.size > 0 ||
+    pendingSpeechTicket !== null ||
+    currentAudioId !== null ||
+    Boolean(audio && !audio.paused && !audio.ended) ||
+    Boolean(window.speechSynthesis?.speaking || window.speechSynthesis?.pending)
+  )
+}
 
 // Gỡ mọi handler cũ trên thẻ dùng chung trước khi gắn handler cho lượt phát mới
 function clearAudioHandlers(a: HTMLAudioElement) {
@@ -263,6 +286,7 @@ export function isTTSSupported(): boolean {
 export function stopSpeaking(reason: Reason = 'user') {
   observedPlayback?.end('cancelled', reason)
   observedPlayback = undefined
+  pendingSpeechTicket = null
   playToken++ // huỷ phần còn lại của chuỗi đọc song ngữ đang chờ (nếu có)
   const audio = peekSharedAudio()
   if (audio) {
@@ -809,9 +833,11 @@ export async function speak(
   // có bị Tắt tiếng / lượt phát khác chiếm chỗ hay không (xem speakBilingual).
 ): Promise<number> {
   // Nhận vé trước tải: lỗi/callback câu cũ không được thay thế lượt mới còn đang chờ.
-  const initialTicket = text.trim() ? ++playToken : playToken
+  const hasSpeech = Boolean(text.trim())
+  const initialTicket = hasSpeech ? ++playToken : playToken
   let playback: PlaybackHandle | undefined
-  if (text.trim()) {
+  if (hasSpeech) {
+    pendingSpeechTicket = initialTicket
     observedPlayback?.end('cancelled', 'superseded')
     playback = observation?.turn.playback({ kind: 'html_audio', segment: observation.segment })
     observedPlayback = playback
@@ -835,6 +861,8 @@ export async function speak(
     observation?.turn.fallback('server_tts_to_web_speech', 'unknown')
     // Lỗi Google TTS (hết lượt dùng thử, mất mạng, server lỗi...) → dùng Web Speech API tạm
     return await speakViaWebSpeech(text, lang, voice, rate, onWord, observation)
+  } finally {
+    if (hasSpeech && pendingSpeechTicket === initialTicket) pendingSpeechTicket = null
   }
 }
 

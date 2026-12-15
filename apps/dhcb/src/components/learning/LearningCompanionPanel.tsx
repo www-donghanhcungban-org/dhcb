@@ -1,11 +1,10 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { sendCompanionMessageStream, type CompanionResponse } from '../../lib/companionApi'
 import { learningHintMessage, type LearningActivity } from '../../lib/learningCompanion'
 import { readPreference, writePreference } from '../Companion3D/portraitPreference'
 import ConversationPortrait from '../Companion3D/ConversationPortrait'
 import { assistantSpeech } from '../../lib/assistantSpeech'
-import { peekSharedAudio } from '../../lib/sharedAudio'
-import { startScopedSpeech } from '../../lib/tts'
+import { isLessonAudioBusy, startScopedSpeech } from '../../lib/tts'
 import { voiceMetrics } from '../../lib/voiceMetricsLocal'
 import ChatProse from '../CompanionStudios/ChatProse'
 import CrisisSupportCard from '../CompanionStudios/CrisisSupportCard'
@@ -27,14 +26,22 @@ export default function LearningCompanionPanel({
   const [playing, setPlaying] = useState(false)
   const [audioNotice, setAudioNotice] = useState('')
   const speech = useRef<(() => void) | null>(null)
-  const canRead = ['Luyện viết', 'Bài học STEM', 'Lập trình', 'Ôn tập'].includes(activity[0])
+  const canRead = [
+    'Hội thoại',
+    'Luyện nói',
+    'Luyện nghe',
+    'Luyện viết',
+    'Bài học STEM',
+    'Lập trình',
+    'Ôn tập',
+  ].includes(activity[0])
   const request = useRef<AbortController | null>(null)
   const replyBox = useRef<HTMLElement>(null)
   useEffect(() => {
     if (reply) replyBox.current?.scrollIntoView({ block: 'nearest' })
   }, [reply])
 
-  useEffect(
+  useLayoutEffect(
     () => () => {
       request.current?.abort()
       request.current = null
@@ -54,13 +61,10 @@ export default function LearningCompanionPanel({
     if (!canRead || speech.current || !reply || reply.safety) return
     const text = assistantSpeech(reply.reply)
     if (!text) return
-    const active = peekSharedAudio()
-    if (
-      (active && !active.ended && (!active.paused || active.currentTime > 0)) ||
-      window.speechSynthesis?.speaking ||
-      window.speechSynthesis?.pending
-    ) {
-      setAudioNotice('Dừng âm thanh của bài trước khi đọc gợi ý.')
+    if (isLessonAudioBusy()) {
+      setAudioNotice(
+        'Âm thanh bài học đang được sử dụng. Bạn vẫn có thể đọc gợi ý và bấm nghe khi bài đã rảnh.',
+      )
       return
     }
     setAudioNotice('')

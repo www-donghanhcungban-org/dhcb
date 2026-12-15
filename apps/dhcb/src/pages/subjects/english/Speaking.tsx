@@ -41,7 +41,13 @@ import {
 } from '../../../prompts'
 import { startListening, isSTTSupported, type StopListening } from '../../../lib/stt'
 import { startRecording, isRecordingSupported, type Recorder } from '../../../lib/sttServer'
-import { speakBilingual, stopSpeaking, isTTSSupported, getRatePref } from '../../../lib/tts'
+import {
+  speakBilingual,
+  stopSpeaking,
+  isTTSSupported,
+  getRatePref,
+  holdLessonAudio,
+} from '../../../lib/tts'
 import { effectivePlan } from '../../../lib/promo'
 import { hasReachedDailyLimit } from '../../../lib/appSettings'
 import { haptics } from '../../../lib/haptics'
@@ -590,6 +596,7 @@ interface SpeakingTurn {
   readonly metrics: TurnHandle
   readonly scope: SpeakingScope
   readonly controller: AbortController
+  readonly releaseAudio: () => void
 }
 
 interface SpeakingPlayback {
@@ -720,6 +727,7 @@ export default function Speaking() {
     stopRecRef.current = null
     owner?.metrics.end(status, reason)
     owner?.controller.abort()
+    owner?.releaseAudio()
     capture?.recorder.cancel()
     native?.stop()
     if (recTimerRef.current) clearTimeout(recTimerRef.current)
@@ -769,6 +777,7 @@ export default function Speaking() {
       }),
       scope,
       controller: new AbortController(),
+      releaseAudio: holdLessonAudio(),
     }
     turnRef.current = owner
     phaseRef.current = phase
