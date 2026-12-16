@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { startMotionAwareLoop } from '../../../lib/motionAwareLoop'
 import { peekSharedAudio } from '../../../lib/sharedAudio'
 import type { CompanionVoiceState } from '../../CompanionStudios/studioTypes'
@@ -37,7 +37,10 @@ function backdrop(name: string) {
 
 export default function TalkingPortrait({ character, state, thinking, fallback }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null)
-  const preview: Preview = useRef(null)
+  const preview = useRef<Preview>(null)
+  const onPreview = useCallback((read: Preview) => {
+    preview.current = read
+  }, [])
   const gaze = useRef<[number, number]>([0, 0])
   const activity = useRef({ state, thinking })
   const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>('loading')
@@ -175,7 +178,9 @@ export default function TalkingPortrait({ character, state, thinking, fallback }
           </p>
         )}
       </div>
-      {status === 'ready' && state === 'idle' && !thinking && <VoicePreview preview={preview} />}
+      {status === 'ready' && state === 'idle' && !thinking && (
+        <VoicePreview onPreview={onPreview} />
+      )}
     </>
   )
 }

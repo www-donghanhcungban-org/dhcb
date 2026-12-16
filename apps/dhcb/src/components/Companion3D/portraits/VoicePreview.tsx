@@ -1,12 +1,13 @@
-import { useCallback, useEffect, useId, useRef, useState, type RefObject } from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { articulation } from './speechMotion'
 import { vietnameseCues } from './vietnameseCues'
 
-export type Preview = RefObject<(() => ReturnType<typeof articulation> | null) | null>
+export type Preview = (() => ReturnType<typeof articulation> | null) | null
+type Props = { onPreview: (read: Preview) => void }
 const control =
   'min-h-11 rounded-xl border border-line-subtle bg-surface-raised px-3 text-sm font-semibold text-content'
 
-export default function VoicePreview({ preview }: { preview: Preview }) {
+export default function VoicePreview({ onPreview }: Props) {
   const [open, setOpen] = useState(false)
   const id = useId()
   return (
@@ -21,13 +22,13 @@ export default function VoicePreview({ preview }: { preview: Preview }) {
         {open ? 'Đóng thử giọng' : 'Thử giọng'}
       </button>
       <div id={id} hidden={!open}>
-        {open && <LocalPlayer preview={preview} />}
+        {open && <LocalPlayer onPreview={onPreview} />}
       </div>
     </div>
   )
 }
 
-function LocalPlayer({ preview }: { preview: Preview }) {
+function LocalPlayer({ onPreview }: Props) {
   const [status, setStatus] = useState('')
   const [playing, setPlaying] = useState(false)
   const [slow, setSlow] = useState(false)
@@ -41,7 +42,7 @@ function LocalPlayer({ preview }: { preview: Preview }) {
   const dispose = useCallback(() => {
     const player = audio.current
     audio.current = null
-    preview.current = null
+    onPreview(null)
     changeText.current = null
     if (!player) return
     player.onerror = null
@@ -50,7 +51,7 @@ function LocalPlayer({ preview }: { preview: Preview }) {
     URL.revokeObjectURL(player.src)
     player.removeAttribute('src')
     player.load()
-  }, [preview])
+  }, [onPreview])
   useEffect(() => {
     function hide() {
       if (document.hidden) audio.current?.pause()
@@ -119,10 +120,10 @@ function LocalPlayer({ preview }: { preview: Preview }) {
               ? 'Đã ước lượng khẩu hình theo lời đọc.'
               : 'Khẩu hình đang theo tín hiệu âm thanh.',
           )
-          preview.current = () => {
+          onPreview(() => {
             if (!current() || player.paused || player.ended || player.readyState < 2) return null
             return articulation(pcm, rate, player.currentTime, cues)
-          }
+          })
         }
         changeText.current('')
         setDuration(player.duration)
