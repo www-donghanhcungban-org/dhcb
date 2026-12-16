@@ -46,14 +46,14 @@ export default function TalkingPortrait({ character, state, thinking, fallback }
   const idle = state === 'idle' && !thinking
   if (!idle && previewOpen) setPreviewOpen(false)
   const full = 'gesture' in character && idle && !previewOpen
-  const activity = useRef({ state, thinking, full })
+  const activity = useRef({ state, thinking, full, previewOpen })
   const redraw = useRef<(() => void) | null>(null)
   const [scene, setScene] = useState<string>()
   const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>('loading')
   useEffect(() => {
-    activity.current = { state, thinking, full }
+    activity.current = { state, thinking, full, previewOpen }
     redraw.current?.()
-  }, [state, thinking, full])
+  }, [state, thinking, full, previewOpen])
   useEffect(() => {
     const target = canvas.current
     if (!target) return
@@ -79,10 +79,16 @@ export default function TalkingPortrait({ character, state, thinking, fallback }
       const motion = makeMotion()
       const gestures = makeGestures('gesture' in character ? character.gesture : undefined)
       let nextFrame = 0
+      let pausedFrame = false
       function draw(now: number) {
-        const reduced = now === 0
-        const { state: current, thinking: waiting } = activity.current
-        const local = !reduced && !waiting && current === 'idle' ? preview.current?.() : null
+        const { state: current, thinking: waiting, previewOpen: open } = activity.current
+        const local = now !== 0 && open ? preview.current?.() : null
+        // Khi chưa phát hoặc đang sửa lời, giữ một khung tĩnh thay vì vẽ lại
+        // toàn bộ hình 3D mỗi nhịp. Đọc lại đồng hồ âm thanh ngay khi phát.
+        const paused = open && !local
+        if (now && paused && pausedFrame) return
+        pausedFrame = paused
+        const reduced = now === 0 || paused
         const phase = local ? 'speaking' : current
         const speaking = phase === 'speaking' && !reduced
         if (!reduced && now + 0.5 < nextFrame) return
@@ -127,8 +133,20 @@ export default function TalkingPortrait({ character, state, thinking, fallback }
       redraw.current = () => {
         if (window.matchMedia(REDUCED_MOTION_QUERY).matches) draw(0)
       }
+      // Vẽ theo số điểm ảnh thực của khung vuông, giữ trần 800 px trên màn hình mật độ cao.
+      function resize() {
+        const size = Math.min(800, Math.round(surface.clientWidth * window.devicePixelRatio))
+        if (!size || size === surface.width) return
+        surface.width = surface.height = size
+        pausedFrame = false
+        redraw.current?.()
+      }
+      resize()
+      const observer = new ResizeObserver(resize)
+      observer.observe(surface)
       const stop = startMotionAwareLoop({ draw, target: surface, staticFrameTime: 0 })
       cleanup = () => {
+        observer.disconnect()
         stop()
         gpu.destroy()
       }
