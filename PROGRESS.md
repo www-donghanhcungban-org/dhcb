@@ -26,7 +26,7 @@ Nhật ký: `docs/changelog/` (`npm run changelog`); nợ đã đóng: `docs/leg
 - **[2026-12-15] Âm thanh trợ giúp** — [0751](docs/changelog/0751-2026-12-15-phoi-hop-am-thanh-tro-giup.md) chỉ đọc gợi ý khi bài rảnh, giữ vị trí phát và lượt ghi âm.
 - **[2026-12-15] Ngữ cảnh AI** — [0740](docs/changelog/0740-2026-12-15-ngu-canh-tro-chuyen.md) (#1570) rút trích phản hồi cũ theo câu hỏi trong Bạn Đồng Hành, giữ nguyên dữ liệu đã lưu.
 - **[2026-12-15] Trò chuyện** — [0739](docs/changelog/0739-2026-12-15-tro-chuyen-lien-mach.md) (#1569) nhớ nhân vật theo tài khoản trên thiết bị, đổi nút Đồng Hành thành micro trong Trò chuyện và cuộn tin nhắn riêng.
-- **[2026-12-15] Bạn Đồng Hành** — [0753](docs/changelog/0753-2026-12-15-cu-chi-nhan-vat-3d.md) mở khung hình tới thắt lưng, thêm cử chỉ hai tay cho bốn nhân vật 3D và Robot, giữ [18 tư thế miệng](docs/changelog/0738-2026-12-15-khau-hinh-va-nhip-noi.md) (#1568).
+- **[2026-12-16] Bạn Đồng Hành** — [0754](docs/changelog/0754-2026-12-16-bo-suu-tap-ban-dong-hanh-3d.md) thêm 10 mẫu riêng vào [khung bán thân](docs/changelog/0753-2026-12-15-cu-chi-nhan-vat-3d.md) dùng trong trò chuyện và trợ giúp bài học.
 
 - **[2026-12-14] Ưu đãi công nghệ** — đã chạy production (#1552, #1556: 13 ưu đãi thật); [S3](docs/goals/2026-12-14-uu-dai.md) hướng dẫn đăng ký tiếng Việt bằng Sonnet medium: [0728](docs/changelog/0728-2026-12-14-huong-dan-dang-ky-uu-dai.md), chờ CI.
 

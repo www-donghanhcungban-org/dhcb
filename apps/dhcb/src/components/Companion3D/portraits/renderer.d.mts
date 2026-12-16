@@ -10,3 +10,20 @@ export function renderer(
   draw(frame: Frame & { gesture: Gesture }): void
   destroy(): void
 }>
+
+type Geometry = {
+  position: Float32Array
+  normal: Float32Array
+  faces: Uint16Array
+}
+type Surface = Geometry & {
+  name: string
+  work: Float32Array
+  socket?: { side: number; joint: number }
+}
+export function loadBinary(bytes: ArrayBuffer): {
+  arm: Geometry[]
+  meshes: Surface[]
+  jpeg: Uint8Array
+}
+export function morph(surface: Surface, weights: Frame['weights']): boolean

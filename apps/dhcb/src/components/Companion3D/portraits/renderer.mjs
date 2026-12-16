@@ -20,8 +20,8 @@ varying vec2 vUv;
 varying float vLuma;
 mat2 rot(float a) {float c=cos(a), s=sin(a);return mat2(c,s,-s,c);}
 void main(){
-  vec3 p = uArmor ? (uJoint*vec4(aPosition,1.)).xyz : aPosition*3200.;
-  vec3 n = uArmor ? mat3(uJoint)*aNormal : aNormal;
+  vec3 p = (uJoint*vec4(uArmor ? aPosition : aPosition*3200.,1.)).xyz;
+  vec3 n = mat3(uJoint)*aNormal;
   p.zy=rot(uPose.y)*p.zy; n.zy=rot(uPose.y)*n.zy;
   p.zx=rot(uPose.x)*p.zx; n.zx=rot(uPose.x)*n.zx;
   p.xy=rot(uPose.z)*p.xy; n.xy=rot(uPose.z)*n.xy;
@@ -78,12 +78,24 @@ function loadBinary(buffer) {
     return new type(buffer, offset + (v.byteOffset || 0), v.byteLength / type.BYTES_PER_ELEMENT)
   }
   const get = (ref, type = Float32Array) => view(doc.accessors[ref].bufferView, type)
+  const arm = []
   const meshes = doc.nodes
     .filter((n) => n.mesh != null)
     .map((node) => {
       const m = doc.meshes[node.mesh],
         p = m.primitives[0],
         a = p.attributes
+      // Mỗi cặp tay dùng chung hình học trong một GLB, hai bộ khớp độc lập.
+      if (a.COLOR_0 != null && node.extras?.joint != null) {
+        if (node.extras.side === 1)
+          arm[node.extras.joint] = {
+            position: get(a.POSITION).map((x) => x * 3200),
+            normal: get(a.NORMAL),
+            metal: get(a.COLOR_0),
+            faces: get(p.indices, Uint16Array),
+          }
+        return null
+      }
       const b = doc.materials[p.material].pbrMetallicRoughness
       const color = b.baseColorFactor.map((v) => Math.pow(v, 1 / 2.2))
       color[3] = b.baseColorTexture ? 1 : 0
@@ -109,17 +121,18 @@ function loadBinary(buffer) {
       }
       return {
         name: m.name,
+        socket: node.extras,
         head: doc.nodes[1].children.includes(doc.nodes.indexOf(node)),
         position,
         work,
         normal: get(a.NORMAL),
-        uv: get(a.TEXCOORD_0),
+        uv: a.TEXCOORD_0 == null ? new Float32Array((position.length / 3) * 2) : get(a.TEXCOORD_0),
         faces: get(p.indices, Uint16Array),
         targets,
         color,
       }
     })
-  return { meshes, jpeg: view(doc.images[0].bufferView, Uint8Array) }
+  return { meshes: meshes.filter(Boolean), arm, jpeg: view(doc.images[0].bufferView, Uint8Array) }
 }
 function morph(m, weights) {
   if (!m.targets.length) return false
@@ -238,7 +251,7 @@ function initGL(canvas, model, image, armor) {
       gl.drawElements(gl.TRIANGLES, m.faces.length, gl.UNSIGNED_SHORT, 0)
     }
   }
-  const torso = rigid(armor.torso)
+  const torso = armor.torso && rigid(armor.torso)
   const arm = armor.arm.map(rigid)
   const identity = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1])
   return {
@@ -253,11 +266,26 @@ function initGL(canvas, model, image, armor) {
       gl.uniform1f(lean, frame.gesture.lean * 0.55 + frame.drift * 0.0011)
       const body = transform(false, frame),
         head = transform(true, frame)
+      const joints = [-1, 1].map((side) => {
+        const { upper, fore, hand, digits } = armJoints(
+          side,
+          side === -1 ? frame.gesture.right : frame.gesture.left,
+        )
+        return [upper, fore, hand, ...digits.flat()]
+      })
+      // Bốn mẫu GLB đời đầu đặt cổ thấp hơn gốc thân 733 đơn vị.
+      const chest = model.arm.length ? [0, 0, 0, 0, body[4] + 733, 0] : body
       gl.uniform1i(isArmor, 0)
       gl.disableVertexAttribArray(metal)
       gl.enableVertexAttribArray(attrs[2])
       for (const { m, verts, index } of data) {
-        const [y, p, r, x, v, z] = m.head ? head : body
+        const [y, p, r, x, v, z] = m.head ? head : chest
+        const mount = m.socket
+        gl.uniformMatrix4fv(
+          joint,
+          false,
+          mount?.joint != null ? joints[mount.side === 1 ? 1 : 0][mount.joint] : identity,
+        )
         gl.uniform3f(pose, y, p, r)
         gl.uniform3f(offset, x, v, z)
         gl.uniform4fv(color, m.color)
@@ -274,15 +302,8 @@ function initGL(canvas, model, image, armor) {
       gl.enableVertexAttribArray(metal)
       gl.uniform3f(pose, 0, 0, 0)
       gl.uniform3f(offset, 0, body[4] + 733, 0)
-      torso(identity)
-      for (const side of [-1, 1]) {
-        const { upper, fore, hand, digits } = armJoints(
-          side,
-          side === -1 ? frame.gesture.right : frame.gesture.left,
-        )
-        const joints = [upper, fore, hand, ...digits.flat()]
-        arm.forEach((draw, i) => draw(joints[i]))
-      }
+      torso?.(identity)
+      for (const bones of joints) arm.forEach((draw, i) => draw(bones[i]))
     },
     destroy() {
       for (const b of buffers) gl.deleteBuffer(b)
@@ -293,7 +314,7 @@ function initGL(canvas, model, image, armor) {
 }
 async function renderer(canvas, bytes, name) {
   const model = loadBinary(bytes),
-    armor = buildArmor(name),
+    armor = model.arm.length ? { arm: model.arm } : buildArmor(name),
     image = await decodeJpeg(model.jpeg)
   let state
   try {
