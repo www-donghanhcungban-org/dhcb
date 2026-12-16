@@ -21,6 +21,19 @@ const moods: Record<CompanionVoiceState, Mood> = {
   speaking: 'speaking',
 }
 
+function backdrop(name: string) {
+  let tint = '#96cbec'
+  if (/Diệp|Ngọc|Xanh|Bạc Hà|Phong/.test(name)) tint = '#88dcc2'
+  if (/Samurai|Hổ Phách|Học Giả|Sa Mạc|Thái Dương|Kỹ Sư|Bạch Kim/.test(name)) tint = '#ffca89'
+  if (/Tử Quang|Neon|Hắc Tinh|Ngân Hà|Lăng Kính/.test(name)) tint = '#c7b4ff'
+  if (/Băng|Bắc Cực|Đại Dương|Lam Quang/.test(name)) tint = '#72d9ee'
+  return [
+    'radial-gradient(ellipse at 50% 31%, #fff 2%, #ffffff00 56%)',
+    'linear-gradient(145deg, #ffffffd9, ' + tint + 'cc 56%, ' + tint + '73)',
+    'url("' + background + '")',
+  ].join(', ')
+}
+
 export default function TalkingPortrait({ character, state, thinking, fallback }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const gaze = useRef<[number, number]>([0, 0])
@@ -127,7 +140,7 @@ export default function TalkingPortrait({ character, state, thinking, fallback }
   return (
     <div
       className="relative flex justify-center overflow-hidden rounded-3xl bg-cover bg-center"
-      style={{ backgroundImage: 'url("' + background + '")' }}
+      style={{ backgroundImage: backdrop(character.name) }}
     >
       <canvas
         width={800}

@@ -78,6 +78,17 @@ it.each(collection)('$name có hình khối, khớp vai, tay và biểu cảm đ
     expect(mesh.faces.every((index) => index < mesh.position.length / 3)).toBe(true)
   }
   const face = meshes.find((m) => m.name === 'Face')!
+  const teeth = meshes.find((m) => m.name === 'Teeth')!
+  expect(teeth.uv.every((v) => v >= 0 && v <= 1)).toBe(true)
+  expect(Math.max(...teeth.uv)).toBe(1)
+  const upper = (33 * 109 + 54) * 3
+  const lower = upper + 109 * 3
+  expect(face.position[upper + 1]).toBe(face.position[lower + 1])
+  morph(face, { jawOpen: 0.65, mouthFunnel: 0.3 })
+  expect(face.work[upper + 1]).toBeGreaterThan(face.work[lower + 1])
+  expect(face.work[upper + 2]).toBeGreaterThan(teeth.position[32])
+  morph(face, {})
+  expect(face.work[upper + 1]).toBe(face.work[lower + 1])
   const depth = face.position.filter((_, i) => i % 3 === 2)
   expect(Math.max(...depth) - Math.min(...depth)).toBeGreaterThan(0.1)
   const torso = meshes.find((m) => m.name === 'Breastplate')!

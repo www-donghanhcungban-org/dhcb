@@ -64,12 +64,67 @@ void main(){
   float edge=pow(1.-min(1.,abs(n.z)),3.);
 
   vec3 lit=c*uColor.rgb*clamp(vLuma,.76,1.24);
+  if(uColor.a<.5 && vUv.y>0.){
+    float x=abs(2.*vUv.x-1.);
+    float groove=1.-smoothstep(.0,.085,abs(fract(3.5*x+.5)-.5));
+    float enamel=.68+.36*smoothstep(.35,.94,vUv.y);
+    lit*=enamel*(1.-.42*x*x)*(1.-.12*groove);
+  }
   // Preserve the painted face. Shape the gauntlets with a soft key and a cool rim.
   float keyLight=max(0.,dot(n,normalize(vec3(-.34,.54,.82))));
   float gloss=pow(max(0.,dot(n,normalize(vec3(.32,.54,.86)))),26.);
   vec3 alloy=c*(.58+.45*keyLight+.09*abs(n.z))+.16*gloss+.09*edge*vec3(.74,.88,1.);
   gl_FragColor=vec4(mix(lit,alloy,uLimb),1.);
 }`
+
+// Độ lệch dọc của đường khép môi theo ảnh gốc, tính bằng tỉ lệ chiều cao ảnh.
+const lipOffsets = new Map([
+  ['Bạch Kim', -0.6 / 854],
+  ['Samurai', 4.8 / 839],
+  ['Lục Diệp', 2.8 / 839],
+  ['Ngân Hà Bạc', 0.3 / 805],
+  ['Đại Dương', 11.4 / 773],
+  ['Học Giả', 6 / 854],
+  ['Kỹ Sư', 4.6 / 903],
+  ['Sen Ngọc', 0.7 / 898],
+  ['Lăng Kính', 1.1 / 973],
+  ['Hắc Tinh', -2.3 / 871],
+  ['Hồng Ngọc', 0.4 / 881],
+  ['Sa Mạc', -0.4 / 854],
+  ['Chỉ Huy', 2.9 / 1060],
+  ['Bạch Ngọc', -0.8 / 936],
+  ['Ngân Hà', 0.4 / 990],
+  ['Băng Tinh', -1.1 / 833],
+  ['Thái Dương', 0.9 / 893],
+  ['Lam Quang', -4.1 / 947],
+  ['Hổ Phách', -0.3 / 844],
+  ['Phong', -0.1 / 920],
+  ['Tử Quang', 1.8 / 866],
+  ['Bắc Cực', -0.9 / 973],
+  ['Bạc Hà', -2.5 / 908],
+  ['Neon', -5.4 / 833],
+  ['Thép', -3.4 / 903],
+  ['Mầm Xanh', 0.4 / 800],
+])
+
+function alignLips(uv, offset) {
+  // Lưới Face của sculpt.mjs có hai vòng trùng nhau tại khe môi.
+  const stride = 109 * 2
+  const center = 54 * 2
+  if (uv.length !== 46 * stride) return uv
+  let seam = center + stride
+  while (seam < uv.length && uv[seam + 1] !== uv[seam + 1 - stride]) seam += stride
+  if (seam >= uv.length) return uv
+  const result = uv.slice()
+  for (let i = 0; i < uv.length; i += 2) {
+    const x = Math.abs(uv[i] - uv[seam]) * 1024
+    const y = Math.abs(uv[i + 1] - uv[seam + 1]) * 1536
+    const t = Math.min(1, y / 52)
+    const blend = Math.max(0, Math.min(1, (86 - x) / 42))
+    result[i + 1] += offset * blend * (1 - t * t * (3 - 2 * t))
+  }
+  return result
+}
 
 function loadBinary(buffer) {
   const h = new DataView(buffer)
@@ -87,6 +142,7 @@ function loadBinary(buffer) {
     return new type(buffer, offset + (v.byteOffset || 0), v.byteLength / type.BYTES_PER_ELEMENT)
   }
   const get = (ref, type = Float32Array) => view(doc.accessors[ref].bufferView, type)
+  const offsetY = lipOffsets.get(doc.nodes[0].name)
   const arm = []
   const meshes = doc.nodes
     .filter((n) => n.mesh != null)
@@ -118,7 +174,20 @@ function loadBinary(buffer) {
             delta: view(sp.values.bufferView, Float32Array),
           })
       })
-      const position = get(a.POSITION)
+      let position = get(a.POSITION)
+      const uv =
+        a.TEXCOORD_0 == null ? new Float32Array((position.length / 3) * 2) : get(a.TEXCOORD_0)
+      if (offsetY != null && m.name === 'Teeth' && position.length === 4 * 21 * 3) {
+        // Đưa giữa cung răng sát môi hơn để giảm thị sai khi quay đầu.
+        position = position.slice()
+        for (let i = 0; i < position.length; i += 3) {
+          const vertex = i / 3
+          const u = (vertex % 21) / 10 - 1
+          uv[vertex * 2] = (u + 1) / 2
+          uv[vertex * 2 + 1] = Math.floor(vertex / 21) / 3
+          position[i + 2] += 0.006 * Math.max(0, 1 - u * u)
+        }
+      }
       // Mép cổ áo gốc bị cắt ngang. Uốn phần dưới để lọt vào đường viền cong
       // của yếm ngực, giữ nguyên các đỉnh sát cổ và dữ liệu GLB ban đầu.
       const work = targets.length || m.name.startsWith('Collar') ? position.slice() : position
@@ -135,7 +204,7 @@ function loadBinary(buffer) {
         position,
         work,
         normal: get(a.NORMAL),
-        uv: a.TEXCOORD_0 == null ? new Float32Array((position.length / 3) * 2) : get(a.TEXCOORD_0),
+        uv: m.name === 'Face' && offsetY != null ? alignLips(uv, offsetY) : uv,
         faces: get(p.indices, Uint16Array),
         targets,
         color,
