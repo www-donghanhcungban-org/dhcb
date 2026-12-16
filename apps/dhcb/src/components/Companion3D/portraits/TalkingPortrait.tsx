@@ -52,7 +52,7 @@ export default function TalkingPortrait({ character, state, thinking, fallback }
       cleanup = () => gpu.destroy()
       const start = performance.now()
       const motion = makeMotion()
-      const gestures = makeGestures()
+      const gestures = makeGestures('gesture' in character ? character.gesture : undefined)
       let nextFrame = 0
       function draw(now: number) {
         const reduced = now === 0

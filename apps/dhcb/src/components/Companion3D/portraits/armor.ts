@@ -1,4 +1,4 @@
-import type { Character } from './characters'
+import type { Original } from './characters'
 import { fingers, fractions, foreLength, upperLength } from './skeleton'
 
 // Các tấm giáp được tiện theo tiết diện elip, đơn vị như trong shader của chân dung.
@@ -8,7 +8,7 @@ type Finish = [number, number, number, number]
 const graphite: Finish = [0.09, 0.115, 0.16, 0]
 const titanium: Finish = [0.39, 0.46, 0.56, 0]
 const pulse: Finish = [0.2, 0.96, 1, 1]
-const suits: Record<Character['name'], Finish> = {
+const suits: Record<Original['name'], Finish> = {
   An: [0.85, 0.86, 0.94, 0],
   Linh: [0.5, 0.72, 0.84, 0],
   Minh: [0.11, 0.34, 0.57, 0],
@@ -67,7 +67,7 @@ function mesh(segments: number) {
   return { shell, ball, finish }
 }
 
-function torso(name: Character['name']) {
+function torso(name: Original['name']) {
   const { shell, finish } = mesh(48)
   const suit = suits[name]
   const core = name === 'Khoa' ? graphite : suit
@@ -234,7 +234,7 @@ function torso(name: Character['name']) {
   return finish()
 }
 
-function arm(suit: Finish) {
+export function buildArm(suit: Finish, trim: Finish = titanium, glow: Finish = pulse) {
   const upper = mesh(28),
     fore = mesh(28),
     hand = mesh(24)
@@ -255,7 +255,7 @@ function arm(suit: Finish) {
     [174, 144],
     [183, 126],
   ])
-  upper.shell(titanium, [
+  upper.shell(trim, [
     [173, 145],
     [191, 140],
     [207, 122],
@@ -264,11 +264,11 @@ function arm(suit: Finish) {
     [121, 156],
     [134, 154],
   ])
-  upper.shell(pulse, [
+  upper.shell(glow, [
     [133, 154],
     [141, 152],
   ])
-  upper.shell(titanium, [
+  upper.shell(trim, [
     [210, 126],
     [228, 126],
     [236, 110],
@@ -280,7 +280,7 @@ function arm(suit: Finish) {
     [467, 115],
     [501, 91],
   ])
-  upper.shell(pulse, [
+  upper.shell(glow, [
     [268, 124],
     [282, 127],
   ])
@@ -296,7 +296,7 @@ function arm(suit: Finish) {
     2.88,
   )
   upper.shell(
-    titanium,
+    trim,
     [
       [305, 130],
       [328, 135],
@@ -305,7 +305,7 @@ function arm(suit: Finish) {
     2.7,
     2.8,
   )
-  upper.shell(titanium, [
+  upper.shell(trim, [
     [504, 98],
     [527, 99],
     [541, 88],
@@ -316,7 +316,7 @@ function arm(suit: Finish) {
     [189, 121],
     [foreLength, 67],
   ])
-  fore.shell(titanium, [
+  fore.shell(trim, [
     [42, 107],
     [74, 125],
     [107, 122],
@@ -341,7 +341,7 @@ function arm(suit: Finish) {
     -0.98,
   )
   fore.shell(
-    pulse,
+    glow,
     [
       [143, 139],
       [194, 145],
@@ -356,11 +356,11 @@ function arm(suit: Finish) {
     [473, 81],
     [486, 72],
   ])
-  fore.shell(pulse, [
+  fore.shell(glow, [
     [429, 93],
     [445, 90],
   ])
-  fore.shell(titanium, [
+  fore.shell(trim, [
     [459, 85],
     [478, 83],
     [489, 69],
@@ -380,7 +380,7 @@ function arm(suit: Finish) {
     [185, 104, 49],
     [192, 97, 40],
   ])
-  hand.shell(titanium, [
+  hand.shell(trim, [
     [20, 76, 66],
     [33, 82, 67],
     [45, 83, 62],
@@ -390,7 +390,7 @@ function arm(suit: Finish) {
     [132, 64, 12, 58],
     [143, 54, 8, 55],
   ])
-  hand.shell(pulse, [
+  hand.shell(glow, [
     [103, 32, 6, 68],
     [116, 32, 6, 68],
   ])
@@ -413,6 +413,6 @@ function arm(suit: Finish) {
   return [upper.finish(), fore.finish(), hand.finish(), ...digits]
 }
 
-export function buildArmor(name: Character['name']) {
-  return { torso: torso(name), arm: arm(suits[name]) }
+export function buildArmor(name: Original['name']) {
+  return { torso: torso(name), arm: buildArm(suits[name]) }
 }

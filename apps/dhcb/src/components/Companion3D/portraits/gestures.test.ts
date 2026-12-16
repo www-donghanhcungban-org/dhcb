@@ -3,7 +3,7 @@ import { makeGestures } from './gestures'
 import { armJoints, point, upperLength, foreLength } from './skeleton'
 import { buildArmor } from './armor'
 import { camera } from './renderer.mjs'
-import { characters } from './characters'
+import { originals } from './characters'
 
 it('vẫy chào một lần, nghỉ và phản ứng khác nhau khi nghe, nghĩ và nói', () => {
   const tick = makeGestures()
@@ -50,7 +50,7 @@ it('nhấn theo âm thanh, hạ tay khi lặng, vẫn diễn đạt khi thiếu 
   expect(sample(0)).toEqual(normal)
 })
 
-it.each(characters)(
+it.each(originals)(
   '$name có thắt lưng, hai cánh tay dùng chung lưới với 5 ngón, 3 đốt mỗi ngón',
   ({ name }) => {
     const { torso, arm } = buildArmor(name)

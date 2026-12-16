@@ -75,3 +75,44 @@ for (const width of [390, 1440]) {
     await expect(modes.getByRole('button', { pressed: true })).toHaveAccessibleName('Gọn nhẹ')
   })
 }
+
+test('Chọn giáp Hổ Phách bằng bàn phím, chỉ tải một tệp và nhớ khi mở lại', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 880 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await mockLogin(page)
+  await page.route('**/api/companion**', (route) => route.fulfill({ json: { messages: [] } }))
+  const models: string[] = []
+  page.on('request', (r) => {
+    if (r.url().endsWith('.glb')) models.push(r.url())
+  })
+  await page.goto('/ban-dong-hanh')
+  await page.getByRole('button', { name: 'Nhân vật 3D' }).press('Enter')
+  const choices = page.getByRole('group', { name: 'Chọn chân dung' })
+  await page.getByRole('button', { name: 'Xem tất cả (15)' }).press('Enter')
+  await expect(choices.getByRole('button')).toHaveCount(15)
+  expect(models).toHaveLength(0)
+  const selected = choices.getByRole('button', { pressed: true })
+  await choices.getByRole('button', { name: 'Hổ Phách' }).press('Enter')
+  await expect(selected).toHaveAccessibleName('Hổ Phách')
+  await expect(page.getByText('Đang tải Hổ Phách…')).toHaveCount(0, { timeout: 15000 })
+  if (await page.evaluate(() => Boolean(document.createElement('canvas').getContext('webgl')))) {
+    await expect(page.getByRole('img', { name: 'Bạn đồng hành Hổ Phách' })).toBeVisible()
+    expect(models).toHaveLength(1)
+    expect(models[0]).toMatch(/\/lua\.glb$/)
+  } else await expect(page.getByText('Chưa tải được Hổ Phách. Đang dùng Robot.')).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375)
+  await page.reload()
+  await expect(selected).toHaveAccessibleName('Hổ Phách')
+  await expect(choices.getByRole('button')).toHaveCount(5)
+  await page.goto('/goc-hoc-tap/english/luyen-nghe')
+  await page
+    .locator('[aria-haspopup="dialog"]:visible')
+    .filter({ hasText: /Đồng Hành/ })
+    .first()
+    .press('Enter')
+  await expect(
+    page
+      .getByRole('dialog', { name: 'Bạn Đồng Hành · Luyện nghe' })
+      .getByRole('button', { pressed: true, name: 'Hổ Phách' }),
+  ).toBeVisible()
+})
