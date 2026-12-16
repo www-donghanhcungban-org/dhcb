@@ -5,6 +5,7 @@ import type { CompanionVoiceState } from '../../CompanionStudios/studioTypes'
 import { background, type Character } from './characters'
 import { makeMotion, type Mood } from './motion.mjs'
 import { speechMouth } from './speechMotion'
+import VoicePreview, { type Preview } from './VoicePreview'
 import { makeGestures } from './gestures'
 
 type Props = {
@@ -36,6 +37,7 @@ function backdrop(name: string) {
 
 export default function TalkingPortrait({ character, state, thinking, fallback }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null)
+  const preview: Preview = useRef(null)
   const gaze = useRef<[number, number]>([0, 0])
   const activity = useRef({ state, thinking })
   const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>('loading')
@@ -69,14 +71,16 @@ export default function TalkingPortrait({ character, state, thinking, fallback }
       let nextFrame = 0
       function draw(now: number) {
         const reduced = now === 0
-        const { state: phase, thinking: waiting } = activity.current
+        const { state: current, thinking: waiting } = activity.current
+        const local = !reduced && !waiting && current === 'idle' ? preview.current?.() : null
+        const phase = local ? 'speaking' : current
         const speaking = phase === 'speaking' && !reduced
         if (!reduced && now + 0.5 < nextFrame) return
         const period =
           1000 / (speaking || waiting || phase === 'recording' || now - start < 2200 ? 60 : 30)
         nextFrame = reduced ? 0 : Math.max(now - period * 0.5, nextFrame) + period
         const time = reduced ? 0 : (now - start) / 1000
-        const mouth = speaking ? speechMouth(peekSharedAudio()) : {}
+        const mouth = local ?? (speaking ? speechMouth(peekSharedAudio()) : {})
         const gesture = gestures(
           time,
           waiting && phase === 'idle' ? 'thinking' : phase,
@@ -138,37 +142,40 @@ export default function TalkingPortrait({ character, state, thinking, fallback }
       </>
     )
   return (
-    <div
-      className="relative flex justify-center overflow-hidden rounded-3xl bg-cover bg-center"
-      style={{ backgroundImage: backdrop(character.name) }}
-    >
-      <canvas
-        width={800}
-        height={800}
-        role="img"
-        aria-label={'Bạn đồng hành ' + character.name}
-        className="block aspect-square h-auto w-full max-w-[min(24rem,60dvh)]"
-        ref={canvas}
-        onPointerMove={(event) => {
-          const rect = event.currentTarget.getBoundingClientRect()
-          if (rect.width && rect.height)
-            gaze.current = [
-              (2 * (event.clientX - rect.left)) / rect.width - 1,
-              1 - (2 * (event.clientY - rect.top)) / rect.height,
-            ]
-        }}
-        onPointerLeave={() => {
-          gaze.current = [0, 0]
-        }}
-      />
-      {status === 'loading' && (
-        <p
-          role="status"
-          className="absolute inset-0 grid place-items-center bg-black/80 text-sm text-white"
-        >
-          Đang tải {character.name}…
-        </p>
-      )}
-    </div>
+    <>
+      <div
+        className="relative flex justify-center overflow-hidden rounded-3xl bg-cover bg-center"
+        style={{ backgroundImage: backdrop(character.name) }}
+      >
+        <canvas
+          width={800}
+          height={800}
+          role="img"
+          aria-label={'Bạn đồng hành ' + character.name}
+          className="block aspect-square h-auto w-full max-w-[min(24rem,60dvh)]"
+          ref={canvas}
+          onPointerMove={(event) => {
+            const rect = event.currentTarget.getBoundingClientRect()
+            if (rect.width && rect.height)
+              gaze.current = [
+                (2 * (event.clientX - rect.left)) / rect.width - 1,
+                1 - (2 * (event.clientY - rect.top)) / rect.height,
+              ]
+          }}
+          onPointerLeave={() => {
+            gaze.current = [0, 0]
+          }}
+        />
+        {status === 'loading' && (
+          <p
+            role="status"
+            className="absolute inset-0 grid place-items-center bg-black/80 text-sm text-white"
+          >
+            Đang tải {character.name}…
+          </p>
+        )}
+      </div>
+      {status === 'ready' && state === 'idle' && !thinking && <VoicePreview preview={preview} />}
+    </>
   )
 }
