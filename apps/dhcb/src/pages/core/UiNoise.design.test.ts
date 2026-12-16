@@ -347,6 +347,7 @@ const PRODUCT_NAMES = [
   'Toulmin',
   'Hồ Chí Minh',
   'Tết Nguyên Đán',
+  'Ngân Hà Bạc',
 ]
 
 function isCapitalizedWord(w: string): boolean {
@@ -449,6 +450,8 @@ describe('U8 — không còn "Viết Hoa Mỗi Chữ" kiểu tiếng Anh trong c
     expect(findTitleCaseRun('Gia Sư Tiếng Anh Song Ngữ')).not.toBeNull()
     expect(findTitleCaseRun('Ý Kiến Đóng Góp')).not.toBeNull()
     expect(findTitleCaseRun('Danh sách công việc')).toBeNull()
+    expect(findTitleCaseRun('Ngân Hà Bạc')).toBeNull()
+    expect(findTitleCaseRun('Ngân Hà Bạc: Danh Sách Công Việc')).toBe('Danh Sách Công')
     expect(findTitleCaseRun('Môn tiếng Anh')).toBeNull()
     expect(findTitleCaseRun('Bạn Đồng Hành')).toBeNull() // tên sản phẩm
     expect(findTitleCaseRun('Đồng Hành Cùng Bạn')).toBeNull() // tên sản phẩm

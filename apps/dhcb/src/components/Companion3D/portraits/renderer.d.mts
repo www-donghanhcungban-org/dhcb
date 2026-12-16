@@ -18,6 +18,7 @@ type Geometry = {
 }
 type Surface = Geometry & {
   name: string
+  uv: Float32Array
   work: Float32Array
   socket?: { side: number; joint: number }
 }

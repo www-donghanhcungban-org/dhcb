@@ -2,7 +2,7 @@
 // UV chỉ lấy phần bán thân trong cùng một ảnh gốc, không dùng hình mẫu khác.
 const clamp = (x) => Math.max(0, Math.min(1, x))
 const fall = (x, w) => Math.exp(-((x / w) ** 2))
-function surface(rows, columns, vertex, seam = -1) {
+export function surface(rows, columns, vertex, seam = -1) {
   const position = [],
     normal = [],
     uv = [],
@@ -19,7 +19,7 @@ function surface(rows, columns, vertex, seam = -1) {
       }
       const [x, y, z, u, v] = vertex(r, j / columns, move)
       position.push(x, y, z)
-      if (u !== undefined) uv.push((u - 256) / 1024, (v - 64) / 1024)
+      if (u !== undefined) uv.push((u - 256) / 1024, (v - 64) / 1536)
       if (r && j && r !== seam) {
         const a = index - columns - 1
         faces.push(a - 1, index - 1, index, a - 1, index, a)
@@ -129,7 +129,7 @@ export function sculpt(model, profile) {
   const cut = rows.lastIndexOf(mouth)
   const head = surface(
     rows.length,
-    88,
+    108,
     (row, t, move) => {
       const angle = (2 * t - 1) * Math.PI,
         c = Math.cos(angle),
@@ -268,7 +268,7 @@ export function sculpt(model, profile) {
     [belt + 21, core + 50, -1801, 248],
     [belt + 22, 1, -1802, 1],
   ]
-  const widthScale = bust > 180 ? 2.28 : 2.7
+  const widthScale = (425 + (bust - 170) * 0.65) / bust
   const torso = surface(rings.length, 52, (row, t) => {
     const [y, r, h, d] = rings[row],
       a = (2 * t - 1) * Math.PI,
@@ -302,7 +302,7 @@ export function shoulderPlate(profile, side) {
       s = Math.sin(a),
       c = Math.cos(a)
     const v = (y + 169) / 361
-    const x = -r * s
+    const x = -r * s * Math.min(1.12, 0.64 + half / 250)
     const u = profile.face[0] + side * (offset + half * ((v - 0.5) * 0.32 - x / 206))
     return [x, y + 19 * s, r * c * 1.05, u, top + height * (0.06 + 0.86 * v)]
   })
