@@ -7,8 +7,11 @@ type Props = { onPreview: (read: Preview) => void }
 const control =
   'min-h-11 rounded-xl border border-line-subtle bg-surface-raised px-3 text-sm font-semibold text-content'
 
-export default function VoicePreview({ onPreview }: Props) {
-  const [open, setOpen] = useState(false)
+export default function VoicePreview({
+  onPreview,
+  open,
+  setOpen,
+}: Props & { open: boolean; setOpen: (value: boolean) => void }) {
   const id = useId()
   return (
     <div className="min-w-0 space-y-2 text-sm text-content">

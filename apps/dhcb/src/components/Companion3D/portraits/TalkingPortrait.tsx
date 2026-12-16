@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { startMotionAwareLoop } from '../../../lib/motionAwareLoop'
+import { REDUCED_MOTION_QUERY, startMotionAwareLoop } from '../../../lib/motionAwareLoop'
 import { peekSharedAudio } from '../../../lib/sharedAudio'
 import type { CompanionVoiceState } from '../../CompanionStudios/studioTypes'
 import { background, type Character } from './characters'
@@ -42,11 +42,18 @@ export default function TalkingPortrait({ character, state, thinking, fallback }
     preview.current = read
   }, [])
   const gaze = useRef<[number, number]>([0, 0])
-  const activity = useRef({ state, thinking })
+  const [previewOpen, setPreviewOpen] = useState(false)
+  const idle = state === 'idle' && !thinking
+  if (!idle && previewOpen) setPreviewOpen(false)
+  const full = 'gesture' in character && idle && !previewOpen
+  const activity = useRef({ state, thinking, full })
+  const redraw = useRef<(() => void) | null>(null)
+  const [scene, setScene] = useState<string>()
   const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>('loading')
   useEffect(() => {
-    activity.current = { state, thinking }
-  }, [state, thinking])
+    activity.current = { state, thinking, full }
+    redraw.current?.()
+  }, [state, thinking, full])
   useEffect(() => {
     const target = canvas.current
     if (!target) return
@@ -62,7 +69,7 @@ export default function TalkingPortrait({ character, state, thinking, fallback }
       if (!response.ok) throw Error(String(response.status))
       const bytes = await response.arrayBuffer()
       if (abort.signal.aborted) return
-      const gpu = await module.renderer(surface, bytes, character.name)
+      const gpu = await module.renderer(surface, bytes, character.name, abort.signal)
       if (abort.signal.aborted) {
         gpu.destroy()
         return
@@ -111,16 +118,21 @@ export default function TalkingPortrait({ character, state, thinking, fallback }
           frame.weights.mouthSmile = Math.min(1, (frame.weights.mouthSmile ?? 0) + gesture.smile)
         gpu.draw({
           ...frame,
+          full: activity.current.full,
           gesture,
           roll: frame.roll + gesture.lean,
           pitch: frame.pitch + gesture.nod,
         })
+      }
+      redraw.current = () => {
+        if (window.matchMedia(REDUCED_MOTION_QUERY).matches) draw(0)
       }
       const stop = startMotionAwareLoop({ draw, target: surface, staticFrameTime: 0 })
       cleanup = () => {
         stop()
         gpu.destroy()
       }
+      setScene(gpu.scene)
       setStatus('ready')
     }
     void mount(target).catch(() => {
@@ -131,6 +143,7 @@ export default function TalkingPortrait({ character, state, thinking, fallback }
       }
     })
     return () => {
+      redraw.current = null
       abort.abort()
       cleanup?.()
     }
@@ -150,12 +163,20 @@ export default function TalkingPortrait({ character, state, thinking, fallback }
         className="relative flex justify-center overflow-hidden rounded-3xl bg-cover bg-center"
         style={{ backgroundImage: backdrop(character.name) }}
       >
+        {full && scene && (
+          <div
+            aria-hidden="true"
+            className="absolute -inset-8 bg-cover bg-center blur-xl brightness-75"
+            style={{ backgroundImage: 'url("' + scene + '")' }}
+          />
+        )}
         <canvas
+          data-view={full ? 'full' : 'portrait'}
           width={800}
           height={800}
           role="img"
           aria-label={'Bạn đồng hành ' + character.name}
-          className="block aspect-square h-auto w-full max-w-[min(24rem,60dvh)]"
+          className="relative block aspect-square h-auto w-full max-w-[min(24rem,60dvh)]"
           ref={canvas}
           onPointerMove={(event) => {
             const rect = event.currentTarget.getBoundingClientRect()
@@ -178,8 +199,8 @@ export default function TalkingPortrait({ character, state, thinking, fallback }
           </p>
         )}
       </div>
-      {status === 'ready' && state === 'idle' && !thinking && (
-        <VoicePreview onPreview={onPreview} />
+      {status === 'ready' && idle && (
+        <VoicePreview onPreview={onPreview} open={previewOpen} setOpen={setPreviewOpen} />
       )}
     </>
   )

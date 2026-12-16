@@ -1,3 +1,4 @@
+import { bodyProfile, fitArm, fitBody } from './body.mjs'
 import { buildArmor } from './armor'
 import { armJoints } from './skeleton'
 
@@ -44,6 +45,7 @@ varying float vLuma;
 uniform sampler2D uAtlas;
 uniform vec4 uColor;
 uniform float uLimb;
+uniform vec2 uLight;
 void main(){
   if(uArmor){
     vec3 n=normalize(vNormal);
@@ -60,7 +62,17 @@ void main(){
     return;
   }
   vec3 c=mix(vec3(1.),texture2D(uAtlas,vUv).rgb,uColor.a);
+  if(uLimb < -1.5){
+    float opacity=smoothstep(0.,.105,min(vUv.x,1.-vUv.x));
+    gl_FragColor=vec4(c*opacity,opacity);
+    return;
+  }
   vec3 n=normalize(vNormal);
+  if(uLimb < 0.){
+    float spec=pow(max(0.,dot(n,normalize(vec3(uLight,1.)))),26.);
+    gl_FragColor=vec4(c+.065*spec*length(uLight),1.);
+    return;
+  }
   float edge=pow(1.-min(1.,abs(n.z)),3.);
 
   vec3 lit=c*uColor.rgb*clamp(vLuma,.76,1.24);
@@ -210,7 +222,12 @@ function loadBinary(buffer) {
         color,
       }
     })
-  return { meshes: meshes.filter(Boolean), arm, jpeg: view(doc.images[0].bufferView, Uint8Array) }
+  return {
+    lipOffset: offsetY,
+    meshes: meshes.filter(Boolean),
+    arm,
+    jpeg: view(doc.images[0].bufferView, Uint8Array),
+  }
 }
 function morph(m, weights) {
   if (!m.targets.length) return false
@@ -255,7 +272,7 @@ async function decodeJpeg(bytes) {
     URL.revokeObjectURL(url)
   }
 }
-function initGL(canvas, model, image, armor) {
+function initGL(canvas, model, image, armor, fit) {
   const gl = canvas.getContext('webgl', {
     alpha: true,
     antialias: true,
@@ -297,6 +314,7 @@ function initGL(canvas, model, image, armor) {
   }
   const attrs = ['aPosition', 'aNormal', 'aUv'].map((name) => gl.getAttribLocation(program, name))
   const metal = gl.getAttribLocation(program, 'aMetal')
+  const light = gl.getUniformLocation(program, 'uLight')
   const limb = gl.getUniformLocation(program, 'uLimb')
   const isArmor = gl.getUniformLocation(program, 'uArmor')
   const joint = gl.getUniformLocation(program, 'uJoint')
@@ -311,7 +329,7 @@ function initGL(canvas, model, image, armor) {
   for (const a of attrs) gl.enableVertexAttribArray(a)
   // Giáp vai cũ chỉ có nửa trên và cố định. Thay bằng chỏm xoay cùng cánh tay.
   const articulated = model.arm.length > 0 || model.meshes.some((m) => m.socket)
-  const data = model.meshes
+  const data = (fit?.meshes ?? model.meshes)
     .filter((m) => !m.name.startsWith('Shoulder.'))
     .map((m) => ({
       m,
@@ -340,36 +358,44 @@ function initGL(canvas, model, image, armor) {
         h = canvas.height
       gl.viewport(0, 0, w, h)
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
-      const [sx, sy, dx, dy] = camera(w, h)
+      const full = fit && frame.full
+      const [sx, sy, dx, dy] = fit ? fit.view(w, h, full) : camera(w, h)
+      gl.uniform2f(light, frame.yaw * 2, frame.pitch * 2)
       gl.uniform2f(scale, sx, sy)
       gl.uniform2f(shift, dx, dy)
-      gl.uniform1f(lean, frame.gesture.lean * 0.55 + frame.drift * 0.0011)
-      const body = transform(false, frame),
-        head = transform(true, frame)
-      const joints = [-1, 1].map((side) => {
-        const { upper, fore, hand, digits } = armJoints(
-          side,
-          side === -1 ? frame.gesture.right : frame.gesture.left,
-        )
-        return [upper, fore, hand, ...digits.flat()]
-      })
+      gl.uniform1f(lean, full ? 0 : frame.gesture.lean * 0.55 + frame.drift * 0.0011)
+      const body = transform(false, full ? {} : frame),
+        head = transform(true, full ? { yaw: frame.yaw * 0.32, pitch: frame.pitch * 0.24 } : frame)
+      const joints = full
+        ? []
+        : [-1, 1].map((side) => {
+            const { upper, fore, hand, digits } = armJoints(
+              side,
+              side === -1 ? frame.gesture.right : frame.gesture.left,
+            )
+            const chain = [upper, fore, hand, ...digits.flat()]
+            const cap = fit && fitArm(fit, side, chain)
+            return { chain, cap }
+          })
       // Bốn mẫu GLB đời đầu đặt cổ thấp hơn gốc thân 733 đơn vị.
       const chest = articulated ? [0, 0, 0, 0, body[4] + 733, 0] : body
       gl.uniform1i(isArmor, 0)
       gl.disableVertexAttribArray(metal)
       gl.enableVertexAttribArray(attrs[2])
       for (const { m, verts, index } of data) {
+        if (full ? m.socket : m.idleOnly) continue
         const [y, p, r, x, v, z] = m.head ? head : chest
         const mount = m.socket
-        gl.uniformMatrix4fv(
-          joint,
-          false,
-          mount?.joint != null ? joints[mount.side === 1 ? 1 : 0][mount.joint] : identity,
-        )
+        const rig = mount && joints[mount.side === 1 ? 1 : 0]
+        const matrix = rig?.cap && m.name.startsWith('Pauldron') ? rig.cap : rig?.chain[mount.joint]
+        gl.uniformMatrix4fv(joint, false, matrix ?? identity)
         gl.uniform3f(pose, y, p, r)
         gl.uniform3f(offset, x, v, z)
         gl.uniform4fv(color, m.color)
-        gl.uniform1f(limb, mount ? (mount.joint >= 2 ? 0.94 : 0.68) : 0)
+        gl.uniform1f(
+          limb,
+          full ? (m.name === 'Scene' ? -2 : -1) : mount ? (mount.joint >= 2 ? 0.94 : 0.68) : 0,
+        )
         for (let i = 0; i < 3; i++) {
           gl.bindBuffer(gl.ARRAY_BUFFER, verts[i])
           if (!i && morph(m, frame.weights)) gl.bufferSubData(gl.ARRAY_BUFFER, 0, m.work)
@@ -384,7 +410,7 @@ function initGL(canvas, model, image, armor) {
       gl.uniform3f(pose, 0, 0, 0)
       gl.uniform3f(offset, 0, body[4] + 733, 0)
       torso?.(identity)
-      for (const bones of joints) arm.forEach((draw, i) => draw(bones[i]))
+      for (const { chain } of joints) arm.forEach((draw, i) => draw(chain[i]))
     },
     destroy() {
       for (const b of buffers) gl.deleteBuffer(b)
@@ -393,16 +419,30 @@ function initGL(canvas, model, image, armor) {
     },
   }
 }
-async function renderer(canvas, bytes, name) {
+const textures = import.meta.glob(
+  [
+    '../../../../../../docs/design/companion/*.webp',
+    '!../../../../../../docs/design/companion/{13,23}_*.webp',
+  ],
+  { eager: true, query: '?url', import: 'default' },
+)
+async function renderer(canvas, bytes, name, signal) {
+  const profile = bodyProfile(name)
   const model = loadBinary(bytes),
     armor =
       model.arm.length || model.meshes.some((m) => m.socket)
         ? { arm: model.arm }
         : buildArmor(name),
-    image = await decodeJpeg(model.jpeg)
-  let state
+    image = profile ? new Image() : await decodeJpeg(model.jpeg)
+  let state, fit
   try {
-    state = initGL(canvas, model, image, armor)
+    if (profile) {
+      image.src = textures['../../../../../../docs/design/companion/' + profile.source]
+      await image.decode()
+      signal?.throwIfAborted()
+      fit = fitBody(model, profile, image.naturalWidth, image.naturalHeight)
+    }
+    state = initGL(canvas, model, image, armor, fit)
   } catch (err) {
     image.close?.()
     throw err
@@ -410,12 +450,13 @@ async function renderer(canvas, bytes, name) {
   let lastFrame
   const lost = (e) => e.preventDefault(),
     restore = () => {
-      state = initGL(canvas, model, image, armor)
+      state = initGL(canvas, model, image, armor, fit)
       if (lastFrame) state.draw(lastFrame)
     }
   canvas.addEventListener('webglcontextlost', lost)
   canvas.addEventListener('webglcontextrestored', restore)
   return {
+    scene: profile ? image.src : undefined,
     draw(frame) {
       lastFrame = frame
       state.draw(frame)
