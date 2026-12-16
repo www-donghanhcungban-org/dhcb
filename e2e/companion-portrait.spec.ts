@@ -116,3 +116,57 @@ test('Chọn giáp Hổ Phách bằng bàn phím, chỉ tải một tệp và nh
       .getByRole('button', { pressed: true, name: 'Hổ Phách' }),
   ).toBeVisible()
 })
+
+test('Giữ tỷ lệ toàn thân, đổi khung khi thử giọng và quay lại dù giảm chuyển động', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await mockLogin(page)
+  await page.route('**/api/companion**', (r) => r.fulfill({ json: { messages: [] } }))
+  await page.goto('/ban-dong-hanh')
+  const button = (name: string) => page.getByRole('button', { name, exact: true })
+  await button('Nhân vật 3D').press('Enter')
+  await button('Xem tất cả (31)').press('Enter')
+  await button('Hổ Phách').press('Enter')
+  const canvas = page.getByRole('img', { name: 'Bạn đồng hành Hổ Phách' })
+  await expect(button('Thử giọng')).toBeVisible({ timeout: 15000 })
+  await expect(canvas).toHaveAttribute('data-view', 'full')
+  const full = await canvas.screenshot()
+  await button('Thử giọng').press('Enter')
+  await expect(canvas).toHaveAttribute('data-view', 'portrait')
+  expect((await canvas.screenshot()).equals(full)).toBe(false)
+  await button('Đóng thử giọng').press('Enter')
+  await expect(canvas).toHaveAttribute('data-view', 'full')
+  expect((await canvas.screenshot()).equals(full)).toBe(true)
+
+  await page.goto('/goc-hoc-tap/english/luyen-nghe')
+  await page
+    .locator('[aria-haspopup="dialog"]:visible')
+    .filter({ hasText: /Đồng Hành/ })
+    .first()
+    .press('Enter')
+  const panel = page.getByRole('dialog', { name: 'Bạn Đồng Hành · Luyện nghe' })
+  await expect(canvas).toHaveAttribute('data-view', 'full')
+  await expect(button('Thử giọng')).toBeVisible({ timeout: 15000 })
+  let finish!: () => void
+  const reply = new Promise<void>((resolve) => {
+    finish = resolve
+  })
+  await page.route('**/api/companion', async (route) => {
+    await reply
+    await route.fulfill({
+      contentType: 'text/event-stream',
+      body: 'event: done\ndata: {"reply":"Hãy nghe câu đầu."}\n\n',
+    })
+  })
+  await panel.getByLabel('Câu hỏi của bạn').fill('Gợi ý cho mình')
+  await panel.getByRole('button', { name: 'Gửi câu hỏi' }).click()
+  try {
+    await expect(canvas).toHaveAttribute('data-view', 'portrait')
+  } finally {
+    finish()
+  }
+  await expect(panel.getByText('Hãy nghe câu đầu.')).toBeVisible()
+  await expect(canvas).toHaveAttribute('data-view', 'full')
+})

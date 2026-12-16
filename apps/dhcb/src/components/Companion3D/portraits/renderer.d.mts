@@ -6,8 +6,10 @@ export function renderer(
   canvas: HTMLCanvasElement,
   bytes: ArrayBuffer,
   name: Character['name'],
+  signal?: AbortSignal,
 ): Promise<{
-  draw(frame: Frame & { gesture: Gesture }): void
+  scene?: string
+  draw(frame: Frame & { gesture: Gesture; full: boolean }): void
   destroy(): void
 }>
 

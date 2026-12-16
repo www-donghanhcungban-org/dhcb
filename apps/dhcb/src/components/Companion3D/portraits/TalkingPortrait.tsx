@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { startMotionAwareLoop } from '../../../lib/motionAwareLoop'
+import { REDUCED_MOTION_QUERY, startMotionAwareLoop } from '../../../lib/motionAwareLoop'
 import { peekSharedAudio } from '../../../lib/sharedAudio'
 import type { CompanionVoiceState } from '../../CompanionStudios/studioTypes'
 import { background, type Character } from './characters'
@@ -42,11 +42,18 @@ export default function TalkingPortrait({ character, state, thinking, fallback }
     preview.current = read
   }, [])
   const gaze = useRef<[number, number]>([0, 0])
-  const activity = useRef({ state, thinking })
+  const [previewOpen, setPreviewOpen] = useState(false)
+  const idle = state === 'idle' && !thinking
+  if (!idle && previewOpen) setPreviewOpen(false)
+  const full = 'gesture' in character && idle && !previewOpen
+  const activity = useRef({ state, thinking, full, previewOpen })
+  const redraw = useRef<(() => void) | null>(null)
+  const [scene, setScene] = useState<string>()
   const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>('loading')
   useEffect(() => {
-    activity.current = { state, thinking }
-  }, [state, thinking])
+    activity.current = { state, thinking, full, previewOpen }
+    redraw.current?.()
+  }, [state, thinking, full, previewOpen])
   useEffect(() => {
     const target = canvas.current
     if (!target) return
@@ -62,7 +69,7 @@ export default function TalkingPortrait({ character, state, thinking, fallback }
       if (!response.ok) throw Error(String(response.status))
       const bytes = await response.arrayBuffer()
       if (abort.signal.aborted) return
-      const gpu = await module.renderer(surface, bytes, character.name)
+      const gpu = await module.renderer(surface, bytes, character.name, abort.signal)
       if (abort.signal.aborted) {
         gpu.destroy()
         return
@@ -72,10 +79,16 @@ export default function TalkingPortrait({ character, state, thinking, fallback }
       const motion = makeMotion()
       const gestures = makeGestures('gesture' in character ? character.gesture : undefined)
       let nextFrame = 0
+      let pausedFrame = false
       function draw(now: number) {
-        const reduced = now === 0
-        const { state: current, thinking: waiting } = activity.current
-        const local = !reduced && !waiting && current === 'idle' ? preview.current?.() : null
+        const { state: current, thinking: waiting, previewOpen: open } = activity.current
+        const local = now !== 0 && open ? preview.current?.() : null
+        // Khi chưa phát hoặc đang sửa lời, giữ một khung tĩnh thay vì vẽ lại
+        // toàn bộ hình 3D mỗi nhịp. Đọc lại đồng hồ âm thanh ngay khi phát.
+        const paused = open && !local
+        if (now && paused && pausedFrame) return
+        pausedFrame = paused
+        const reduced = now === 0 || paused
         const phase = local ? 'speaking' : current
         const speaking = phase === 'speaking' && !reduced
         if (!reduced && now + 0.5 < nextFrame) return
@@ -111,16 +124,33 @@ export default function TalkingPortrait({ character, state, thinking, fallback }
           frame.weights.mouthSmile = Math.min(1, (frame.weights.mouthSmile ?? 0) + gesture.smile)
         gpu.draw({
           ...frame,
+          full: activity.current.full,
           gesture,
           roll: frame.roll + gesture.lean,
           pitch: frame.pitch + gesture.nod,
         })
       }
+      redraw.current = () => {
+        if (window.matchMedia(REDUCED_MOTION_QUERY).matches) draw(0)
+      }
+      // Vẽ theo số điểm ảnh thực của khung vuông, giữ trần 800 px trên màn hình mật độ cao.
+      function resize() {
+        const size = Math.min(800, Math.round(surface.clientWidth * window.devicePixelRatio))
+        if (!size || size === surface.width) return
+        surface.width = surface.height = size
+        pausedFrame = false
+        redraw.current?.()
+      }
+      resize()
+      const observer = new ResizeObserver(resize)
+      observer.observe(surface)
       const stop = startMotionAwareLoop({ draw, target: surface, staticFrameTime: 0 })
       cleanup = () => {
+        observer.disconnect()
         stop()
         gpu.destroy()
       }
+      setScene(gpu.scene)
       setStatus('ready')
     }
     void mount(target).catch(() => {
@@ -131,6 +161,7 @@ export default function TalkingPortrait({ character, state, thinking, fallback }
       }
     })
     return () => {
+      redraw.current = null
       abort.abort()
       cleanup?.()
     }
@@ -150,12 +181,20 @@ export default function TalkingPortrait({ character, state, thinking, fallback }
         className="relative flex justify-center overflow-hidden rounded-3xl bg-cover bg-center"
         style={{ backgroundImage: backdrop(character.name) }}
       >
+        {full && scene && (
+          <div
+            aria-hidden="true"
+            className="absolute -inset-8 bg-cover bg-center blur-xl brightness-75"
+            style={{ backgroundImage: 'url("' + scene + '")' }}
+          />
+        )}
         <canvas
+          data-view={full ? 'full' : 'portrait'}
           width={800}
           height={800}
           role="img"
           aria-label={'Bạn đồng hành ' + character.name}
-          className="block aspect-square h-auto w-full max-w-[min(24rem,60dvh)]"
+          className="relative block aspect-square h-auto w-full max-w-[min(24rem,60dvh)]"
           ref={canvas}
           onPointerMove={(event) => {
             const rect = event.currentTarget.getBoundingClientRect()
@@ -178,8 +217,8 @@ export default function TalkingPortrait({ character, state, thinking, fallback }
           </p>
         )}
       </div>
-      {status === 'ready' && state === 'idle' && !thinking && (
-        <VoicePreview onPreview={onPreview} />
+      {status === 'ready' && idle && (
+        <VoicePreview onPreview={onPreview} open={previewOpen} setOpen={setPreviewOpen} />
       )}
     </>
   )

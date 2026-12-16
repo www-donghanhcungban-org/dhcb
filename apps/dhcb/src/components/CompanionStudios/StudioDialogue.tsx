@@ -145,7 +145,7 @@ export default function StudioDialogue({
           <ConversationPortrait
             portrait={portrait}
             onChoose={onChoose}
-            state={voice.state}
+            state={calling && voice.state === 'idle' ? 'recording' : voice.state}
             thinking={loading}
           />
         )}
