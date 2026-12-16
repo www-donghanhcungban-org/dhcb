@@ -59,7 +59,8 @@ export default function TalkingPortrait({ character, state, thinking, fallback }
         const { state: phase, thinking: waiting } = activity.current
         const speaking = phase === 'speaking' && !reduced
         if (!reduced && now + 0.5 < nextFrame) return
-        const period = 1000 / (speaking ? 60 : 30)
+        const period =
+          1000 / (speaking || waiting || phase === 'recording' || now - start < 2200 ? 60 : 30)
         nextFrame = reduced ? 0 : Math.max(now - period * 0.5, nextFrame) + period
         const time = reduced ? 0 : (now - start) / 1000
         const mouth = speaking ? speechMouth(peekSharedAudio()) : {}

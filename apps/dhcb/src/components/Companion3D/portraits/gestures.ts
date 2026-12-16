@@ -47,8 +47,8 @@ function present(amount: number): ArmPose {
   return {
     flare: 0.17 + amount * 0.17,
     inward: 0.27 - amount * 0.28,
-    elevation: 0.16 + 0.51 * amount,
-    tilt: 1.23 - 0.66 * amount,
+    elevation: -0.08 + 0.54 * amount,
+    tilt: 1.46 - 0.58 * amount,
     depth: 0.56 - 0.38 * amount,
     twist: 1.21 - 0.78 * amount,
     spread: 0.45 + 0.4 * amount,
@@ -72,7 +72,15 @@ function follow(from: ArmPose, to: ArmPose, speed: number, wrist = speed, finger
 }
 
 // Nhịp cử chỉ riêng, không đổi đồng hồ phát tiếng hoặc mốc khẩu hình.
-export function makeGestures({ tempo = 1, leftHanded = false } = {}) {
+export function makeGestures({
+  tempo = 1,
+  leftHanded = false,
+  reach = 1,
+  nodScale = 1,
+  wristBias = 0,
+  waveRate = 11,
+  supportDelay = 1.15,
+} = {}) {
   let previous = -1,
     entered = 0,
     greeting = true,
@@ -117,7 +125,7 @@ export function makeGestures({ tempo = 1, leftHanded = false } = {}) {
         flare: 0.55,
         inward: -0.08,
         elevation: 1.25,
-        tilt: 0.13 + 0.36 * Math.sin(11 * age) * Math.min(1, age * 3, (1.65 - age) * 2.5),
+        tilt: 0.13 + 0.36 * Math.sin(waveRate * age) * Math.min(1, age * 3, (1.65 - age) * 2.5),
         depth: 0.09,
         twist: 0.12,
         spread: 1,
@@ -138,14 +146,19 @@ export function makeGestures({ tempo = 1, leftHanded = false } = {}) {
       quiet = energy !== undefined && energy < 0.09 ? quiet + dt : 0
       beat = Math.max(beat * Math.exp(-dt * 4), Math.min(1, onset))
       const side = Math.sin(1.85 * age + 0.45 + 0.24 * Math.sin(age * 0.77))
-      const strength = 0.44 + 0.3 * beat
+      const strength = (0.44 + 0.3 * beat) * reach
       // Mời, giải thích bằng cả hai tay, nhấn một ý rồi thả lỏng.
       // Chỉ hạ tay theo khoảng lặng khi thực sự có tín hiệu âm lượng.
-      const phrase = age % 10
+      const phrase = (age + 0.14 * Math.sin(age * 0.81)) % 10
+      // Nhấn nhẹ theo âm tiết, dịch cổ tay sau nhịp mở khuỷu.
+      nod = 0.026 * beat + 0.009 * Math.sin(age * 3.1)
       if (quiet < 0.65) {
         if (phrase < 4.3) {
           a = present(strength + 0.24 * side)
-          if (phrase > 1.15) b = present(strength - 0.24 * side)
+          if (phrase > supportDelay && phrase < 3.52) {
+            const support = present(strength - 0.19 * side)
+            b = { ...support, elevation: support.elevation - 0.16, tilt: support.tilt + 0.13 }
+          }
         } else if (phrase < 6) {
           b = { ...present(strength), tilt: 0.24, curl: 1.14, indexCurl: 0.07, spread: 0.18 }
         } else if (phrase < 8.9) {
@@ -153,13 +166,32 @@ export function makeGestures({ tempo = 1, leftHanded = false } = {}) {
           a = attentive
         }
         lean = -0.022 * side
+        const ripple = Math.sin(age * 2.65 - 0.38)
+        a = {
+          ...a,
+          twist: a.twist + 0.065 * ripple,
+          curl: a.curl + 0.032 * Math.sin(age * 2.65 - 0.64),
+        }
+        b = { ...b, tilt: b.tilt + 0.042 * Math.sin(age * 2.13 + 0.72) }
       }
     } else {
       a = { ...rest, elevation: rest.elevation + 0.03 + 0.035 * Math.sin(1.59 * time) }
       b = { ...rest, elevation: rest.elevation - 0.03 + 0.028 * Math.sin(1.59 * time + 1) }
     }
     // Đổi đích từ chính tư thế đang vẽ khi ngắt lời, không xếp hàng động tác.
-    const k = 1 - Math.exp(-dt * 10)
+    // Khép các đốt nhẹ theo hơi thở, giữ ngón trỏ độc lập khi chỉ dẫn.
+    if (phase === 'idle' && !greeting) {
+      a = { ...a, curl: a.curl + 0.04 * Math.sin(1.59 * time - 0.32) }
+      b = { ...b, curl: b.curl + 0.035 * Math.sin(1.59 * time + 0.61) }
+    }
+    const k = 1 - Math.exp(-dt * (greeting ? 10 : 9))
+    // Áp dụng trước khi nội suy để chuyển trạng thái không bị giật.
+    nod *= nodScale
+    lean *= reach
+    if (greeting || phase !== 'idle') {
+      a = { ...a, twist: a.twist + wristBias, flare: a.flare * reach }
+      b = { ...b, twist: b.twist + wristBias * 0.55, flare: b.flare * (0.5 + 0.5 * reach) }
+    }
     targetRight = follow(targetRight, a, k)
     targetLeft = follow(targetLeft, b, k)
     // Vai khởi động trước, cổ tay và các ngón theo sau. Độ trễ tính theo giây.

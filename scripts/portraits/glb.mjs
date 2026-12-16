@@ -109,7 +109,7 @@ export function writer(profile, jpeg, sha256) {
       asset: {
         version: '2.0',
         generator: 'ĐHCB',
-        extras: { source: profile.id + '.webp', sha256 },
+        extras: { source: profile.source, sha256 },
       },
       scene: 0,
       scenes: [{ nodes: [0] }],
