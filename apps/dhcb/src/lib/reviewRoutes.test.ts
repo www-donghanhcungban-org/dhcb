@@ -2,12 +2,7 @@ import { describe, it, expect } from 'vitest'
 
 // Các hàm dựng URL + đọc `?cap=` nằm ở module LÁ riêng (`reviewRoutes.ts`): trang chỉ cần một
 // đường dẫn thì không được kéo theo cả bộ dựng hàng đợi — xem chú thích đầu file đó.
-import {
-  docCapTuQuery,
-  docCapTuQueryTuyChon,
-  duongDanHubOnTap,
-  duongDanOnTapStem,
-} from './reviewRoutes'
+import { docCapTuQuery, docCapTuQueryTuyChon, duongDanHubOnTap } from './reviewRoutes'
 import { SRS_SESSION_CAP } from './srs'
 
 describe('docCapTuQuery', () => {
@@ -39,9 +34,8 @@ describe('docCapTuQuery', () => {
 })
 
 describe('đường dẫn dùng chung', () => {
-  it('dựng URL hub và URL ôn STEM ở một chỗ', () => {
+  it('dựng URL hub ôn tập ở một chỗ', () => {
     expect(duongDanHubOnTap()).toBe('/goc-hoc-tap/on-tap')
     expect(duongDanHubOnTap(5)).toBe('/goc-hoc-tap/on-tap?cap=5')
-    expect(duongDanOnTapStem('physics')).toBe('/goc-hoc-tap/physics/on-tap')
   })
 })

@@ -36,7 +36,7 @@ phạm vi đã xác minh, và nghiệm thu các luồng còn lại đạt. Khôn
 | ID  | Kết quả                                       | Phụ thuộc | Đặc tả                                            | Trạng thái | Bằng chứng                                                                               |
 | --- | --------------------------------------------- | --------- | ------------------------------------------------- | ---------- | ---------------------------------------------------------------------------------------- |
 | M1  | Kiểm kê, điều kiện dừng và phương án phục hồi | Không     | [Đặc tả S1](../specs/2026-12-17-go-bo-bon-mon.md) | BLOCKED    | [Kiểm kê](../research/2026-12-17-kiem-ke-go-bon-mon.md) đã thử trên DB giả, chờ merge S1 |
-| M2  | Gỡ lối vào, nội dung và xử lý riêng           | M1        | S1–S3                                             | BLOCKED    | Có thay đổi cục bộ. Còn lối vào, gói nguồn và kiểm thử cũ                                |
+| M2  | Gỡ lối vào, nội dung và xử lý riêng           | M1        | S1–S3                                             | WAITING    | S1 (0759) và mã/nội dung/kiểm thử S2+S3 (0760) làm trong PR #1589, chờ CI                |
 | M3  | Xử lý dữ liệu, bảo toàn hai môn còn lại       | M2        | S4–S5                                             | BLOCKED    | Chưa dọn thiết bị hay máy chủ, chưa đối soát quyền lợi                                   |
 | M4  | Kiểm thử tổng thể và nghiệm thu               | M2, M3    | S1–S5                                             | BLOCKED    | Vòng 7 đạt 31/31 ca Chromium tập trung, chưa chạy toàn bộ E2E                            |
 
@@ -161,6 +161,19 @@ phạm vi đã xác minh, và nghiệm thu các luồng còn lại đạt. Khôn
   trình: đã sửa kèm ca test. Nút cầu dao quản trị sai tương phản ở theme sáng: đã sửa.
 - Build, typecheck, lint, format đạt; `npm test` 23.216 đạt, 0 lỗi; E2E tập trung 31/31, quét
   a11y các ca liên quan 0 vi phạm. Chưa chụp ảnh trước; chưa chạy toàn bộ E2E (CI chạy).
+
+### Iteration 10 — 2026-12-17, chủ dự án ra lệnh xoá mọi thứ không liên quan
+
+- Chỉ thị: _"chỉ giữ lại những thứ còn liên quan đến dự án hiện tại (môn tiếng Anh, lập
+  trình...), những thứ không liên quan xoá luôn"_. Hiểu là: xoá mã, nội dung, kiểm thử, tài liệu
+  sống và công cụ của bốn môn; **không** xoá dữ liệu thật (S4/S5) và **không** đổi thưởng giới
+  thiệu — đúng phần "Chưa cấp quyền xóa dữ liệu thật" ở đầu goal.
+- Đã làm (changelog 0760): xoá 5 gói, giao diện/API/engine chấm STEM, 5 script, hàng đợi duyệt,
+  hợp đồng duyệt bài, bộ luật hoàn thành; chuyển các spec dùng chung sang Lập trình/Tiếng Anh;
+  sửa nội dung công khai (About, hub, FAQ, `llms.txt`, skill tác tử, WebMCP).
+- Lộ ra và đã sửa: Sổ lỗi rớt WCAG AAA khi có dữ liệu; chunk `useLang` chưa nằm trong glob khởi động.
+- Quyết định mở cho chủ dự án: (1) hoạt động Lập trình có đủ điều kiện xét thưởng giới thiệu không;
+  (2) phạm vi "ứng dụng đời sống/phòng trí nhớ" dùng chung; (3) duyệt S4/S5.
 
 ## 7. Final audit
 

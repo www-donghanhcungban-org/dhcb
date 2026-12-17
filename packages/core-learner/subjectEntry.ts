@@ -16,8 +16,8 @@ import { subjectHomePath } from './subjectHome.js'
 /**
  * Trạng thái hiển thị của môn trong danh mục:
  * - 'live'     — không gian hoạt động đầy đủ (english, programming).
- * - 'preview'  — có bài học thật để xem/học nhưng đang hoàn thiện dần (4 môn STEM: hàng trăm
- *   bài `draft` đã phục vụ ở `/goc-hoc-tap/<id>/bai-hoc`, xem Q5 của spec S05).
+ * - 'preview'  — có bài học thật để xem/học nhưng đang hoàn thiện dần (dự phòng cho môn mới;
+ *   hiện KHÔNG môn nào ở trạng thái này sau khi bốn môn STEM đã gỡ 2026-12-17).
  * - 'building' — chưa có nội dung để bấm vào (dự phòng, hiện KHÔNG môn nào ở trạng thái này).
  */
 export type SubjectEntryStatus = 'live' | 'preview' | 'building'

@@ -196,9 +196,8 @@ export default function Landing() {
           <section className="mt-8 rounded-2xl border border-zinc-800 bg-zinc-900/40 p-4 lg:mt-0 lg:p-6">
             <h2 className="text-sm font-semibold text-zinc-100">Tiếng Anh chỉ là một môn ở đây</h2>
             <p className="mt-1.5 text-sm text-zinc-300">
-              Cùng một tài khoản, bạn còn học Lập trình, Toán, Lý, Hoá, Sinh và ghi việc ở Ghi chú —
-              cùng Bạn Đồng Hành, người bạn AI nhớ ngữ cảnh học của bạn qua mọi môn. Không phải mua
-              thêm gói nào.
+              Cùng một tài khoản, bạn còn học Lập trình và ghi việc ở Ghi chú — cùng Bạn Đồng Hành,
+              người bạn AI nhớ ngữ cảnh học của bạn qua mọi môn. Không phải mua thêm gói nào.
             </p>
             <a
               href="https://www.donghanhcungban.org"

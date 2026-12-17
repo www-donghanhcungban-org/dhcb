@@ -53,7 +53,7 @@ export const STUDIOS: Studio[] = [
   {
     id: 'subjects',
     title: 'Góc học tập',
-    subtitle: 'Toán, Lý, Hóa, Sinh & thí nghiệm mô phỏng',
+    subtitle: 'Tiếng Anh, Lập trình & thí nghiệm mô phỏng',
     to: '/goc-hoc-tap',
     icon: Calculator,
     badge: 'Bài tập',

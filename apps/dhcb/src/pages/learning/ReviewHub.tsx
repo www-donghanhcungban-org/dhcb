@@ -80,17 +80,13 @@ export default function ReviewHub() {
       englishDueWords: words,
       englishDueGrammarIds: grammarIds,
       programmingDueCards: getDueProgCards(user.id),
-      stemDueCards: [],
       englishMistakesDue: getDueMistakes(user.id, now),
-      evidenceMistakesDue: [],
       srsCards: kho,
       englishLevelId: capCefrTuBaiNguPhap(grammarIds),
       sourcesState: {
         'english.srs': 'ready',
         'programming.srs': 'ready',
-        'stem.srs': 'unavailable',
         'english.mistakes': 'ready',
-        'learning.evidence': 'unavailable',
       },
     }
     return buildReviewQueue(sources, { cap, now })

@@ -10,7 +10,7 @@
 // Trang CÔNG KHAI: khách (chưa đăng nhập) dùng được trọn vẹn — ý định của khách nằm ở
 // localStorage, KHÔNG gọi `/api/learner-intent` (endpoint đó cần token).
 
-import { useState, useEffect, useMemo, useCallback } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { Sparkles, ArrowRight, Loader2, Check, RefreshCw } from 'lucide-react'
 import { usePageTitle } from '../../lib/usePageTitle'
@@ -19,14 +19,10 @@ import { track } from '../../lib/analytics'
 import { Button } from '@core/Button'
 import {
   IntentSubjectIdSchema,
-  isGradeAllowedFor,
-  isStemIntentSubject,
-  isThcsIntentGrade,
   type IntentSubjectId,
   type IntentPurpose,
   type IntentTimeBudget,
   type IntentLevel,
-  type IntentGrade,
   type LearnerIntent,
 } from '@dhcb/core-contracts/learnerIntent'
 import {
@@ -72,18 +68,13 @@ const LEVEL_OPTIONS: { value: IntentLevel; label: string }[] = [
   { value: 'lv_solid', label: 'Đã học khá lâu' },
 ]
 
-// Lớp 6–9 chỉ hiện khi đã chọn Toán (môn duy nhất có bài THCS) — xem `gradeOptions` bên dưới.
-const GRADE_OPTIONS: { value: IntentGrade; label: string }[] = (
-  ['6', '7', '8', '9', '10', '11', '12'] as const
-).map((value) => ({ value, label: `Lớp ${value}` }))
-
 /** Mốc thời gian hiện tại — tách ra khỏi thân component cho rõ đây là việc của trình xử lý
  *  sự kiện, không phải của lượt render. */
 function mocThoiGian(): number {
   return Date.now()
 }
 
-type StepId = 'mon' | 'muc-dich' | 'thoi-gian' | 'quen-chua' | 'lop'
+type StepId = 'mon' | 'muc-dich' | 'thoi-gian' | 'quen-chua'
 
 /** `?mon=english,programming` — bỏ id lạ, giữ id hợp lệ theo thứ tự xuất hiện, không lỗi. */
 function monTuQuery(raw: string | null): IntentSubjectId[] {
@@ -114,7 +105,6 @@ export default function StartByIntent() {
   const [purpose, setPurpose] = useState<IntentPurpose>()
   const [timeBudget, setTimeBudget] = useState<IntentTimeBudget>()
   const [level, setLevel] = useState<IntentLevel>()
-  const [grade, setGrade] = useState<IntentGrade>()
 
   const [stepIndex, setStepIndex] = useState(0)
   const [dangHoi, setDangHoi] = useState(true)
@@ -125,17 +115,8 @@ export default function StartByIntent() {
 
   usePageTitle('Bắt đầu | Đồng Hành Cùng Bạn')
 
-  // Bước "lớp" CHỈ hiện khi trong lựa chọn có môn STEM — không hỏi thừa người học Lập trình.
-  const steps = useMemo<StepId[]>(() => {
-    const base: StepId[] = ['mon', 'muc-dich', 'thoi-gian', 'quen-chua']
-    return subjectIds.some(isStemIntentSubject) ? [...base, 'lop'] : base
-  }, [subjectIds])
+  const steps: StepId[] = ['mon', 'muc-dich', 'thoi-gian', 'quen-chua']
   const step = steps[Math.min(stepIndex, steps.length - 1)] ?? 'mon'
-  const coToan = subjectIds.includes('mathematics')
-  const gradeOptions = useMemo(
-    () => GRADE_OPTIONS.filter((o) => coToan || !isThcsIntentGrade(o.value)),
-    [coToan],
-  )
 
   /** Tính lại "một việc" từ ý định + tiến độ hiện tại. Ý định `null` ⇒ dẫn về danh mục môn. */
   const tinhGoiY = useCallback(
@@ -162,18 +143,14 @@ export default function StartByIntent() {
       if (huy) return
       setDangMo(false)
       if (!daCo) return
-      const monConLai = daCo.subjectIds.filter((id) =>
-        SUBJECT_OPTIONS.some((option) => option.value === id),
-      )
-      if (monConLai.length === 0) return
-      // Ý định cũ có thể trộn môn đã gỡ: giữ thứ tự môn còn lại, không gợi ý tới trang cũ.
-      const intent = { ...daCo, subjectIds: monConLai, grade: undefined }
-      if (!local) writeLocalIntent(uid, intent)
-      setSubjectIds([...intent.subjectIds])
-      setPurpose(intent.purpose)
-      setTimeBudget(intent.timeBudget)
-      setLevel(intent.level)
-      await tinhGoiY(intent)
+      // Ý định cũ trộn môn đã gỡ đã được `readStoredLearnerIntent` lọc: còn môn nào thì giữ
+      // nguyên thứ tự môn đó; hết môn thì `daCo` là `null` và người học chọn lại từ đầu.
+      if (!local) writeLocalIntent(uid, daCo)
+      setSubjectIds([...daCo.subjectIds])
+      setPurpose(daCo.purpose)
+      setTimeBudget(daCo.timeBudget)
+      setLevel(daCo.level)
+      await tinhGoiY(daCo)
     })()
     return () => {
       huy = true
@@ -189,14 +166,11 @@ export default function StartByIntent() {
     setStepIndex((s) => s + 1)
   }
 
-  async function ketThuc(
-    lua: Partial<Record<'purpose' | 'timeBudget' | 'level' | 'grade', unknown>> = {},
-  ) {
+  async function ketThuc(lua: Partial<Record<'purpose' | 'timeBudget' | 'level', unknown>> = {}) {
     const cuoi = {
       purpose: (lua.purpose as IntentPurpose | undefined) ?? purpose,
       timeBudget: (lua.timeBudget as IntentTimeBudget | undefined) ?? timeBudget,
       level: (lua.level as IntentLevel | undefined) ?? level,
-      grade: (lua.grade as IntentGrade | undefined) ?? grade,
     }
     // Bỏ HẾT (không chọn môn nào) ⇒ KHÔNG lưu bản rỗng; gợi ý là danh mục môn.
     if (subjectIds.length === 0) {
@@ -211,9 +185,6 @@ export default function StartByIntent() {
         ...(cuoi.purpose ? { purpose: cuoi.purpose } : {}),
         ...(cuoi.timeBudget ? { timeBudget: cuoi.timeBudget } : {}),
         ...(cuoi.level ? { level: cuoi.level } : {}),
-        // Lớp chỉ đi cùng môn STEM (lớp 6–9 còn cần Toán) — hợp đồng từ chối nếu không, nên lọc
-        // ngay tại đây: người đã khai "Lớp 8 + Toán" rồi bỏ Toán thì lớp cũ rơi về "chưa khai".
-        ...(cuoi.grade && isGradeAllowedFor(subjectIds, cuoi.grade) ? { grade: cuoi.grade } : {}),
       },
       now,
       cu?.createdAt ?? now,
@@ -469,29 +440,6 @@ export default function StartByIntent() {
               ))}
             </div>
             {nutBoQua(() => (laBuocCuoi ? void ketThuc() : chuyenBuoc()))}
-          </fieldset>
-        )}
-
-        {step === 'lop' && (
-          <fieldset className="space-y-3">
-            <legend className="text-lg font-semibold text-white">Bạn đang học lớp mấy?</legend>
-            <div className="space-y-2">
-              {gradeOptions.map((o) => (
-                <button
-                  key={o.value}
-                  type="button"
-                  aria-pressed={grade === o.value}
-                  onClick={() => {
-                    setGrade(o.value)
-                    void ketThuc({ grade: o.value })
-                  }}
-                  className="tap-44 w-full text-left rounded-xl border border-zinc-700 bg-zinc-900/60 hover:bg-zinc-800/70 hover:border-zinc-600 transition-colors px-4 py-3 text-sm text-zinc-100"
-                >
-                  {o.label}
-                </button>
-              ))}
-            </div>
-            {nutBoQua(() => void ketThuc())}
           </fieldset>
         )}
       </div>

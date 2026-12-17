@@ -10,10 +10,8 @@ import { mockLogin } from './helpers/auth'
 //      hụt 16px ở đáy.
 // Cách sửa: hộp thoại render qua `createPortal(…, document.body)` + hoạt ảnh không giữ transform.
 
-const CASES = [
-  { studio: 'Thử thách', trigger: /Mở bảng nháp/ },
-  { studio: 'Ghi nhớ', trigger: /Khám phá Cung Điện/ },
-]
+// [2026-12-17] Ca studio "Thử thách" mở Bảng nháp STEM — tính năng đã gỡ cùng bốn môn.
+const CASES = [{ studio: 'Ghi nhớ', trigger: /Khám phá Cung Điện/ }]
 const SIZES = [
   { width: 1440, height: 900 },
   { width: 390, height: 844 },

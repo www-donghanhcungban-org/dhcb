@@ -5,12 +5,7 @@
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import {
-  DUONG_DAN_NGUON_LOI,
-  duongDanOnLaiLoiAnh,
-  neoCauHoi,
-  duongDanCauSaiStem,
-} from './mistakeRoutes'
+import { DUONG_DAN_NGUON_LOI, duongDanOnLaiLoiAnh, neoCauHoi } from './mistakeRoutes'
 import { ENGLISH_PREFIX } from './englishRoutes'
 
 describe('mistakeRoutes', () => {
@@ -40,14 +35,5 @@ describe('mistakeRoutes', () => {
   it('neo câu đếm từ 1 cho người đọc, dữ liệu đếm từ 0', () => {
     expect(neoCauHoi(0)).toBe('cau-1')
     expect(neoCauHoi(9)).toBe('cau-10')
-  })
-
-  it('URL câu sai STEM: không có tiêu đề thì chỉ mã bài, có thì mang tiêu đề theo quy ước', () => {
-    expect(duongDanCauSaiStem('physics', 'ly10-c2-b10', 2)).toBe(
-      '/goc-hoc-tap/physics/bai-hoc/ly10-c2-b10#cau-3',
-    )
-    expect(duongDanCauSaiStem('physics', 'ly10-c2-b10', 0, 'Định luật Ôm')).toBe(
-      '/goc-hoc-tap/physics/bai-hoc/ly10-c2-b10--dinh-luat-om#cau-1',
-    )
   })
 })

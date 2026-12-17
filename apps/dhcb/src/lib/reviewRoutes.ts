@@ -1,7 +1,7 @@
 // reviewRoutes — ĐƯỜNG DẪN và THAM SỐ URL của luồng ôn tập, ở MỘT chỗ duy nhất (S12-1).
 //
 // VÌ SAO TÁCH KHỎI `reviewQueue.ts`: những nơi chỉ cần dựng một URL (Trang chủ, trang cấp CEFR,
-// sidebar) không được kéo theo cả bộ dựng hàng đợi — nó import bảng bốn môn STEM và sổ lỗi, tức
+// sidebar) không được kéo theo cả bộ dựng hàng đợi — nó import sổ lỗi, tức
 // là kéo một nhánh module nặng vào những trang chẳng liên quan. Đo thật lúc để chung: Trang chủ
 // nhập `reviewQueue` xong thì banner "quay lại sau khi bỏ bẵng" không kịp hiện (E2E
 // `comeback.spec.ts` đỏ). File này chỉ phụ thuộc `srs.ts` để lấy trần phiên.
@@ -12,15 +12,9 @@ export function duongDanHubOnTap(cap?: number): string {
   return cap == null ? '/goc-hoc-tap/on-tap' : `/goc-hoc-tap/on-tap?cap=${cap}`
 }
 
-/** Màn ôn thẻ của một môn STEM. */
-export function duongDanOnTapStem(subjectId: string, cap?: number): string {
-  const goc = `/goc-hoc-tap/${subjectId}/on-tap`
-  return cap == null ? goc : `${goc}?cap=${cap}`
-}
-
 /**
  * Đọc `?cap=` của URL: số nguyên trong khoảng 1..`SRS_SESSION_CAP`, sai hoặc thiếu thì dùng
- * `fallback`. Dùng cho hub ôn tập và màn ôn thẻ STEM.
+ * `fallback`. Dùng cho hub ôn tập.
  */
 export function docCapTuQuery(search: URLSearchParams, fallback: number = SRS_SESSION_CAP): number {
   const n = docCapTuQueryTuyChon(search)

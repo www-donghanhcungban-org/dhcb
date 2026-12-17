@@ -3,8 +3,7 @@ import { Link, useParams } from 'react-router-dom'
 import { PageShell } from '@core/PageShell'
 import Layout from './Layout'
 import { usePageTitle } from '../lib/usePageTitle'
-
-const RETIRED_SUBJECTS = new Set(['mathematics', 'physics', 'chemistry', 'biology'])
+import { isRetiredSubjectId } from '@dhcb/core-contracts/retiredSubjects'
 
 function RetiredSubjectPage() {
   usePageTitle('Môn học không còn mở | Đồng Hành')
@@ -27,5 +26,5 @@ function RetiredSubjectPage() {
 /** Chặn link cũ của bốn môn mà không ảnh hưởng các môn dùng chung tuyến. */
 export default function RetiredSubjectBoundary({ children }: { children: ReactNode }) {
   const { subjectId } = useParams<{ subjectId: string }>()
-  return subjectId && RETIRED_SUBJECTS.has(subjectId) ? <RetiredSubjectPage /> : children
+  return isRetiredSubjectId(subjectId) ? <RetiredSubjectPage /> : children
 }

@@ -194,4 +194,22 @@ describe.skipIf(!DATABASE_URL)('POST /api/progress đồng thời (Postgres th�
     )
     expect(rows[0]!.version).toBe(first.version)
   })
+
+  it('đồng bộ đồng thời không khôi phục thẻ môn đã gỡ và giữ cả hai môn còn lại', async () => {
+    expect((await post({ learned: [] })).status).toBe(200)
+    await pool.query('update english.learning_progress set srs = $2::jsonb where user_id = $1', [
+      authState.userId,
+      JSON.stringify({ 'stem:physics:old:0': { reps: 1 } }),
+    ])
+    const [a, b] = await Promise.all([
+      post({ srs: { apple: { reps: 2 }, 'STEM:physics:old:0': { reps: 3 } } }),
+      post({ srs: { 'prog:p1:0': { reps: 1 }, 'stem:biology:old:0': { reps: 4 } } }),
+    ])
+    expect([a.status, b.status]).toEqual([200, 200])
+    const { rows } = await pool.query<{ srs: Record<string, unknown> }>(
+      'select srs from english.learning_progress where user_id = $1',
+      [authState.userId],
+    )
+    expect(rows[0]!.srs).toEqual({ apple: { reps: 2 }, 'prog:p1:0': { reps: 1 } })
+  })
 })

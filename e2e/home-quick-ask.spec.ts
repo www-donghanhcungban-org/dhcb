@@ -119,7 +119,7 @@ test.describe('UX-R2 — progressive disclosure ở Trang chủ member', () => {
     page.on('request', (request) => {
       if (new URL(request.url()).pathname.startsWith('/api/')) requests.push(request.url())
     })
-    await panel.getByRole('button', { name: /Giải Toán & STEM/ }).click()
+    await panel.getByRole('button', { name: /Hỏi bài Lập trình/ }).click()
     await expect(page.getByRole('region', { name: 'Gợi ý nơi học' })).toBeVisible()
     expect(requests).toEqual([])
 

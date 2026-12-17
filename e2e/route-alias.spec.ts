@@ -42,8 +42,8 @@ const ALIASES: ReadonlyArray<readonly [alias: string, dich: string]> = [
   ['/mon-hoc', '/goc-hoc-tap'],
   ['/phong-hoc', '/goc-hoc-tap'],
   ['/hoc-mon-hoc', '/goc-hoc-tap'],
-  ['/mon-hoc/physics', '/goc-hoc-tap/physics'],
-  ['/phong-hoc/physics/bai-hoc', '/goc-hoc-tap/physics/bai-hoc'],
+  ['/mon-hoc/english', '/goc-hoc-tap/english'],
+  ['/phong-hoc/programming/bai-hoc/p1-u4-l1', '/goc-hoc-tap/programming/bai-hoc/p1-u4-l1'],
   ['/workspace', '/action-canvas'],
   ['/simulators', '/ung-dung-thuc-te'],
 ]
@@ -80,8 +80,8 @@ test('legacy programming URL lạ không redirect vòng', async ({ page }) => {
 // đúng thứ họ vừa mở (đặc tả `docs/specs/2026-09-15-goc-hoc-tap-architecture.md` §③).
 test('alias cũ giữ nguyên query và hash', async ({ page }) => {
   await mockLogin(page)
-  await page.goto('/mon-hoc/physics/bai-hoc?lop=10#noi-dung')
-  await expect(page).toHaveURL(/\/goc-hoc-tap\/physics\/bai-hoc\?lop=10#noi-dung$/)
+  await page.goto('/mon-hoc/english/lo-trinh?lop=10#noi-dung')
+  await expect(page).toHaveURL(/\/goc-hoc-tap\/english\/lo-trinh\?lop=10#noi-dung$/)
 })
 
 // Back sau khi qua alias phải quay về trang nguồn, KHÔNG kẹt vòng lặp alias → đích → alias.

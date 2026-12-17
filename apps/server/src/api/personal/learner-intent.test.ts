@@ -25,11 +25,10 @@ import handler from './learner-intent.js'
 
 const INTENT = {
   schemaVersion: 1,
-  subjectIds: ['programming', 'mathematics'],
+  subjectIds: ['programming'],
   purpose: 'cong_viec',
   timeBudget: 20,
   level: 'lv_new',
-  grade: '11',
   createdAt: 1_700_000_000_000,
   updatedAt: 1_700_000_000_000,
 }
@@ -119,12 +118,14 @@ describe('/api/learner-intent', () => {
     expect(saveLearnerIntent).not.toHaveBeenCalled()
   })
 
-  it('PUT lớp THCS kèm Toán → ghi được (khớp CHECK mới của migration 0092)', async () => {
-    const thcs = { ...INTENT, grade: '9' }
-    saveLearnerIntent.mockResolvedValue(thcs)
-    const res = await handler(req('PUT', { intent: thcs }))
-    expect(res.status).toBe(200)
-    expect(saveLearnerIntent.mock.calls[0]?.[2]).toMatchObject({ grade: '9' })
+  it('PUT chứa môn đã gỡ bị từ chối, không ghi đè dữ liệu cũ', async () => {
+    for (const id of ['mathematics', 'physics', 'chemistry', 'biology']) {
+      const res = await handler(
+        req('PUT', { intent: { ...INTENT, subjectIds: ['programming', id] } }),
+      )
+      expect(res.status).toBe(400)
+    }
+    expect(saveLearnerIntent).not.toHaveBeenCalled()
   })
 
   it('method khác → 405', async () => {

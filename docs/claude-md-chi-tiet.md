@@ -127,9 +127,9 @@ Ba chế độ:
 
 ## §2.1 — Bộ skill miền (`.agents/skills/`)
 
-## 2.1. Hệ thống 10 Siêu Kỹ Năng Tác Tử (`.agents/skills/`)
+## 2.1. Hệ thống 9 Siêu Kỹ Năng Tác Tử (`.agents/skills/`)
 
-Hệ thống được chuẩn hóa theo 10 bộ quy chuẩn SOTA chuyên biệt trong `.agents/skills/`:
+Hệ thống được chuẩn hóa theo 9 bộ quy chuẩn SOTA chuyên biệt trong `.agents/skills/` (bộ thứ 10, `stem-science-reasoning-master`, đã xoá 2026-12-17 cùng bốn môn Toán/Lí/Hoá/Sinh):
 
 > **Kiểm thực tế 2026-10-01 (ADR-0013):** Claude Code **KHÔNG tự nạp** `.agents/skills/` — nó chỉ
 > tìm skill ở `.claude/skills/<tên>/SKILL.md` (tài liệu chính thức). Phiên Claude chỉ dùng bộ dưới
@@ -145,8 +145,7 @@ Hệ thống được chuẩn hóa theo 10 bộ quy chuẩn SOTA chuyên biệt 
 6. `gamification-viral-growth-architect`: 1v1 PvP Arena, Elo FIDE ($K=32$), Ghost Rival Matchmaking, Referral VIP 4 tầng mốc, Story Canvas.
 7. `multimodal-realtime-voice-master`: Full-Duplex WebRTC (<250ms), Barge-in (<50ms), Web Audio Worker ($F_0, F_1, F_2$), 3D Viseme Shaders.
 8. `memory-palace-cognitive-scaffolder`: Method of Loci 3D/Isometric, BKT DAG gap backtrack, Flow State CLI Regulator, Metacognitive MAI.
-9. `stem-science-reasoning-master`: STEM Scratchpad 4 môn, Step-by-Step Symbolic Equation Validator, Socratic Micro-Hints, LaTeX rendering.
-10. `life-career-strategic-advisor`: Tổng hợp 5 Miền Cuộc sống, Holistic Alignment HAS, Predictive Goal Horizon, Decision Ledger, Action Canvas.
+9. `life-career-strategic-advisor`: Tổng hợp 5 Miền Cuộc sống, Holistic Alignment HAS, Predictive Goal Horizon, Decision Ledger, Action Canvas.
 
 ## §3 — Cách quản lý dự án
 
@@ -199,7 +198,7 @@ Hệ thống được chuẩn hóa theo 10 bộ quy chuẩn SOTA chuyên biệt 
   — dời từ gốc repo ở PR-S2; npm script gốc gọi `vite --config apps/dhcb/vite.config.ts`,
   **output build VẪN là `dist/` ở gốc** cho nginx/deploy không đổi; tsconfig gốc chỉ còn là
   solution file, compilerOptions chung ở `tsconfig.base.json`), `apps/server/` (gói `@dhcb/server` — Express: `apps/server/src/server.ts` khởi tạo app/middleware/static/scheduler, `apps/server/src/routes.ts` bảng gắn ~100 route API, `apps/server/src/api/{core,billing,admin,personal,domains,learning,platform,subjects/english}/` handler chia theo trụ (PR-S4, URL không đổi) + `_lib/` hạ tầng; dời từ gốc ở PR-S3, output biên dịch VẪN là `dist-server/server.js`), `packages/`
-  (23 gói npm workspace thật — đếm lại 2026-09-19: `@dhcb/core-*` + `@dhcb/subject-english` (logic môn Anh) + `@dhcb/subject-programming` (logic môn Lập trình, thêm ở PR-L1) + `@dhcb/subject-math` (môn Toán); `core-domains` từng gộp 4 gói career/work/startup/life — **từ 2026-09-20 CHỈ CÒN trụ `work`, mang tên hiển thị "Ghi chú" ở `/ghi-chu`. Ba trụ Career · Startup · Life đã XOÁ HẲN: giao diện gỡ ở `docs/changelog/0389-*`, rồi service + route API (`/api/career`, `/api/career-interview`, `/api/startup`, `/api/life`) + BẢNG CSDL gỡ luôn theo quyết định chủ dự án (migration `postgres/migrations/0085_drop_career_startup_life.sql`). Companion vì thế KHÔNG còn tư vấn xuyên trụ ở ba mảng đó; read model ở `core-domains/domainReadModelService.ts` chỉ còn `work`**; `core-grading` từng bị xoá vì mồ côi, đã KHÔI PHỤC 2026-08-31 cho 3 gói môn STEM `subject-physics`/`subject-chemistry`/`subject-biology` (nội dung bản nháp chờ duyệt, CHƯA nối vào `apps/` — xem `docs/goals/2026-08-31-mon-hoc-toan-ly-hoa-sinh.md`), MỖI GÓI có `package.json` + `tsconfig.json`
+  (18 gói npm workspace thật — đếm lại 2026-12-17 sau khi gỡ bốn môn Toán/Lí/Hoá/Sinh (`subject-math`/`physics`/`chemistry`/`biology`) và `core-grading`: `@dhcb/core-*` + `@dhcb/subject-english` (logic môn Anh) + `@dhcb/subject-programming` (logic môn Lập trình, thêm ở PR-L1); `core-domains` từng gộp 4 gói career/work/startup/life — **từ 2026-09-20 CHỈ CÒN trụ `work`, mang tên hiển thị "Ghi chú" ở `/ghi-chu`. Ba trụ Career · Startup · Life đã XOÁ HẲN: giao diện gỡ ở `docs/changelog/0389-*`, rồi service + route API (`/api/career`, `/api/career-interview`, `/api/startup`, `/api/life`) + BẢNG CSDL gỡ luôn theo quyết định chủ dự án (migration `postgres/migrations/0085_drop_career_startup_life.sql`). Companion vì thế KHÔNG còn tư vấn xuyên trụ ở ba mảng đó; read model ở `core-domains/domainReadModelService.ts` chỉ còn `work`**; `core-grading` và bốn gói môn STEM đã xoá hẳn 2026-12-17 (`docs/goals/2026-12-17-go-bo-bon-mon.md`); MỖI GÓI còn lại có `package.json` + `tsconfig.json`
   composite; gói mới `core-http` = hạ tầng http/validation/mailer tách từ `api/_lib` cũ (thư mục đã không còn sau đợt cải tổ)),
   `apps/hub/` (gói `@dhcb/hub` — Vite app **riêng, tách khỏi `@dhcb/app`**: trang chủ/landing
   giới thiệu nền tảng "Đồng Hành Cùng Bạn" tại domain gốc, "Global Studio Switcher" chuyển nhanh
@@ -214,22 +213,22 @@ Hệ thống được chuẩn hóa theo 10 bộ quy chuẩn SOTA chuyên biệt 
 - **Tám gói `core-*` ít được nhắc (bổ sung 2026-10-10, audit E4.6 — mô tả lấy từ đầu file nguồn):**
   - `core-contracts` — hợp đồng dữ liệu Zod dùng chung client/server (`versionedObject` ở
     `version.ts`), kèm vài tiện ích THUẦN dùng chung hai phía: `shuffle.ts` (Fisher–Yates),
-    `seededRandom.ts` (`fnv1a32` + re-export `mulberry32`), `vnDate.ts` (ngày theo giờ VN —
+    `seededRandom.ts` (`fnv1a32` + `mulberry32`), `vnDate.ts` (ngày theo giờ VN —
     nguồn duy nhất cho `apps/dhcb/src/lib/date.ts` và `packages/core-db/date.ts`).
   - `core-errors` — `AppError` lỗi nghiệp vụ có kiểu cho handler API. Gói lá.
   - `core-config` — nhận diện/che biến môi trường bí mật khi ghi log (`secrets.ts`) + mã hoá dữ
     liệu người dùng (`userDataCrypto.ts`). Gói lá.
   - `core-learner` — luật học dùng chung server (nguồn sự thật) và client (hiển thị lạc quan):
-    mở cấp CEFR, luật hoàn thành, read model tiến độ, chấm bằng chứng STEM, `outline/normalizeVi`.
+    mở cấp CEFR, read model tiến độ, `outline/normalizeVi`.
   - `core-chat` — chat thời gian thực: service phòng/tin nhắn, bạn bè, kiểm duyệt từ ngữ,
     WebSocket + Redis pub/sub, Web Push khi người nhận offline.
   - `core-location` — "Đi chung" (chia sẻ vị trí có thời hạn): toán haversine (`geo.ts`),
     service phiên, kênh WebSocket.
   - `core-examplan` — chế độ ôn thi: lập lịch ngược từ ngày thi + service lưu kế hoạch.
   - `core-integrations` — kết nối Google Calendar / Notion.
-  - **Chiều phụ thuộc cần nhớ:** `core-contracts` → `core-grading`, nên `core-grading` KHÔNG được
-    import `core-contracts` (vòng tham chiếu `tsc -b`) — vì vậy `mulberry32` sống ở
-    `core-grading/mulberry32.ts` và chỉ được re-export qua `core-contracts/seededRandom.ts`.
+  - **Ghi chú lịch sử:** `mulberry32` từng sống ở `core-grading/mulberry32.ts` (để tránh vòng
+    tham chiếu `tsc -b`); từ 2026-12-17 gói đó đã xoá và hàm nằm trực tiếp ở
+    `core-contracts/seededRandom.ts`.
 
 ### Dời nguyên văn từ CLAUDE.md (changelog 0633)
 
@@ -291,7 +290,7 @@ Hệ thống được chuẩn hóa theo 10 bộ quy chuẩn SOTA chuyên biệt 
   **3 cái chuyển thể từ ECC 2026-10-01:** `build-error-resolver` (gỡ cổng đỏ, Sonnet, dùng trong
   `/build-fix`) · `silent-failure-hunter` (săn lỗi bị nuốt + rào an ninh/tiền fail-open, chỉ đọc)
   · `database-reviewer` (rà SQL/migration Postgres tự host, không RLS, chỉ đọc). Đây
-  là lớp **khác** 10 skill ở mục 2.1 (skill = kiến thức miền, agent = vai trò điều phối/thực thi
+  là lớp **khác** các skill ở mục 2.1 (skill = kiến thức miền, agent = vai trò điều phối/thực thi
   việc) — dùng song song, không thay thế nhau.
 
 - **OpenCodeReview ở chế độ delegation (2026-10-01, ADR-0012):** `/review` lấy danh sách file +

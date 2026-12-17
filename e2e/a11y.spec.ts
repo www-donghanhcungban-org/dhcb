@@ -3,6 +3,7 @@ import AxeBuilder from '@axe-core/playwright'
 import { mockLogin, USER_ID, type ThemeName } from './helpers/auth'
 import { openLiveLocationTrip } from './helpers/location'
 import { muteTts } from './helpers/tts'
+import { seedEnglishMistake } from './helpers/mistakes'
 import { freezeAnimations, waitForStableDom } from './helpers/axe'
 import {
   mockFriendsState,
@@ -632,6 +633,7 @@ for (const theme of THEMES) {
 for (const theme of THEMES) {
   for (const subject of ['Lập trình', 'Tiếng Anh']) {
     test(`a11y: lọc Sổ lỗi theo ${subject} theme=${theme}`, async ({ page }) => {
+      await seedEnglishMistake(page)
       await mockLogin(page, 'vi', theme)
       await page.goto('/so-tay-loi-sai', { waitUntil: 'domcontentloaded' })
       const filter = page.getByRole('group', { name: 'Lọc sổ lỗi theo môn' })

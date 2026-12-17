@@ -34,7 +34,6 @@ const AUTHED_ROUTES: RouteCase[] = [
   { path: '/lap-trinh/chay-thu', title: 'Môn Lập trình' },
   // C8 — 11 trang từng không đặt tiêu đề riêng
   { path: '/ghi-chu', title: 'Ghi chú' },
-  { path: '/goc-hoc-tap/physics', title: 'Vật l' },
   { path: '/lo-trinh-hoc/a1', title: 'Trình độ A1' },
   { path: '/lap-trinh/huong/web--lap-trinh-web', title: 'Môn Lập trình' },
   {

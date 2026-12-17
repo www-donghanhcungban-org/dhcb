@@ -134,7 +134,7 @@ function CompanionSession() {
     {
       id: 'welcome',
       sender: 'companion',
-      text: `Xin chào ${user?.name || 'bạn'}! Tôi là **Bạn Đồng Hành AI**. Tôi đi cùng bạn trong việc học (Tiếng Anh, Lập trình, Toán, Lý, Hoá, Sinh) và việc bạn ghi lại ở Ghi chú. Hôm nay bạn muốn bắt đầu từ đâu?`,
+      text: `Xin chào ${user?.name || 'bạn'}! Tôi là **Bạn Đồng Hành AI**. Tôi đi cùng bạn trong việc học (Tiếng Anh, Lập trình) và việc bạn ghi lại ở Ghi chú. Hôm nay bạn muốn bắt đầu từ đâu?`,
       timestamp: new Date().toLocaleTimeString('vi-VN', {
         hour: '2-digit',
         minute: '2-digit',

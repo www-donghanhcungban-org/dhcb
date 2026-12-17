@@ -295,7 +295,7 @@ describe('progressive disclosure prompt nhanh', () => {
     await render('account', false)
     const toggle = findByText('button', 'Xem 4 gợi ý nhanh') as HTMLButtonElement
     await act(async () => toggle.click())
-    const chip = findByText('button', 'Giải Toán & STEM') as HTMLButtonElement
+    const chip = findByText('button', 'Hỏi bài Lập trình') as HTMLButtonElement
     await act(async () => chip.click())
     expect(container.textContent).toContain('Gợi ý nơi học')
     expect(fetchSpy).not.toHaveBeenCalled()

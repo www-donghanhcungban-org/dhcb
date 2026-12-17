@@ -12,7 +12,10 @@ export const LEARNING_SESSION_PREFIX = 'dhcb_lsession_v1_'
 /** Ý định học — xem `intent/learnerIntentStore.ts`. PHẢI trùng `ALL_PREFIXES` của `guestProgress.ts`. */
 export const INTENT_KEY_PREFIX = 'dhcb_intent_'
 
-/** Bằng chứng hoàn thành bài STEM — xem `stemEvidence.ts`. Cả ba phải có trong `ALL_PREFIXES`. */
+/**
+ * Bằng chứng hoàn thành bài STEM (4 môn đã gỡ 2026-12-17, không còn ghi mới). GIỮ tiền tố để
+ * thiết bị cũ vẫn dọn được dữ liệu cũ khi đổi khách. Cả ba phải có trong `ALL_PREFIXES`.
+ */
 export const EVIDENCE_LOG_PREFIX = 'dhcb_evidence_'
 export const EVIDENCE_STATE_PREFIX = 'dhcb_evidence_state_'
 export const EVIDENCE_PENDING_PREFIX = 'dhcb_evidence_pending_'

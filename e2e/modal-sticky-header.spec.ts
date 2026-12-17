@@ -62,7 +62,7 @@ test.describe('tiêu đề dính của Modal không che nội dung', () => {
   test('dáng sheet @390px (panel Mục lục môn học)', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 })
     await mockLogin(page, 'vi', 'dark-blue')
-    await page.goto('/goc-hoc-tap/physics/bai-hoc/ly10-c2-b10--su-roi-tu-do', {
+    await page.goto('/lap-trinh/bai-hoc/p1-u4-l1', {
       waitUntil: 'domcontentloaded',
     })
 
@@ -80,7 +80,7 @@ test.describe('tiêu đề dính của Modal không che nội dung', () => {
   test('cuộn xuống thì header VẪN dính ở mép trên (không phá tính năng cũ)', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 })
     await mockLogin(page, 'vi', 'dark-blue')
-    await page.goto('/goc-hoc-tap/physics/bai-hoc/ly10-c2-b10--su-roi-tu-do', {
+    await page.goto('/lap-trinh/bai-hoc/p1-u4-l1', {
       waitUntil: 'domcontentloaded',
     })
     await page.getByRole('button', { name: 'Mục lục môn học' }).click()

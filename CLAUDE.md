@@ -50,11 +50,11 @@ song ngữ (tính năng chính). Mô tả đầy đủ: `docs/claude-md-chi-tiet
 
 ## 2.1. Bộ skill miền (`.claude/skills/`)
 
-11 skill kiến thức miền ở `.claude/skills/<tên>/SKILL.md` — Claude Code **tự nạp** (ADR-0013).
+10 skill kiến thức miền ở `.claude/skills/<tên>/SKILL.md` — Claude Code **tự nạp** (ADR-0013).
 Mỗi skill đã đối chiếu với mã (changelog 0477–0480) và ghi rõ phần "CHƯA CÓ"; khi skill lệch mã thì
 **mã thắng** — sửa skill. Bản gương trùng từng byte ở `.agents/skills/` cho công cụ khác;
 `scripts/skills-mirror.test.ts` canh gương + mọi đường dẫn trong repo mà skill nhắc tới. Sửa skill
-thì sửa cả hai bản. Danh sách 10 skill bản cũ: `docs/claude-md-chi-tiet.md` §2.1.
+thì sửa cả hai bản. Danh sách các skill bản cũ: `docs/claude-md-chi-tiet.md` §2.1. (Skill `stem-science-reasoning-master` đã xoá 2026-12-17 cùng bốn môn Toán/Lí/Hoá/Sinh.)
 
 > Các file trong `docs/framework/` là tham khảo dài — đọc đúng phần cần, không nạp toàn bộ mỗi phiên.
 

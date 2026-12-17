@@ -1,14 +1,10 @@
 import type { Page } from '@playwright/test'
-import {
-  SubjectManifestSchema,
-  SUBJECT_MANIFEST_SCHEMA_VERSION,
-} from '../../packages/core-contracts/subjectManifest'
 import { WorkProjectSchema, WorkTaskSchema } from '../../packages/core-contracts/work'
 
 // Mock API ĐÚNG HÌNH DẠNG DỮ LIỆU THẬT cho cổng a11y (đợt U3, audit UI/UX 2026-09-30 mục C4 + 11).
 //
 // VÌ SAO CÓ FILE NÀY: `mockLogin()` chỉ chặn vài API nền; các trang Bạn bè, Hồ sơ, Nhiệm vụ,
-// Bảng giá, trang môn STEM gọi thêm API riêng. Không có mock, các request đó rơi vào dev server
+// Bảng giá gọi thêm API riêng. Không có mock, các request đó rơi vào dev server
 // (404) → trang vẽ màn lỗi/màn trống, và chính PHẦN TỬ RỚT TƯƠNG PHẢN (nút "Copy link kết bạn",
 // mã mời, nút mua "Nâng cấp VIP", tab "AI Giải Bài Tập") KHÔNG BAO GIỜ được vẽ ra lúc quét →
 // cổng xanh giả. Mỗi hàm dưới trả đúng các trường mà client đọc, giá trị lấy theo hằng số thật
@@ -100,73 +96,6 @@ export async function mockPlanPrices(page: Page): Promise<void> {
       }),
     ),
   )
-}
-
-/** Ba môn STEM có trang chi tiết `/goc-hoc-tap/<môn>` (khuôn SubjectDetail dùng chung). */
-export const STEM_DETAIL_SUBJECTS = ['mathematics', 'physics', 'chemistry'] as const
-type StemDetailSubject = (typeof STEM_DETAIL_SUBJECTS)[number]
-
-/**
- * Manifest ba môn — chép từ SUPPORTED_SUBJECTS ở packages/core-learner/subjectRegistry.ts và
- * PARSE QUA CHÍNH `SubjectManifestSchema` (một nguồn sự thật, audit mục 11(d)): lệch hợp đồng
- * là test ném lỗi ngay, không lặng lẽ vẽ màn "dữ liệu không đúng định dạng".
- */
-const STEM_MANIFESTS: Record<StemDetailSubject, unknown> = {
-  mathematics: {
-    id: 'mathematics',
-    label: 'Toán học',
-    description:
-      'Đại số, hình học không gian, giải tích và xác suất thống kê theo chương trình chuẩn',
-    category: 'stem',
-    taxonomyKind: 'grade_curriculum',
-    standardLevels: ['grade_10', 'grade_11', 'grade_12', 'university'],
-    questionTypes: [
-      'multiple_choice',
-      'step_by_step_proof',
-      'formula_calculation',
-      'graphing_analysis',
-    ],
-    evaluationModes: ['exact_formula', 'step_analysis', 'discrete_check'],
-    schemaVersion: SUBJECT_MANIFEST_SCHEMA_VERSION,
-  },
-  physics: {
-    id: 'physics',
-    label: 'Vật lí',
-    description: 'Cơ học, nhiệt học, điện từ học, quang học và vật lí lượng tử',
-    category: 'stem',
-    taxonomyKind: 'grade_curriculum',
-    standardLevels: ['grade_10', 'grade_11', 'grade_12', 'university'],
-    questionTypes: [
-      'multiple_choice',
-      'numerical_problem',
-      'experiment_simulation',
-      'formula_derivation',
-    ],
-    evaluationModes: ['exact_formula', 'step_analysis', 'discrete_check'],
-    schemaVersion: SUBJECT_MANIFEST_SCHEMA_VERSION,
-  },
-  chemistry: {
-    id: 'chemistry',
-    label: 'Hóa học',
-    description: 'Hóa vô cơ, hóa hữu cơ, phản ứng oxi hóa khử và hóa phân tích',
-    category: 'stem',
-    taxonomyKind: 'grade_curriculum',
-    standardLevels: ['grade_10', 'grade_11', 'grade_12', 'university'],
-    questionTypes: [
-      'chemical_equation',
-      'reaction_mechanism',
-      'stoichiometry_problem',
-      'multiple_choice',
-    ],
-    evaluationModes: ['exact_formula', 'step_analysis', 'discrete_check'],
-    schemaVersion: SUBJECT_MANIFEST_SCHEMA_VERSION,
-  },
-}
-
-/** `GET /api/subjects?id=<môn>` — envelope `{ subject }` như apps/dhcb/src/lib/subjectApi.ts đọc. */
-export async function mockStemSubjectDetail(page: Page, subjectId: StemDetailSubject) {
-  const subject = SubjectManifestSchema.parse(STEM_MANIFESTS[subjectId])
-  await page.route('**/api/subjects?id=*', (route) => route.fulfill(json({ subject })))
 }
 
 // ── Ghi chú (`/ghi-chu`, `/ghi-chu/kanban`) — dùng chung cho cổng a11y và `scripts/shots-real-data.ts`

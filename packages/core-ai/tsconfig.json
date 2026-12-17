@@ -26,9 +26,6 @@
       "path": "../core-domains"
     },
     {
-      "path": "../core-grading"
-    },
-    {
       "path": "../core-errors"
     }
   ]

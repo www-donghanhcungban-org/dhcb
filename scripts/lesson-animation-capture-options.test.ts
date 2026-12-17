@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest'
 import { parseCaptureOptions, selectCaptureLessons } from './lesson-animation-capture-options.js'
 
 describe('tham số chụp hoạt họa', () => {
-  it('giữ mặc định STEM cũ', () => {
+  it('mặc định chụp môn Lập trình', () => {
     expect(parseCaptureOptions([])).toEqual({
-      subject: 'math',
+      subject: 'programming',
       out: undefined,
       only: [],
       viewports: [760],
@@ -44,7 +44,8 @@ describe('tham số chụp hoạt họa', () => {
     ['--viewports', '390,'],
     ['--themes', 'wrong'],
     ['--themes', ''],
-    ['--subject', 'math', '--subject', 'physics'],
+    ['--subject', 'programming', '--subject', 'programming'],
+    ['--subject', 'math'],
     ['--only', '../lesson'],
   ])('từ chối tham số sai %j', (...args) => {
     expect(() => parseCaptureOptions(args)).toThrow()

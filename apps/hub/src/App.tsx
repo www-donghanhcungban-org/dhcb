@@ -87,7 +87,6 @@ const PILLARS: Pillar[] = [
     bullets: [
       'Tiếng Anh: hội thoại 2 chiều, phát âm, viết, lộ trình CEFR A1→C2',
       'Lập trình: Python · JavaScript/TypeScript · SQL, học tới sản phẩm chạy thật',
-      'Toán · Lý · Hóa · Sinh đang hoàn thiện dần, đã xem trước và học thử được ngay',
     ],
     url: `${APP_URL}/goc-hoc-tap`,
   },
@@ -683,8 +682,7 @@ function SubjectsSection() {
         </h2>
         <p className="text-zinc-200 text-sm sm:text-base">
           Mỗi môn có gia sư AI, lộ trình và cách chấm riêng, nhưng dùng chung hồ sơ, tiến độ và gói
-          tài khoản. Tiếng Anh là môn đầu tiên và chín nhất; Lập trình đã học được; Toán · Lý · Hóa
-          · Sinh đang hoàn thiện dần, đã xem trước và học thử được ngay.
+          tài khoản. Tiếng Anh là môn đầu tiên và chín nhất; Lập trình đã học được.
         </p>
       </div>
 
@@ -1035,7 +1033,7 @@ function FaqSection() {
     },
     {
       q: 'Hiện tại những môn nào đã mở?',
-      a: 'Tiếng Anh và Lập trình đang học được. Toán, Vật lí, Hóa học và Sinh học có nội dung xem trước và đang hoàn thiện. Các môn không có cùng mức độ hoàn thiện; trạng thái được ghi rõ ở phần môn học.',
+      a: 'Hiện có hai môn: Tiếng Anh và Lập trình, cả hai đang học được.',
     },
     {
       q: 'Tôi đã biết cơ bản, có phải học lại từ đầu không?',

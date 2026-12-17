@@ -19,18 +19,10 @@ import {
 } from './pickStartAction'
 import { findIntentForbiddenLanguage } from './intentForbidden'
 
-const SUBJECTS: IntentSubjectId[] = [
-  'english',
-  'programming',
-  'mathematics',
-  'physics',
-  'chemistry',
-  'biology',
-]
+const SUBJECTS: IntentSubjectId[] = ['english', 'programming']
 const PURPOSES = ['thi_cu', 'cong_viec', 'so_thich', 'chua_ro'] as const
 const TIMES = [5, 10, 20, 30] as const
 const LEVELS = ['lv_new', 'lv_some', 'lv_solid'] as const
-const GRADES = [undefined, '10', '11', '12'] as const
 
 /** Cây mẫu: bài đầu ĐÃ XONG, bài hai KHOÁ, bài ba mới là việc đúng. */
 function cayMau(subjectId: IntentSubjectId): Outline {
@@ -101,44 +93,29 @@ function yDinh(fields: Partial<LearnerIntent> & { subjectIds: IntentSubjectId[] 
   })
 }
 
-/** Mọi tổ hợp ĐƠN MÔN: 6 × 4 × 4 × 3 × 4 = 1.152. */
+/** Mọi tổ hợp ĐƠN MÔN: 2 × 4 × 4 × 3 = 96. */
 function moiToHopDonMon(): LearnerIntent[] {
   const out: LearnerIntent[] = []
   for (const subject of SUBJECTS)
     for (const purpose of PURPOSES)
       for (const timeBudget of TIMES)
         for (const level of LEVELS)
-          for (const grade of GRADES) {
-            // `grade` chỉ hợp lệ khi có môn STEM — ca không hợp lệ đã có test hợp đồng riêng.
-            const hopLe = grade === undefined || subject !== 'english'
-            const stem = subject !== 'english' && subject !== 'programming'
-            out.push(
-              yDinh({
-                subjectIds: [subject],
-                purpose,
-                timeBudget,
-                level,
-                ...(hopLe && stem && grade ? { grade } : {}),
-              }),
-            )
-          }
+          out.push(yDinh({ subjectIds: [subject], purpose, timeBudget, level }))
   return out
 }
 
 const DA_MON: LearnerIntent[] = [
-  yDinh({ subjectIds: ['programming', 'mathematics'] }),
-  yDinh({ subjectIds: ['mathematics', 'programming'], grade: '11' }),
-  yDinh({ subjectIds: ['english', 'physics', 'biology'], grade: '12', purpose: 'thi_cu' }),
-  yDinh({ subjectIds: ['english', 'programming', 'mathematics', 'physics'], timeBudget: 30 }),
-  yDinh({ subjectIds: SUBJECTS, grade: '10', level: 'lv_solid' }),
-  yDinh({ subjectIds: ['chemistry', 'english'], purpose: 'chua_ro', timeBudget: 5 }),
+  yDinh({ subjectIds: ['programming', 'english'] }),
+  yDinh({ subjectIds: ['english', 'programming'], purpose: 'thi_cu', timeBudget: 30 }),
+  yDinh({ subjectIds: SUBJECTS, level: 'lv_solid' }),
+  yDinh({ subjectIds: ['programming', 'english'], purpose: 'chua_ro', timeBudget: 5 }),
 ]
 
 const MOI_Y_DINH = [...moiToHopDonMon(), ...DA_MON]
 
 describe('pickStartAction — luật chọn việc', () => {
-  it('có đúng 1.152 tổ hợp đơn môn (test không âm thầm co lại)', () => {
-    expect(moiToHopDonMon()).toHaveLength(1152)
+  it('có đúng 96 tổ hợp đơn môn (test không âm thầm co lại)', () => {
+    expect(moiToHopDonMon()).toHaveLength(96)
   })
 
   it('bỏ hết 5 câu (không có ý định) → danh mục môn, KHÔNG phải môn Tiếng Anh [T5]', () => {
@@ -158,37 +135,31 @@ describe('pickStartAction — luật chọn việc', () => {
 
   it('toàn cây khoá / không dựng được cây → trang tổng quan môn, không trắng trang', () => {
     const khoaHet: Outline = {
-      ...cayMau('physics'),
-      nodes: cayMau('physics').nodes.map((n) =>
+      ...cayMau('programming'),
+      nodes: cayMau('programming').nodes.map((n) =>
         n.kind === 'lesson' ? { ...n, availability: 'locked' as const, href: undefined } : n,
       ),
     }
-    const r1 = pickStartAction(yDinh({ subjectIds: ['physics'] }), {
-      outlines: new Map([['physics', khoaHet]]),
+    const r1 = pickStartAction(yDinh({ subjectIds: ['programming'] }), {
+      outlines: new Map([['programming', khoaHet]]),
       catalogPath: CATALOG_PATH,
     })
-    expect(r1.primary.href).toBe(SUBJECT_OVERVIEW_PATH.physics)
+    expect(r1.primary.href).toBe(SUBJECT_OVERVIEW_PATH.programming)
 
-    const r2 = pickStartAction(yDinh({ subjectIds: ['biology'] }), {
-      outlines: new Map([['biology', undefined]]),
+    const r2 = pickStartAction(yDinh({ subjectIds: ['english'] }), {
+      outlines: new Map([['english', undefined]]),
       catalogPath: CATALOG_PATH,
     })
-    expect(r2.primary.href).toBe(SUBJECT_OVERVIEW_PATH.biology)
+    expect(r2.primary.href).toBe(SUBJECT_OVERVIEW_PATH.english)
   })
 
   it('đa môn: môn chọn TRƯỚC là việc chính, đổi thứ tự thì đổi việc chính [AC-6]', () => {
-    const a = pickStartAction(
-      yDinh({ subjectIds: ['programming', 'mathematics'] }),
-      ctxDu(SUBJECTS),
-    )
+    const a = pickStartAction(yDinh({ subjectIds: ['programming', 'english'] }), ctxDu(SUBJECTS))
     expect(a.primary.subjectId).toBe('programming')
-    expect(a.alternatives[0]?.subjectId).toBe('mathematics')
+    expect(a.alternatives[0]?.subjectId).toBe('english')
 
-    const b = pickStartAction(
-      yDinh({ subjectIds: ['mathematics', 'programming'] }),
-      ctxDu(SUBJECTS),
-    )
-    expect(b.primary.subjectId).toBe('mathematics')
+    const b = pickStartAction(yDinh({ subjectIds: ['english', 'programming'] }), ctxDu(SUBJECTS))
+    expect(b.primary.subjectId).toBe('english')
     expect(b.alternatives[0]?.subjectId).toBe('programming')
   })
 
@@ -198,7 +169,7 @@ describe('pickStartAction — luật chọn việc', () => {
   })
 
   it('tất định: cùng đầu vào cho cùng kết quả', () => {
-    const intent = yDinh({ subjectIds: ['english', 'physics'], grade: '10', timeBudget: 20 })
+    const intent = yDinh({ subjectIds: ['english', 'programming'], timeBudget: 20 })
     expect(pickStartAction(intent, ctxDu(SUBJECTS))).toEqual(
       pickStartAction(intent, ctxDu(SUBJECTS)),
     )

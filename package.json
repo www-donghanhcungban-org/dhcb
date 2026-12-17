@@ -100,10 +100,6 @@
     "swift:conformance": "tsx scripts/swift-conformance.ts",
     "kotlin:conformance": "tsx scripts/kotlin-conformance.ts",
     "gen:feature-map": "tsx scripts/gen-feature-map.ts",
-    "gen:stem-lesson-index": "tsx scripts/gen-stem-lesson-index.ts",
-    "review:status": "tsx scripts/review-status.ts",
-    "export:review-queue": "tsx scripts/export-review-queue.ts",
-    "review:sync": "tsx scripts/review-sync.ts",
     "size:chunks": "node --import tsx scripts/check-lesson-chunks.ts",
     "check:ui-ux": "vitest run scripts/ui-ux-decision-contract.test.ts scripts/a11y-gate-policy.test.ts scripts/contrast-audit.test.ts scripts/fixed-color-contrast-audit.test.ts apps/dhcb/src/lib/themeContrast.test.ts packages/core-ui/theme.test.ts"
   },

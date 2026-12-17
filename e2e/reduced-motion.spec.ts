@@ -45,7 +45,7 @@ test('reduced-motion: một bài Lập trình không còn hoạt ảnh chạy', 
   await assertNoRunningAnimation(page)
 })
 
-test('reduced-motion: một bài STEM (kiến thức ứng dụng) không còn hoạt ảnh chạy', async ({
+test('reduced-motion: trang Ứng dụng thực tế (mô phỏng đời sống) không còn hoạt ảnh chạy', async ({
   page,
 }) => {
   await mockLogin(page, 'vi', 'dark-blue')

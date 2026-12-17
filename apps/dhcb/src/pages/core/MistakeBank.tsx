@@ -72,7 +72,7 @@ function EvidenceBadge({ mistake }: { mistake: Mistake }) {
     )
   }
   return (
-    <span className="inline-flex items-center gap-1 text-[0.6875rem] text-zinc-400 bg-zinc-800/70 border border-zinc-700/50 rounded-full px-2 py-0.5">
+    <span className="inline-flex items-center gap-1 text-[0.6875rem] text-content-secondary bg-zinc-800/70 border border-zinc-700/50 rounded-full px-2 py-0.5">
       <PenLine className="w-3 h-3" aria-hidden="true" />
       ghi tay
     </span>
@@ -82,7 +82,7 @@ function EvidenceBadge({ mistake }: { mistake: Mistake }) {
 function SourceBadge({ source, vi }: { source: MistakeSource; vi: boolean }) {
   const m = SOURCE_META[source]
   return (
-    <span className="inline-flex items-center gap-1 text-[0.6875rem] text-zinc-400 bg-zinc-800/70 border border-zinc-700/50 rounded-full px-2 py-0.5">
+    <span className="inline-flex items-center gap-1 text-[0.6875rem] text-content-secondary bg-zinc-800/70 border border-zinc-700/50 rounded-full px-2 py-0.5">
       <span aria-hidden>{m.emoji}</span>
       {vi ? m.vi : m.en}
     </span>
@@ -140,7 +140,7 @@ function ReviewCard({
         <KaraokeText
           text={mistake.wrong}
           lang={targetLang}
-          textClass="text-sm leading-relaxed text-red-300 theme-light:text-red-700"
+          textClass="text-sm leading-relaxed text-red-300 theme-light:text-red-800"
         />
       </div>
 
@@ -244,11 +244,11 @@ function ListRow({
           <Trash2 className="w-3.5 h-3.5" />
         </button>
       </div>
-      <p className="text-xs text-red-300 theme-light:text-red-700 line-through break-words">
+      <p className="text-xs text-red-300 theme-light:text-red-800 line-through break-words">
         {mistake.wrong}
       </p>
       {mistake.corrected && (
-        <p className="text-xs text-accent-300 theme-light:text-accent-800 break-words mt-0.5">
+        <p className="text-xs text-accent-300 theme-light:text-accent-900 break-words mt-0.5">
           → {mistake.corrected}
         </p>
       )}

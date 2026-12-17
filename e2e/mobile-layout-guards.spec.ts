@@ -50,10 +50,6 @@ const ROUTES = [
   '/kien-thuc-ung-dung',
   '/ghi-chu',
   '/ghi-chu/kanban',
-  // [S07-2] Vùng học môn STEM: hai trang này nay có mục lục (nút mở panel ở trang bài, cây bài
-  // ở trang danh sách). Trước đợt này chưa route môn nào của STEM nằm trong phép đo lề dưới.
-  '/goc-hoc-tap/physics/bai-hoc',
-  '/goc-hoc-tap/physics/bai-hoc/ly10-c2-b10--su-roi-tu-do',
 ]
 
 /**

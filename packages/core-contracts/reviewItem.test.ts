@@ -30,9 +30,7 @@ const HANG_DOI: ReviewQueue = {
   sourcesState: {
     'english.srs': 'ready',
     'programming.srs': 'ready',
-    'stem.srs': 'unavailable',
     'english.mistakes': 'ready',
-    'learning.evidence': 'unavailable',
   },
 }
 
@@ -95,7 +93,7 @@ describe('ReviewQueueSchema', () => {
 
   it('thiếu một nguồn trong sourcesState là hợp đồng hỏng', () => {
     const thieu: Record<string, unknown> = { ...HANG_DOI.sourcesState }
-    delete thieu['stem.srs']
+    delete thieu['programming.srs']
     expect(ReviewQueueSchema.safeParse({ ...HANG_DOI, sourcesState: thieu }).success).toBe(false)
   })
 })

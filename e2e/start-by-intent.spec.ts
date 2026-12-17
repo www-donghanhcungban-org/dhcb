@@ -87,12 +87,11 @@ test('một bấm từ màn gợi ý là vào màn học, Back quay lại KHÔNG
 test('chọn hai môn: việc chính là môn chọn TRƯỚC, môn kia thành lựa chọn phụ', async ({ page }) => {
   await page.goto('/bat-dau', { waitUntil: 'domcontentloaded' })
   await page.getByRole('button', { name: 'Lập trình' }).click()
-  await page.getByRole('button', { name: 'Toán học' }).click()
+  await page.getByRole('button', { name: 'Tiếng Anh' }).click()
   await page.getByRole('button', { name: 'Tiếp' }).click()
   await page.getByRole('button', { name: 'Vì thích' }).click()
   await page.getByRole('button', { name: '10 phút' }).click()
   await page.getByRole('button', { name: 'Mới bắt đầu' }).click()
-  await page.getByRole('button', { name: 'Lớp 10' }).click()
   await expect(page.getByText('Mình gợi ý bắt đầu từ đây nhé?')).toBeVisible()
   await expect(page.getByText('Hoặc bắt đầu với môn khác:')).toBeVisible()
 })

@@ -11,7 +11,7 @@ Nhật ký: `docs/changelog/` (`npm run changelog`); nợ đã đóng: `docs/leg
 
 ## Tiếp theo
 
-- **[2026-12-17] Gỡ bốn môn** — [0758](docs/changelog/0758-2026-12-17-go-bon-mon.md) (#1588) duyệt phạm vi; [0759](docs/changelog/0759-2026-12-17-go-bon-mon-giao-dien.md) (#1589) làm S1 (danh mục, điều hướng, giao diện), chờ CI. S2–S5 chờ chủ dự án duyệt: thưởng giới thiệu đang chờ, phạm vi ứng dụng dùng chung, xoá dữ liệu thiết bị. Phần S2 đã viết nằm trong `git stash` tên `S2-chan-ghi-cu`; khi dùng phải sửa lọc `stem:` theo mã bốn môn.
+- **[2026-12-17] Gỡ bốn môn** — [0758](docs/changelog/0758-2026-12-17-go-bon-mon.md) (#1588) duyệt phạm vi; [0759](docs/changelog/0759-2026-12-17-go-bon-mon-giao-dien.md) và [0760](docs/changelog/0760-2026-12-17-go-bon-mon-ma-nguon.md) (#1589) đã gỡ giao diện, 5 gói, API, nội dung, kiểm thử và công cụ của bốn môn theo yêu cầu "giữ môn hiện tại, xoá phần không liên quan"; chờ CI. Chờ chủ dự án: S4/S5 (xoá dữ liệu thiết bị/máy chủ), có cho hoạt động Lập trình đủ điều kiện xét thưởng giới thiệu không (hiện chỉ còn bài thi CEFR hoặc bằng chứng STEM cũ), phạm vi "ứng dụng đời sống/phòng trí nhớ" dùng chung.
 
 - **[2026-12-15] Trợ giúp trên màn nhỏ** — [0752](docs/changelog/0752-2026-12-15-nut-dong-tro-giup.md) giữ nút Đóng trong vùng nhìn khi gợi ý tự cuộn.
 
@@ -42,7 +42,7 @@ Nhật ký: `docs/changelog/` (`npm run changelog`); nợ đã đóng: `docs/leg
 - **[2026-09-23] Nâng cấp UI/UX + sư phạm** — S05/S10 chờ chuyên gia, S12 chờ pilot; thiếu bằng chứng a11y trên thiết bị thật (`docs/goals/2026-09-23-uiux-su-pham.md`). L198
 - **[2026-09-06] Mời 5 người học thật, quan sát 2 tuần** — việc tay chủ dự án; sau đó đọc phễu + DAU/returning mới quyết bước tiếp. L243
 - **Góc học tập / redesign trang chủ** — slice đã thi hành hết phần Approved; UX-R4 chưa làm; việc tay: 301 nginx + Search Console (`0377`). L294–L336
-- **Nội dung** — `vsl-b1` cần bộ từ tiếng Việt phân bậc (cần đặc tả); Swift PR-M4–M6 chặn chờ `swift:conformance`; STEM 294 bài + Toán THCS chờ người chuyên môn đọc; còn 442 câu TN chưa ai đọc (`0299`). L339–L468
+- **Nội dung** — `vsl-b1` cần bộ từ tiếng Việt phân bậc (cần đặc tả); Swift PR-M4–M6 chặn chờ `swift:conformance`. L339–L468
 - **Kỹ thuật** — ECC đợt 2 mục (6) chờ quyết (`0468`); đọc lại `pm2 logs dhcb --err` (Redis) sau khi VPS có swap. L522–L540
 
 ## ⚠️ Cần làm tay (không cần PR)
@@ -76,7 +76,6 @@ Nhật ký: `docs/changelog/` (`npm run changelog`); nợ đã đóng: `docs/leg
 - 🟡 **[2026-10-12] Red-team AI: còn eval injection với key thật** (`0622`). L970
 - 🟡 **[2026-10-09] Hội thoại CEFR: đáp án tra được từ `dialogues.json` công khai** — đoán mò đã chặn (`0559`); CẦN CHỦ DỰ ÁN QUYẾT. L986
 - 🟡 **[2026-10-08] Xuất/xoá dữ liệu cá nhân: mã xong** — chỉ còn việc tay `ERASED_BENEFIT_LEDGER_KEY` (`0527`). L996
-- 🟡 **[2026-10-02] Bảng nháp STEM: còn Lí vector/đạo hàm, Toán căn ba/lượng giác/log/nhiều ẩn, 272 câu draft** (`docs/specs/2026-10-09-kiem-buoc-giai-stem.md`). L1016
 - 🟡 **[2026-09-30] Audit UI/UX 2026: còn rail mục lục trước h1 + thử trình đọc màn hình thật** (`0512`). L1046
 - 🟡 **[2026-09-27] Audit bảo mật 2: còn (4) thử tay gọi thẳng IP gốc với `CF-Connecting-IP` giả** (`0465`). L1062
 - 🟡 **[2026-09-22] Nợ sau React 19/Tailwind 4: Node 26 chờ VPS; TS 7, ESLint 10 chờ upstream** (`0415`). L1080

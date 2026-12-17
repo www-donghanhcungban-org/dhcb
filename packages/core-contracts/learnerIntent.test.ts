@@ -2,8 +2,7 @@ import { describe, it, expect } from 'vitest'
 import {
   LearnerIntentSchema,
   LEARNER_INTENT_SCHEMA_VERSION,
-  isStemIntentSubject,
-  STEM_INTENT_SUBJECT_IDS,
+  readStoredLearnerIntent,
 } from './learnerIntent.js'
 
 const base = {
@@ -23,21 +22,21 @@ describe('LearnerIntentSchema', () => {
   it('nhận bản đầy đủ và GIỮ nguyên thứ tự môn người dùng chọn', () => {
     const parsed = LearnerIntentSchema.parse({
       ...base,
-      subjectIds: ['physics', 'english', 'mathematics'],
+      subjectIds: ['programming', 'english'],
       purpose: 'thi_cu',
       timeBudget: 20,
       level: 'lv_some',
-      grade: '11',
     })
-    expect(parsed.subjectIds).toEqual(['physics', 'english', 'mathematics'])
+    expect(parsed.subjectIds).toEqual(['programming', 'english'])
   })
 
   it('từ chối subjectIds rỗng', () => {
     expect(LearnerIntentSchema.safeParse({ ...base, subjectIds: [] }).success).toBe(false)
   })
 
-  it('từ chối id môn lạ', () => {
-    expect(LearnerIntentSchema.safeParse({ ...base, subjectIds: ['music'] }).success).toBe(false)
+  it('từ chối id môn lạ và id bốn môn đã gỡ', () => {
+    for (const id of ['music', 'mathematics', 'physics', 'chemistry', 'biology'])
+      expect(LearnerIntentSchema.safeParse({ ...base, subjectIds: [id] }).success, id).toBe(false)
   })
 
   it('từ chối id môn TRÙNG', () => {
@@ -49,46 +48,10 @@ describe('LearnerIntentSchema', () => {
     expect(LearnerIntentSchema.safeParse({ ...base, schemaVersion: 2 }).success).toBe(false)
   })
 
-  it('từ chối trường lạ (strict) — kể cả trường chấm điểm', () => {
+  it('từ chối trường lạ (strict) — kể cả trường chấm điểm và `grade` đã bỏ', () => {
     expect(LearnerIntentSchema.safeParse({ ...base, score: 72 }).success).toBe(false)
     expect(LearnerIntentSchema.safeParse({ ...base, rank: 'A' }).success).toBe(false)
-  })
-
-  it('từ chối grade khi KHÔNG có môn STEM nào', () => {
-    const r = LearnerIntentSchema.safeParse({ ...base, subjectIds: ['english'], grade: '10' })
-    expect(r.success).toBe(false)
-  })
-
-  it('cho phép grade khi có ít nhất một môn STEM', () => {
-    const r = LearnerIntentSchema.safeParse({
-      ...base,
-      subjectIds: ['english', 'chemistry'],
-      grade: '12',
-    })
-    expect(r.success).toBe(true)
-  })
-
-  it('nhận lớp THCS 6–9 khi có môn Toán (bổ sung 2026-10-10)', () => {
-    for (const grade of ['6', '7', '8', '9']) {
-      const r = LearnerIntentSchema.safeParse({
-        ...base,
-        subjectIds: ['physics', 'mathematics'],
-        grade,
-      })
-      expect(r.success, grade).toBe(true)
-    }
-  })
-
-  it('từ chối lớp THCS khi KHÔNG có môn Toán — Lí/Hoá/Sinh chưa có bài THCS', () => {
-    const r = LearnerIntentSchema.safeParse({ ...base, subjectIds: ['physics'], grade: '8' })
-    expect(r.success).toBe(false)
-  })
-
-  it('từ chối lớp ngoài 6–12', () => {
-    for (const grade of ['5', '13', '06']) {
-      const r = LearnerIntentSchema.safeParse({ ...base, subjectIds: ['mathematics'], grade })
-      expect(r.success, grade).toBe(false)
-    }
+    expect(LearnerIntentSchema.safeParse({ ...base, grade: '10' }).success).toBe(false)
   })
 
   it('từ chối createdAt không phải số nguyên dương', () => {
@@ -103,20 +66,54 @@ describe('LearnerIntentSchema', () => {
     expect(LearnerIntentSchema.safeParse({ ...base, purpose: 'vui' }).success).toBe(false)
   })
 
-  it('từ chối quá 6 môn', () => {
+  it('từ chối quá số môn đang mở', () => {
     const r = LearnerIntentSchema.safeParse({
       ...base,
-      subjectIds: ['english', 'programming', 'mathematics', 'physics', 'chemistry', 'biology', 'x'],
+      subjectIds: ['english', 'programming', 'x'],
     })
     expect(r.success).toBe(false)
   })
 })
 
-describe('isStemIntentSubject', () => {
-  it('đúng cho 4 môn STEM, sai cho môn khác', () => {
-    for (const id of STEM_INTENT_SUBJECT_IDS) expect(isStemIntentSubject(id)).toBe(true)
-    expect(isStemIntentSubject('english')).toBe(false)
-    expect(isStemIntentSubject('programming')).toBe(false)
-    expect(isStemIntentSubject('khong-co')).toBe(false)
+describe('readStoredLearnerIntent — đọc ý định lưu từ trước khi gỡ bốn môn', () => {
+  it('ý định hiện hành đọc nguyên vẹn', () => {
+    expect(readStoredLearnerIntent(base)).toEqual(base)
+  })
+
+  it('bỏ môn đã gỡ và `grade`, giữ thứ tự và các trường còn lại', () => {
+    const cu = {
+      ...base,
+      subjectIds: ['physics', 'programming', 'mathematics', 'english'],
+      purpose: 'thi_cu',
+      timeBudget: 20,
+      grade: '11',
+    }
+    expect(readStoredLearnerIntent(cu)).toEqual({
+      ...base,
+      subjectIds: ['programming', 'english'],
+      purpose: 'thi_cu',
+      timeBudget: 20,
+    })
+  })
+
+  it('chỉ có môn đã gỡ ⇒ null để người học chọn lại, không đoán môn thay họ', () => {
+    expect(
+      readStoredLearnerIntent({ ...base, subjectIds: ['mathematics'], grade: '10' }),
+    ).toBeNull()
+  })
+
+  it('môn trùng sau khi lọc chỉ giữ một lần', () => {
+    const r = readStoredLearnerIntent({ ...base, subjectIds: ['english', 'biology', 'english'] })
+    expect(r?.subjectIds).toEqual(['english'])
+  })
+
+  it('dữ liệu hỏng hoặc sai kiểu ⇒ null, không ném', () => {
+    for (const hong of [null, undefined, 'x', 42, [], {}, { subjectIds: 'english' }])
+      expect(readStoredLearnerIntent(hong), JSON.stringify(hong)).toBeNull()
+    expect(readStoredLearnerIntent({ ...base, createdAt: 'hôm qua' })).toBeNull()
+  })
+
+  it('trường lạ như `score` vẫn bị từ chối, không được lọc ngầm', () => {
+    expect(readStoredLearnerIntent({ ...base, score: 72 })).toBeNull()
   })
 })

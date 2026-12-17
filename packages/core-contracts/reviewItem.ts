@@ -3,8 +3,8 @@
 // Đặc tả: docs/specs/2026-09-15-learning-ux-s12-on-lai-so-loi-tien-do.md §③.1.
 //
 // VÌ SAO CÓ FILE NÀY: hôm nay việc "cần ôn" nằm rải ở bốn chỗ khác nhau — thẻ từ vựng và bài
-// ngữ pháp môn Anh (namespace `grammar:`), thẻ hỏi-đáp môn Lập trình (`prog:`), thẻ STEM
-// (`stem:`), và sổ lỗi. Mỗi chỗ có kiểu dữ liệu riêng, nên không nơi nào trả lời được câu
+// ngữ pháp môn Anh (namespace `grammar:`), thẻ hỏi-đáp môn Lập trình (`prog:`) và sổ lỗi.
+// Mỗi chỗ có kiểu dữ liệu riêng, nên không nơi nào trả lời được câu
 // "hôm nay tôi cần ôn gì trên MỌI môn". Khai MỘT hình dạng mục ôn ở đây; mỗi nguồn chỉ cần
 // một phép biến đổi thuần sang hình dạng này, và hàng đợi gộp chỉ còn MỘT luật sắp xếp.
 //
@@ -27,9 +27,7 @@ export type ReviewKind = z.infer<typeof ReviewKindSchema>
 export const REVIEW_EVIDENCE_SOURCES = [
   'english.srs', // kho `srs_<uid>`: từ vựng và namespace `grammar:`
   'programming.srs', // namespace `prog:`
-  'stem.srs', // namespace `stem:` — chỉ có sau khi bài STEM đã hoàn thành (evidence S11)
   'english.mistakes', // bảng english.mistakes (sổ lỗi môn Anh)
-  'learning.evidence', // câu sai trong CompletionEvidence.items (S11) — STEM, làm ở S12-2
 ] as const
 export const ReviewEvidenceSourceSchema = z.enum(REVIEW_EVIDENCE_SOURCES)
 export type ReviewEvidenceSource = (typeof REVIEW_EVIDENCE_SOURCES)[number]
@@ -120,9 +118,7 @@ export const ReviewQueueSchema: z.ZodType<ReviewQueue> = z.object({
   sourcesState: z.object({
     'english.srs': ReviewSourceStateSchema,
     'programming.srs': ReviewSourceStateSchema,
-    'stem.srs': ReviewSourceStateSchema,
     'english.mistakes': ReviewSourceStateSchema,
-    'learning.evidence': ReviewSourceStateSchema,
   }),
 })
 

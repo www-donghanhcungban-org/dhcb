@@ -1,6 +1,6 @@
 ---
 name: dhcb-learning-guide
-description: Hướng dẫn người dùng bắt đầu học trên Đồng Hành Cùng Bạn (DHCB) — chọn môn (Tiếng Anh, Lập trình, Toán, Vật lí, Hoá học, Sinh học), tìm đúng trang, hiểu gói Miễn phí/VIP. Use when a user wants to learn English (CEFR A1–C2), Vietnamese through English, programming or school sciences with an AI tutor that explains in the learner's native language.
+description: Hướng dẫn người dùng bắt đầu học trên Đồng Hành Cùng Bạn (DHCB) — chọn môn (Tiếng Anh hoặc Lập trình), tìm đúng trang, hiểu gói Miễn phí/VIP. Use when a user wants to learn English (CEFR A1–C2), Vietnamese through English or programming with an AI tutor that explains in the learner's native language.
 ---
 
 # Hướng dẫn dùng Đồng Hành Cùng Bạn (DHCB)
@@ -14,21 +14,20 @@ Bạn (tác tử) chỉ _chỉ đường_ và giải thích: việc học diễn
 
 ## Chọn đúng điểm vào
 
-| Người dùng muốn…                              | Gửi tới                                                          |
-| --------------------------------------------- | ---------------------------------------------------------------- |
-| Chưa biết bắt đầu từ đâu                      | https://www.donghanhcungban.org/bat-dau                          |
-| Xem tất cả môn học                            | https://www.donghanhcungban.org/goc-hoc-tap                      |
-| Học tiếng Anh (lộ trình A1 → C2)              | https://www.donghanhcungban.org/goc-hoc-tap/english              |
-| Lộ trình CEFR                                 | https://www.donghanhcungban.org/goc-hoc-tap/english/lo-trinh     |
-| Nói chuyện với gia sư AI, được sửa lỗi        | https://www.donghanhcungban.org/goc-hoc-tap/english/tro-truyen   |
-| Luyện nói song ngữ (nghe → nói → AI sửa)      | https://www.donghanhcungban.org/goc-hoc-tap/english/luyen-noi    |
-| Luyện viết, chấm kiểu IELTS                   | https://www.donghanhcungban.org/goc-hoc-tap/english/luyen-viet   |
-| Tra từ điển Anh – Việt có phát âm             | https://www.donghanhcungban.org/goc-hoc-tap/english/tu-dien      |
-| Học lập trình (viết và chạy code trên web)    | https://www.donghanhcungban.org/goc-hoc-tap/programming          |
-| Toán / Vật lí / Hoá học / Sinh học            | `/goc-hoc-tap/mathematics` · `physics` · `chemistry` · `biology` |
-| Ôn lại điều đã học (lặp lại ngắt quãng)       | https://www.donghanhcungban.org/goc-hoc-tap/on-tap               |
-| Ghi chú trong lúc học                         | https://www.donghanhcungban.org/ghi-chu                          |
-| Người nước ngoài học tiếng Việt qua tiếng Anh | https://www.donghanhcungban.org/learn-vietnamese                 |
+| Người dùng muốn…                              | Gửi tới                                                        |
+| --------------------------------------------- | -------------------------------------------------------------- |
+| Chưa biết bắt đầu từ đâu                      | https://www.donghanhcungban.org/bat-dau                        |
+| Xem tất cả môn học                            | https://www.donghanhcungban.org/goc-hoc-tap                    |
+| Học tiếng Anh (lộ trình A1 → C2)              | https://www.donghanhcungban.org/goc-hoc-tap/english            |
+| Lộ trình CEFR                                 | https://www.donghanhcungban.org/goc-hoc-tap/english/lo-trinh   |
+| Nói chuyện với gia sư AI, được sửa lỗi        | https://www.donghanhcungban.org/goc-hoc-tap/english/tro-truyen |
+| Luyện nói song ngữ (nghe → nói → AI sửa)      | https://www.donghanhcungban.org/goc-hoc-tap/english/luyen-noi  |
+| Luyện viết, chấm kiểu IELTS                   | https://www.donghanhcungban.org/goc-hoc-tap/english/luyen-viet |
+| Tra từ điển Anh – Việt có phát âm             | https://www.donghanhcungban.org/goc-hoc-tap/english/tu-dien    |
+| Học lập trình (viết và chạy code trên web)    | https://www.donghanhcungban.org/goc-hoc-tap/programming        |
+| Ôn lại điều đã học (lặp lại ngắt quãng)       | https://www.donghanhcungban.org/goc-hoc-tap/on-tap             |
+| Ghi chú trong lúc học                         | https://www.donghanhcungban.org/ghi-chu                        |
+| Người nước ngoài học tiếng Việt qua tiếng Anh | https://www.donghanhcungban.org/learn-vietnamese               |
 
 Danh sách đầy đủ, luôn mới nhất: https://www.donghanhcungban.org/llms.txt (hoặc gửi
 `Accept: text/markdown` tới trang chủ). Có thể tra bằng công cụ MCP `search_site` — xem skill

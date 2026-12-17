@@ -185,7 +185,7 @@ async function gotoDashboard(
   // môn (`/api/learning/evidence`) và tăng chiều cao đáng kể khi các lời gọi đó xong. Đợi nó
   // render xong TRƯỚC khi coi trang đã settle — nếu không, case đo CLS theo transition riêng
   // (weekly/CEFR recovery) có thể lẫn shift của khối này vào bằng chứng của R3-4.
-  await expect(page.getByText('Toán').first()).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByText('Lập trình').first()).toBeVisible({ timeout: 15_000 })
   await settle(page)
 }
 

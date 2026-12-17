@@ -15,9 +15,8 @@
   (từ nhập môn tới 14 hướng chuyên sâu — 11 hướng sản phẩm: web · di động · backend · dữ liệu · AI
   · DevOps · bảo mật · hệ thống · game · nhúng · desktop, cùng 3 hướng nền: kiến trúc · thuật toán
   · toán cho lập trình — cả lộ trình mục tiêu "Kỹ Sư Trưởng AI" và cụm khoá AI thực
-  chiến Python→ML→Deep Learning→Agent), và **STEM — Toán/Lý/Hoá/Sinh** (chương trình bám khung
-  GDPT 2018, đã hiển thị trong app — xem `apps/dhcb/src/data/stemCurriculum.ts` — chưa xác nhận
-  có tính năng chấm bài AI riêng như môn Anh/Lập trình, đừng nhắc tới trong nội dung quảng bá).
+  chiến Python→ML→Deep Learning→Agent). Toán/Lý/Hoá/Sinh **đã gỡ hẳn 2026-12-17** — KHÔNG nhắc
+  trong nội dung quảng bá.
 - **Đối tượng chính:** người Việt cần đồng hành lâu dài trong học tập — học sinh, sinh viên, người
   đi làm muốn học ngoại ngữ hoặc chuyển hướng sang lập trình — ngân sách thấp, muốn học tự nhiên
   chứ không khô khan.

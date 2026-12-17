@@ -270,7 +270,7 @@ app.all('/.well-known/*splat', (_req, res) => {
   res.status(404).type('text/plain').send('Not found')
 })
 
-// Mọi route client SPA (Toán, Tiếng Anh, Lộ trình, Luyện nói, Đồng Hành, Simulators, v.v.) đều trả index.html đầy đủ
+// Mọi route client SPA (Lập trình, Tiếng Anh, Lộ trình, Luyện nói, Đồng Hành, Simulators, v.v.) đều trả index.html đầy đủ
 // '/{*splat}' = khớp MỌI đường dẫn kể cả '/' (dấu {} làm phần splat thành tùy chọn). Viết
 // '/*splat' sẽ KHÔNG khớp trang gốc '/' — trang chủ trả 404, xem changelog đợt nâng Express 5.
 app.get('/{*splat}', (req, res) => {

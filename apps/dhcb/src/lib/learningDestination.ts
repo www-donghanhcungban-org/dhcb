@@ -10,6 +10,7 @@
 
 /** Nơi học được gợi ý. `isCompanion` = đích cần đăng nhập và nhận được nháp câu hỏi. */
 import { duongDanLuyenNoi } from './englishRoutes'
+import { PROGRAMMING_PREFIX } from './programmingRoutes'
 
 export interface Destination {
   route: string
@@ -38,6 +39,15 @@ const KEYWORD_ROUTES: { keywords: string[]; destination: Destination }[] = [
       route: '/ung-dung-thuc-te',
       label: 'Ứng dụng thực tế',
       reason: 'Câu hỏi có từ khoá về các bài mô phỏng đời sống.',
+      isCompanion: false,
+    },
+  },
+  {
+    keywords: ['lập trình', 'python', 'javascript', 'typescript', 'sql', 'vòng lặp'],
+    destination: {
+      route: PROGRAMMING_PREFIX,
+      label: 'Môn Lập trình',
+      reason: 'Câu hỏi có từ khoá về lập trình.',
       isCompanion: false,
     },
   },

@@ -18,5 +18,14 @@ export function fnv1a32(text: string): number {
   return h >>> 0
 }
 
-// mulberry32 sống ở gói lá core-grading (xem lý do ở đó) — re-export để nơi dùng có một cửa.
-export { mulberry32 } from '@dhcb/core-grading/mulberry32'
+/** Trả hàm sinh số thực trong [0, 1), tất định theo `seed`. Không dùng cho mật mã. */
+export function mulberry32(seed: number): () => number {
+  let a = seed >>> 0
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0
+    let t = a
+    t = Math.imul(t ^ (t >>> 15), t | 1)
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}

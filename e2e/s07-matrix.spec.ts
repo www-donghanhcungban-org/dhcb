@@ -18,7 +18,6 @@ import { muteTts } from './helpers/tts'
 const THEMES: ThemeName[] = ['dark-blue', 'blue-sky', 'kid']
 type Width = 320 | 390 | 768 | 1440
 const HEIGHT: Record<Width, number> = { 320: 568, 390: 844, 768: 1024, 1440: 900 }
-const STEM = '/goc-hoc-tap/physics/bai-hoc/ly10-c2-b10--su-roi-tu-do'
 const MIN_TARGET = 44
 
 type Screen = {
@@ -41,30 +40,6 @@ const SCREENS: Screen[] = [
     after: async (page) => {
       await page.getByRole('button', { name: 'Bắt đầu', exact: true }).click()
       await expect(page.getByText(/Vòng 1\//)).toBeVisible()
-    },
-  },
-  { id: 'stem-lesson', path: STEM },
-  {
-    id: 'stem-result',
-    path: STEM,
-    after: async (page) => {
-      await page.route('**/api/learning/evidence**', (route) =>
-        route.fulfill({
-          status: 200,
-          contentType: 'application/json',
-          body: JSON.stringify({ ok: true, status: 'attempted', scoreRatio: 0.2 }),
-        }),
-      )
-      const questions = page.locator('ul li:has(> p:has-text("Câu "))')
-      const count = await questions.count()
-      for (let i = 0; i < count; i += 1) {
-        const question = questions.nth(i)
-        const option = question.locator('button[aria-pressed]').first()
-        if (await option.count()) await option.click()
-        else await question.locator('input').first().fill('x')
-      }
-      await page.getByRole('button', { name: /Nộp bài tự kiểm tra/ }).click()
-      await expect(page.getByRole('button', { name: /Làm lại/ }).first()).toBeVisible()
     },
   },
   {
@@ -214,7 +189,7 @@ for (const screen of SCREENS) {
 }
 
 for (const screen of SCREENS.filter((s) =>
-  ['home', 'placement-question', 'stem-result', 'cefr-quiz'].includes(s.id),
+  ['home', 'placement-question', 'cefr-quiz'].includes(s.id),
 )) {
   for (const width of [320, 390] as const) {
     test(`S07d focus không bị che: ${screen.id}, ${width}px`, async ({ page }) => {

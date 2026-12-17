@@ -4,6 +4,7 @@ import { mockLogin, type ThemeName } from './helpers/auth'
 import { openLiveLocationTrip } from './helpers/location'
 import { mockLessonContrastSample } from './helpers/lessonContrastFixture'
 import { freezeAnimations, waitForStableDom } from './helpers/axe'
+import { seedEnglishMistake } from './helpers/mistakes'
 import { muteTts } from './helpers/tts'
 import {
   AAA_RULE_IDS,
@@ -363,6 +364,7 @@ for (const theme of THEMES) {
 for (const theme of THEMES) {
   for (const subject of ['Lập trình', 'Tiếng Anh']) {
     test(`a11y AAA: lọc Sổ lỗi theo ${subject} theme=${theme}`, async ({ page }) => {
+      await seedEnglishMistake(page)
       await mockLogin(page, 'vi', theme)
       await page.goto('/so-tay-loi-sai', { waitUntil: 'domcontentloaded' })
       const filter = page.getByRole('group', { name: 'Lọc sổ lỗi theo môn' })
