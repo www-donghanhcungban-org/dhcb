@@ -9,23 +9,16 @@ import {
   type StateId,
 } from '../e2e/helpers/learningUxScreens'
 
-// Test canh cho "một nguồn sự thật sáu màn mẫu" (spec S13 AC-1).
+// Test canh cho "một nguồn sự thật các màn mẫu" (spec S13 AC-1).
 //
 // VÌ SAO ĐẶT Ở `scripts/` chứ không ở `e2e/`: `vitest.config.ts` chỉ include
 // `apps/**`, `packages/**` và `scripts/**/*.test.ts` — KHÔNG có `e2e/**`. Một test
 // đặt trong `e2e/` sẽ không bao giờ chạy trong CI (test mồ côi = cổng giả).
 
-const THU_TU_MAN: readonly ScreenId[] = [
-  'today',
-  'outline',
-  'lesson',
-  'tutor',
-  'result',
-  'progress',
-]
+const THU_TU_MAN: readonly ScreenId[] = ['today', 'outline', 'tutor', 'progress']
 
 describe('LEARNING_UX_SCREENS', () => {
-  it('đúng 6 màn, đúng thứ tự spec §③.1', () => {
+  it('đúng 4 màn, đúng thứ tự spec §③.1', () => {
     expect(LEARNING_UX_SCREENS.map((m) => m.id)).toEqual(THU_TU_MAN)
   })
 
@@ -61,7 +54,7 @@ describe('LEARNING_UX_SCREENS', () => {
 
   it('mỗi màn ghi rõ slice nào quyết route (để audit Tầng 6b tra ngược)', () => {
     for (const man of LEARNING_UX_SCREENS) {
-      expect(['S06', 'S07', 'S08', 'S10', 'S11', 'S12'], `màn ${man.id}`).toContain(man.source)
+      expect(['S06', 'S07', 'S10', 'S12'], `màn ${man.id}`).toContain(man.source)
     }
   })
 
@@ -75,8 +68,8 @@ describe('LEARNING_UX_SCREENS', () => {
       STATE_IDS.map((s) => m.states[s]).filter((x) => x.kind !== 'n/a'),
     ).length
     expect(demOKhaDung()).toBe(dem)
-    // 30 ô lý thuyết trừ các ô n/a có lý do — số dương và không vượt 30.
+    // 20 ô lý thuyết trừ các ô n/a có lý do — số dương và không vượt 20.
     expect(demOKhaDung()).toBeGreaterThan(0)
-    expect(demOKhaDung()).toBeLessThanOrEqual(30)
+    expect(demOKhaDung()).toBeLessThanOrEqual(20)
   })
 })

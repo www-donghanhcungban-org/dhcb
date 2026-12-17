@@ -4,7 +4,8 @@ import { muteTts } from './tts'
 import { freezeAnimations, waitForStableDom } from './axe'
 
 // ──────────────────────────────────────────────────────────────────────────────
-// MỘT NGUỒN SỰ THẬT cho "sáu màn mẫu" của goal learning-ux (spec S13 §③.1).
+// MỘT NGUỒN SỰ THẬT cho các màn mẫu của goal learning-ux (spec S13 §③.1). Từ 2026-12-17 còn
+// BỐN màn: hai màn lesson/result của bài STEM đã gỡ cùng bốn môn Toán/Lí/Hoá/Sinh.
 //
 // Vì sao tách ra file này: ba nơi cần CÙNG danh sách màn và CÙNG cách dựng trạng
 // thái — script chụp ảnh (`scripts/shots-learning-ux.ts`), cổng bố cục
@@ -16,7 +17,7 @@ import { freezeAnimations, waitForStableDom } from './axe'
 // để audit Tầng 6b tra ngược được.
 // ──────────────────────────────────────────────────────────────────────────────
 
-export type ScreenId = 'today' | 'outline' | 'lesson' | 'tutor' | 'result' | 'progress'
+export type ScreenId = 'today' | 'outline' | 'tutor' | 'progress'
 export type StateId = 'empty' | 'loading' | 'data' | 'error' | 'feedback'
 export type Width = 320 | 390 | 768 | 1440
 
@@ -48,7 +49,7 @@ export type ScreenSpec = {
   primaryCta: string
   states: Record<StateId, StateSetup>
   /** Route lấy từ spec slice nào — để audit Tầng 6b tra được. */
-  source: 'S06' | 'S07' | 'S08' | 'S10' | 'S11' | 'S12'
+  source: 'S06' | 'S07' | 'S10' | 'S12'
 }
 
 // ── Tiện ích dựng trạng thái ─────────────────────────────────────────────────
@@ -76,19 +77,8 @@ const HOC_API: ReadonlyArray<{ glob: string; empty: unknown; data: unknown }> = 
   {
     glob: '**/api/learning/**',
     empty: { ok: true, items: [] },
-    data: {
-      ok: true,
-      items: [
-        {
-          subjectId: 'physics',
-          contentId: 'ly10-c2-b10',
-          activityKind: 'stem_lesson_check',
-          status: 'completed',
-          scoreRatio: 0.9,
-          recordedAt: '2026-09-15T00:00:00.000Z',
-        },
-      ],
-    },
+    // Bằng chứng bài STEM đã gỡ (2026-12-17): hai trạng thái dùng chung danh sách rỗng.
+    data: { ok: true, items: [] },
   },
 ]
 
@@ -150,24 +140,6 @@ function mockMot(glob: string, body: unknown) {
   }
 }
 
-/**
- * Trả lời hết câu tự kiểm tra rồi bấm "Nộp bài tự kiểm tra".
- * Dùng cho màn `result` — màn kết quả CHỈ tồn tại sau một lượt nộp thật, không
- * có route riêng (S11-3 render `ActivityResult` ngay trong trang bài).
- */
-async function nopBaiTuKiemTra(page: Page): Promise<void> {
-  const cauHoi = page.locator('ul li:has(> p:has-text("Câu "))')
-  const soCau = await cauHoi.count()
-  for (let i = 0; i < soCau; i += 1) {
-    const cau = cauHoi.nth(i)
-    const chon = cau.locator('button[aria-pressed]').first()
-    if (await chon.count()) await chon.click()
-    else await cau.locator('input').first().fill('x')
-  }
-  const nut = page.getByRole('button', { name: /Nộp bài tự kiểm tra|Đang nộp/ })
-  if (await nut.count()) await nut.first().click()
-}
-
 /** Gửi một câu cho trợ giảng Companion (màn `tutor` chỉ có nội dung sau khi hỏi). */
 async function hoiTroGiang(page: Page): Promise<void> {
   const o = page.locator('textarea, input[type="text"]').first()
@@ -181,7 +153,7 @@ const AGENT_REPLY = {
   message: 'Mình gợi ý thế này: đọc lại định nghĩa rồi thử ví dụ nhỏ trước.',
 }
 
-// ── Sáu màn mẫu ───────────────────────────────────────────────────────────────
+// ── Các màn mẫu ───────────────────────────────────────────────────────────────
 
 export const LEARNING_UX_SCREENS: readonly ScreenSpec[] = [
   {
@@ -199,7 +171,7 @@ export const LEARNING_UX_SCREENS: readonly ScreenSpec[] = [
       feedback: {
         kind: 'n/a',
         reason:
-          'Trang chủ chỉ GỢI Ý việc học tiếp, không chấm gì — phản hồi thuộc màn kết quả (result).',
+          'Trang chủ chỉ GỢI Ý việc học tiếp, không chấm gì — không có bước nộp bài chấm điểm ở màn này.',
       },
     },
   },
@@ -218,23 +190,6 @@ export const LEARNING_UX_SCREENS: readonly ScreenSpec[] = [
       feedback: {
         kind: 'n/a',
         reason: 'Mục lục là màn điều hướng — không có bước nộp nên không có phản hồi chấm.',
-      },
-    },
-  },
-  {
-    id: 'lesson',
-    label: 'Màn học (bài STEM)',
-    route: '/goc-hoc-tap/physics/bai-hoc/ly10-c2-b10--su-roi-tu-do',
-    primaryCta: 'main button',
-    source: 'S08',
-    states: {
-      empty: { kind: 'route', install: mockEmpty },
-      loading: { kind: 'route', install: mockLoading(MOI_GLOB_HOC) },
-      data: { kind: 'route', install: mockData },
-      error: { kind: 'route', install: mockError(MOI_GLOB_HOC) },
-      feedback: {
-        kind: 'n/a',
-        reason: 'Phản hồi sau khi nộp được chụp ở màn `result` (cùng trang, sau hành động nộp).',
       },
     },
   },
@@ -278,58 +233,6 @@ export const LEARNING_UX_SCREENS: readonly ScreenSpec[] = [
         install: async (page) => {
           await mockMot(AGENT_API, AGENT_REPLY)(page)
           await hoiTroGiang(page)
-        },
-      },
-    },
-  },
-  {
-    id: 'result',
-    label: 'Kết quả sau hoạt động',
-    // S11-3: `ActivityResult` render NGAY TRONG trang bài sau khi nộp — không có
-    // route riêng. Route ở đây trùng `lesson` là ĐÚNG THỰC TẾ, không phải lỗi sao chép.
-    route: '/goc-hoc-tap/physics/bai-hoc/ly10-c2-b10--su-roi-tu-do',
-    primaryCta: 'main button',
-    source: 'S11',
-    states: {
-      empty: {
-        kind: 'n/a',
-        reason: 'Màn kết quả chỉ tồn tại SAU một lượt nộp — không có trạng thái rỗng.',
-      },
-      loading: {
-        kind: 'action',
-        install: async (page) => {
-          await mockLoading(['**/api/learning/evidence**'])(page)
-          await nopBaiTuKiemTra(page)
-        },
-      },
-      data: {
-        kind: 'action',
-        install: async (page) => {
-          await mockMot('**/api/learning/evidence**', {
-            ok: true,
-            status: 'completed',
-            scoreRatio: 1,
-          })(page)
-          await nopBaiTuKiemTra(page)
-        },
-      },
-      error: {
-        kind: 'action',
-        install: async (page) => {
-          await mockError(['**/api/learning/evidence**'])(page)
-          await nopBaiTuKiemTra(page)
-        },
-      },
-      feedback: {
-        kind: 'action',
-        install: async (page) => {
-          // Khác `data` ở chỗ: lượt nộp CHƯA ĐẠT → màn kết quả phải nói rõ sai ở đâu.
-          await mockMot('**/api/learning/evidence**', {
-            ok: true,
-            status: 'attempted',
-            scoreRatio: 0.2,
-          })(page)
-          await nopBaiTuKiemTra(page)
         },
       },
     },

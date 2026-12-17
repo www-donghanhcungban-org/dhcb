@@ -31,6 +31,8 @@ import { resolvePlan } from '@dhcb/core-billing/plan'
 import { computeUnlockedLevels } from '@dhcb/core-learner/cefrUnlock'
 import { SyncEnvelopeSchema } from '@dhcb/core-contracts/sync'
 import { isLearnedDialogueEntry } from '@dhcb/core-contracts/cefrDialogueCheck'
+// Thiết bị cũ có thể đồng bộ lại thẻ của bốn môn đã gỡ — không cho vào kho dùng chung.
+import { withoutRetiredSubjectCards } from '@dhcb/core-contracts/retiredSubjects'
 import {
   mergeSrsMap,
   mergeByTimestamp,
@@ -220,7 +222,7 @@ export default async function handler(req: Request): Promise<Response> {
       {
         learned: row.learned ?? [],
         hard: row.hard ?? [],
-        srs: row.srs ?? {},
+        srs: withoutRetiredSubjectCards(row.srs ?? {}),
         cefrGrammar: row.cefr_grammar ?? [],
         cefrDialogues: row.cefr_dialogues ?? [],
         cefrUnlocked: computeUnlockedLevels({
@@ -340,7 +342,7 @@ export default async function handler(req: Request): Promise<Response> {
         existingClientUpdatedAt,
         incomingClientUpdatedAt,
       ),
-      srs: mergeSrsMap(existing?.srs ?? {}, d.srs),
+      srs: withoutRetiredSubjectCards(mergeSrsMap(existing?.srs ?? {}, d.srs)),
       cefrGrammar: mergeArrayUnion(existing?.cefr_grammar ?? [], d.cefrGrammar),
       cefrDialogues: mergeArrayUnion(existing?.cefr_dialogues ?? [], d.cefrDialogues),
       // KHÔNG merge từ client nữa (GĐ2a): server TÍNH LẠI từ gói + kết quả thi + grandfather.

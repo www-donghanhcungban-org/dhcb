@@ -50,9 +50,7 @@ describe('buildWebMcpTools', () => {
     const navigate = vi.fn()
     const res = await tool(buildWebMcpTools(navigate), 'list_subjects').execute({})
     const subjects = JSON.parse(res.content[0]!.text) as { id: string; path: string }[]
-    expect(subjects.map((s) => s.id)).toEqual(
-      expect.arrayContaining(['english', 'programming', 'mathematics']),
-    )
+    expect(subjects.map((s) => s.id)).toEqual(['english', 'programming'])
     expect(subjects.find((s) => s.id === 'english')?.path).toBe('/goc-hoc-tap/english')
     expect(navigate).not.toHaveBeenCalled()
   })
@@ -60,11 +58,11 @@ describe('buildWebMcpTools', () => {
   it('open_subject: mã hợp lệ → điều hướng đúng; mã lạ/độc hại → lỗi, KHÔNG điều hướng', async () => {
     const navigate = vi.fn()
     const open = tool(buildWebMcpTools(navigate), 'open_subject')
-    await open.execute({ subject_id: 'physics' })
-    expect(navigate).toHaveBeenLastCalledWith('/goc-hoc-tap/physics')
+    await open.execute({ subject_id: 'programming' })
+    expect(navigate).toHaveBeenLastCalledWith('/goc-hoc-tap/programming')
 
     navigate.mockClear()
-    for (const bad of ['../../admin', 'physics/../x', 'toString', '', 42, undefined]) {
+    for (const bad of ['physics', '../../admin', 'physics/../x', 'toString', '', 42, undefined]) {
       const res = await open.execute({ subject_id: bad })
       expect(res.isError, String(bad)).toBe(true)
     }
@@ -268,9 +266,11 @@ describe('<WebMcpTools />', () => {
     await act(async () => {
       await live
         .find((r) => r.tool.name === 'open_subject')!
-        .tool.execute({ subject_id: 'chemistry' })
+        .tool.execute({ subject_id: 'programming' })
     })
-    expect(host.querySelector('[data-testid="where"]')?.textContent).toBe('/goc-hoc-tap/chemistry')
+    expect(host.querySelector('[data-testid="where"]')?.textContent).toBe(
+      '/goc-hoc-tap/programming',
+    )
 
     act(() => root.unmount())
     expect(live.every((r) => r.signal?.aborted)).toBe(true)

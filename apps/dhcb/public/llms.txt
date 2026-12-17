@@ -33,13 +33,6 @@ Lộ trình CEFR A1 → C2, học hai chiều: người Việt học tiếng Anh
 
 - [Trang môn Lập trình](https://www.donghanhcungban.org/goc-hoc-tap/programming): lộ trình từ nhập môn tư duy (P1) tới P6, cùng 14 hướng chuyên sâu; viết và chạy code ngay trên trình duyệt, AI góp ý bằng tiếng Việt mà không đưa sẵn lời giải.
 
-## Các môn khoa học
-
-- [Toán học](https://www.donghanhcungban.org/goc-hoc-tap/mathematics): bài học và bài tập.
-- [Vật lí](https://www.donghanhcungban.org/goc-hoc-tap/physics): bài học và bài tập.
-- [Hoá học](https://www.donghanhcungban.org/goc-hoc-tap/chemistry): bài học và bài tập.
-- [Sinh học](https://www.donghanhcungban.org/goc-hoc-tap/biology): bài học và bài tập.
-
 ## Ghi chú và Bạn Đồng Hành
 
 - [Ghi chú](https://www.donghanhcungban.org/ghi-chu): ghi lại ý tưởng và việc cần làm trong lúc học.

@@ -85,6 +85,21 @@ describe('Rate limit và method not allowed', () => {
 })
 
 describe('GET /api/progress — đọc tiến độ học', () => {
+  it('không trả thẻ môn đã gỡ, vẫn trả thẻ Anh và Lập trình', async () => {
+    query.mockResolvedValue({ rows: [] })
+    query.mockResolvedValueOnce({
+      rows: [
+        {
+          ...EMPTY_PROGRESS_ROW,
+          srs: { apple: { reps: 2 }, 'prog:p1:0': { reps: 1 }, 'stem:physics:x:0': { reps: 9 } },
+        },
+      ],
+    })
+    const resp = await handler(new Request('http://localhost/api/progress'))
+    expect(resp.status).toBe(200)
+    expect((await resp.json()).srs).toEqual({ apple: { reps: 2 }, 'prog:p1:0': { reps: 1 } })
+  })
+
   it('không có dữ liệu tiến độ → trả body null', async () => {
     query.mockResolvedValue({ rows: [] })
     query.mockResolvedValueOnce({ rows: [] })
@@ -304,6 +319,29 @@ describe('POST /api/progress — hợp nhất với dữ liệu đã có trên s
     if (!call) throw new Error('không thấy câu insert')
     return call[1] as unknown[]
   }
+
+  it('lọc thẻ môn đã gỡ từ cả hai phía, giữ thẻ Anh và Lập trình', async () => {
+    query.mockImplementation(async (sql: string) => {
+      if (sql.includes('select learned, hard, srs, cefr_grammar'))
+        return {
+          rows: [
+            {
+              ...EMPTY_PROGRESS_ROW,
+              srs: { apple: { reps: 3 }, 'stem:physics:old:0': { reps: 4 } },
+            },
+          ],
+        }
+      return { rows: [] }
+    })
+    const resp = await handler(
+      makeRequest({ srs: { 'prog:p1:0': { reps: 2 }, 'STEM:biology:old:0': { reps: 1 } } }),
+    )
+    expect(resp.status).toBe(200)
+    expect(JSON.parse(insertedParams()[3] as string)).toEqual({
+      apple: { reps: 3 },
+      'prog:p1:0': { reps: 2 },
+    })
+  })
 
   it('srs: giữ thẻ đã có trên server nếu reps cao hơn bản client gửi lên (client gửi bản CŨ)', async () => {
     query.mockImplementation(async (sql: string) => {

@@ -38,7 +38,7 @@ async function ask(page: Page, question: string) {
   await page.getByLabel('Tìm nơi học cho câu hỏi này').click()
 }
 
-test('câu hỏi Toán chỉ nhận gợi ý nơi học, không nhận lời giải viết sẵn', async ({ page }) => {
+test('câu hỏi Toán mở nháp Bạn Đồng Hành, không tự gửi hay giả lời giải', async ({ page }) => {
   await mockLogin(page)
   const aiCalls = watchAiCalls(page)
   await page.goto('/')
@@ -49,7 +49,7 @@ test('câu hỏi Toán chỉ nhận gợi ý nơi học, không nhận lời gi�
   await expect(panel).toBeVisible()
   // Nguyên văn câu hỏi được giữ lại.
   await expect(panel).toContainText('Giải phương trình x + 2 = 5')
-  await expect(panel).toContainText('Môn Toán')
+  await expect(panel).not.toContainText('Môn Toán')
   // Các chuỗi lời giải giả của bản cũ không được quay lại ở bất kỳ đâu trên trang.
   await expect(page.locator('body')).not.toContainText('bảng biến thiên')
   await expect(page.locator('body')).not.toContainText('Gợi ý Socratic')
@@ -57,8 +57,9 @@ test('câu hỏi Toán chỉ nhận gợi ý nơi học, không nhận lời gi�
 
   // Chỉ gợi ý thôi thì chưa đi đâu cả.
   await expect(page).toHaveURL(/\/$/)
-  await panel.getByRole('button', { name: /^Mở Môn Toán$/ }).click()
-  await expect(page).toHaveURL(/\/goc-hoc-tap\/mathematics/)
+  await panel.getByRole('button', { name: /^Mở Bạn Đồng Hành$/ }).click()
+  await expect(page).toHaveURL(/\/ban-dong-hanh$/)
+  await expect(page.locator('textarea').first()).toHaveValue('Giải phương trình x + 2 = 5')
 
   expect(aiCalls, `không được gọi AI khi chỉ điều hướng: ${aiCalls.join(', ')}`).toEqual([])
 })
@@ -118,7 +119,7 @@ test.describe('UX-R2 — progressive disclosure ở Trang chủ member', () => {
     page.on('request', (request) => {
       if (new URL(request.url()).pathname.startsWith('/api/')) requests.push(request.url())
     })
-    await panel.getByRole('button', { name: /Giải Toán & STEM/ }).click()
+    await panel.getByRole('button', { name: /Hỏi bài Lập trình/ }).click()
     await expect(page.getByRole('region', { name: 'Gợi ý nơi học' })).toBeVisible()
     expect(requests).toEqual([])
 
@@ -145,25 +146,29 @@ test.describe('UX-R2 — progressive disclosure ở Trang chủ member', () => {
     await expect(page.locator('#home-prompt-chips')).toBeHidden()
   })
 
-  test('mobile: 3 môn → toggle → list 4–6; shortcut phụ không render sẵn', async ({ page }) => {
+  async function checkSubjects(page: Page) {
+    const subjects = page.getByRole('region', { name: 'Bộ môn & không gian' })
+    await expect(subjects.getByRole('heading', { level: 3 })).toHaveText([
+      'Tiếng Anh',
+      'Lập trình',
+      'Ghi chú',
+    ])
+    await expect(subjects.locator('button[aria-controls="home-subjects-revealed"]')).toHaveCount(0)
+    return subjects
+  }
+
+  test('mobile hiện trực tiếp hai môn, không có nút mở rộng hoặc lối tắt phụ', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 })
     await mockLogin(page)
     await page.goto('/')
 
-    const revealed = page.locator('#home-subjects-revealed')
-    const toggle = page.locator('button[aria-controls="home-subjects-revealed"]')
-    await expect(revealed).toBeHidden()
+    const subjects = await checkSubjects(page)
     await expect(page.getByRole('button', { name: 'Lộ trình CEFR' })).toHaveCount(0)
-
-    await toggle.click()
-    await expect(toggle).toHaveAttribute('aria-expanded', 'true')
-    await expect(revealed).toBeVisible()
-    await expect(toggle).toBeFocused()
-    await page.keyboard.press('Tab')
-    await expect(revealed.getByRole('button').first()).toBeFocused()
-
-    await toggle.click({ force: true })
-    await expect(revealed).toBeHidden()
+    const programming = subjects.getByRole('button', { name: /^Vào không gian Lập trình/ })
+    await programming.focus()
+    await expect(programming).toBeFocused()
+    await page.keyboard.press('Enter')
+    await expect(page).toHaveURL(/\/goc-hoc-tap\/programming/)
   })
 
   test('desktop giữ đủ prompt/môn/shortcut và chỉ một Tiến độ do Home sở hữu', async ({ page }) => {
@@ -174,7 +179,7 @@ test.describe('UX-R2 — progressive disclosure ở Trang chủ member', () => {
     await expect(page.getByRole('button', { name: /gợi ý nhanh/i })).toHaveCount(0)
     await expect(page.locator('#home-prompt-chips').getByRole('button')).toHaveCount(4)
     await expect(page.locator('#home-subjects-revealed')).toHaveCount(0)
-    await expect(page.getByRole('heading', { level: 3 })).toHaveCount(7)
+    await checkSubjects(page)
     await expect(page.getByRole('button', { name: 'Lộ trình CEFR', exact: true })).toBeVisible()
     await expect(
       page.locator('main').getByRole('button', { name: 'Xem bảng tiến độ' }),
@@ -255,7 +260,7 @@ for (const theme of THEMES) {
       .options({ rules: { 'color-contrast-enhanced': { enabled: true } } })
       .analyze()
     const content = violations.filter((v) =>
-      v.nodes.some((n) => /^(h[1-6]|p|li|td|th|blockquote)\b/i.test(n.html.replace('<', ''))),
+      v.nodes.some((n) => /^(h[1-6]|p|li|td|th|blockquote)\b/i.test(n.html.replace(/^</, ''))),
     )
     expect(content.map((v) => `${v.id}: ${v.nodes.map((n) => n.html).join(' | ')}`)).toEqual([])
   })

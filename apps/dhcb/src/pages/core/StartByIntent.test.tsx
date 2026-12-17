@@ -121,45 +121,55 @@ describe('StartByIntent', () => {
     expect(localStorage.getItem('dhcb_intent_guest_x')).toBeNull()
   })
 
-  it('AC-4 — bước "lớp" chỉ hiện khi chọn môn STEM (4 bước với Lập trình, 5 với Toán)', async () => {
+  it('chỉ chọn được hai môn còn lại; mã môn cũ trong URL bị bỏ qua', async () => {
     await hien('/bat-dau?mon=programming')
     expect(container.querySelector('ol')?.getAttribute('aria-label')).toBe('Bước 1 trên 4')
+    expect(chu(container)).toContain('Tiếng Anh')
+    expect(chu(container)).toContain('Lập trình')
+    for (const label of ['Toán học', 'Vật lí', 'Hóa học', 'Sinh học']) {
+      expect(chu(container)).not.toContain(label)
+    }
     act(() => root.unmount())
     container.remove()
     container = document.createElement('div')
     document.body.appendChild(container)
     root = createRoot(container)
     await hien('/bat-dau?mon=mathematics')
-    expect(container.querySelector('ol')?.getAttribute('aria-label')).toBe('Bước 1 trên 5')
+    expect(container.querySelectorAll('[aria-pressed="true"]')).toHaveLength(0)
+    expect(container.querySelector('ol')?.getAttribute('aria-label')).toBe('Bước 1 trên 4')
   })
 
-  async function denBuocLop(mon: string) {
-    await hien(`/bat-dau?mon=${mon}`)
-    await bam(nut('Tiếp'))
-    await bam(nut('Vì thích'))
-    await bam(nut('10 phút'))
-    await bam(nut('Mới bắt đầu'))
-  }
-
-  function cacLop(): string[] {
-    return [...container.querySelectorAll('fieldset button')]
-      .map((b) => b.textContent ?? '')
-      .filter((t) => t.startsWith('Lớp'))
-  }
-
-  it('bước "lớp" có Lớp 6–9 khi chọn Toán, lưu được lớp THCS', async () => {
-    await denBuocLop('mathematics,physics')
-    expect(cacLop()).toEqual(['Lớp 6', 'Lớp 7', 'Lớp 8', 'Lớp 9', 'Lớp 10', 'Lớp 11', 'Lớp 12'])
-    await bam(nut('Lớp 8'))
-    expect(JSON.parse(localStorage.getItem('dhcb_intent_guest_x') ?? '{}')).toMatchObject({
-      subjectIds: ['mathematics', 'physics'],
-      grade: '8',
-    })
+  it('ý định cũ trộn môn đã gỡ vẫn giữ lựa chọn Lập trình', async () => {
+    localStorage.setItem(
+      'dhcb_intent_guest_x',
+      JSON.stringify({
+        schemaVersion: 1,
+        subjectIds: ['mathematics', 'programming'],
+        grade: '8',
+        createdAt: 1_700_000_000_000,
+        updatedAt: 1_700_000_000_000,
+      }),
+    )
+    await hien()
+    await bam(nut('Đổi ý định'))
+    const selected = [...container.querySelectorAll('[aria-pressed="true"]')]
+    expect(selected).toHaveLength(1)
+    expect(chu(selected[0] as HTMLElement)).toContain('Lập trình')
   })
 
-  it('bước "lớp" KHÔNG có Lớp 6–9 khi chỉ chọn Lí/Hoá/Sinh (chưa có bài THCS)', async () => {
-    await denBuocLop('physics')
-    expect(cacLop()).toEqual(['Lớp 10', 'Lớp 11', 'Lớp 12'])
+  it('ý định chỉ chứa môn đã gỡ quay về chọn môn', async () => {
+    localStorage.setItem(
+      'dhcb_intent_guest_x',
+      JSON.stringify({
+        schemaVersion: 1,
+        subjectIds: ['physics'],
+        createdAt: 1_700_000_000_000,
+        updatedAt: 1_700_000_000_000,
+      }),
+    )
+    await hien()
+    expect(container.querySelector('ol')).not.toBeNull()
+    expect(container.querySelectorAll('[aria-pressed="true"]')).toHaveLength(0)
   })
 
   it('khách trả lời xong → lưu localStorage, KHÔNG gọi /api/learner-intent [AC-8/AC-11]', async () => {

@@ -5,11 +5,9 @@
 // `ResumePoint` là khuôn ĐI (đủ để mở lại đúng chỗ). Trộn hai khuôn lại thì thẻ "Hôm nay" phải
 // biết chuyện lưu trữ, và mỗi lần S08 đổi trường là mọi nơi hiển thị phải sửa theo.
 //
-// KHÔNG tự ghép chuỗi URL ở đây: bài Lập trình đi qua `duongDanBaiHoc`, bài STEM đi qua
-// `stemLessonRoutes.duongDanBaiHoc`, cấp CEFR đi qua danh sách cấp đã tải.
+// KHÔNG tự ghép chuỗi URL ở đây: bài Lập trình đi qua `duongDanBaiHoc`, cấp CEFR đi qua danh sách cấp đã tải.
 import type { ResumePoint } from '@dhcb/core-contracts/todayPlan'
 import { getLessonSummary } from '@dhcb/subject-programming/lessonsLoader'
-import type { StemSubjectId } from '@dhcb/core-contracts/stemLesson'
 import type { CefrLevel } from '../../data/cefr'
 import {
   sessionKey,
@@ -18,7 +16,6 @@ import {
   type SessionOwner,
 } from '../learningSession'
 import { duongDanBaiHoc } from '../programmingRoutes'
-import { duongDanBaiHoc as duongDanBaiStem, getStemSubject } from '../stemLessonRoutes'
 import { ENGLISH_SUBJECT_ID } from './englishNext'
 import { duongDanLoTrinh } from '../englishRoutes'
 import { PROGRAMMING_SUBJECT_ID } from './programmingNext'
@@ -118,16 +115,6 @@ export function resumeTarget(
     const found = ctx.cefrLevels ? capChuaNoiDung(ctx.cefrLevels, point.contentId) : undefined
     if (!found) return undefined
     return { href: duongDanLoTrinh(found.level.id), title: found.title }
-  }
-
-  const stem = getStemSubject(point.subjectId)
-  if (stem) {
-    const summary = stem.loader.getSummary(point.contentId)
-    if (!summary) return undefined
-    return {
-      href: duongDanBaiStem(point.subjectId as StemSubjectId, summary.id, summary.title),
-      title: summary.title,
-    }
   }
 
   return undefined

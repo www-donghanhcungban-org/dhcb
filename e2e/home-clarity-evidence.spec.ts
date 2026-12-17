@@ -341,7 +341,7 @@ async function assertA11y(page: Page): Promise<void> {
     .analyze()
   const contentViolations = aaa.violations.filter((violation) =>
     violation.nodes.some((node) =>
-      /^(h[1-6]|p|li|td|th|blockquote)\b/i.test(node.html.replace('<', '')),
+      /^(h[1-6]|p|li|td|th|blockquote)\b/i.test(node.html.replace(/^</, '')),
     ),
   )
   expect(
@@ -396,7 +396,7 @@ async function captureEvidence(
     )
     const promptNames = [
       'Luyện phát âm AI',
-      'Giải Toán & STEM',
+      'Hỏi bài Lập trình',
       '10 thí nghiệm đời sống',
       'Hỏi đáp & ghi nhớ',
     ]
@@ -484,30 +484,15 @@ test.describe('UX-R2 — canonical Home evidence', () => {
       await expect(page.getByRole('button', { name: /Luyện phát âm AI/ })).toHaveCount(0)
       await assertTouchTarget(promptToggle)
 
+      // [2026-12-17] Chỉ còn 2 môn (Anh, Lập trình) nên danh sách môn nằm gọn trong phần hiện
+      // sẵn: KHÔNG có nút "Xem tất cả" và không có phần ẩn. Cơ chế gập/mở vẫn được unit test
+      // (`SubjectSpaceList` với `initialVisible`) vì sẽ cần lại khi thêm môn mới.
       const subjectToggle = page.locator('button[aria-controls="home-subjects-revealed"]')
-      const revealedSubjects = page.locator('#home-subjects-revealed')
-      await expect(revealedSubjects).toBeHidden()
-      await expect(page.getByRole('button', { name: /^Vào không gian / })).toHaveCount(4)
+      await expect(subjectToggle).toHaveCount(0)
+      await expect(page.locator('#home-subjects-revealed')).toHaveCount(0)
+      // 2 môn + không gian Ghi chú.
+      await expect(page.getByRole('button', { name: /^Vào không gian / })).toHaveCount(3)
       await expect(page.getByRole('button', { name: 'Lộ trình CEFR' })).toHaveCount(0)
-      await assertTouchTarget(subjectToggle)
-
-      await subjectToggle.click()
-      await expect(subjectToggle).toBeFocused()
-      const revealedButtons = revealedSubjects.getByRole('button')
-      await expect(revealedButtons).toHaveCount(3)
-      await page.keyboard.press('Tab')
-      await expect(revealedButtons.nth(0)).toBeFocused()
-      await page.keyboard.press('Tab')
-      await expect(revealedButtons.nth(1)).toBeFocused()
-      await page.keyboard.press('Tab')
-      await expect(revealedButtons.nth(2)).toBeFocused()
-      await page.keyboard.press('Tab')
-      await expect(page.getByRole('button', { name: 'Vào không gian Ghi chú' })).toBeFocused()
-      await page.keyboard.press('Shift+Tab')
-      await expect(revealedButtons.nth(2)).toBeFocused()
-      await subjectToggle.click({ force: true })
-      await expect(revealedSubjects).toBeHidden()
-      await expect(subjectToggle).toBeFocused()
 
       await promptToggle.click()
       await expect(promptPanel).toBeVisible()
@@ -528,9 +513,9 @@ test.describe('UX-R2 — canonical Home evidence', () => {
           destination: 'Luyện nói',
         },
         {
-          name: /Giải Toán & STEM/,
-          query: 'Tìm cực trị của hàm số bậc 3: y = x^3 - 3x + 2',
-          destination: 'Môn Toán',
+          name: /Hỏi bài Lập trình/,
+          query: 'Giải thích vòng lặp for trong Python',
+          destination: 'Môn Lập trình',
         },
         {
           name: /10 thí nghiệm đời sống/,
@@ -561,7 +546,7 @@ test.describe('UX-R2 — canonical Home evidence', () => {
       await expect(promptPanel.getByRole('button').first()).toBeFocused()
       await expect(promptPanel.getByRole('button')).toHaveCount(4)
       await expect(page.locator('#home-subjects-revealed')).toHaveCount(0)
-      await expect(page.getByRole('button', { name: /^Vào không gian / })).toHaveCount(7)
+      await expect(page.getByRole('button', { name: /^Vào không gian / })).toHaveCount(3)
       await expect(page.getByRole('button', { name: 'Lộ trình CEFR', exact: true })).toBeVisible()
       await expect(page.locator('main [aria-label="Xem bảng tiến độ"]')).toHaveCount(1)
       await expect(page.getByText('Xem tiến độ', { exact: true })).toHaveCount(0)
@@ -581,14 +566,6 @@ test.describe('UX-R2 — canonical Home evidence', () => {
       await expect(promptPanel).toBeVisible()
       await page.getByRole('button', { name: 'Ẩn gợi ý nhanh' }).click()
 
-      // Danh sách môn cũng giữ lựa chọn mở qua mobile → desktop → mobile.
-      await subjectToggle.click()
-      await questionInput.focus()
-      await page.setViewportSize({ width: 1440, height: 900 })
-      await expect(questionInput).toBeFocused()
-      await page.setViewportSize({ width: 390, height: 844 })
-      await expect(page.getByRole('button', { name: 'Thu gọn danh sách môn' })).toBeVisible()
-      await expect(revealedSubjects).toBeVisible()
       expect(unexpectedRequests).toEqual([])
     } finally {
       await fixture.close()
@@ -602,13 +579,9 @@ test.describe('UX-R2 — canonical Home evidence', () => {
       await settleHome(fixture.page)
       await expect(fixture.page.getByRole('link', { name: 'Bắt đầu: Chọn môn' })).toBeVisible()
       const visibleCtas = fixture.page.getByRole('button', { name: 'Thử 5 phút' })
-      await expect(visibleCtas).toHaveCount(3)
-      for (let index = 0; index < 3; index += 1) {
-        await assertTouchTarget(visibleCtas.nth(index))
-      }
-      await fixture.page.locator('button[aria-controls="home-subjects-revealed"]').click()
-      await expect(visibleCtas).toHaveCount(6)
-      for (let index = 0; index < 6; index += 1) {
+      // Hai môn (Anh, Lập trình), cả hai đều hiện sẵn — không còn phần ẩn sau "Xem tất cả".
+      await expect(visibleCtas).toHaveCount(2)
+      for (let index = 0; index < 2; index += 1) {
         await assertTouchTarget(visibleCtas.nth(index))
       }
       expect(fixture.unexpectedRequests).toEqual([])

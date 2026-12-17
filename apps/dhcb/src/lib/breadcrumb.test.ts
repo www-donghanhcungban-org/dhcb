@@ -13,19 +13,17 @@ describe('buildCrumbs', () => {
   })
 
   it('môn học lồng dưới Góc học tập', () => {
-    expect(buildCrumbs('/goc-hoc-tap/mathematics').map((c) => c.label)).toEqual([
+    expect(buildCrumbs('/goc-hoc-tap/english').map((c) => c.label)).toEqual([
       'Trang chủ',
       'Góc học tập',
-      'Toán học',
+      'Tiếng Anh',
     ])
   })
 
-  it('danh sách bài Toán mang tên môn, KHÔNG mang tên tab lớp "Lớp 6" của thanh điều hướng', () => {
-    // Mục "Lớp 6…9" trỏ `/goc-hoc-tap/mathematics/bai-hoc?lop=`: chỉ là tab, không phải trang.
+  it('đường dẫn môn đã gỡ không còn tên môn trong điều hướng', () => {
     expect(buildCrumbs('/goc-hoc-tap/mathematics/bai-hoc').map((c) => c.label)).toEqual([
       'Trang chủ',
       'Góc học tập',
-      'Toán học',
     ])
   })
 

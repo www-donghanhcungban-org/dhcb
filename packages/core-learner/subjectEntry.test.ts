@@ -51,12 +51,12 @@ describe('SUBJECT_ENTRIES — một nguồn danh mục môn', () => {
     }
   })
 
-  it('Q5: english/programming live, 4 môn STEM preview (bài draft đã phục vụ, xem spec §7 Q5)', () => {
+  it('chỉ hai môn còn lại được mở', () => {
     const statusOf = (id: string) => SUBJECT_ENTRIES.find((e) => e.id === id)?.status
     expect(statusOf('english')).toBe('live')
     expect(statusOf('programming')).toBe('live')
     for (const id of ['mathematics', 'physics', 'chemistry', 'biology']) {
-      expect(statusOf(id)).toBe('preview')
+      expect(statusOf(id)).toBeUndefined()
     }
   })
 })

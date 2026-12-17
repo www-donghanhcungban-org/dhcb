@@ -30,10 +30,7 @@ import {
   ChevronRight,
   Sparkles,
   AlertCircle,
-  Calculator,
-  Atom,
-  FlaskConical,
-  Dna,
+  Code,
   Activity,
   GraduationCap,
   ArrowRight,
@@ -55,7 +52,7 @@ import { getDirection } from '../../lib/storage'
 import { getLearnedWords } from '../../lib/vocab'
 import type { DictEntry } from '../../types'
 import { shuffle } from '@dhcb/core-contracts/shuffle'
-import { goToSubjects, duongDanMonTiengAnh } from '../../lib/subjectsHost'
+import { goToSubjects, goToSubjectHome, duongDanMonTiengAnh } from '../../lib/subjectsHost'
 import { SESSION_SIZE } from './practice/shared'
 import { MiniHeader } from './practice/GameChrome'
 import type { Mode } from './practice/shared'
@@ -327,8 +324,8 @@ export default function Practice() {
                 <h2 className={TIEU_DE_THE_NOI_BAT}>Sổ tay sửa lỗi đa môn AI</h2>
               </div>
               <p className={MO_TA_THE_NOI_BAT}>
-                Tự động tổng hợp các bẫy biến đổi Toán - Lý - Hóa, lỗi phát âm IPA, sai ngữ pháp
-                IELTS để bạn ôn tập ngắt quãng (SRS) và không lặp lại lỗi sai.
+                Tự động tổng hợp lỗi phát âm IPA, sai ngữ pháp IELTS và lỗi khi viết mã để bạn ôn
+                tập ngắt quãng (SRS) và không lặp lại lỗi sai.
               </p>
             </div>
           </div>
@@ -587,10 +584,10 @@ export default function Practice() {
           </div>
         </section>
 
-        {/* ── 3. LUYỆN TẬP 5 MÔN HỌC CỐT LÕI & GIẢI ĐỀ AI ── */}
-        <section aria-label="Luyện tập 5 Môn học cốt lõi" className="space-y-3">
+        {/* ── 3. LUYỆN TẬP CÁC MÔN HỌC ── */}
+        <section aria-label="Luyện tập các môn học" className="space-y-3">
           <div className="flex items-center justify-between px-1">
-            <h2 className={TIEU_DE_MUC}>3. Luyện tập 5 môn học & giải đề từng bước</h2>
+            <h2 className={TIEU_DE_MUC}>3. Luyện tập Tiếng Anh & Lập trình</h2>
             <button
               onClick={() => goToSubjects(nav)}
               className="tap-44-y text-[0.6875rem] text-zinc-400 hover:text-blue-300 transition flex items-center gap-1 font-medium"
@@ -601,114 +598,6 @@ export default function Practice() {
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-            {/* Toán Học */}
-            <button
-              onClick={() => goToSubjects(nav, 'mathematics')}
-              className="tap-44 p-4 rounded-3xl bg-zinc-900/80 hover:bg-zinc-800/80 border border-blue-500/30 hover:border-blue-500/60 text-left transition duration-200 group active:scale-[0.98] shadow-sm flex flex-col justify-between"
-            >
-              <div className="flex items-start gap-3 mb-2">
-                <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center shrink-0 shadow-md group-hover:scale-105 transition-transform">
-                  <Calculator className="w-5 h-5 text-white" />
-                </div>
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center justify-between gap-1 mb-0.5">
-                    <h3 className="font-bold text-white text-sm">Toán Học</h3>
-                    <span className="text-[0.6875rem] px-1.5 py-0.2 rounded bg-blue-500/15 text-blue-300 theme-light:text-blue-800 font-semibold border border-blue-500/20">
-                      Giải từng bước
-                    </span>
-                  </div>
-                  <p className="text-[0.6875rem] text-zinc-400 break-words leading-relaxed">
-                    Khảo sát hàm số, đạo hàm, tích phân, hình học Oxyz & giải đề thi.
-                  </p>
-                </div>
-              </div>
-              <div className="flex items-center justify-between text-[0.6875rem] text-blue-400 theme-light:text-blue-800 font-medium pt-2 border-t border-zinc-800/80">
-                <span>Giải bài tập & Nhận gợi ý gợi mở</span>
-                <ChevronRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform" />
-              </div>
-            </button>
-
-            {/* Vật lí */}
-            <button
-              onClick={() => goToSubjects(nav, 'physics')}
-              className="tap-44 p-4 rounded-3xl bg-zinc-900/80 hover:bg-zinc-800/80 border border-cyan-500/30 hover:border-cyan-500/60 text-left transition duration-200 group active:scale-[0.98] shadow-sm flex flex-col justify-between"
-            >
-              <div className="flex items-start gap-3 mb-2">
-                <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-cyan-500 to-blue-600 flex items-center justify-center shrink-0 shadow-md group-hover:scale-105 transition-transform">
-                  <Atom className="w-5 h-5 text-white" />
-                </div>
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center justify-between gap-1 mb-0.5">
-                    <h3 className="font-bold text-white text-sm">Vật lí</h3>
-                    <span className="text-[0.6875rem] px-1.5 py-0.2 rounded bg-cyan-500/15 text-cyan-300 theme-light:text-cyan-800 font-semibold border border-cyan-500/20">
-                      Thí nghiệm mô phỏng
-                    </span>
-                  </div>
-                  <p className="text-[0.6875rem] text-zinc-400 break-words leading-relaxed">
-                    Dao động cơ, sóng âm, điện xoay chiều kèm phân tích công thức.
-                  </p>
-                </div>
-              </div>
-              <div className="flex items-center justify-between text-[0.6875rem] text-cyan-400 theme-light:text-cyan-800 font-medium pt-2 border-t border-zinc-800/80">
-                <span>Luyện giải & Thí nghiệm</span>
-                <ChevronRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform" />
-              </div>
-            </button>
-
-            {/* Hóa Học */}
-            <button
-              onClick={() => goToSubjects(nav, 'chemistry')}
-              className="tap-44 p-4 rounded-3xl bg-zinc-900/80 hover:bg-zinc-800/80 border border-amber-500/30 hover:border-amber-500/60 text-left transition duration-200 group active:scale-[0.98] shadow-sm flex flex-col justify-between"
-            >
-              <div className="flex items-start gap-3 mb-2">
-                <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-amber-500 to-orange-600 flex items-center justify-center shrink-0 shadow-md group-hover:scale-105 transition-transform">
-                  <FlaskConical className="w-5 h-5 text-white" />
-                </div>
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center justify-between gap-1 mb-0.5">
-                    <h3 className="font-bold text-white text-sm">Hóa Học</h3>
-                    <span className="text-[0.6875rem] px-1.5 py-0.2 rounded bg-amber-500/15 text-amber-300 theme-light:text-amber-800 font-semibold border border-amber-500/20">
-                      Cân bằng phản ứng
-                    </span>
-                  </div>
-                  <p className="text-[0.6875rem] text-zinc-400 break-words leading-relaxed">
-                    Cân bằng oxi hóa khử, este - lipit, amino axit & bài toán dung dịch.
-                  </p>
-                </div>
-              </div>
-              <div className="flex items-center justify-between text-[0.6875rem] text-amber-400 theme-light:text-amber-800 font-medium pt-2 border-t border-zinc-800/80">
-                <span>Luyện chuỗi phản ứng</span>
-                <ChevronRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform" />
-              </div>
-            </button>
-
-            {/* Sinh Học */}
-            <button
-              onClick={() => goToSubjects(nav, 'biology')}
-              className="tap-44 p-4 rounded-3xl bg-zinc-900/80 hover:bg-zinc-800/80 border border-emerald-500/30 hover:border-emerald-500/60 text-left transition duration-200 group active:scale-[0.98] shadow-sm flex flex-col justify-between"
-            >
-              <div className="flex items-start gap-3 mb-2">
-                <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center shrink-0 shadow-md group-hover:scale-105 transition-transform">
-                  <Dna className="w-5 h-5 text-white" />
-                </div>
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center justify-between gap-1 mb-0.5">
-                    <h3 className="font-bold text-white text-sm">Sinh Học</h3>
-                    <span className="text-[0.6875rem] px-1.5 py-0.2 rounded bg-emerald-500/15 text-emerald-300 theme-light:text-emerald-800 font-semibold border border-emerald-500/20">
-                      Di Truyền
-                    </span>
-                  </div>
-                  <p className="text-[0.6875rem] text-zinc-400 break-words leading-relaxed">
-                    Di truyền Mendel, phiên mã ADN, đột biến gen và phả hệ.
-                  </p>
-                </div>
-              </div>
-              <div className="flex items-center justify-between text-[0.6875rem] text-emerald-400 theme-light:text-emerald-800 font-medium pt-2 border-t border-zinc-800/80">
-                <span>Luyện giải bài tập ADN</span>
-                <ChevronRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform" />
-              </div>
-            </button>
-
             {/* Tiếng Anh Song Ngữ */}
             <button
               onClick={() => nav(duongDanMonTiengAnh())}
@@ -732,6 +621,33 @@ export default function Practice() {
               </div>
               <div className="flex items-center justify-between text-[0.6875rem] text-purple-400 theme-light:text-purple-800 font-medium pt-2 border-t border-zinc-800/80">
                 <span>Khám phá lộ trình</span>
+                <ChevronRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform" />
+              </div>
+            </button>
+
+            {/* Lập trình */}
+            <button
+              onClick={() => goToSubjectHome(nav, 'programming')}
+              className="tap-44 p-4 rounded-3xl bg-zinc-900/80 hover:bg-zinc-800/80 border border-blue-500/30 hover:border-blue-500/60 text-left transition duration-200 group active:scale-[0.98] shadow-sm flex flex-col justify-between"
+            >
+              <div className="flex items-start gap-3 mb-2">
+                <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-blue-500 to-cyan-600 flex items-center justify-center shrink-0 shadow-md group-hover:scale-105 transition-transform">
+                  <Code className="w-5 h-5 text-white" />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center justify-between gap-1 mb-0.5">
+                    <h3 className="font-bold text-white text-sm">Lập trình</h3>
+                    <span className="text-[0.6875rem] px-1.5 py-0.2 rounded bg-blue-500/15 text-blue-300 theme-light:text-blue-800 font-semibold border border-blue-500/20">
+                      P1 - P6
+                    </span>
+                  </div>
+                  <p className="text-[0.6875rem] text-zinc-400 break-words leading-relaxed">
+                    Từ số 0 tới sản phẩm chạy thật: viết mã, chạy thử và nhận chấm điểm từng bước.
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center justify-between text-[0.6875rem] text-blue-400 theme-light:text-blue-800 font-medium pt-2 border-t border-zinc-800/80">
+                <span>Vào môn Lập trình</span>
                 <ChevronRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform" />
               </div>
             </button>

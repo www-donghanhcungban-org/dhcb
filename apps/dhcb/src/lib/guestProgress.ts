@@ -20,7 +20,7 @@ import { pushProgressAsync } from './progressSync'
 import { flush as flushSync } from './syncOutbox'
 import { saveLessonProgress } from './programmingProgress'
 import { LEARNING_SESSION_PREFIX, moveGuestSessionsTo } from './learningSession'
-import { pushGuestEvidence } from './stemEvidence'
+import { withoutRetiredSubjectCards } from '@dhcb/core-contracts/retiredSubjects'
 import {
   readLocalIntent,
   writeLocalIntent,
@@ -149,7 +149,9 @@ export async function mergeGuestProgressInto(realUid: string): Promise<boolean> 
     const guestMap = readJson<Record<string, unknown>>(prefix + guestId)
     if (!guestMap || Object.keys(guestMap).length === 0) continue
     const mine = readJson<Record<string, unknown>>(prefix + realUid) ?? {}
-    writeJson(prefix + realUid, { ...guestMap, ...mine })
+    // Thẻ ôn của bốn môn đã gỡ (khách học trước đợt gỡ) không chuyển sang tài khoản.
+    const guestAllowed = prefix === 'srs_' ? withoutRetiredSubjectCards(guestMap) : guestMap
+    writeJson(prefix + realUid, { ...guestAllowed, ...mine })
   }
 
   // ── Tiến độ bài Lập trình ──
@@ -168,12 +170,6 @@ export async function mergeGuestProgressInto(realUid: string): Promise<boolean> 
     // Lỗi mạng ở đây không được chặn phần còn lại của việc hợp nhất — hàng đợi tự gửi lại sau.
     await flushSync(realUid).catch(() => undefined)
   }
-
-  // ── Bằng chứng hoàn thành bài STEM (S11-2) ──
-  // KHÔNG chép `passed` của khách sang tài khoản: gửi TRẢ LỜI THÔ kèm `attemptId` cũ để SERVER
-  // chấm lại. Nhờ vậy khách sửa localStorage thành `passed: true` cũng không thành hoàn thành,
-  // và gọi lại lần hai không sinh dòng nhật ký thứ hai (idempotent theo `attemptId`).
-  await pushGuestEvidence(guestId, realUid).catch(() => undefined)
 
   await mergeGuestIntentInto(guestId, realUid)
 
@@ -198,6 +194,7 @@ export async function mergeGuestProgressInto(realUid: string): Promise<boolean> 
  * Lỗi mạng không được chặn phần còn lại của việc hợp nhất — bản local vẫn còn nguyên.
  */
 export async function mergeGuestIntentInto(guestId: string, realUid: string): Promise<void> {
+  // `readLocalIntent`/`fetchServerIntent` đã bỏ môn đã gỡ khỏi ý định cũ (`readStoredLearnerIntent`).
   const guestIntent = readLocalIntent(guestId)
   if (!guestIntent) return
   const serverIntent = await fetchServerIntent()

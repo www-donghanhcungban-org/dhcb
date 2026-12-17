@@ -5,7 +5,11 @@
 //
 // VÌ SAO CÓ FILE NÀY: trước S11, "hoàn thành" mỗi môn mỗi kiểu, và phần lớn do CLIENT tự khai
 // (bấm nút = xong). Hợp đồng này chốt chiều ngược lại: client chỉ gửi TRẢ LỜI THÔ, server chấm
-// lại bằng chính engine `@dhcb/core-grading` rồi mới nói ai hoàn thành cái gì.
+// lại rồi mới nói ai hoàn thành cái gì.
+//
+// [2026-12-17] Bốn môn Toán/Lí/Hoá/Sinh đã gỡ nên engine chấm STEM (gói `core-grading`) đã xoá;
+// server từ chối nộp mới cho các môn đó (410 SUBJECT_RETIRED). Hợp đồng vẫn GIỮ nguyên giá trị
+// `stem_lesson_check` vì bản ghi cũ trong CSDL và truy vấn thưởng giới thiệu còn đọc nó.
 //
 // CỐ Ý KHÔNG dùng lại `EvidenceSchema` ở `evidence.ts` (Phase 06 — một quan sát cho Mastery,
 // `skillId` là UUID, không gắn với bài/nội dung nào). Hai khái niệm khác nhau, gộp là hỏng cả hai.
@@ -18,9 +22,9 @@ import { versionedObject } from './version.js'
 export const COMPLETION_EVIDENCE_SCHEMA_VERSION = 1
 
 /**
- * Hoạt động nào SINH evidence. S11 thi hành ĐÚNG MỘT loại (`stem_lesson_check`); các loại còn
- * lại khai ở đây để bảng luật `@dhcb/core-learner/completionRules` có chỗ đứng — server trả 400
- * `UNSUPPORTED_ACTIVITY` cho tới khi có slice riêng dời chúng sang endpoint này.
+ * Hoạt động nào SINH evidence. Endpoint này từng chấm MỘT loại (`stem_lesson_check`, nay đã gỡ
+ * cùng bốn môn STEM — nộp mới trả 410 `SUBJECT_RETIRED`); các loại còn lại khai ở đây để có
+ * chỗ đứng cho tới khi có slice riêng dời chúng sang endpoint này.
  */
 export const ActivityKindSchema = z.enum([
   'stem_lesson_check', // S11 — bài STEM, câu tự kiểm tra
@@ -34,11 +38,11 @@ export const ActivityKindSchema = z.enum([
 ])
 export type ActivityKind = z.infer<typeof ActivityKindSchema>
 
-/** 4 môn STEM — khớp `stemLesson.ts` (mathematics/physics/chemistry/biology). */
+/** Mã 4 môn STEM ĐÃ GỠ — chỉ để đọc bản ghi cũ; nộp mới bị chặn ở server (410). */
 export const EvidenceSubjectSchema = z.enum(['mathematics', 'physics', 'chemistry', 'biology'])
 export type EvidenceSubject = z.infer<typeof EvidenceSubjectSchema>
 
-/** Id nội dung (lessonId STEM, vd 'ly10-c2-b10'). */
+/** Id nội dung (mã bài, vd 'ly10-c2-b10' ở bản ghi STEM cũ). */
 export const ContentIdSchema = z.string().regex(/^[a-z0-9-]{3,64}$/)
 
 /**
@@ -75,7 +79,7 @@ export const CompletionEvidenceInputSchema = versionedObject(
 )
 export type CompletionEvidenceInput = z.infer<typeof CompletionEvidenceInputSchema>
 
-/** Kết quả chấm từng câu — `reason` là mã của `GradeResult` (`@dhcb/core-grading`). */
+/** Kết quả chấm từng câu — `reason` là mã lý do chấm, 1–40 ký tự. */
 export const EvidenceItemSchema = z
   .object({
     questionIndex: z.number().int().min(0).max(49),

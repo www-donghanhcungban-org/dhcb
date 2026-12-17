@@ -3,10 +3,10 @@
  * ảnh — luật ⑥ của `docs/specs/2026-09-21-hoat-anh-mo-phong-bai-hoc.md`: ảnh cảnh đầu KHÔNG đủ,
  * phải soi ≥ 3 mốc và so ảnh khác nhau thật).
  *
- *   npm run shots:lesson-anim -- [--subject math|physics|chemistry|biology|programming] [--out DIR] [--only id,...]
+ *   npm run shots:lesson-anim -- [--subject programming] [--out DIR] [--only id,...]
  *
  *   --viewports 390,1440 --themes blue-sky,dark-blue
- * Mặc định giữ ảnh STEM ở 760px/blue-sky; ma trận ghi vào <out>/<theme>/<width>/.
+ * Mặc định chụp ở 760px/blue-sky; ma trận ghi vào <out>/<theme>/<width>/.
  * HTML tĩnh chỉ kiểm hình SVG/CSS, không thay E2E trang thật và nút Xem lớn.
  *
  * Cách làm (không cần DB/đăng nhập): render `LessonAnimation` ra HTML tĩnh kèm token theme,
@@ -26,7 +26,7 @@
 import { chromium } from '@playwright/test'
 import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
 import { pathToFileURL } from 'node:url'
@@ -46,13 +46,8 @@ const MOC_PHAN_TRAM = [2, 25, 50, 75, 98] as const
 
 type BaiCoHoatAnh = { id: string; animation?: LessonAnimationSpec }
 
-// Bốn môn STEM đã nối `apps/` (2026-09-13). Mở rộng từ chỉ-Toán (2026-09-26) để rà mắt Lí/Hoá/Sinh
-// theo đúng luật ⑥ như đợt Toán (`docs/changelog/0408-*.md`).
+// Chỉ môn Lập trình còn hoạt ảnh bài học (bốn môn STEM đã gỡ 2026-12-17).
 const NAP_MON: Record<string, () => Promise<readonly BaiCoHoatAnh[]>> = {
-  math: async () => (await import('@dhcb/subject-math/lessons')).MATH_LESSONS,
-  physics: async () => (await import('@dhcb/subject-physics/lessons')).PHYSICS_LESSONS,
-  chemistry: async () => (await import('@dhcb/subject-chemistry/lessons')).CHEM_LESSONS,
-  biology: async () => (await import('@dhcb/subject-biology/lessons')).BIOLOGY_LESSONS,
   programming: async () => (await import('@dhcb/subject-programming/lessons')).PROGRAMMING_LESSONS,
 }
 
@@ -214,7 +209,11 @@ async function main() {
   // `tmpdir()` + `resolve` thay cho `/tmp` viết cứng, `pathToFileURL` thay cho ghép chuỗi
   // `file://`: trên Windows `/tmp/...` ghi ra thư mục `tmp` ở gốc ổ đĩa nhưng URL
   // `file:///tmp/...` không trỏ tới đó, script gãy ở hoạt ảnh đầu (ERR_FILE_NOT_FOUND).
-  const baseOut = resolve(options.out ?? join(tmpdir(), 'shots', 'lesson-animations', subject))
+  // Không `--out`: tạo thư mục tạm RIÊNG (quyền 0700, tên ngẫu nhiên) thay vì đường dẫn đoán
+  // được trong thư mục tạm chung — tránh người khác cài sẵn symlink ở đó (CodeQL insecure-temporary-file).
+  const baseOut = resolve(
+    options.out ?? mkdtempSync(join(tmpdir(), `dhcb-lesson-animations-${subject}-`)),
+  )
   const legacy =
     options.viewports.length === 1 &&
     options.viewports[0] === 760 &&

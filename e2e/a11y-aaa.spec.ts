@@ -4,7 +4,7 @@ import { mockLogin, type ThemeName } from './helpers/auth'
 import { openLiveLocationTrip } from './helpers/location'
 import { mockLessonContrastSample } from './helpers/lessonContrastFixture'
 import { freezeAnimations, waitForStableDom } from './helpers/axe'
-import { moCauTuThuLai } from './helpers/stemRetry'
+import { seedEnglishMistake } from './helpers/mistakes'
 import { muteTts } from './helpers/tts'
 import {
   AAA_RULE_IDS,
@@ -64,7 +64,7 @@ const ROUTES = [
   '/so-tay-loi-sai', // sổ lỗi: bộ lọc môn + nhãn bằng chứng + nút "Ôn lại" (S12-2)
   '/lap-trinh/on-tap', // ôn thẻ SRS môn Lập trình (PR-L10) — màn rỗng khi chưa có thẻ
   '/goc-hoc-tap/on-tap', // hub ôn tập xuyên môn (S12-1) — màn rỗng khi chưa có gì đến hạn
-  '/goc-hoc-tap/physics/on-tap', // ôn thẻ một môn STEM (S12-1) — bốn môn dùng chung layout
+  '/goc-hoc-tap/physics/on-tap', // liên kết ôn cũ
   '/lap-trinh/gioi-thieu', // mô tả khoá học & mục tiêu (PR-UX3) — trang gần như toàn chữ đọc
   '/lap-trinh/huong', // danh sách 13 hướng chuyên sâu (PR-L-SPEC)
   '/lap-trinh/huong/web--lap-trinh-web', // chi tiết một hướng — trang chữ dài, nhiều tương phản
@@ -72,10 +72,9 @@ const ROUTES = [
   '/lap-trinh/huong/web--lap-trinh-web/web-s2--full-stack-co-backend-cua-minh', // trang CHẶNG: mục tiêu, tự kiểm, rubric, đặc tả 6 ô
   '/lap-trinh/khoa-hoc/git--git-github-thuc-hanh', // khoá ngắn Git & GitHub (PR 3/4 khoá Git) — cắt ngang bậc
   '/lap-trinh/bai-hoc/p3-u10-l1?khoa=git', // [S07-2] bài mở theo ngữ cảnh khoá — mục lục là cây khoá
-  // [2026-09-13] Bốn môn STEM nối vào app. Trang bài học gần như toàn chữ đọc nên AAA là
-  // chuẩn đúng cho nó; quét một môn đại diện vì cả bốn dùng chung một khuôn trang.
-  '/goc-hoc-tap/physics/bai-hoc', // danh sách bài
-  '/goc-hoc-tap/physics/bai-hoc/ly10-c2-b10--su-roi-tu-do', // một bài đầy đủ, có hoạt ảnh
+  // Liên kết danh sách và bài cũ đều phải đưa đến thông báo đọc được.
+  '/goc-hoc-tap/physics/bai-hoc',
+  '/goc-hoc-tap/physics/bai-hoc/ly10-c2-b10--su-roi-tu-do',
   // [S13-1] Màn trợ giảng — một trong sáu màn mẫu của goal learning-ux
   // (`e2e/helpers/learningUxScreens.ts`, màn `tutor`). Đã có ở cổng AA nhưng thiếu ở
   // AAA: đây là màn ĐỌC (lời giải thích của trợ giảng) nên AAA là chuẩn đúng cho nó.
@@ -281,6 +280,9 @@ for (const theme of THEMES) {
       if (route === '/bai-hoc' || route.startsWith('/goc-hoc-tap/english/bai-hoc'))
         await mockLessonContrastSample(page)
       await page.goto(route, { waitUntil: 'domcontentloaded' })
+      if (route.startsWith('/goc-hoc-tap/physics/')) {
+        await expect(page.getByRole('heading', { name: 'Môn học này không còn mở' })).toBeVisible()
+      }
       // Dữ liệu curriculum/từ điển tính OFFLINE ở client (networkidle không giúp) nên
       // chờ cố định cho render xong — cùng cách làm với e2e/a11y.spec.ts.
       // Chờ theo TRẠNG THÁI, không theo thời gian — xem lý do ở `waitForStableDom`.
@@ -296,23 +298,15 @@ for (const theme of THEMES) {
   }
 }
 
-// Khối duyệt chuyên môn (chỉ admin, cuối trang bài học) mang thêm mấy đoạn <p> hướng dẫn —
-// đúng loại "nội dung để đọc" nên phải qua cổng AAA này, không chỉ cổng AA.
 for (const theme of THEMES) {
-  test(`a11y AAA: khối duyệt trong bài học (admin) theme=${theme}`, async ({ page }) => {
+  test(`a11y AAA: thông báo bài đã gỡ cho admin theme=${theme}`, async ({ page }) => {
     await mockLogin(page, 'vi', theme, { isAdmin: true })
-    await page.route('**/api/admin-stem-review**', (route) =>
-      route.fulfill({ status: 200, contentType: 'application/json', body: '{"luotDuyet":[]}' }),
-    )
     await page.goto('/goc-hoc-tap/biology/bai-hoc/sinh12-c1-b1--nhan-doi-adn', {
       waitUntil: 'domcontentloaded',
     })
+    await expect(page.getByRole('heading', { name: 'Môn học này không còn mở' })).toBeVisible()
     await waitForStableDom(page)
-    await page.getByRole('button', { name: /Duyệt chuyên môn bài này/ }).click()
-    await expect(page.getByRole('textbox', { name: /Tên người duyệt/ })).toBeVisible()
-
-    const violated = await scanAaa(page)
-    expect(violated, `Vi phạm WCAG AAA trên nội dung khối duyệt theme=${theme}.`).toEqual([])
+    expect(await scanAaa(page)).toEqual([])
   })
 }
 
@@ -366,86 +360,26 @@ for (const theme of THEMES) {
   })
 }
 
-// ── [S11-3] Màn KẾT QUẢ sau khi nộp bài tự kiểm tra STEM ────────────────────────────
-// Chỉ hiện SAU một lượt POST nên vòng quét theo route ở trên không bao giờ thấy nó. Quét
-// trạng thái "nộp KHÔNG đạt" vì đó là trạng thái vẽ ra NHIỀU thứ nhất: câu tổng kết, dòng
-// ngưỡng, danh sách từng câu kèm lý do sai và lời giảng, nút "Làm lại", liên kết "Bài tiếp theo".
-const BAI_STEM = '/goc-hoc-tap/physics/bai-hoc/ly10-c2-b10--su-roi-tu-do'
-
-/** Server chấm lại và trả "chưa đạt" — chữ trên màn hình là chữ của SERVER (S11 §⑤). */
-async function mockNopChuaDat(page: Page) {
-  await page.route('**/api/learning/evidence*', (route) => {
-    if (route.request().method() !== 'POST') {
-      return route.fulfill({ status: 200, contentType: 'application/json', body: '{"state":[]}' })
-    }
-    return route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({
-        schemaVersion: 1,
-        subjectId: 'physics',
-        contentId: 'ly10-c2-b10',
-        activityKind: 'stem_lesson_check',
-        attemptId: 'attempt-0123456789abcd',
-        clientAt: '2026-09-16T00:00:00.000Z',
-        ownerId: 'u-1',
-        evidenceKind: 'server_graded',
-        correct: 1,
-        total: 4,
-        ratio: 0.25,
-        passed: false,
-        serverAt: '2026-09-16T00:00:01.000Z',
-        items: [
-          { questionIndex: 0, correct: true, reason: 'CORRECT' },
-          { questionIndex: 1, correct: false, reason: 'MISSING_UNIT' },
-          { questionIndex: 2, correct: false, reason: 'WRONG_VALUE' },
-          { questionIndex: 3, correct: false, reason: 'EMPTY' },
-        ],
-      }),
+// Kiểm tra cả hai trạng thái sau khi chuyển bộ lọc trong Sổ lỗi.
+for (const theme of THEMES) {
+  for (const subject of ['Lập trình', 'Tiếng Anh']) {
+    test(`a11y AAA: lọc Sổ lỗi theo ${subject} theme=${theme}`, async ({ page }) => {
+      await seedEnglishMistake(page)
+      await mockLogin(page, 'vi', theme)
+      await page.goto('/so-tay-loi-sai', { waitUntil: 'domcontentloaded' })
+      const filter = page.getByRole('group', { name: 'Lọc sổ lỗi theo môn' })
+      await expect(filter.getByRole('button')).toHaveCount(2)
+      await filter.getByRole('button', { name: 'Lập trình' }).click()
+      await expect(page.getByText('Chưa có bằng chứng câu sai')).toBeVisible()
+      if (subject === 'Tiếng Anh') {
+        await filter.getByRole('button', { name: subject }).click()
+        await page.getByRole('button', { name: /Tất cả/ }).click()
+        await expect(page.getByText('Chưa có bằng chứng câu sai')).toHaveCount(0)
+      }
+      await waitForStableDom(page)
+      expect(await scanAaa(page)).toEqual([])
     })
-  })
-}
-
-/** Trả lời hết mọi câu rồi nộp, chờ màn kết quả hiện ra theo TRẠNG THÁI (không theo thời gian). */
-async function nopBaiStem(page: Page) {
-  const cauHoi = page.locator('h2:has-text("Tự kiểm tra") + ul > li')
-  await expect(cauHoi.first()).toBeVisible()
-  for (let i = 0; i < (await cauHoi.count()); i += 1) {
-    const li = cauHoi.nth(i)
-    const o = li.locator('input[id^="tra-loi-"]')
-    if ((await o.count()) > 0) await o.fill('20 m/s')
-    else await li.getByRole('button').first().click()
   }
-  await page.getByRole('button', { name: 'Nộp bài tự kiểm tra' }).click()
-  await expect(page.getByRole('region', { name: 'Kết quả lượt nộp' })).toBeVisible()
-}
-
-for (const theme of THEMES) {
-  test(`a11y AAA (nội dung + tiêu đề): màn kết quả bài STEM (đã nộp) theme=${theme}`, async ({
-    page,
-  }) => {
-    await mockNopChuaDat(page)
-    await mockLogin(page, 'vi', theme)
-    await page.goto(BAI_STEM, { waitUntil: 'domcontentloaded' })
-    await waitForStableDom(page)
-    await nopBaiStem(page)
-    const violated = await scanAaa(page)
-    expect(violated, `Vi phạm WCAG AAA trên màn kết quả bài STEM, theme=${theme}.`).toEqual([])
-  })
-}
-
-// [S11b] Câu STEM ở chế độ TỰ THỬ LẠI (vào từ Sổ lỗi) — chỉ tồn tại sau một lượt bấm có
-// router state, nên vòng quét theo route không thấy. Dòng hướng dẫn là chữ đọc → 7:1.
-for (const theme of THEMES) {
-  test(`a11y AAA (nội dung + tiêu đề): câu STEM tự thử lại từ Sổ lỗi theme=${theme}`, async ({
-    page,
-  }) => {
-    await mockLogin(page, 'vi', theme)
-    await moCauTuThuLai(page)
-    await waitForStableDom(page)
-    const violated = await scanAaa(page)
-    expect(violated, `Vi phạm WCAG AAA ở câu STEM tự thử lại, theme=${theme}.`).toEqual([])
-  })
 }
 
 // Controls chạy qua cùng collector của gate, không cần server/provider.

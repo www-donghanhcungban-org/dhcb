@@ -1,6 +1,6 @@
 # Đặc tả — Bảng nháp STEM: mốc phương trình cho câu Toán của ngân hàng đề
 
-- **Ngày:** 2026-10-11 · **Trạng thái:** Approved for implementation (chủ dự án chọn "Làm bản nhỏ +
+- **Ngày:** 2026-10-11 · **Trạng thái:** Superseded (gỡ bốn môn 2026-12-17) (chủ dự án chọn "Làm bản nhỏ +
   đóng nợ" ngày 2026-10-11, sau khi xem số đo ở mục "Vì sao nhỏ").
 - **Nguồn việc:** nợ "Bảng nháp STEM" trong `PROGRESS.md`, mục (3): "đề ngân hàng là lời văn nên
   bước Toán chỉ so được với bước 1 của người học (chưa có phương trình đề để làm mốc)".

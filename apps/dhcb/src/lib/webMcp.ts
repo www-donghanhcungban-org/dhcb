@@ -105,8 +105,7 @@ export function buildWebMcpTools(navigate: (to: string) => void): WebMcpTool[] {
     },
     {
       name: 'open_subject',
-      description:
-        'Mở trang của một môn học (Tiếng Anh, Lập trình, Toán, Vật lí, Hoá học, Sinh học) cho người dùng.',
+      description: 'Mở trang của một môn học (Tiếng Anh hoặc Lập trình) cho người dùng.',
       inputSchema: {
         type: 'object',
         properties: {

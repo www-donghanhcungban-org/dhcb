@@ -87,7 +87,6 @@ const PILLARS: Pillar[] = [
     bullets: [
       'Tiếng Anh: hội thoại 2 chiều, phát âm, viết, lộ trình CEFR A1→C2',
       'Lập trình: Python · JavaScript/TypeScript · SQL, học tới sản phẩm chạy thật',
-      'Toán · Lý · Hóa · Sinh đang hoàn thiện dần, đã xem trước và học thử được ngay',
     ],
     url: `${APP_URL}/goc-hoc-tap`,
   },
@@ -167,60 +166,11 @@ export const SUBJECT_COPY: Record<
       'Mốc dự án thật sau mỗi chặng',
     ],
   },
-  mathematics: {
-    emoji: '📐',
-    icon: BookOpen,
-    tagline: 'Đại số · Hình học · Giải tích · Xác suất thống kê',
-    description:
-      'Các bài đang ở dạng xem trước, hoàn thiện dần: hướng dẫn cách nghĩ và từng bước giải, thay vì đưa thẳng đáp án.',
-    highlight: 'Bài tập bám chương trình phổ thông; phần đại học sẽ mở dần sau.',
-    skills: [
-      'Giải từng bước kèm lý do cho mỗi bước',
-      'Đồ thị và hình học trực quan',
-      'Ôn theo dạng bài của kỳ thi',
-    ],
-  },
-  physics: {
-    emoji: '⚛️',
-    icon: BookOpen,
-    tagline: 'Cơ · Nhiệt · Điện từ · Quang · Vật lí hiện đại',
-    description:
-      'Các bài đang ở dạng xem trước, hoàn thiện dần: hiểu bản chất hiện tượng trước, rồi mới đến công thức và bài tập định lượng.',
-    highlight: 'Mô phỏng tương tác để nhìn thấy hiện tượng chứ không chỉ đọc công thức.',
-    skills: [
-      'Mô phỏng thí nghiệm ảo',
-      'Phương pháp giải theo từng dạng bài',
-      'Đọc và phân tích đồ thị',
-    ],
-  },
-  chemistry: {
-    emoji: '🧪',
-    icon: BookOpen,
-    tagline: 'Vô cơ · Hữu cơ · Oxi hóa khử · Phân tích',
-    description:
-      'Các bài đang ở dạng xem trước, hoàn thiện dần: viết và cân bằng phương trình, đọc cơ chế phản ứng, giải bài toán hóa học theo lối tư duy.',
-    highlight: 'Trực quan hóa cấu trúc phân tử và chuỗi phản ứng.',
-    skills: [
-      'Viết và cân bằng phương trình',
-      'Chuỗi phản ứng, nhận biết chất',
-      'Bài toán định lượng',
-    ],
-  },
-  biology: {
-    emoji: '🧬',
-    icon: BookOpen,
-    tagline: 'Di truyền · Tế bào · Tiến hóa · Sinh thái',
-    description:
-      'Các bài đang ở dạng xem trước, hoàn thiện dần: hệ thống kiến thức theo sơ đồ và cơ chế, kèm bài tập di truyền có hướng dẫn lập luận.',
-    highlight: 'Sơ đồ tư duy và phương pháp giải bài tập di truyền, phả hệ.',
-    skills: ['Quy luật di truyền và phả hệ', 'Cơ chế di truyền phân tử', 'Sinh thái và môi trường'],
-  },
 }
 
 // Môn học trong trụ Học tập — MỘT NGUỒN với app: id/nhãn/thứ tự/ctaPath/trạng thái đọc từ file
 // sinh `subjectsCatalog.generated.ts` (nguồn thật: packages/core-learner/subjectEntry.ts), ghép
-// với văn bản tiếp thị `SUBJECT_COPY` ở trên (S05-2, Q5: 4 môn STEM nay 'preview' — có bài xem
-// trước thật, không còn 'building' như trước — english/programming 'live').
+// với văn bản tiếp thị `SUBJECT_COPY` ở trên.
 const SUBJECTS: Subject[] = SUBJECT_CATALOG.map((entry) => {
   const copy = SUBJECT_COPY[entry.id]
   if (!copy) throw new Error(`Thiếu văn bản tiếp thị SUBJECT_COPY cho môn "${entry.id}"`)
@@ -732,8 +682,7 @@ function SubjectsSection() {
         </h2>
         <p className="text-zinc-200 text-sm sm:text-base">
           Mỗi môn có gia sư AI, lộ trình và cách chấm riêng, nhưng dùng chung hồ sơ, tiến độ và gói
-          tài khoản. Tiếng Anh là môn đầu tiên và chín nhất; Lập trình đã học được; Toán · Lý · Hóa
-          · Sinh đang hoàn thiện dần, đã xem trước và học thử được ngay.
+          tài khoản. Tiếng Anh là môn đầu tiên và chín nhất; Lập trình đã học được.
         </p>
       </div>
 
@@ -1084,7 +1033,7 @@ function FaqSection() {
     },
     {
       q: 'Hiện tại những môn nào đã mở?',
-      a: 'Tiếng Anh và Lập trình đang học được. Toán, Vật lí, Hóa học và Sinh học có nội dung xem trước và đang hoàn thiện. Các môn không có cùng mức độ hoàn thiện; trạng thái được ghi rõ ở phần môn học.',
+      a: 'Hiện có hai môn: Tiếng Anh và Lập trình, cả hai đang học được.',
     },
     {
       q: 'Tôi đã biết cơ bản, có phải học lại từ đầu không?',

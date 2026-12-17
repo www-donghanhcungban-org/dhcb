@@ -1,7 +1,7 @@
 // Onboarding.test.tsx — cổng canh slice 04 (spec 03-04 §④ AC-4.5, AC-4.6): onboarding theo MÔN.
 //
 // Trước slice 04 mọi người mới đều bị hỏi trình độ CEFR + mục tiêu giao tiếp — tức onboarding
-// của riêng Tiếng Anh — dù họ muốn học Toán. Nay bước đầu là "Bạn muốn học gì?".
+// của riêng Tiếng Anh — dù họ muốn học Lập trình. Nay bước đầu là "Bạn muốn học gì?".
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
@@ -61,7 +61,7 @@ describe('Onboarding — chọn môn trước', () => {
         <MemoryRouter initialEntries={['/onboarding']}>
           <Routes>
             <Route path="/onboarding" element={<Onboarding />} />
-            <Route path="/goc-hoc-tap/mathematics" element={<p>TRANG-TOAN</p>} />
+            <Route path="/goc-hoc-tap/programming" element={<p>TRANG-LAP-TRINH</p>} />
             <Route path="/goc-hoc-tap/english" element={<p>TRANG-TIENG-ANH</p>} />
             <Route path="/" element={<p>TRANG-CHU</p>} />
           </Routes>
@@ -85,18 +85,21 @@ describe('Onboarding — chọn môn trước', () => {
     })
   }
 
-  it('bước đầu là "Bạn muốn học gì?" với đủ 6 môn; chưa chọn thì chưa có bước nhóm tuổi', () => {
+  it('bước đầu chỉ có hai môn; chưa chọn thì chưa có bước nhóm tuổi', () => {
     hien()
     expect(container.textContent).toContain('Bạn muốn học gì?')
-    for (const label of ['Tiếng Anh', 'Toán học', 'Vật lí', 'Hóa học', 'Sinh học', 'Lập trình']) {
+    for (const label of ['Tiếng Anh', 'Lập trình']) {
       expect(container.textContent, label).toContain(label)
+    }
+    for (const label of ['Toán học', 'Vật lí', 'Hóa học', 'Sinh học']) {
+      expect(container.textContent, label).not.toContain(label)
     }
     expect(container.textContent).not.toContain('Bạn thuộc nhóm tuổi nào?')
   })
 
-  it('chọn Toán → chỉ hỏi nhóm tuổi (1/1) rồi hoàn tất, tới trang môn Toán, API nhận giá trị mặc định', async () => {
+  it('chọn Lập trình → hỏi nhóm tuổi rồi tới trang môn, API nhận giá trị mặc định', async () => {
     hien()
-    act(() => nut(/Toán học/).click())
+    act(() => nut(/Lập trình/).click())
     expect(container.textContent).toContain('Bạn thuộc nhóm tuổi nào?')
     expect(container.textContent).toContain('Bước 1 / 1')
     expect(container.textContent).not.toContain('Trình độ')
@@ -110,7 +113,7 @@ describe('Onboarding — chọn môn trước', () => {
       dailyMinutes: 10,
       ageGroup: 'nguoi_lon',
     })
-    expect(container.textContent).toContain('TRANG-TOAN')
+    expect(container.textContent).toContain('TRANG-LAP-TRINH')
   })
 
   it('chọn Tiếng Anh → luồng 4 bước như cũ (nhóm tuổi → trình độ …)', () => {
@@ -123,7 +126,7 @@ describe('Onboarding — chọn môn trước', () => {
   it('POST lỗi giữ lựa chọn nhóm tuổi, không cache/nav; retry giữ payload', async () => {
     saveOnboardingMock.mockResolvedValueOnce({ ok: false })
     hien()
-    act(() => nut(/Toán học/).click())
+    act(() => nut(/Lập trình/).click())
     act(() => nut(/Thiếu niên/).click())
     act(() => nut(/Bắt đầu học/).click())
     await chay()
@@ -132,29 +135,29 @@ describe('Onboarding — chọn môn trước', () => {
     expect(cacheMock).not.toHaveBeenCalled()
     expect(speedMock).not.toHaveBeenCalled()
     expect(refreshMock).not.toHaveBeenCalled()
-    expect(container.textContent).not.toContain('TRANG-TOAN')
+    expect(container.textContent).not.toContain('TRANG-LAP-TRINH')
     act(() => nut(/Thử lưu lại/).click())
     await chay()
     expect(saveOnboardingMock.mock.calls[0]![0]).toEqual(saveOnboardingMock.mock.calls[1]![0])
     expect(cacheMock).toHaveBeenCalledTimes(1)
-    expect(container.textContent).toContain('TRANG-TOAN')
+    expect(container.textContent).toContain('TRANG-LAP-TRINH')
   })
 
   it('POST đã lưu, refresh lỗi: retry chỉ đọc phiên và không ghi cache hai lần', async () => {
     refreshMock.mockRejectedValueOnce(new Error('offline'))
     hien()
-    act(() => nut(/Toán học/).click())
+    act(() => nut(/Lập trình/).click())
     act(() => nut(/Bắt đầu học/).click())
     await chay()
     expect(container.querySelector('[role="alert"]')?.textContent).toContain('Hồ sơ đã lưu')
-    expect(container.textContent).not.toContain('TRANG-TOAN')
+    expect(container.textContent).not.toContain('TRANG-LAP-TRINH')
     act(() => nut(/Thử đọc lại phiên/).click())
     await chay()
     expect(saveOnboardingMock).toHaveBeenCalledTimes(1)
     expect(cacheMock).toHaveBeenCalledTimes(1)
     expect(speedMock).toHaveBeenCalledTimes(1)
     expect(refreshMock).toHaveBeenCalledTimes(2)
-    expect(container.textContent).toContain('TRANG-TOAN')
+    expect(container.textContent).toContain('TRANG-LAP-TRINH')
   })
 
   it.each([
@@ -165,10 +168,10 @@ describe('Onboarding — chọn môn trước', () => {
     async (verified) => {
       refreshMock.mockResolvedValueOnce(verified)
       hien()
-      act(() => nut(/Toán học/).click())
+      act(() => nut(/Lập trình/).click())
       act(() => nut(/Bắt đầu học/).click())
       await chay()
-      expect(container.textContent).not.toContain('TRANG-TOAN')
+      expect(container.textContent).not.toContain('TRANG-LAP-TRINH')
       expect(container.querySelector('[role="alert"]')?.textContent).toContain('Hồ sơ đã lưu')
     },
   )
@@ -181,7 +184,7 @@ describe('Onboarding — chọn môn trước', () => {
       }),
     )
     hien()
-    act(() => nut(/Toán học/).click())
+    act(() => nut(/Lập trình/).click())
     act(() => {
       const button = nut(/Bắt đầu học/)
       button.click()
@@ -199,11 +202,11 @@ describe('Onboarding — chọn môn trước', () => {
   // ── [U9b] audit 2026-09-30 M19 + mục 8 ─────────────────────────────────────────────────────
   it('lưu xong thì nhớ môn vừa chọn cho đúng tài khoản (Trang chủ không hỏi lại "Chọn môn")', async () => {
     hien()
-    act(() => nut(/Toán học/).click())
+    act(() => nut(/Lập trình/).click())
     act(() => nut(/Bắt đầu học/).click())
     await chay()
     await chay()
-    expect(chosenMock).toHaveBeenCalledWith('u1', 'mathematics')
+    expect(chosenMock).toHaveBeenCalledWith('u1', 'programming')
   })
 
   it('"Bỏ qua" ngay ở bước chọn môn: lưu mặc định, KHÔNG gán môn nào, về Trang chủ, ghi sự kiện bỏ qua', async () => {

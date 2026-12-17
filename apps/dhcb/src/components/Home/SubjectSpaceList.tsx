@@ -13,15 +13,7 @@
 //     thành "Thử 5 phút" để mời hành động nhẹ, thay vì im lặng.
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import {
-  ChevronRight,
-  Calculator,
-  GraduationCap,
-  Atom,
-  FlaskConical,
-  Dna,
-  Code2,
-} from 'lucide-react'
+import { ChevronRight, GraduationCap, Code2 } from 'lucide-react'
 import { SUBJECT_ENTRIES, type SubjectEntry } from '@dhcb/core-learner/subjectEntry'
 import type { TodayPlan } from '@dhcb/core-contracts/todayPlan'
 import { orderSubjects } from '../../lib/home/orderSubjects'
@@ -37,26 +29,14 @@ export interface SubjectSpaceListProps {
 const SUBJECT_ICON: Record<string, typeof GraduationCap> = {
   english: GraduationCap,
   programming: Code2,
-  mathematics: Calculator,
-  physics: Atom,
-  chemistry: FlaskConical,
-  biology: Dna,
 }
 const SUBJECT_TONE: Record<string, string> = {
   english: 'bg-emerald-500/15 text-emerald-400 theme-light:text-emerald-900',
   programming: 'bg-cyan-500/15 text-cyan-400 theme-light:text-cyan-900',
-  mathematics: 'bg-blue-500/15 text-blue-400 theme-light:text-blue-800',
-  physics: 'bg-blue-500/15 text-blue-400 theme-light:text-blue-800',
-  chemistry: 'bg-blue-500/15 text-blue-400 theme-light:text-blue-800',
-  biology: 'bg-blue-500/15 text-blue-400 theme-light:text-blue-800',
 }
 const SUBJECT_DESC: Record<string, string> = {
   english: 'Gia sư song ngữ Việt ⇄ Anh: lộ trình CEFR A1–C2, luyện nói, chấm bài viết, từ điển.',
   programming: 'Từ số 0 tới sản phẩm chạy thật: Python, JavaScript/TypeScript, SQL — bậc P1–P6.',
-  mathematics: 'Đại số, hình học, giải tích, xác suất — giải từng bước cùng AI.',
-  physics: 'Cơ, nhiệt, điện từ, quang — mô phỏng thí nghiệm trực quan.',
-  chemistry: 'Vô cơ, hữu cơ, phản ứng oxi hóa khử — công thức LaTeX rõ ràng.',
-  biology: 'Di truyền, tế bào, tiến hóa, sinh thái — bài tập có hướng dẫn lập luận.',
 }
 const SUBJECT_SHORTCUTS: Record<string, Array<{ label: string; path: string }>> = {
   english: [

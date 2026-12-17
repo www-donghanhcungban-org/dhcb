@@ -47,7 +47,7 @@ describe('apps/hub/src/App.tsx — SUBJECT_COPY khớp file sinh (AC-16)', () =>
   })
 })
 
-describe('apps/hub — 4 môn STEM là preview (Q5), english/programming live', () => {
+describe('apps/hub — danh mục chỉ còn english/programming', () => {
   it('mỗi môn live/preview có ctaPath là route nội bộ hợp lệ (bắt đầu bằng /)', () => {
     for (const entry of SUBJECT_CATALOG) {
       if (entry.status === 'building') continue

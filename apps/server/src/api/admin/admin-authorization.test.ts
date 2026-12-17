@@ -33,7 +33,6 @@ import planMarketing from './admin-plan-marketing.js'
 import pricePromo from './admin-price-promo.js'
 import reservedNames from './admin-reserved-names.js'
 import settings from './admin-settings.js'
-import stemReview from './admin-stem-review.js'
 import systemControl from './admin-system-control.js'
 import ttsCache from './admin-tts-cache.js'
 import usageStats from './admin-usage-stats.js'
@@ -54,7 +53,6 @@ const endpoints: [string, Handler, string[]][] = [
   ['admin-price-promo', pricePromo, ['GET', 'POST']],
   ['admin-reserved-names', reservedNames, ['GET', 'POST']],
   ['admin-settings', settings, ['GET', 'POST']],
-  ['admin-stem-review', stemReview, ['GET', 'POST']],
   ['admin-system-control', systemControl, ['GET', 'POST']],
   ['admin-tts-cache', ttsCache, ['GET', 'POST']],
   ['admin-usage-stats', usageStats, ['GET']],

@@ -7,9 +7,7 @@
 // Rải chuỗi URL trong `MistakeBank` và `evidenceMistakes` là cách chắc chắn nhất để hai chỗ lệch
 // nhau khi một route đổi tên — và route ĐÃ có bẫy như vậy: màn trò chuyện là `/tro-truyen`, KHÔNG
 // phải `/tro-chuyen` như tên gọi trong đặc tả (kiểm bằng `App.tsx` dòng 762).
-import type { StemSubjectId } from '@dhcb/core-contracts/stemLesson'
 import type { MistakeSource } from './mistakes'
-import { duongDanBaiHoc } from './stemLessonRoutes'
 import { duongDanLuyenNoi, duongDanLuyenViet, duongDanTroTruyen } from './englishRoutes'
 
 /** Nơi mắc lỗi của sổ lỗi môn Anh → route thật trong `App.tsx`. */
@@ -30,20 +28,4 @@ export function duongDanOnLaiLoiAnh(source: MistakeSource): string {
  */
 export function neoCauHoi(questionIndex: number): string {
   return `cau-${questionIndex + 1}`
-}
-
-/**
- * "Ôn lại lỗi này" của một câu sai bài STEM: đúng bài + neo tới đúng câu.
- *
- * `title` có thì URL mang tiêu đề theo quy ước `<mã>--<slug>` (CLAUDE.md mục 7); sổ lỗi dựng từ
- * bằng chứng chỉ có `contentId` nên thường bỏ trống — trang bài vẫn tra đúng mã và tự chuẩn hoá
- * URL, nên liên kết không gãy.
- */
-export function duongDanCauSaiStem(
-  subjectId: StemSubjectId,
-  contentId: string,
-  questionIndex: number,
-  title = '',
-): string {
-  return `${duongDanBaiHoc(subjectId, contentId, title)}#${neoCauHoi(questionIndex)}`
 }

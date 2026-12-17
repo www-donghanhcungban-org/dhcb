@@ -283,6 +283,23 @@ function mockFetchIntent(server: unknown, onPut?: (body: unknown) => void) {
 }
 
 describe('hợp nhất Ý ĐỊNH của khách', () => {
+  it('chỉ gửi môn còn mở từ ý định hỗn hợp, giữ Lập trình', async () => {
+    const guest = getGuestId()
+    localStorage.setItem(
+      `dhcb_intent_${guest}`,
+      JSON.stringify({ ...INTENT, subjectIds: ['mathematics', 'programming'], grade: '8' }),
+    )
+    let sent: unknown = null
+    vi.stubGlobal(
+      'fetch',
+      mockFetchIntent(null, (body) => (sent = body)),
+    )
+    await mergeGuestProgressInto('u-1')
+    expect(sent).toMatchObject({ intent: { subjectIds: ['programming'] } })
+    expect((sent as { intent: Record<string, unknown> }).intent).not.toHaveProperty('grade')
+    vi.unstubAllGlobals()
+  })
+
   it('khách MỚI chỉ trả lời ý định cũng tính là có tiến độ (quyết định Q4)', () => {
     localStorage.setItem(`dhcb_intent_${getGuestId()}`, JSON.stringify(INTENT))
     expect(hasGuestProgress(getGuestId())).toBe(true)
@@ -347,6 +364,25 @@ describe('evidence STEM của khách', () => {
   const TRANG_THAI = 'dhcb_evidence_state_'
   const HANG_DOI = 'dhcb_evidence_pending_'
 
+  it('không chuyển thẻ môn đã gỡ, giữ thẻ Tiếng Anh và Lập trình', async () => {
+    const guest = getGuestId()
+    localStorage.setItem(
+      `srs_${guest}`,
+      JSON.stringify({
+        apple: { due: 1 },
+        'prog:bai:0': { due: 2 },
+        'STEM:physics:x:0': { due: 3 },
+      }),
+    )
+    localStorage.setItem('srs_u-9', JSON.stringify({ orange: { due: 4 } }))
+    await mergeGuestProgressInto('u-9')
+    expect(JSON.parse(localStorage.getItem('srs_u-9') ?? '{}')).toEqual({
+      apple: { due: 1 },
+      'prog:bai:0': { due: 2 },
+      orange: { due: 4 },
+    })
+  })
+
   function banGhiKhach(guest: string) {
     return [
       {
@@ -398,7 +434,7 @@ describe('evidence STEM của khách', () => {
     expect(localStorage.getItem(HANG_DOI + guest)).toBeNull()
   })
 
-  it('đăng nhập → đẩy TRẢ LỜI THÔ lên server, server là người chấm', async () => {
+  it('đăng nhập không gửi lại bằng chứng của môn đã gỡ', async () => {
     const guest = getGuestId()
     localStorage.setItem(NHAT_KY + guest, JSON.stringify(banGhiKhach(guest)))
     const f = vi.fn(async (url: string) =>
@@ -429,17 +465,8 @@ describe('evidence STEM của khách', () => {
     expect(await mergeGuestProgressInto('u-9')).toBe(true)
 
     const goi = f.mock.calls.filter((c) => String(c[0]).startsWith('/api/learning/evidence'))
-    expect(goi).toHaveLength(1)
-    const body = JSON.parse(String((goi[0]![1] as RequestInit).body)) as Record<string, unknown>
-    expect(body).not.toHaveProperty('passed')
-    expect(body).not.toHaveProperty('correct')
-    expect(body.answers).toEqual([{ questionIndex: 0, raw: 'a' }])
-    // Trạng thái của TÀI KHOẢN lấy từ phản hồi server (0/1, chưa đạt), không phải 99/1 của khách.
-    const state = JSON.parse(localStorage.getItem(`${TRANG_THAI}u-9`) ?? '{}') as Record<
-      string,
-      { status: string; source: string }
-    >
-    expect(state['physics:ly10-c2-b10']).toMatchObject({ status: 'in_progress', source: 'server' })
+    expect(goi).toHaveLength(0)
+    expect(localStorage.getItem(`${TRANG_THAI}u-9`)).toBeNull()
     expect(localStorage.getItem(NHAT_KY + guest)).toBeNull()
     vi.unstubAllGlobals()
   })

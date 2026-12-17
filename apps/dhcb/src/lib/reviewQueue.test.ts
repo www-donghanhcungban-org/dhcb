@@ -49,9 +49,7 @@ function loi(id: string, over: Partial<Mistake> = {}): Mistake {
 const NGUON_SAN_SANG: ReviewSources['sourcesState'] = {
   'english.srs': 'ready',
   'programming.srs': 'ready',
-  'stem.srs': 'ready',
   'english.mistakes': 'ready',
-  'learning.evidence': 'unavailable',
 }
 
 function nguon(over: Partial<ReviewSources> = {}): ReviewSources {
@@ -60,7 +58,6 @@ function nguon(over: Partial<ReviewSources> = {}): ReviewSources {
     englishDueWords: [],
     englishDueGrammarIds: [],
     programmingDueCards: [],
-    stemDueCards: [],
     englishMistakesDue: [],
     srsCards: {},
     sourcesState: NGUON_SAN_SANG,
@@ -146,26 +143,6 @@ describe('buildReviewQueue', () => {
     expect(q.items[0]!.subjectId).toBe('programming')
   })
 
-  it('chỉ nguồn STEM: href tới màn ôn của đúng môn STEM', () => {
-    const q = buildReviewQueue(
-      nguon({
-        stemDueCards: [
-          {
-            key: 'stem:physics:ly10-c2-b10:0',
-            subjectId: 'physics',
-            lessonId: 'ly10-c2-b10',
-            lessonTitle: 'Định luật II Newton',
-            index: 0,
-          },
-        ],
-        srsCards: { 'stem:physics:ly10-c2-b10:0': the(NOW - 1) },
-      }),
-      { now: NOW, cap: 7 },
-    )
-    expect(q.items[0]!.href).toBe('/goc-hoc-tap/physics/on-tap?cap=7')
-    expect(q.items[0]!.evidenceSource).toBe('stem.srs')
-  })
-
   it('gộp 4 nguồn: đếm theo môn đúng, mọi mục hợp lệ theo hợp đồng', () => {
     const q = buildReviewQueue(
       nguon({
@@ -174,27 +151,17 @@ describe('buildReviewQueue', () => {
         programmingDueCards: [
           { key: 'prog:p1-b1:0', lessonId: 'p1-b1', lessonTitle: 'Biến', index: 0 },
         ],
-        stemDueCards: [
-          {
-            key: 'stem:physics:ly10-c1-b1:0',
-            subjectId: 'physics',
-            lessonId: 'ly10-c1-b1',
-            lessonTitle: 'Chuyển động',
-            index: 0,
-          },
-        ],
         englishMistakesDue: [loi('m1')],
         srsCards: {
           apple: the(NOW - 4000),
           'grammar:a1-be': the(NOW - 3000),
           'prog:p1-b1:0': the(NOW - 2000),
-          'stem:physics:ly10-c1-b1:0': the(NOW - 1000),
         },
       }),
       { now: NOW },
     )
-    expect(q.totalDue).toBe(5)
-    expect(q.bySubject).toEqual({ english: 3, programming: 1, physics: 1 })
+    expect(q.totalDue).toBe(4)
+    expect(q.bySubject).toEqual({ english: 3, programming: 1 })
     expect(ReviewQueueSchema.safeParse(q).success).toBe(true)
   })
 
@@ -215,46 +182,28 @@ describe('buildReviewQueue', () => {
   it('hai THẺ KHÁC NHAU của cùng một bài đều được giữ (mỗi thẻ một lịch ôn riêng)', () => {
     const q = buildReviewQueue(
       nguon({
-        stemDueCards: [
-          {
-            key: 'stem:physics:l1:0',
-            subjectId: 'physics',
-            lessonId: 'l1',
-            lessonTitle: 'Bài 1',
-            index: 0,
-          },
-          {
-            key: 'stem:physics:l1:1',
-            subjectId: 'physics',
-            lessonId: 'l1',
-            lessonTitle: 'Bài 1',
-            index: 1,
-          },
+        programmingDueCards: [
+          { key: 'prog:l1:0', lessonId: 'l1', lessonTitle: 'Bài 1', index: 0 },
+          { key: 'prog:l1:1', lessonId: 'l1', lessonTitle: 'Bài 1', index: 1 },
         ],
         srsCards: {
-          'stem:physics:l1:0': the(NOW - 100),
-          'stem:physics:l1:1': the(NOW - 9000),
+          'prog:l1:0': the(NOW - 100),
+          'prog:l1:1': the(NOW - 9000),
         },
       }),
       { now: NOW },
     )
     expect(q.items).toHaveLength(2)
     // Quá hạn lâu hơn đứng trước.
-    expect(q.items.map((i) => i.srsKey)).toEqual(['stem:physics:l1:1', 'stem:physics:l1:0'])
+    expect(q.items.map((i) => i.srsKey)).toEqual(['prog:l1:1', 'prog:l1:0'])
   })
 
   it('CÙNG một thẻ lọt vào hai lần: giữ bản đến hạn sớm hơn', () => {
-    const the1 = {
-      key: 'stem:physics:l1:0',
-      subjectId: 'physics' as const,
-      lessonId: 'l1',
-      lessonTitle: 'Bài 1',
-      index: 0,
-    }
+    const the1 = { key: 'prog:l1:0', lessonId: 'l1', lessonTitle: 'Bài 1', index: 0 }
     const q = buildReviewQueue(
       nguon({
-        stemDueCards: [the1, { ...the1 }],
-        srsCards: { 'stem:physics:l1:0': the(NOW - 100) },
+        programmingDueCards: [the1, { ...the1 }],
+        srsCards: { 'prog:l1:0': the(NOW - 100) },
       }),
       { now: NOW },
     )
@@ -327,10 +276,10 @@ describe('buildReviewQueue', () => {
 
   it('trạng thái nguồn được chuyển nguyên vẹn (lỗi tải KHÔNG bị hiểu thành 0 mục)', () => {
     const q = buildReviewQueue(
-      nguon({ sourcesState: { ...NGUON_SAN_SANG, 'stem.srs': 'error' } }),
+      nguon({ sourcesState: { ...NGUON_SAN_SANG, 'programming.srs': 'error' } }),
       { now: NOW },
     )
-    expect(q.sourcesState['stem.srs']).toBe('error')
+    expect(q.sourcesState['programming.srs']).toBe('error')
   })
 })
 
@@ -338,7 +287,7 @@ describe('nhãn môn', () => {
   it('hai môn riêng + bốn môn STEM lấy từ bảng chung, mã lạ giữ nguyên', () => {
     expect(nhanMon('english')).toBe('Tiếng Anh')
     expect(nhanMon('programming')).toBe('Lập trình')
-    expect(nhanMon('physics')).toBe('Vật lí')
+    expect(nhanMon('physics')).toBe('physics')
     expect(nhanMon('mon-la')).toBe('mon-la')
   })
 })

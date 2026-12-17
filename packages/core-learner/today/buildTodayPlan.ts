@@ -21,14 +21,7 @@ export const MAX_SECONDARY = 2
  * Thứ tự phá hoà khi KHÔNG có mốc thời gian nào để so (§7 Q1 bậc 3). Tiếng Anh đứng cuối: nó là
  * môn chín nhất, để đầu là biến "không biết chọn gì" thành "mặc định tiếng Anh".
  */
-export const TIE_BREAK_ORDER: readonly string[] = [
-  'programming',
-  'mathematics',
-  'physics',
-  'chemistry',
-  'biology',
-  'english',
-]
+export const TIE_BREAK_ORDER: readonly string[] = ['programming', 'english']
 
 export interface SubjectSignal {
   subjectId: string

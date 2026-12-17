@@ -1,7 +1,7 @@
 // guestProgressKeys.ts — DANH SÁCH khoá localStorage thuộc về một uid + phép kiểm "khách đã học
 // gì chưa". Tách khỏi `guestProgress.ts` (2026-10-10, changelog đợt này) vì `AuthProvider` gọi
 // `hasGuestProgress()` ở MỖI lần nạp phiên lúc mở trang: import cả `guestProgress.ts` là kéo
-// `learningSession`/`stemEvidence`/`learnerIntentStore` và cả zod (~24 kB brotli) vào bundle
+// `learningSession`/`learnerIntentStore` và cả zod (~24 kB brotli) vào bundle
 // khởi động. File này chỉ được import thứ NHẸ; phần hợp nhất nặng nạp động khi thật sự cần.
 // Ý nghĩa từng khoá: xem chú thích đầu `guestProgress.ts`.
 import { getGuestId, isGuestId } from '@core/guestId'
@@ -48,9 +48,10 @@ export const ALL_PREFIXES: readonly string[] = [
   'et_chat_',
   'et_writing_',
   'et_speaking_',
-  // Bằng chứng hoàn thành bài STEM của khách (slice S11-2): nhật ký, trạng thái suy ra và hàng
-  // đợi chờ gửi lại. Đăng ký đủ CẢ BA ở đây vì `clearGuestKeys` chỉ xoá những tiền tố có trong
-  // danh sách này — bỏ sót một cái là khách SAU kế thừa kết quả của khách TRƯỚC trên cùng máy.
+  // Bằng chứng hoàn thành bài STEM của khách (slice S11-2, nay đã gỡ — không còn ghi mới): nhật
+  // ký, trạng thái suy ra và hàng đợi chờ gửi lại. VẪN đăng ký đủ CẢ BA ở đây vì `clearGuestKeys`
+  // chỉ xoá những tiền tố có trong danh sách này — bỏ sót một cái là khách SAU kế thừa dữ liệu
+  // cũ của khách TRƯỚC trên cùng máy.
   EVIDENCE_LOG_PREFIX,
   EVIDENCE_STATE_PREFIX,
   EVIDENCE_PENDING_PREFIX,

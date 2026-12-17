@@ -7,7 +7,7 @@
 //     localStorage, không fetch, không ghi gì cả. Nhờ vậy nó test được đến từng ca biên, và
 //     không có đường nào để một trang lỡ tay ghi đè lịch ôn khi chỉ định hiển thị hàng đợi.
 //  2. CHỈ ĐỌC kho SRS. Ghi kết quả ôn vẫn đi đúng các hàm cũ của từng môn (`reviewWord`,
-//     `reviewProgCard`, `reviewStemCard`, `markReviewed`) — S12 không mở đường ghi mới.
+//     `reviewProgCard`, `markReviewed`) — S12 không mở đường ghi mới.
 //  3. MỘT luật sắp xếp duy nhất, mở thẳng từ `getDueBy` (quá hạn lâu nhất trước, rồi khó nhất).
 //     Không có hạn ngạch theo môn: chưa có bằng chứng nào cho thấy người học cần điều đó.
 import {
@@ -19,25 +19,7 @@ import {
 import { SRS_SESSION_CAP, type SRSCard } from './srs'
 import { REVIEW_SPACING_MS, type Mistake } from './mistakes'
 import type { ProgSrsCardRef } from './programmingSrs'
-import type { StemSrsCardRef } from './stemSrs'
-import { STEM_SUBJECTS } from './stemLessonRoutes'
-import { duongDanOnTapStem } from './reviewRoutes'
 import { duongDanLoTrinh, duongDanSoTayLoiSai } from './englishRoutes'
-
-/**
- * Một mục lỗi đọc từ bằng chứng hoàn thành (S11) — khai theo HÌNH DẠNG ở đây để S12-1 không
- * phải chờ S12-2: `MistakeEntry` của `evidenceMistakes.ts` thoả đúng hình dạng này.
- */
-export interface EvidenceMistakeDue {
-  entryId: string
-  subjectId: string
-  contentId: string
-  questionIndex: number
-  /** epoch ms — thời điểm mục này đến hạn ôn. */
-  dueAt: number
-  href: string
-  title: string
-}
 
 export interface ReviewSources {
   uid: string
@@ -51,12 +33,8 @@ export interface ReviewSources {
   englishDueGrammarIds: readonly string[]
   /** `getDueProgCards(uid)`. */
   programmingDueCards: readonly ProgSrsCardRef[]
-  /** `getDueStemCards(uid)`. */
-  stemDueCards: readonly StemSrsCardRef[]
   /** `getDueMistakes(uid)` — sổ lỗi môn Anh. */
   englishMistakesDue: readonly Mistake[]
-  /** Câu sai lấy từ evidence S11 (STEM) — S12-2 mới có nguồn, S12-1 luôn rỗng. */
-  evidenceMistakesDue?: readonly EvidenceMistakeDue[]
   /** `load(uid)` — chỉ để lấy `due`/`difficulty` của thẻ. CHỈ ĐỌC. */
   srsCards: Readonly<Record<string, SRSCard>>
   sourcesState: ReviewQueue['sourcesState']
@@ -159,23 +137,6 @@ export function buildReviewQueue(
     })
   }
 
-  // ── Bốn môn STEM ──
-  for (const c of sources.stemDueCards) {
-    const { dueAt, difficulty } = theSrs(sources.srsCards, c.key, now)
-    tho.push({
-      itemId: reviewItemId('card', c.subjectId, c.lessonId, c.index),
-      subjectId: c.subjectId,
-      contentId: c.lessonId,
-      kind: 'card',
-      dueAt,
-      difficulty,
-      evidenceSource: 'stem.srs',
-      href: duongDanOnTapStem(c.subjectId, cap),
-      title: c.lessonTitle,
-      srsKey: c.key,
-    })
-  }
-
   // ── Sổ lỗi môn Anh ──
   for (const m of sources.englishMistakesDue) {
     tho.push({
@@ -189,21 +150,6 @@ export function buildReviewQueue(
       href: duongDanSoTayLoiSai(),
       title: m.wrong || m.corrected || 'Lỗi đã mắc',
       mistakeId: m.id,
-    })
-  }
-
-  // ── Câu sai từ bằng chứng hoàn thành (STEM) — có nguồn từ S12-2 ──
-  for (const e of sources.evidenceMistakesDue ?? []) {
-    tho.push({
-      itemId: reviewItemId('mistake', e.subjectId, e.contentId, e.questionIndex),
-      subjectId: e.subjectId,
-      contentId: e.contentId,
-      kind: 'mistake',
-      dueAt: e.dueAt,
-      evidenceSource: 'learning.evidence',
-      href: e.href,
-      title: e.title,
-      mistakeId: e.entryId,
     })
   }
 
@@ -254,9 +200,9 @@ function khuTrung(items: readonly ReviewItem[]): ReviewItem[] {
   return [...giu.values()]
 }
 
-/** Nhãn môn để hiện trong hub — bốn môn STEM lấy từ bảng chung, hai môn kia khai ở đây. */
+/** Nhãn môn để hiện trong hub; mã lạ giữ nguyên để không tạo tên sai. */
 export function nhanMon(subjectId: string): string {
   if (subjectId === 'english') return 'Tiếng Anh'
   if (subjectId === 'programming') return 'Lập trình'
-  return STEM_SUBJECTS[subjectId as keyof typeof STEM_SUBJECTS]?.label ?? subjectId
+  return subjectId
 }

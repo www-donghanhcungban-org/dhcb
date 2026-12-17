@@ -118,7 +118,16 @@ function expectPrivateParserResponse(result: HttpResult, status: number) {
 }
 
 describe('lỗi parser request không làm lộ dữ liệu riêng tư', () => {
-  it.each(['/api/auth', '/api/stt', '/api/pronounce-assess', '/api/vision-solve'])(
+  it.each(['/api/vision-solve', '/api/stem-scratchpad', '/api/admin-stem-review'])(
+    '%s không còn được đăng ký',
+    async (path) => {
+      await withApiServer(async (send) => {
+        expect((await send(path, '{}')).status).toBe(404)
+      })
+    },
+  )
+
+  it.each(['/api/auth', '/api/stt', '/api/pronounce-assess'])(
     '%s: JSON hỏng giữ 400, không vào log/Sentry hoặc response',
     async (path) => {
       await withApiServer(async (send) => {
@@ -253,7 +262,7 @@ describe('JSON lồng sâu ở route giới hạn lớn (AUD-SEC-011)', () => {
   const deep = '['.repeat(100_000) + ']'.repeat(100_000)
   const rejected = { error: 'Nội dung yêu cầu không hợp lệ' }
 
-  it.each(['/api/stt', '/api/pronounce-assess', '/api/vision-solve'])(
+  it.each(['/api/stt', '/api/pronounce-assess'])(
     '%s: thân lồng sâu bị chặn 400 gọn trước khi parse, không log/Sentry',
     async (path) => {
       await withApiServer(async (send) => {
@@ -316,7 +325,7 @@ describe('JSON lồng sâu ở route giới hạn lớn (AUD-SEC-011)', () => {
 // Reviewer độc lập (changelog 0717) tái hiện hai đường né bản sửa đầu: (1) đổi charset để bộ quét byte
 // thô hiểu sai, (2) JSON "rộng" (nhiều phần tử, không sâu) vẫn đốt JSON.parse + stringify.
 describe('né bộ quét hình dạng JSON (AUD-SEC-011, vòng 2)', () => {
-  const paths = ['/api/stt', '/api/pronounce-assess', '/api/vision-solve']
+  const paths = ['/api/stt', '/api/pronounce-assess']
   const rejected = { error: 'Nội dung yêu cầu không hợp lệ' }
 
   // Chạy một request và trả về: có lần JSON.parse nào nhận chuỗi dài ≥ minLength không.
@@ -408,7 +417,7 @@ describe('né bộ quét hình dạng JSON (AUD-SEC-011, vòng 2)', () => {
 // decode + parse + stringify (đo 70-205 ms/request) TRƯỚC khi kiểm Origin/xác thực. Không client
 // nào của app gửi Content-Encoding (grep apps/dhcb/src + packages = 0) nên từ chối luôn bằng 415.
 describe('thân nén ở route giới hạn lớn (AUD-SEC-011, vòng 3)', () => {
-  const paths = ['/api/stt', '/api/pronounce-assess', '/api/vision-solve']
+  const paths = ['/api/stt', '/api/pronounce-assess']
   const unsupported = { error: 'Định dạng nội dung yêu cầu không được hỗ trợ' }
 
   it.each(paths)('%s: Content-Encoding gzip bị từ chối 415, không giải nén/parse', async (path) => {

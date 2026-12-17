@@ -88,7 +88,6 @@ const ALLOWED_COLOR_SHADOW_COUNT: Record<string, number> = {
   'pages/companion/Companion.tsx': 1, // studio đang mở
   'pages/learning/AppliedKnowledge.tsx': 4, // 4 tab đang chọn (tách 2026-09-06)
   'pages/learning/appliedKnowledge/tabs/SimulatorsLab.tsx': 10, // 10 simulator đang chọn
-  'pages/learning/SubjectDetail.tsx': 2, // lớp/độ khó đang chọn
   // 'pages/learning/Subjects.tsx' — 3 chip lọc đang chọn ĐÃ GỠ bóng màu (2026-10-01, đồng nhất đợt 2:
   // chip chọn dùng chung một màu accent + bóng trung tính, như nút chuẩn).
   'pages/subjects/english/lessons/LessonView.tsx': 1, // dòng hội thoại đang đọc (tách từ Lessons.tsx 2026-09-06)
@@ -470,9 +469,7 @@ const ALLOWED_UPPERCASE_TRACKING: Record<string, number> = {
   'components/DebateArena/DebateArenaCard.tsx': 1, // huy hiệu nhỏ
   'components/MetacognitiveReflection/MetacognitiveJournalCard.tsx': 1, // huy hiệu nhỏ
   'components/PvPArena/PvPArenaCard.tsx': 1, // huy hiệu nhỏ
-  'components/StemScratchpad/StemScratchpadCard.tsx': 1, // huy hiệu nhỏ
   'components/location/TripSetup.tsx': 1, // ô nhập mã chuyến đi (mã luôn viết hoa)
-  'pages/learning/SubjectDetail.tsx': 1, // huy hiệu phân loại môn
   'pages/learning/Subjects.tsx': 1, // huy hiệu nhỏ
 }
 

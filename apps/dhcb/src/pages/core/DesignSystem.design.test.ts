@@ -135,7 +135,6 @@ describe('Nút CTA đặc không còn tự ghép màu lệch accent (M17 đợt 
     'components/DebateArena/LiveDebateModal.tsx',
     'components/DebateArena/DebateArenaCard.tsx',
     'components/MetacognitiveReflection/MetacognitiveJournalCard.tsx',
-    'components/StemScratchpad/StemScratchpadCard.tsx',
     'components/MemoryPalace/MemoryPalaceCard.tsx',
     'components/location/TripActions.tsx',
     'components/chat/MessageInput.tsx',

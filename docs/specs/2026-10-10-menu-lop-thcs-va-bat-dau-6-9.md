@@ -1,6 +1,6 @@
 # Đặc tả: Toán THCS 6–9 trên thanh điều hướng và ở màn "Bắt đầu"
 
-> Ngày: 2026-10-10 · **Trạng thái:** Approved for implementation (chủ dự án chốt trong phiên
+> Ngày: 2026-10-10 · **Trạng thái:** Superseded 2026-12-17 (mã đã gỡ cùng bốn môn STEM; trước đó: Approved for implementation) (chủ dự án chốt trong phiên
 > 2026-10-10, trả lời bốn câu hỏi: "Trỏ tới danh sách bài" + "Thêm 6–9 khi có Toán")
 
 **Nền:** `docs/specs/2026-10-10-toan-thcs-6-9.md` đã soạn đủ bài Toán lớp 6–9 (changelog

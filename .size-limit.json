@@ -11,7 +11,8 @@
       "dist/js/guestId-*.js",
       "dist/js/authHeader-*.js",
       "dist/js/storage-*.js",
-      "dist/js/localJson-*.js"
+      "dist/js/localJson-*.js",
+      "dist/js/useLang-*.js"
     ],
     "limit": "160 kB"
   },

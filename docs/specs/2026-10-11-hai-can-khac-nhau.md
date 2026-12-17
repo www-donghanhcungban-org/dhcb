@@ -1,6 +1,6 @@
 # Đặc tả — Bảng nháp STEM: bộ kiểm bước Toán đọc HAI căn khác nhau (vẫn chính xác)
 
-- **Ngày:** 2026-10-11 · **Trạng thái:** Approved for implementation (chủ dự án chọn "Hai căn khác
+- **Ngày:** 2026-10-11 · **Trạng thái:** Superseded 2026-12-17 (mã đã gỡ cùng bốn môn STEM; trước đó: Approved for implementation) (chủ dự án chọn "Hai căn khác
   nhau" ngày 2026-10-11, sau khi gộp `0613`).
 - **Nguồn việc:** nợ "Bảng nháp STEM" trong `PROGRESS.md`, mục (2); phần "KHÔNG LÀM" của
   `docs/specs/2026-10-11-can-bac-hai.md` (hai căn khác nhau trong một quan hệ).

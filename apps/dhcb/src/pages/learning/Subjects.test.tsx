@@ -314,4 +314,22 @@ describe('trang Môn học — nút "Vào môn …"', () => {
     expect(goToSubjectHomeMock).toHaveBeenCalledTimes(1)
     expect(goToSubjectHomeMock.mock.calls[0]![1]).toBe('english')
   })
+
+  it('hub không mời học bốn môn đã gỡ và gắn đúng nhãn bậc cho Lập trình', async () => {
+    listSubjectsMock.mockResolvedValue([
+      manifest({ id: 'english', label: 'Tiếng Anh' }),
+      manifest({
+        id: 'programming',
+        label: 'Lập trình',
+        category: 'stem',
+        taxonomyKind: 'topic_hierarchy',
+      }),
+    ])
+    await hienVaChay()
+    const text = container.textContent ?? ''
+    // Lối tắt "Giải bài tập Toán 12" từng sống sót ở khối mở đầu dù registry đã gỡ môn Toán.
+    expect(text).not.toMatch(/Toán 12|Vật lí|Hóa học|Sinh học/)
+    expect(text).toContain('Theo bậc P1–P6')
+    expect(text).not.toContain('Theo khối lớp')
+  })
 })

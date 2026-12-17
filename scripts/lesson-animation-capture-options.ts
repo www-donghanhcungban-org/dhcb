@@ -1,5 +1,5 @@
 /** Tham số của công cụ chụp; từ chối lỗi gõ để không báo đạt khi chưa kiểm đúng bài. */
-export const CAPTURE_SUBJECTS = ['math', 'physics', 'chemistry', 'biology', 'programming'] as const
+export const CAPTURE_SUBJECTS = ['programming'] as const
 export const CAPTURE_THEMES = ['blue-sky', 'dark-blue', 'kid'] as const
 export type CaptureTheme = (typeof CAPTURE_THEMES)[number]
 
@@ -20,7 +20,7 @@ export function parseCaptureOptions(args: readonly string[]) {
     if (parts.some((s) => !s)) throw new Error(`Danh sách --${name} có phần tử rỗng.`)
     return [...new Set(parts)]
   }
-  const subject = values.get('subject') ?? 'math'
+  const subject = values.get('subject') ?? 'programming'
   if (!CAPTURE_SUBJECTS.some((s) => s === subject))
     throw new Error(`Chưa hỗ trợ môn "${subject}" — dùng: ${CAPTURE_SUBJECTS.join(', ')}.`)
   const viewports = list('viewports', '760').map((value) => {

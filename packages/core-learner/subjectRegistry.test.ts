@@ -25,19 +25,11 @@ describe('subjectRegistry', () => {
     expect(english.taxonomyKind).toBe('cefr')
   })
 
-  it('retrieves STEM manifests (Mathematics, Physics, Chemistry, Biology)', () => {
-    const math = getSubjectManifest('mathematics')
-    expect(math.category).toBe('stem')
-    expect(math.evaluationModes).toContain('exact_formula')
-
-    const physics = getSubjectManifest('physics')
-    expect(physics.category).toBe('stem')
-
-    const chemistry = getSubjectManifest('chemistry')
-    expect(chemistry.category).toBe('stem')
-
-    const biology = getSubjectManifest('biology')
-    expect(biology.category).toBe('stem')
+  it('chỉ còn Tiếng Anh và Lập trình trong danh mục', () => {
+    expect(listSupportedSubjects().map((s) => s.id)).toEqual(['english', 'programming'])
+    for (const id of ['mathematics', 'physics', 'chemistry', 'biology']) {
+      expect(() => getSubjectManifest(id)).toThrow(NotFoundError)
+    }
   })
 
   it('throws NotFoundError for unsupported subjects', () => {
@@ -46,14 +38,7 @@ describe('subjectRegistry', () => {
 
   it('lists subjects by category', () => {
     const stemSubjects = listSupportedSubjects('stem')
-    expect(stemSubjects.length).toBe(5)
-    expect(stemSubjects.map((s) => s.id)).toEqual([
-      'mathematics',
-      'physics',
-      'chemistry',
-      'biology',
-      'programming',
-    ])
+    expect(stemSubjects.map((s) => s.id)).toEqual(['programming'])
 
     const languageSubjects = listSupportedSubjects('language')
     expect(languageSubjects.length).toBe(1)
@@ -63,7 +48,7 @@ describe('subjectRegistry', () => {
   it('validates subject level correctly', () => {
     expect(isValidSubjectLevel('english', 'B2')).toBe(true)
     expect(isValidSubjectLevel('english', 'grade_10')).toBe(false)
-    expect(isValidSubjectLevel('mathematics', 'grade_12')).toBe(true)
+    expect(isValidSubjectLevel('mathematics', 'grade_12')).toBe(false)
     expect(isValidSubjectLevel('mathematics', 'B2')).toBe(false)
   })
 
@@ -81,10 +66,10 @@ describe('subjectRegistry', () => {
 describe('subjectRegistry — nhánh biên', () => {
   it('liệt kê toàn bộ môn khi không truyền category', () => {
     const all = listSupportedSubjects()
-    expect(all.length).toBe(6)
+    expect(all.length).toBe(2)
     // Trả về BẢN SAO: sửa mảng nhận được không đụng tới registry gốc.
     all.pop()
-    expect(listSupportedSubjects().length).toBe(6)
+    expect(listSupportedSubjects().length).toBe(2)
   })
 
   it('category không có môn nào → mảng rỗng', () => {
@@ -93,7 +78,7 @@ describe('subjectRegistry — nhánh biên', () => {
 
   it('tra manifest không phân biệt hoa thường', () => {
     expect(getSubjectManifest('ENGLISH').id).toBe('english')
-    expect(getSubjectManifest('Mathematics').id).toBe('mathematics')
+    expect(getSubjectManifest('PROGRAMMING').id).toBe('programming')
   })
 
   it('isValidSubjectLevel trả false (không ném lỗi) khi môn học không tồn tại', () => {

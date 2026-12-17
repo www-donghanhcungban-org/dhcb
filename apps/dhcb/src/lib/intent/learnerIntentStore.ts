@@ -11,7 +11,11 @@
 // Mọi truy cập storage bọc try/catch: chế độ riêng tư của trình duyệt ném ngay ở `getItem`.
 
 import { getAuthHeader } from '@core/authHeader'
-import { LearnerIntentSchema, type LearnerIntent } from '@dhcb/core-contracts/learnerIntent'
+import {
+  LearnerIntentSchema,
+  readStoredLearnerIntent,
+  type LearnerIntent,
+} from '@dhcb/core-contracts/learnerIntent'
 import { INTENT_KEY_PREFIX } from '../storageKeyPrefixes'
 
 /** Tiền tố khoá — PHẢI trùng với dòng đã đăng ký trong `ALL_PREFIXES` của `guestProgress.ts`. */
@@ -24,8 +28,8 @@ export function readLocalIntent(uid: string): LearnerIntent | null {
   try {
     const raw = localStorage.getItem(intentKey(uid))
     if (!raw) return null
-    const parsed = LearnerIntentSchema.safeParse(JSON.parse(raw))
-    return parsed.success ? parsed.data : null
+    // Bộ đệm có thể do bản cũ ghi (môn đã gỡ, `grade`) — giữ phần còn hợp lệ.
+    return readStoredLearnerIntent(JSON.parse(raw))
   } catch {
     return null
   }
@@ -61,8 +65,7 @@ export async function fetchServerIntent(): Promise<LearnerIntent | null> {
     const data: unknown = await res.json()
     const box = data as { intent?: unknown }
     if (box.intent == null) return null
-    const parsed = LearnerIntentSchema.safeParse(box.intent)
-    return parsed.success ? parsed.data : null
+    return readStoredLearnerIntent(box.intent)
   } catch {
     return null
   }

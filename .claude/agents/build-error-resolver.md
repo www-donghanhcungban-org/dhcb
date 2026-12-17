@@ -25,7 +25,7 @@ dòng nhất có thể, không đổi hành vi nào ngoài chỗ gây lỗi. Chu
 2. **Tái hiện bằng ĐÚNG lệnh CI chạy** (đọc `.github/workflows/ci.yml`, không đoán):
    `static` = `npm run typecheck` + `npm run lint` + `npm run format:check` · `unit` =
    `npm run test:coverage` (có ngưỡng chặn — KHÔNG phải `npm test`) · `build` = `npm run build` +
-   `npm run size` + `npm run size:chunks` + boot `node dist-server/server.js`. Lỗi CI thì đọc log
+   `npm run size` + boot `node dist-server/server.js`. Lỗi CI thì đọc log
    job trước, rồi tái hiện ở máy. Dán lệnh + output (exit code) vào báo cáo.
 3. **Loại trừ môi trường lệch trước khi sửa code:**
    - Báo lỗi ở NHIỀU file mình không đụng, hoặc máy xanh mà CI đỏ → `npm ci` rồi chạy lại.

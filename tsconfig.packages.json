@@ -32,9 +32,6 @@
       "path": "./packages/core-examplan"
     },
     {
-      "path": "./packages/core-grading"
-    },
-    {
       "path": "./packages/core-http"
     },
     {
@@ -50,19 +47,7 @@
       "path": "./packages/core-personal"
     },
     {
-      "path": "./packages/subject-biology"
-    },
-    {
-      "path": "./packages/subject-chemistry"
-    },
-    {
       "path": "./packages/subject-english"
-    },
-    {
-      "path": "./packages/subject-math"
-    },
-    {
-      "path": "./packages/subject-physics"
     },
     {
       "path": "./packages/subject-programming"

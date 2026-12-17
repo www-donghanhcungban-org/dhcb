@@ -87,8 +87,6 @@ const NHAN_NGUON: Readonly<Record<string, string>> = {
   'english.cefrDialogue': 'theo hội thoại đã xem',
   'english.cefrDialogueLearned': 'theo hội thoại đã đạt kiểm tra hiểu',
   'programming.progress': 'theo bài đã đạt test',
-  'stem.evidence': 'theo bài đã đạt test',
-  'stem.evidence.local': 'theo bài đã đạt test (trên thiết bị này)',
 }
 
 /** Một câu nhãn nguồn cho cả thẻ; nhiều nguồn thì nối bằng " · ". */

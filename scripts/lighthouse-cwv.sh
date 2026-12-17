@@ -19,7 +19,7 @@ RUNS="${RUNS:-3}"
 # Ba trang theo §③.1: Hôm nay · một màn học · tiến độ.
 PATHS=(
   "/"
-  "/goc-hoc-tap/physics/bai-hoc/ly10-c2-b10--su-roi-tu-do"
+  "/goc-hoc-tap/programming/bai-hoc/p1-u4-l1"
   "/tien-do"
 )
 

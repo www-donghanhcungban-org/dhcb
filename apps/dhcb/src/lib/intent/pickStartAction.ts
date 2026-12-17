@@ -24,10 +24,6 @@ import type {
 export const SUBJECT_OVERVIEW_PATH: Readonly<Record<IntentSubjectId, string>> = {
   english: '/goc-hoc-tap/english',
   programming: '/goc-hoc-tap/programming',
-  mathematics: '/goc-hoc-tap/mathematics',
-  physics: '/goc-hoc-tap/physics',
-  chemistry: '/goc-hoc-tap/chemistry',
-  biology: '/goc-hoc-tap/biology',
 }
 
 /** Danh mục môn — đích khi người dùng bỏ hết 5 câu (KHÔNG mặc định môn Tiếng Anh). */

@@ -31,17 +31,7 @@ import {
   type Mistake,
   type MistakeSource,
 } from '../../lib/mistakes'
-import { duongDanOnLaiLoiAnh, duongDanCauSaiStem } from '../../lib/mistakeRoutes'
-import { stateTuThuLai } from '../../lib/stemRetry'
-import {
-  mistakesFromEvidence,
-  getDueEvidenceMistakes,
-  type MistakeEntry,
-} from '../../lib/evidenceMistakes'
-import { fetchEvidenceAttempts } from '../../lib/stemEvidence'
-import { nhanLyDo } from '../../lib/gradeReasonLabel'
-import { STEM_SUBJECTS } from '../../lib/stemLessonRoutes'
-import type { StemSubjectId } from '@dhcb/core-contracts/stemLesson'
+import { duongDanOnLaiLoiAnh } from '../../lib/mistakeRoutes'
 
 // ── Bộ lọc môn (S12-2, AC-11) ────────────────────────────────────────────────
 //
@@ -49,11 +39,10 @@ import type { StemSubjectId } from '@dhcb/core-contracts/stemLesson'
 // gộp chung được thành một danh sách: lỗi môn Anh là thẻ ghi tay do AI sửa trong hội thoại, còn
 // lỗi STEM là câu sai trong một lượt làm bài có thể quay về đúng câu. Gộp chung thì nút "Ôn lại"
 // chỉ dẫn đúng được một nửa — nên lọc theo môn trước, rồi mới hiện danh sách của môn đó.
-type MonLoi = 'english' | StemSubjectId | 'programming'
+type MonLoi = 'english' | 'programming'
 
 const MON_LOI: readonly { id: MonLoi; nhan: string }[] = [
   { id: 'english', nhan: 'Tiếng Anh' },
-  ...Object.values(STEM_SUBJECTS).map((m) => ({ id: m.id as MonLoi, nhan: m.label })),
   { id: 'programming', nhan: 'Lập trình' },
 ]
 
@@ -83,7 +72,7 @@ function EvidenceBadge({ mistake }: { mistake: Mistake }) {
     )
   }
   return (
-    <span className="inline-flex items-center gap-1 text-[0.6875rem] text-zinc-400 bg-zinc-800/70 border border-zinc-700/50 rounded-full px-2 py-0.5">
+    <span className="inline-flex items-center gap-1 text-[0.6875rem] text-content-secondary bg-zinc-800/70 border border-zinc-700/50 rounded-full px-2 py-0.5">
       <PenLine className="w-3 h-3" aria-hidden="true" />
       ghi tay
     </span>
@@ -93,7 +82,7 @@ function EvidenceBadge({ mistake }: { mistake: Mistake }) {
 function SourceBadge({ source, vi }: { source: MistakeSource; vi: boolean }) {
   const m = SOURCE_META[source]
   return (
-    <span className="inline-flex items-center gap-1 text-[0.6875rem] text-zinc-400 bg-zinc-800/70 border border-zinc-700/50 rounded-full px-2 py-0.5">
+    <span className="inline-flex items-center gap-1 text-[0.6875rem] text-content-secondary bg-zinc-800/70 border border-zinc-700/50 rounded-full px-2 py-0.5">
       <span aria-hidden>{m.emoji}</span>
       {vi ? m.vi : m.en}
     </span>
@@ -151,7 +140,7 @@ function ReviewCard({
         <KaraokeText
           text={mistake.wrong}
           lang={targetLang}
-          textClass="text-sm leading-relaxed text-red-300 theme-light:text-red-700"
+          textClass="text-sm leading-relaxed text-red-300 theme-light:text-red-800"
         />
       </div>
 
@@ -255,11 +244,11 @@ function ListRow({
           <Trash2 className="w-3.5 h-3.5" />
         </button>
       </div>
-      <p className="text-xs text-red-300 theme-light:text-red-700 line-through break-words">
+      <p className="text-xs text-red-300 theme-light:text-red-800 line-through break-words">
         {mistake.wrong}
       </p>
       {mistake.corrected && (
-        <p className="text-xs text-accent-300 theme-light:text-accent-800 break-words mt-0.5">
+        <p className="text-xs text-accent-300 theme-light:text-accent-900 break-words mt-0.5">
           → {mistake.corrected}
         </p>
       )}
@@ -283,53 +272,6 @@ function ListRow({
   )
 }
 
-// ── Sổ lỗi STEM: đọc từ BẰNG CHỨNG, không có bảng lỗi riêng ───────────────────
-//
-// Mỗi mục là một CÂU còn sai trong một bài đã làm, nên "Ôn lại lỗi này" đi thẳng tới đúng bài
-// và neo tới đúng câu — khác hẳn lỗi môn Anh (chỉ về được tới màn nguồn).
-function StemMistakeRow({ entry }: { entry: MistakeEntry }) {
-  // Tiêu đề lấy ĐỒNG BỘ từ chỉ mục nhẹ (không nạp nội dung bài): đủ để người học nhận ra bài,
-  // và để URL mang tiêu đề theo quy ước `<mã>--<slug>`.
-  const tieuDe = STEM_SUBJECTS[entry.subjectId].loader.getSummary(entry.contentId)?.title ?? ''
-  // Mã lạ (server mới hơn) → ẩn dòng lý do thay vì in mã máy ra cho người học đọc.
-  const lyDo = nhanLyDo(entry.reason)
-  return (
-    <li className="rounded-xl border border-zinc-800/80 bg-zinc-900/80 px-3 py-2.5">
-      <div className="flex flex-wrap items-center gap-1.5 mb-1.5">
-        <span className="inline-flex items-center gap-1 text-[0.6875rem] text-emerald-300 theme-light:text-emerald-900 bg-emerald-500/10 border border-emerald-500/25 rounded-full px-2 py-0.5">
-          <ShieldCheck className="w-3 h-3" aria-hidden="true" />
-          {entry.evidenceKind === 'local_graded'
-            ? `chấm trên thiết bị · ${ngayNgan(entry.lastWrongAt)}`
-            : `có bằng chứng · ${ngayNgan(entry.lastWrongAt)}`}
-        </span>
-        {entry.count > 1 && (
-          <span className="text-[0.6875rem] text-amber-400 theme-light:text-amber-800 bg-amber-500/10 border border-amber-500/20 rounded-full px-2 py-0.5">
-            Sai {entry.count} lần
-          </span>
-        )}
-      </div>
-      <p className="text-sm text-content break-words">
-        {tieuDe || entry.contentId} · câu {entry.questionIndex + 1}
-      </p>
-      {lyDo && (
-        <p className="text-[0.6875rem] text-content-secondary break-words mt-0.5">
-          Kết quả chấm: {lyDo}
-        </p>
-      )}
-      {/* [S11b] state = "mở để TỰ THỬ LẠI": trang bài ẩn đáp án cũ + lời giải của câu này cho tới
-          khi người học trả lời lại (lib/stemRetry.ts). URL `#cau-N` giữ nguyên hợp đồng. */}
-      <Link
-        to={duongDanCauSaiStem(entry.subjectId, entry.contentId, entry.questionIndex, tieuDe)}
-        state={stateTuThuLai(entry.questionIndex)}
-        className="tap-44 mt-2 inline-flex items-center gap-1.5 text-xs font-semibold text-accent-300 theme-light:text-accent-800 hover:underline"
-      >
-        <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
-        Ôn lại lỗi này
-      </Link>
-    </li>
-  )
-}
-
 export default function MistakeBank() {
   const user = useAuth().user! // RequireAuth đảm bảo có user
   const nav = useNavigate()
@@ -338,15 +280,6 @@ export default function MistakeBank() {
 
   const [tab, setTab] = useState<'review' | 'all'>('review')
   const [mon, setMon] = useState<MonLoi>('english')
-  // Nhật ký bằng chứng nạp LƯỜI theo môn: mở trang sổ lỗi mà tải sẵn cả bốn môn STEM là bốn
-  // request cho thứ phần lớn người dùng không mở tới.
-  // Khoá bộ đệm mang CẢ số lần thử lại: bấm "Thử lại" sinh khoá mới, nên ô chưa có kết quả
-  // hiện "đang tải" mà không cần đặt state ngay trong thân effect (lint chặn — đó là một lượt
-  // render dây chuyền).
-  const [stemTheoMon, setStemTheoMon] = useState<
-    Record<string, { status: 'ready' | 'error'; entries: MistakeEntry[] }>
-  >({})
-  const [lanThu, setLanThu] = useState(0)
   // Tab "Tất cả" có thể rất dài — phân trang kiểu "Xem thêm", desktop nạp nhiều hơn mobile.
   const step = useIsDesktopViewport() ? 20 : 8
   const [visible, setVisible] = useState(step)
@@ -385,28 +318,6 @@ export default function MistakeBank() {
   useEffect(() => {
     if (deckFinished) void syncMistakes(user.id)
   }, [deckFinished, user.id])
-
-  // Nạp nhật ký bằng chứng của ĐÚNG môn đang xem. Lỗi mạng KHÔNG được hiện thành "không có
-  // lỗi nào" — trạng thái 'error' có lối "Thử lại" riêng (đặc tả §③.4).
-  const monStem = mon === 'english' || mon === 'programming' ? null : mon
-  useEffect(() => {
-    if (!monStem) return
-    const khoa = `${monStem}:${lanThu}`
-    let cancelled = false
-    void fetchEvidenceAttempts(user.id, monStem).then(({ status, attempts }) => {
-      if (cancelled) return
-      const entries = getDueEvidenceMistakes(mistakesFromEvidence(attempts), Date.now())
-      setStemTheoMon((prev) => ({
-        ...prev,
-        [khoa]: { status: status === 'error' ? 'error' : 'ready', entries },
-      }))
-    })
-    return () => {
-      cancelled = true
-    }
-  }, [monStem, user.id, lanThu])
-
-  const stemHienTai = monStem ? stemTheoMon[`${monStem}:${lanThu}`] : undefined
 
   const advance = useCallback(() => setPos((p) => p + 1), [])
 
@@ -616,48 +527,6 @@ export default function MistakeBank() {
               Ôn thẻ môn Lập trình
               <ArrowRight className="w-4 h-4" aria-hidden="true" />
             </Link>
-          </div>
-        )}
-
-        {monStem && (
-          <div className="space-y-3">
-            {!stemHienTai && (
-              <p className="text-sm text-content-secondary" role="status">
-                Đang tải câu sai từ bài đã làm…
-              </p>
-            )}
-            {stemHienTai?.status === 'error' && (
-              <div className="glass rounded-2xl p-5 space-y-2" role="status">
-                <p className="text-sm font-bold text-content">Chưa tải được lỗi từ bài STEM</p>
-                <p className="text-sm text-content-secondary leading-relaxed">
-                  Không phải là bạn không còn lỗi nào — chỉ là chưa đọc được nhật ký bài làm.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => setLanThu((n) => n + 1)}
-                  className={buttonClass({ variant: 'outline' })}
-                >
-                  <RotateCcw className="w-4 h-4" aria-hidden="true" />
-                  Thử lại
-                </button>
-              </div>
-            )}
-            {stemHienTai?.status === 'ready' &&
-              (stemHienTai.entries.length === 0 ? (
-                <div className="glass rounded-2xl p-6 space-y-2" role="status">
-                  <p className="text-sm font-bold text-content">Không còn câu nào sai</p>
-                  <p className="text-sm text-content-secondary leading-relaxed">
-                    Câu nào đã trả lời đúng ở lượt sau thì tự rời khỏi sổ — sổ lỗi là “còn sai gì”,
-                    không phải nhật ký lỗi cũ.
-                  </p>
-                </div>
-              ) : (
-                <ul className="space-y-2">
-                  {stemHienTai.entries.map((e) => (
-                    <StemMistakeRow key={e.entryId} entry={e} />
-                  ))}
-                </ul>
-              ))}
           </div>
         )}
       </PageShell>

@@ -4,7 +4,7 @@
 | ----------------- | -------------------------------------------------------------------------------- |
 | Goal ID           | GOAL-2026-002                                                                    |
 | Owner             | seeker19110 (chuyên môn/nội dung); AI thực thi từng slice, tuân `AGENTS.md`      |
-| Trạng thái        | ACTIVE                                                                           |
+| Trạng thái        | COMPLETE — đóng 2026-12-17, bị thay thế bởi GOAL-2026-1217 (gỡ hẳn bốn môn)      |
 | Bắt đầu           | 2026-08-31                                                                       |
 | Target review     | chưa đặt — dự án nhiều tháng, review theo từng slice PR                          |
 | Quyền được cấp    | Research, branch, PR. Chưa có quyền merge/deploy/duyệt chuyên môn thay giáo viên |

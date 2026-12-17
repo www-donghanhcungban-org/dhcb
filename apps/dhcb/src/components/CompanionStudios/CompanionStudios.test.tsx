@@ -86,10 +86,10 @@ describe('CompanionStudios', () => {
     expect(html).toContain('data-testid="socratic-card"')
   })
 
-  it('renders StudioLabs with all debate and stem laboratory components', () => {
+  it('giữ luyện hội thoại và phát âm, bỏ bảng nháp của bốn môn', () => {
     const html = renderToStaticMarkup(React.createElement(StudioLabs))
     expect(html).toContain('data-testid="debate-card"')
-    expect(html).toContain('data-testid="scratchpad-card"')
+    expect(html).not.toContain('data-testid="scratchpad-card"')
     expect(html).toContain('data-testid="articulatory-card"')
     expect(html).toContain('data-testid="pronunciation-hints"')
     expect(html).toContain('data-testid="echo-card"')

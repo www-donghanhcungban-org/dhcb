@@ -88,7 +88,7 @@ for (const theme of THEMES) {
   test(`a11y hộp thoại: panel Mục lục @390 theme=${theme} — 0 vi phạm A/AA`, async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 })
     await mockLogin(page, 'vi', theme)
-    await page.goto('/goc-hoc-tap/physics/bai-hoc/ly10-c2-b10--su-roi-tu-do', {
+    await page.goto('/goc-hoc-tap/programming/bai-hoc/p1-u4-l1', {
       waitUntil: 'domcontentloaded',
     })
     await page.getByRole('button', { name: 'Mục lục môn học' }).click()

@@ -8,6 +8,7 @@ import type { Pool } from 'pg'
 import {
   LearnerIntentSchema,
   LEARNER_INTENT_SCHEMA_VERSION,
+  readStoredLearnerIntent,
   type LearnerIntent,
 } from '@dhcb/core-contracts/learnerIntent'
 
@@ -22,19 +23,20 @@ interface LearnerIntentRow {
   updated_at: Date
 }
 
-/** Dòng CSDL → hợp đồng. Dòng cũ/lệch hợp đồng ⇒ `null` (coi như chưa có, không ném lên API). */
+/**
+ * Dòng CSDL → hợp đồng. Dòng cũ/lệch hợp đồng ⇒ `null` (coi như chưa có, không ném lên API).
+ * Dòng có mã môn đã gỡ hoặc `grade` được đọc qua `readStoredLearnerIntent`: giữ môn còn mở.
+ */
 function rowToIntent(row: LearnerIntentRow): LearnerIntent | null {
-  const parsed = LearnerIntentSchema.safeParse({
+  return readStoredLearnerIntent({
     schemaVersion: LEARNER_INTENT_SCHEMA_VERSION,
     subjectIds: row.subject_ids,
     ...(row.purpose ? { purpose: row.purpose } : {}),
     ...(row.time_budget ? { timeBudget: row.time_budget } : {}),
     ...(row.level ? { level: row.level } : {}),
-    ...(row.grade ? { grade: row.grade } : {}),
     createdAt: new Date(row.created_at).getTime(),
     updatedAt: new Date(row.updated_at).getTime(),
   })
-  return parsed.success ? parsed.data : null
 }
 
 const SELECT_COLS = `subject_ids, purpose, time_budget, level, grade,
@@ -80,7 +82,7 @@ export async function saveLearnerIntent(
       intent.purpose ?? null,
       intent.timeBudget ?? null,
       intent.level ?? null,
-      intent.grade ?? null,
+      null, // cột `grade` còn ở CSDL nhưng không còn dùng (đã gỡ môn có lớp)
       intent.schemaVersion,
     ],
   )

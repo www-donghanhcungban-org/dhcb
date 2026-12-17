@@ -159,25 +159,26 @@ describe('summarizeLearning', () => {
 
   it('cộng số bài hoàn thành qua các ngày; dòng ngoài cửa sổ (kể cả "tương lai") bị bỏ', () => {
     const rows: ActivityDayRow[] = [
-      { subjectId: 'mathematics', day: ago(2), completions: 2 },
-      { subjectId: 'mathematics', day: ago(5), completions: 1 },
-      { subjectId: 'mathematics', day: ago(30), completions: 9 },
-      { subjectId: 'mathematics', day: '2026-10-10', completions: 9 },
+      { subjectId: 'programming', day: ago(2), completions: 2 },
+      { subjectId: 'programming', day: ago(5), completions: 1 },
+      { subjectId: 'programming', day: ago(30), completions: 9 },
+      { subjectId: 'programming', day: '2026-10-10', completions: 9 },
     ]
     const s = summarizeLearning(rows, TODAY, WINDOW_START)
     expect(s.subjects).toHaveLength(1)
-    expect(s.subjects[0]).toMatchObject({ label: 'Toán học', activeDays: 2, completions: 3 })
+    expect(s.subjects[0]).toMatchObject({ label: 'Lập trình', activeDays: 2, completions: 3 })
   })
 
   it('xếp môn học gần nhất lên đầu, hoà ngày thì môn nhiều ngày hơn', () => {
     const rows: ActivityDayRow[] = [
-      { subjectId: 'biology', day: ago(1), completions: 0 },
-      { subjectId: 'physics', day: ago(1), completions: 0 },
-      { subjectId: 'physics', day: ago(4), completions: 0 },
+      { subjectId: 'english', day: ago(1), completions: 0 },
+      { subjectId: 'programming', day: ago(1), completions: 0 },
+      { subjectId: 'programming', day: ago(4), completions: 0 },
       { subjectId: 'chemistry', day: TODAY, completions: 0 },
     ]
     const ids = summarizeLearning(rows, TODAY, WINDOW_START).subjects.map((x) => x.subjectId)
-    expect(ids).toEqual(['chemistry', 'physics', 'biology'])
+    expect(ids).toEqual(['programming', 'english'])
+    expect(summarizeLearning(rows, TODAY, WINDOW_START).activeDays).toBe(2)
   })
 })
 

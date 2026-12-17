@@ -45,11 +45,18 @@ describe('getLearnerIntent', () => {
   it('đọc đúng dòng của chính người đó và dựng lại hợp đồng', async () => {
     nextRows = [ROW]
     const intent = await getLearnerIntent(pool, USER)
-    expect(intent?.subjectIds).toEqual(['programming', 'mathematics'])
+    // Dòng lưu từ trước khi gỡ bốn môn: bỏ `mathematics` và `grade`, giữ môn còn mở.
+    expect(intent?.subjectIds).toEqual(['programming'])
+    expect(intent).not.toHaveProperty('grade')
     expect(intent?.timeBudget).toBe(20)
     expect(intent?.updatedAt).toBe(1_700_000_900_000)
     expect(seen[0]?.sql).toContain('where user_id = $1')
     expect(seen[0]?.params).toEqual([USER])
+  })
+
+  it('dòng chỉ còn môn đã gỡ → null để người học chọn lại', async () => {
+    nextRows = [{ ...ROW, subject_ids: ['mathematics', 'physics'] }]
+    expect(await getLearnerIntent(pool, USER)).toBeNull()
   })
 
   it('dòng lệch hợp đồng (môn lạ) → null, không ném', async () => {
@@ -61,7 +68,6 @@ describe('getLearnerIntent', () => {
     nextRows = [{ ...ROW, purpose: null, time_budget: null, level: null, grade: null }]
     const intent = await getLearnerIntent(pool, USER)
     expect(intent?.purpose).toBeUndefined()
-    expect(intent?.grade).toBeUndefined()
   })
 })
 
@@ -85,7 +91,17 @@ describe('saveLearnerIntent', () => {
   it('từ chối dữ liệu không hợp hợp đồng trước khi chạm CSDL', async () => {
     await expect(saveLearnerIntent(pool, USER, { ...INTENT, subjectIds: [] })).rejects.toThrow()
     await expect(saveLearnerIntent(pool, USER, { ...INTENT, score: 9 })).rejects.toThrow()
+    // Môn đã gỡ bị từ chối khi GHI, không bị lọc ngầm.
+    await expect(
+      saveLearnerIntent(pool, USER, { ...INTENT, subjectIds: ['mathematics'] }),
+    ).rejects.toThrow()
     expect(seen).toEqual([])
+  })
+
+  it('cột grade luôn ghi NULL (môn có lớp đã gỡ)', async () => {
+    nextRows = [{ ...ROW, subject_ids: ['programming'], grade: null }]
+    await saveLearnerIntent(pool, USER, INTENT)
+    expect(seen[0]?.params).toEqual([USER, ['programming'], 'so_thich', null, null, null, 1])
   })
 
   it('CSDL không trả dòng → vẫn trả lại bản vừa gửi, không 500 vô cớ', async () => {

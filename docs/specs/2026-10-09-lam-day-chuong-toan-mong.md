@@ -1,6 +1,6 @@
 # Đặc tả — Làm dày 7 chương Toán chỉ có 1 bài
 
-> Ngày: 2026-10-09 · **Trạng thái:** Approved for implementation (chủ dự án chọn "Làm dày chương
+> Ngày: 2026-10-09 · **Trạng thái:** Superseded 2026-12-17 (mã đã gỡ cùng bốn môn STEM; trước đó: Approved for implementation) (chủ dự án chọn "Làm dày chương
 > mỏng" trong phiên 2026-10-09, đợt 2/4 của lượt soạn nốt bài học)
 
 ## 0. Một câu

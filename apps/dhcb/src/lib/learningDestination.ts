@@ -10,6 +10,7 @@
 
 /** Nơi học được gợi ý. `isCompanion` = đích cần đăng nhập và nhận được nháp câu hỏi. */
 import { duongDanLuyenNoi } from './englishRoutes'
+import { PROGRAMMING_PREFIX } from './programmingRoutes'
 
 export interface Destination {
   route: string
@@ -33,47 +34,20 @@ const COMPANION: Destination = {
 // Bạn Đồng Hành (`COMPANION`), nơi vẫn trò chuyện được mọi lĩnh vực.
 const KEYWORD_ROUTES: { keywords: string[]; destination: Destination }[] = [
   {
-    keywords: ['toán', 'đạo hàm', 'tích phân', 'hàm số', 'phương trình', 'cực trị', 'hình học'],
-    destination: {
-      route: '/goc-hoc-tap/mathematics',
-      label: 'Môn Toán',
-      reason: 'Câu hỏi có từ khoá về Toán.',
-      isCompanion: false,
-    },
-  },
-  {
-    keywords: ['vật lí', 'vật lý', 'con lắc', 'dao động'],
-    destination: {
-      route: '/goc-hoc-tap/physics',
-      label: 'Môn Vật lí',
-      reason: 'Câu hỏi có từ khoá về Vật lí.',
-      isCompanion: false,
-    },
-  },
-  {
-    keywords: ['hóa học', 'phản ứng', 'oxi hóa'],
-    destination: {
-      route: '/goc-hoc-tap/chemistry',
-      label: 'Môn Hóa học',
-      reason: 'Câu hỏi có từ khoá về Hóa học.',
-      isCompanion: false,
-    },
-  },
-  {
-    keywords: ['sinh học', 'di truyền', 'adn'],
-    destination: {
-      route: '/goc-hoc-tap/biology',
-      label: 'Môn Sinh học',
-      reason: 'Câu hỏi có từ khoá về Sinh học.',
-      isCompanion: false,
-    },
-  },
-  {
     keywords: ['mô phỏng', 'tiền điện', 'lãi kép', 'gps', 'tdee'],
     destination: {
       route: '/ung-dung-thuc-te',
       label: 'Ứng dụng thực tế',
       reason: 'Câu hỏi có từ khoá về các bài mô phỏng đời sống.',
+      isCompanion: false,
+    },
+  },
+  {
+    keywords: ['lập trình', 'python', 'javascript', 'typescript', 'sql', 'vòng lặp'],
+    destination: {
+      route: PROGRAMMING_PREFIX,
+      label: 'Môn Lập trình',
+      reason: 'Câu hỏi có từ khoá về lập trình.',
       isCompanion: false,
     },
   },

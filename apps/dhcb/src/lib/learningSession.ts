@@ -323,6 +323,8 @@ export function moveGuestSessionsTo(guestId: string, accountId: string): number 
 
   let moved = 0
   for (const session of found) {
+    // Bốn môn không còn mở: không đưa nháp cũ sang tài khoản khi khách đăng nhập.
+    if (['mathematics', 'physics', 'chemistry', 'biology'].includes(session.subjectId)) continue
     const parts: SessionKeyParts = {
       owner: { kind: 'account', id: accountId },
       subjectId: session.subjectId,

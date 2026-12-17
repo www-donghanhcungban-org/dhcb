@@ -1,6 +1,6 @@
 # Đặc tả — Bảng nháp STEM: đọc KÝ HIỆU KHOẢNG/TẬP và TRỊ TUYỆT ĐỐI (vẫn chính xác)
 
-- **Ngày:** 2026-10-11 · **Trạng thái:** Approved for implementation. Chủ dự án chọn đúng phạm vi
+- **Ngày:** 2026-10-11 · **Trạng thái:** Superseded 2026-12-17 (mã đã gỡ cùng bốn môn STEM; trước đó: Approved for implementation). Chủ dự án chọn đúng phạm vi
   này ngày 2026-10-11 (lựa chọn "Ký hiệu khoảng + |x|", mô tả: "đọc được đáp số dạng S = (2; +∞),
   x ∈ [1; 3), \cup và bất phương trình có trị tuyệt đối (chia trường hợp, vẫn chính xác) … cần sửa
   luật `;` = "hoặc" để không đụng nhau"). Các chi tiết thiết kế bên dưới do AI đề xuất, ghi rõ ở ⑥

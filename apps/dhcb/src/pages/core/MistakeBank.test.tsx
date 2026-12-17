@@ -2,8 +2,7 @@
 //
 // Trang này trước S12-2 không có test unit nào. Điều đáng canh KHÔNG phải cách bày trí mà là
 // LỜI HỨA về dữ liệu: thẻ không có bằng chứng phải nói "ghi tay" (không giả bằng chứng), môn
-// Lập trình phải nói thẳng "chưa có bằng chứng câu sai" thay vì hiện danh sách rỗng giả, và lỗi
-// tải nhật ký STEM không được hiện thành "không còn lỗi nào".
+// Lập trình phải nói thẳng "chưa có bằng chứng câu sai" thay vì hiện danh sách rỗng giả.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
@@ -12,7 +11,6 @@ import { AuthContext } from '../../context/authContext'
 import { LangContext } from '../../context/langContext'
 import { vi as viTexts } from '../../i18n'
 import type { User } from '../../types'
-import type { CompletionEvidence } from '@dhcb/core-contracts/completionEvidence'
 
 ;(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -36,26 +34,6 @@ const NGUOI: User = {
   name: 'Học viên',
   plan: 'free',
   onboarded: true,
-}
-
-function luotSai(over: Partial<CompletionEvidence> = {}): CompletionEvidence {
-  return {
-    schemaVersion: 1,
-    subjectId: 'physics',
-    contentId: 'ly10-c2-b10',
-    activityKind: 'stem_lesson_check',
-    attemptId: 'aaaaaaaabbbbcccc',
-    clientAt: '2026-09-10T08:00:00.000Z',
-    serverAt: '2026-09-10T08:00:01.000Z',
-    ownerId: UID,
-    evidenceKind: 'server_graded',
-    correct: 0,
-    total: 1,
-    ratio: 0,
-    passed: false,
-    items: [{ questionIndex: 1, correct: false, reason: 'WRONG_VALUE' }],
-    ...over,
-  }
 }
 
 describe('MistakeBank', () => {
@@ -111,11 +89,12 @@ describe('MistakeBank', () => {
     await act(async () => nut!.click())
   }
 
-  it('có bộ lọc môn với đủ Tiếng Anh + 4 môn STEM + Lập trình', async () => {
+  it('bộ lọc chỉ có Tiếng Anh và Lập trình', async () => {
     await hien()
     const nhom = container.querySelector('[data-testid="loc-mon-loi"]')!
     const nhan = [...nhom.querySelectorAll('button')].map((b) => b.textContent?.trim())
-    expect(nhan).toEqual(['Tiếng Anh', 'Toán', 'Vật lí', 'Hoá học', 'Sinh học', 'Lập trình'])
+    expect(nhan).toEqual(['Tiếng Anh', 'Lập trình'])
+    expect(fetchAttempts).not.toHaveBeenCalled()
   })
 
   it('lỗi Anh KHÔNG có attemptId → nhãn "ghi tay", không giả bằng chứng', async () => {
@@ -165,36 +144,5 @@ describe('MistakeBank', () => {
     expect(container.textContent).toContain('Chưa có bằng chứng câu sai')
     // Không gọi nhật ký evidence cho môn không sinh evidence.
     expect(fetchAttempts).not.toHaveBeenCalled()
-  })
-
-  it('môn STEM: câu sai hiện kèm bằng chứng và nút "Ôn lại lỗi này" neo tới đúng câu', async () => {
-    fetchAttempts.mockResolvedValue({ status: 'ready', attempts: [luotSai()] })
-    await hien()
-    await bam('Vật lí')
-    expect(fetchAttempts).toHaveBeenCalledWith(UID, 'physics')
-    expect(container.textContent).toContain('câu 2')
-    const links = [...container.querySelectorAll('a')].map((a) => a.getAttribute('href'))
-    expect(links.some((h) => h?.startsWith('/goc-hoc-tap/physics/bai-hoc/ly10-c2-b10'))).toBe(true)
-    expect(links.some((h) => h?.endsWith('#cau-2'))).toBe(true)
-  })
-
-  it('tải nhật ký STEM hỏng → nói "chưa tải được" + có "Thử lại", KHÔNG nói hết lỗi', async () => {
-    fetchAttempts.mockResolvedValue({ status: 'error', attempts: [] })
-    await hien()
-    await bam('Hoá học')
-    expect(container.textContent).toContain('Chưa tải được lỗi từ bài STEM')
-    expect(container.textContent).not.toContain('Không còn câu nào sai')
-
-    // "Thử lại" gọi lại đúng môn đang xem.
-    fetchAttempts.mockResolvedValue({ status: 'ready', attempts: [] })
-    await bam('Thử lại')
-    expect(fetchAttempts).toHaveBeenLastCalledWith(UID, 'chemistry')
-    expect(container.textContent).toContain('Không còn câu nào sai')
-  })
-
-  it('môn STEM không còn câu sai → nói bằng CHỮ, không phải màn trắng', async () => {
-    await hien()
-    await bam('Sinh học')
-    expect(container.textContent).toContain('Không còn câu nào sai')
   })
 })

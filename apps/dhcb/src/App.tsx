@@ -30,6 +30,7 @@ import { refreshPlanMarketing } from './lib/planMarketing'
 import FeatureGate from './components/FeatureGate'
 import LegacyProgrammingRedirect from './components/LegacyProgrammingRedirect'
 import LegacyEnglishRedirect from './components/LegacyEnglishRedirect'
+import RetiredSubjectBoundary from './components/RetiredSubjectBoundary'
 import { PROGRAMMING_PREFIX } from './lib/programmingRoutes'
 import { ENGLISH_PREFIX } from './lib/englishRoutes'
 import { runWhenPageSettled } from './lib/pageSettled'
@@ -76,11 +77,7 @@ const CompanionMemory = lazyWithRetry(() => import('./pages/companion/CompanionM
 
 // ── 3. Multi-Subject Learning & STEM Studio (Góc học tập & Luyện Tập Đa Môn)
 const Subjects = lazyWithRetry(() => import('./pages/learning/Subjects'))
-const SubjectDetail = lazyWithRetry(() => import('./pages/learning/SubjectDetail'))
-const StemLessonList = lazyWithRetry(() => import('./pages/learning/StemLessonList'))
 const ReviewHub = lazyWithRetry(() => import('./pages/learning/ReviewHub'))
-const StemReview = lazyWithRetry(() => import('./pages/learning/StemReview'))
-const StemLessonView = lazyWithRetry(() => import('./pages/learning/StemLessonView'))
 const Practice = lazyWithRetry(() => import('./pages/learning/Practice'))
 const AppliedKnowledge = lazyWithRetry(() => import('./pages/learning/AppliedKnowledge'))
 
@@ -648,13 +645,13 @@ export default function App() {
                           </RequireAccount>
                         }
                       />
-                      {/* Ôn thẻ của một môn STEM — dùng chung màn lật thẻ với môn Lập trình. */}
+                      {/* Link ôn cũ của bốn môn đã gỡ. Lập trình có route riêng ở trên. */}
                       <Route
                         path="/goc-hoc-tap/:subjectId/on-tap"
                         element={
-                          <RequireAccount>
-                            <StemReview />
-                          </RequireAccount>
+                          <RetiredSubjectBoundary>
+                            <Navigate to="/goc-hoc-tap" replace />
+                          </RetiredSubjectBoundary>
                         }
                       />
                       {/* Bài học bốn môn STEM — đặt TRƯỚC route `:subjectId` để đoạn
@@ -662,25 +659,25 @@ export default function App() {
                       <Route
                         path="/goc-hoc-tap/:subjectId/bai-hoc"
                         element={
-                          <AllowGuest>
-                            <StemLessonList />
-                          </AllowGuest>
+                          <RetiredSubjectBoundary>
+                            <Navigate to="/goc-hoc-tap" replace />
+                          </RetiredSubjectBoundary>
                         }
                       />
                       <Route
                         path="/goc-hoc-tap/:subjectId/bai-hoc/:lessonSlug"
                         element={
-                          <AllowGuest>
-                            <StemLessonView />
-                          </AllowGuest>
+                          <RetiredSubjectBoundary>
+                            <Navigate to="/goc-hoc-tap" replace />
+                          </RetiredSubjectBoundary>
                         }
                       />
                       <Route
                         path="/goc-hoc-tap/:subjectId"
                         element={
-                          <AllowGuest>
-                            <SubjectDetail />
-                          </AllowGuest>
+                          <RetiredSubjectBoundary>
+                            <Navigate to="/goc-hoc-tap" replace />
+                          </RetiredSubjectBoundary>
                         }
                       />
                       <Route

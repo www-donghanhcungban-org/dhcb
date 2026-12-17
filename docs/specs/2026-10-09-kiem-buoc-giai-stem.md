@@ -1,6 +1,6 @@
 # Đặc tả: Kiểm bước giải giữa của Bảng nháp STEM (Toán · Hoá)
 
-**Trạng thái:** Approved for implementation — chủ dự án duyệt hướng "chất lượng cao nhất"
+**Trạng thái:** Superseded (gỡ bốn môn 2026-12-17) — chủ dự án duyệt hướng "chất lượng cao nhất"
 2026-10-09 trong phiên (giao qua coordinator, đợt `0547`).
 
 **Nền:** nợ 🟡 trong `PROGRESS.md` "Bảng nháp STEM (Companion › Thử thách) chưa kiểm được bước giải

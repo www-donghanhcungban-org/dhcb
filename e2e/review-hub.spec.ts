@@ -67,9 +67,7 @@ test('người chưa học gì → không hứa "ngày mai", chỉ lối bắt �
   await expect(batDau).toHaveAttribute('href', '/goc-hoc-tap/english')
 })
 
-test('có thẻ của 3 nguồn → gộp thành các nhóm môn, mỗi nhóm dẫn tới màn ôn của môn đó', async ({
-  page,
-}) => {
+test('chỉ gộp thẻ Tiếng Anh và Lập trình khi kho còn thẻ môn cũ', async ({ page }) => {
   const qua = Date.now() - 86_400_000
   await seedSrs(page, {
     apple: theQuaHan(qua),
@@ -80,14 +78,13 @@ test('có thẻ của 3 nguồn → gộp thành các nhóm môn, mỗi nhóm d�
   await mockLogin(page, 'vi')
   await page.goto('/goc-hoc-tap/on-tap', { waitUntil: 'domcontentloaded' })
 
-  // Ba môn có mục đến hạn — nhóm nào cũng nói số mục bằng CHỮ, không chỉ bằng màu.
+  // Hai môn còn mở có mục đến hạn; thẻ cũ không xuất hiện.
   await expect(page.getByRole('link', { name: /Tiếng Anh/ })).toBeVisible()
   await expect(page.getByRole('link', { name: /Lập trình/ })).toBeVisible()
-  await expect(page.getByRole('link', { name: /Vật lí/ })).toBeVisible()
+  await expect(page.getByRole('link', { name: /Vật lí/ })).toHaveCount(0)
 
-  // Bấm nhóm Vật lí → màn ôn thẻ của đúng môn đó (không phải màn ôn của môn khác).
-  await page.getByRole('link', { name: /Vật lí/ }).click()
-  await expect(page).toHaveURL(/\/goc-hoc-tap\/physics\/on-tap/)
+  await page.getByRole('link', { name: /Lập trình/ }).click()
+  await expect(page).toHaveURL(/\/goc-hoc-tap\/programming\/on-tap/)
 })
 
 test('?cap= cắt số mục của phiên và nói còn bao nhiêu mục sau phiên này', async ({ page }) => {
@@ -124,53 +121,13 @@ test('quay lại sau khi bỏ bẵng: nút "Ôn thẻ" trỏ về hub với cap 
   await expect(page).toHaveURL(/\/goc-hoc-tap\/on-tap\?cap=5/)
 })
 
-const stemFixtures = [
-  { subject: 'mathematics', lesson: 'toan10-c1-b1', question: 'Khi nào mệnh đề P ⇒ Q sai?' },
-  {
-    subject: 'physics',
-    lesson: 'ly10-c1-b1',
-    question: 'Hai phương pháp nghiên cứu cơ bản của Vật lí học là gì?',
-  },
-  {
-    subject: 'chemistry',
-    lesson: 'hoa10-c2-b5',
-    question: 'Nguyên tố xếp trong bảng tuần hoàn theo chiều tăng dần đại lượng gì?',
-  },
-  {
-    subject: 'biology',
-    lesson: 'sinh10-c1-b1',
-    question: 'Đối tượng nghiên cứu của Sinh học là gì?',
-  },
-]
-
-for (const fixture of stemFixtures) {
-  test(`S03: ${fixture.subject} lọc trước cap=1 và mở đúng bài`, async ({ page }) => {
-    const due = Date.now() - 86_400_000
-    const cards = Object.fromEntries(
-      stemFixtures.map((other) => [
-        `stem:${other.subject}:${other.lesson}:0`,
-        theQuaHan(due - (other.subject === fixture.subject ? 0 : 1000)),
-      ]),
-    )
-    await seedSrs(page, cards)
-    await mockLogin(page, 'vi')
-    await page.goto(`/goc-hoc-tap/${fixture.subject}/on-tap?cap=1`)
-    await expect(page.getByText(fixture.question, { exact: true })).toBeVisible()
-    for (const other of stemFixtures.filter((other) => other.subject !== fixture.subject)) {
-      await expect(page.getByText(other.question, { exact: true })).toHaveCount(0)
-    }
-    await page.getByRole('button', { name: 'Mở lại bài này' }).click()
-    await expect(page).toHaveURL(
-      new RegExp(`/goc-hoc-tap/${fixture.subject}/bai-hoc/${fixture.lesson}--`),
-    )
-  })
-}
-
-test('S03: môn rỗng không mượn thẻ môn khác', async ({ page }) => {
+test('chỉ có thẻ môn cũ thì hướng dẫn bắt đầu, không gợi ý ôn môn đã gỡ', async ({ page }) => {
   await seedSrs(page, { 'stem:physics:ly10-c1-b1:0': theQuaHan(Date.now() - 86_400_000) })
   await mockLogin(page, 'vi')
-  await page.goto('/goc-hoc-tap/chemistry/on-tap?cap=1')
-  await expect(page.getByText('Hôm nay không có thẻ nào tới hạn')).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Xem bài học môn Hoá học' })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Xem đáp án' })).toHaveCount(0)
+  await page.goto('/goc-hoc-tap/on-tap')
+  await expect(page.getByText('Chưa có gì để ôn')).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Bắt đầu học bài đầu tiên' })).toHaveAttribute(
+    'href',
+    '/goc-hoc-tap',
+  )
 })

@@ -4,10 +4,7 @@ import { useNavigate } from 'react-router-dom'
 import { usePageTitle } from '../../lib/usePageTitle'
 import {
   BookOpen,
-  Calculator,
-  Atom,
-  FlaskConical,
-  Dna,
+  Code,
   ChevronRight,
   GraduationCap,
   Layers,
@@ -23,15 +20,12 @@ import SubjectIllustration from '../../components/SubjectIllustration'
 import LoadError from '../../components/LoadError'
 import { listSubjects, SubjectApiError } from '../../lib/subjectApi'
 import type { SubjectManifest } from '@dhcb/core-contracts/subjectManifest'
-import { goToSubjects, goToSubjectHome } from '../../lib/subjectsHost'
+import { goToSubjectHome } from '../../lib/subjectsHost'
 import { categoryLabel, evaluationModeLabel } from '../../lib/subjectLabels'
 
 const SUBJECT_ICONS: Record<string, typeof BookOpen> = {
   english: BookOpen,
-  mathematics: Calculator,
-  physics: Atom,
-  chemistry: FlaskConical,
-  biology: Dna,
+  programming: Code,
 }
 
 const SUBJECT_COLORS: Record<
@@ -44,29 +38,11 @@ const SUBJECT_COLORS: Record<
     bg: 'bg-emerald-500/10',
     border: 'border-emerald-500/30 hover:border-emerald-500/60',
   },
-  mathematics: {
+  programming: {
     gradient: 'from-blue-500 to-cyan-400',
     text: 'text-blue-400 theme-light:text-blue-800',
     bg: 'bg-blue-500/10',
     border: 'border-blue-500/30 hover:border-blue-500/60',
-  },
-  physics: {
-    gradient: 'from-purple-500 to-indigo-400',
-    text: 'text-purple-400 theme-light:text-purple-800',
-    bg: 'bg-purple-500/10',
-    border: 'border-purple-500/30 hover:border-purple-500/60',
-  },
-  chemistry: {
-    gradient: 'from-amber-500 to-orange-400',
-    text: 'text-amber-400 theme-light:text-amber-800',
-    bg: 'bg-amber-500/10',
-    border: 'border-amber-500/30 hover:border-amber-500/60',
-  },
-  biology: {
-    gradient: 'from-rose-500 to-pink-400',
-    text: 'text-rose-400 theme-light:text-rose-800',
-    bg: 'bg-rose-500/10',
-    border: 'border-rose-500/30 hover:border-rose-500/60',
   },
 }
 
@@ -182,26 +158,13 @@ export default function Subjects() {
               "khuyến nghị của AI" nêu đích danh hai chủ đề — TẤT CẢ đều là chuỗi cứng
               trong mã, không đọc từ dữ liệu người dùng: ai mở trang cũng thấy y hệt,
               kể cả người vừa đăng ký. Đã bỏ hẳn thay vì tô lại, vì con số bịa làm hỏng
-              lòng tin nặng hơn là không có con số nào. Hai nút bên dưới là điều hướng
+              lòng tin nặng hơn là không có con số nào. Nút bên dưới là điều hướng
               thật nên giữ nguyên. */}
           <p className="text-xs sm:text-sm text-zinc-300 mt-3 leading-relaxed">
-            Chọn một môn bên dưới để vào phòng học, hoặc mở thẳng hai lối tắt hay dùng nhất:
+            Chọn một môn bên dưới để vào phòng học, hoặc mở thẳng lối tắt hay dùng nhất:
           </p>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mt-4">
-            <button
-              onClick={() => goToSubjects(nav, 'mathematics')}
-              className="tap-44 flex items-center justify-between p-3 rounded-2xl bg-zinc-950/70 hover:bg-zinc-800 border border-blue-500/30 hover:border-blue-500/60 text-left transition active:scale-[0.98] group"
-            >
-              <div className="flex items-center gap-2.5 min-w-0">
-                <Calculator className="w-4 h-4 text-blue-400 theme-light:text-blue-800 shrink-0" />
-                <span className="text-xs font-semibold text-zinc-200 truncate">
-                  Giải bài tập Toán 12 từng bước
-                </span>
-              </div>
-              <ChevronRight className="w-4 h-4 text-blue-400 theme-light:text-blue-800 group-hover:translate-x-1 transition-transform shrink-0" />
-            </button>
-
+          <div className="grid grid-cols-1 gap-2.5 mt-4">
             <button
               onClick={() => nav('/ung-dung-thuc-te')}
               className="tap-44 flex items-center justify-between p-3 rounded-2xl bg-zinc-950/70 hover:bg-zinc-800 border border-cyan-500/30 hover:border-cyan-500/60 text-left transition active:scale-[0.98] group"
@@ -353,7 +316,11 @@ export default function Subjects() {
                         </div>
                       </div>
                       <span className="text-xs px-2.5 py-1 rounded-xl bg-zinc-800/80 text-zinc-400 border border-zinc-700/80 shrink-0">
-                        {sub.taxonomyKind === 'cefr' ? 'Chuẩn CEFR' : 'Theo khối lớp'}
+                        {sub.taxonomyKind === 'cefr'
+                          ? 'Chuẩn CEFR'
+                          : sub.taxonomyKind === 'topic_hierarchy'
+                            ? 'Theo bậc P1–P6'
+                            : 'Theo khối lớp'}
                       </span>
                     </div>
 

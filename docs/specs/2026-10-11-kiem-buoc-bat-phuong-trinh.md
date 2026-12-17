@@ -1,6 +1,6 @@
 # Đặc tả — Bảng nháp STEM: kiểm bước giải BẤT PHƯƠNG TRÌNH một ẩn (chính xác)
 
-- **Ngày:** 2026-10-11 · **Trạng thái:** Approved for implementation (chủ dự án duyệt 2026-10-11,
+- **Ngày:** 2026-10-11 · **Trạng thái:** Superseded 2026-12-17 (mã đã gỡ cùng bốn môn STEM; trước đó: Approved for implementation) (chủ dự án duyệt 2026-10-11,
   phạm vi lõi; hai câu hỏi ở ⑥ đều chốt "để đợt sau")
 - **Nguồn việc:** nợ "Bảng nháp STEM" trong `PROGRESS.md`, mục còn lại (2) "Toán ngoài phạm vi: căn,
   lượng giác, log, π, bất phương trình, nhiều ẩn". Chủ dự án chọn "mở rộng kiểm bước Toán" ngày

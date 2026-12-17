@@ -1,6 +1,6 @@
 # Đặc tả: Bảng thứ nguyên biến cho câu Vật lí của ngân hàng đề Bảng nháp STEM
 
-**Trạng thái:** Approved for implementation — chủ dự án uỷ quyền "làm tất cả" trong phiên
+**Trạng thái:** Superseded (gỡ bốn môn 2026-12-17) — chủ dự án uỷ quyền "làm tất cả" trong phiên
 2026-10-09 (giao qua coordinator, đợt `0560`; trả mục (1) của nợ 🟡 "Bảng nháp STEM" trong
 `PROGRESS.md`).
 

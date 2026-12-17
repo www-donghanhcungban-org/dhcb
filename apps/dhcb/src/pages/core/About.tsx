@@ -128,16 +128,6 @@ export default function About() {
               ? 'Tiếp cận Python, JavaScript/TypeScript và SQL qua bài học và các chặng dự án. Luyện đọc hiểu mã, thử giải pháp, kiểm tra kết quả và tìm lỗi. Lộ trình hướng tới thực hành, không bảo đảm thay thế kinh nghiệm làm việc nhóm hay vận hành hệ thống thực tế.'
               : 'Explore Python, JavaScript/TypeScript and SQL through lessons and project stages. Practise reading code, trying solutions, checking results and debugging. The course supports practice; it does not replace real team or production experience.'}
           </p>
-          <h3 className="text-base font-semibold text-content">
-            {vi
-              ? 'Toán, Vật lí, Hóa học, Sinh học — xem trước'
-              : 'Mathematics, Physics, Chemistry, Biology — preview'}
-          </h3>
-          <p className={prose}>
-            {vi
-              ? 'Các môn STEM đang hoàn thiện và có nội dung để xem trước. Nhãn trạng thái giúp bạn biết phần nào đã mở; không phải tất cả các môn đều có cùng mức độ hoàn thiện.'
-              : 'STEM subjects are being developed and include preview content. Status labels show what is available; not every subject has the same level of completeness.'}
-          </p>
           <Link
             to="/goc-hoc-tap"
             className="tap-44 inline-flex items-center text-sm font-semibold text-content underline underline-offset-2"

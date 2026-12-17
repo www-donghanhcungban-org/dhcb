@@ -8,8 +8,8 @@
 //    đang dùng, rồi `summarizeOutline` đếm. Không có đường tắt nào đọc thẳng localStorage rồi
 //    tự cộng — thêm một đường đếm thứ hai là thêm một cách để hai trang nói hai số khác nhau.
 //
-// ② KHÔNG kéo dữ liệu môn vào chunk của Dashboard. Chương trình CEFR, chỉ mục bài Lập trình và
-//    bốn chỉ mục STEM đều nặng; chúng vào đây bằng `import()` ĐỘNG (cùng khuôn với
+// ② KHÔNG kéo dữ liệu môn vào chunk của Dashboard. Chương trình CEFR và chỉ mục Lập trình
+//    được nạp bằng `import()` ĐỘNG (cùng khuôn với
 //    `lib/intent/buildIntentOutlines.ts`), nên `/tien-do` vẫn mở nhanh và ngân sách bundle
 //    của Dashboard gần như không đổi.
 //
@@ -18,7 +18,6 @@
 //
 // KHÔNG gọi AI, không endpoint mới: chỉ đúng những nguồn dữ liệu đã có.
 import type { Outline } from '@dhcb/core-contracts/outline'
-import type { StemSubjectId } from '@dhcb/core-contracts/stemLesson'
 import type { LockPlan } from '@dhcb/subject-programming/levelLock'
 import { summarizeOutline, type SubjectProgressSummary } from './progressSummary'
 
@@ -30,9 +29,6 @@ export interface SubjectProgressCard {
   href: string
   summary: SubjectProgressSummary
 }
-
-/** Lớp mặc định khi người học chưa khai lớp trong ý định (S05) — cùng giá trị với `/bat-dau`. */
-const LOP_STEM_MAC_DINH = '10'
 
 /** Bậc mặc định khi môn Lập trình chưa có bằng chứng nào. */
 const BAC_LAP_TRINH_MAC_DINH = 'p1'
@@ -145,64 +141,6 @@ async function theLapTrinh(uid: string, plan: LockPlan): Promise<SubjectProgress
   }
 }
 
-const MON_STEM: readonly StemSubjectId[] = ['mathematics', 'physics', 'chemistry', 'biology']
-
-/**
- * Bốn thẻ STEM dựng chung: ba module dùng chung nạp ĐÚNG MỘT LẦN rồi mới dựng từng môn.
- * Trước đây mỗi môn tự `import()` lại cùng ba module (4 lượt song song) — thừa, và làm test
- * không mock được: Vitest chỉ trả bản mock cho lượt import động ĐẦU, ba lượt đồng thời còn lại
- * nhận module thật (đo 2026-09-22, `subjectProgressBoard.test.ts`). Mỗi môn vẫn dựng trong `try`
- * riêng (ràng buộc ③).
- */
-async function cacTheStem(
-  uid: string,
-  grade: string,
-): Promise<ReadonlyArray<SubjectProgressCard | undefined>> {
-  const [stemOutline, routes, evidence] = await Promise.all([
-    import('./outline/stemOutlineApp'),
-    import('./stemLessonRoutes'),
-    import('./stemEvidence'),
-  ])
-  return Promise.all(
-    MON_STEM.map(async (subjectId): Promise<SubjectProgressCard | undefined> => {
-      try {
-        const subject = routes.STEM_SUBJECTS[subjectId]
-        // Lớp khai ở "Bắt đầu" là lớp CHUNG; môn chưa có bài ở lớp đó (Lí/Hoá/Sinh với lớp 6–9)
-        // dùng lớp mặc định của môn — thẻ không bao giờ rỗng chỉ vì lớp chung không khớp.
-        const lop = routes.lopChoMon(subject, grade)
-        const { state, status } = await evidence.fetchCompletionState(uid, subjectId)
-        const cay = stemOutline.buildStemOutlineForApp(subject, lop, {
-          state,
-          stateStatus: status,
-        })
-        if (!cay) return undefined
-        return {
-          subjectId,
-          subjectLabel: subject.label,
-          // Mở danh sách bài ở đúng tab lớp của thẻ; lớp mặc định thì giữ URL gọn như cũ.
-          href: routes.duongDanDanhSachBai(
-            subjectId,
-            lop === subject.defaultGrade ? undefined : lop,
-          ),
-          summary: summarizeOutline(cay),
-        }
-      } catch {
-        return undefined
-      }
-    }),
-  )
-}
-
-/** Lớp STEM người học đã khai ở luồng "Bắt đầu" (S05); chưa khai thì lớp mặc định. */
-async function lopStem(uid: string): Promise<string> {
-  try {
-    const { readLocalIntent } = await import('./intent/learnerIntentStore')
-    return readLocalIntent(uid)?.grade ?? LOP_STEM_MAC_DINH
-  } catch {
-    return LOP_STEM_MAC_DINH
-  }
-}
-
 /**
  * Tiến độ của mọi môn có nội dung, dựng song song.
  *
@@ -214,7 +152,6 @@ export async function buildSubjectProgressBoard(
   uid: string,
   plan: LockPlan,
 ): Promise<readonly SubjectProgressCard[]> {
-  const grade = await lopStem(uid)
   const cong = async (
     fn: () => Promise<SubjectProgressCard | undefined>,
   ): Promise<SubjectProgressCard | undefined> => {
@@ -226,11 +163,9 @@ export async function buildSubjectProgressBoard(
     }
   }
 
-  const [anh, lapTrinh, stem] = await Promise.all([
+  const [anh, lapTrinh] = await Promise.all([
     cong(() => theTiengAnh(uid)),
     cong(() => theLapTrinh(uid, plan)),
-    // Ba module STEM nạp hỏng → cả bốn môn STEM vắng mặt, hai môn kia vẫn hiện.
-    cacTheStem(uid, grade).catch((): ReadonlyArray<SubjectProgressCard | undefined> => []),
   ])
-  return [anh, lapTrinh, ...stem].filter((t): t is SubjectProgressCard => t !== undefined)
+  return [anh, lapTrinh].filter((t): t is SubjectProgressCard => t !== undefined)
 }

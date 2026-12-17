@@ -170,28 +170,6 @@ test('reduced motion giữ cảnh đầu cả khi bấm controls và mở Xem l�
   await expect(page.locator('figure figcaption ol li')).toHaveCount(5)
 })
 
-test('hoạt họa STEM lặp vẫn chỉ phát/dừng, không chuyển sang phát lại', async ({ page }) => {
-  await mockLogin(page, 'vi', 'blue-sky')
-  await page.goto('/goc-hoc-tap/biology/bai-hoc/sinh10-c2-b5', { waitUntil: 'domcontentloaded' })
-  await expect(page.locator(INLINE)).toBeVisible({ timeout: 30_000 })
-  await page
-    .locator(GROUPS)
-    .first()
-    .evaluate((element) => {
-      element.dispatchEvent(
-        new AnimationEvent('animationend', {
-          bubbles: true,
-          animationName: (element as SVGElement).style.animationName,
-        }),
-      )
-    })
-  await expect(page.getByRole('button', { name: 'Chạy lại hoạt ảnh', exact: true })).toHaveCount(0)
-  await page.getByRole('button', { name: 'Tạm dừng hoạt ảnh', exact: true }).click()
-  await expect.poll(async () => (await timeline(page)).state).toBe('paused')
-  await page.getByRole('button', { name: 'Chạy hoạt ảnh', exact: true }).click()
-  await expect.poll(async () => (await timeline(page)).state).toBe('running')
-})
-
 for (const theme of ['blue-sky', 'dark-blue'] as const) {
   test(`pilot 390px/${theme}: chữ đọc được và qua quét AAA`, async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 })

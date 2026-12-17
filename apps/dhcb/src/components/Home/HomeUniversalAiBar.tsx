@@ -17,7 +17,7 @@ import {
   Send,
   Mic,
   MicOff,
-  Calculator,
+  Code2,
   MessageSquare,
   Activity,
   Brain,
@@ -60,10 +60,10 @@ const PROMPT_CHIPS: PromptChip[] = [
     badgeColor: 'hover:border-sky-500/50 hover:bg-sky-500/10 text-sky-300 theme-light:text-sky-800',
   },
   {
-    id: 'math',
-    label: '📐 Giải Toán & STEM',
-    icon: Calculator,
-    query: 'Tìm cực trị của hàm số bậc 3: y = x^3 - 3x + 2',
+    id: 'code',
+    label: '💻 Hỏi bài Lập trình',
+    icon: Code2,
+    query: 'Giải thích vòng lặp for trong Python',
     badgeColor:
       'hover:border-blue-500/50 hover:bg-blue-500/10 text-blue-300 theme-light:text-blue-800',
   },
@@ -290,7 +290,7 @@ export default function HomeUniversalAiBar({ isDesktop }: HomeUniversalAiBarProp
           placeholder={
             isListening
               ? 'Đang lắng nghe câu hỏi của bạn...'
-              : 'Bạn muốn học gì? (Toán, Tiếng Anh, Phỏng vấn, thí nghiệm mô phỏng)...'
+              : 'Bạn muốn học gì? (Tiếng Anh, Lập trình, thí nghiệm mô phỏng)...'
           }
           className="tap-44-y flex-1 bg-transparent px-2 py-1 text-xs sm:text-sm text-zinc-100 placeholder-zinc-500 outline-none min-w-0"
         />

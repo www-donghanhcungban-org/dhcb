@@ -43,8 +43,6 @@ const AUTHED_ROUTES = [
   '/gioi-thieu',
   '/goc-hoc-tap',
   '/goc-hoc-tap/on-tap',
-  '/goc-hoc-tap/physics',
-  '/goc-hoc-tap/physics/bai-hoc',
   '/goc-hoc-tap/english',
   '/goc-hoc-tap/english/lo-trinh',
   '/goc-hoc-tap/english/lo-trinh/a1',

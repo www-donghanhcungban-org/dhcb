@@ -115,8 +115,8 @@ afterEach(async () => {
 })
 
 describe('suggestDestination — tìm từ khoá, không phải phân loại bằng AI', () => {
-  it('đưa câu hỏi Toán về môn Toán', () => {
-    expect(suggestDestination('Giải phương trình x + 2 = 5').route).toBe('/goc-hoc-tap/mathematics')
+  it('đưa câu hỏi không còn môn tương ứng về Bạn Đồng Hành', () => {
+    expect(suggestDestination('Giải phương trình x + 2 = 5').route).toBe('/ban-dong-hanh')
   })
 
   it('không khớp từ khoá nào thì về Bạn Đồng Hành', () => {
@@ -138,7 +138,7 @@ describe('không có lời giải viết sẵn và không giả trạng thái AI
     await ask('Giải phương trình x + 2 = 5')
     const text = container.textContent ?? ''
     expect(text).toContain('Gợi ý nơi học')
-    expect(text).toContain('Môn Toán')
+    expect(text).toContain('Bạn Đồng Hành')
     // Nguyên văn các chuỗi lời giải viết sẵn của bản cũ — không được quay lại.
     expect(text).not.toContain('bảng biến thiên')
     expect(text).not.toContain('Gợi ý Socratic')
@@ -198,9 +198,9 @@ describe('handoff sang Bạn Đồng Hành', () => {
 
   it('đích không cần tài khoản thì khách vẫn đi thẳng, không bị chặn đăng nhập', async () => {
     await render('guest')
-    await ask('Giải phương trình x + 2 = 5')
+    await ask('Luyện phát âm chuẩn IPA')
     expect(findByText('button', 'Đăng nhập để hỏi Bạn Đồng Hành')).toBeUndefined()
-    expect(findByText('button', 'Mở Môn Toán')).toBeDefined()
+    expect(findByText('button', 'Mở Luyện nói')).toBeDefined()
   })
 })
 
@@ -295,7 +295,7 @@ describe('progressive disclosure prompt nhanh', () => {
     await render('account', false)
     const toggle = findByText('button', 'Xem 4 gợi ý nhanh') as HTMLButtonElement
     await act(async () => toggle.click())
-    const chip = findByText('button', 'Giải Toán & STEM') as HTMLButtonElement
+    const chip = findByText('button', 'Hỏi bài Lập trình') as HTMLButtonElement
     await act(async () => chip.click())
     expect(container.textContent).toContain('Gợi ý nơi học')
     expect(fetchSpy).not.toHaveBeenCalled()

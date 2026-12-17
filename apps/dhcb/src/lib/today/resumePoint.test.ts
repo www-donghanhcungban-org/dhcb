@@ -1,7 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { ResumePointSchema } from '@dhcb/core-contracts/todayPlan'
 import type { LearningSession, ResumableSessionSummary } from '../learningSession'
-import { MATH_LOADER } from '@dhcb/subject-math/lessonsLoader'
 import type { CefrLevel } from '../../data/cefr'
 import { resumePointFromSummary, resumeTarget, toResumePoint } from './resumePoint'
 
@@ -93,10 +92,9 @@ describe('resumeTarget', () => {
     expect(resumeTarget(point, { cefrLevels: [levelA1] })).toBeUndefined()
   })
 
-  it('STEM: href dựng qua stemLessonRoutes', () => {
-    const bai = MATH_LOADER.index[0]
-    const point = toResumePoint({ ...session, subjectId: 'mathematics', contentId: bai.id })
-    expect(resumeTarget(point)?.href.startsWith('/goc-hoc-tap/mathematics/bai-hoc/')).toBe(true)
+  it('phiên của môn đã gỡ không tạo đường học tiếp', () => {
+    const point = toResumePoint({ ...session, subjectId: 'mathematics', contentId: 'bai-cu' })
+    expect(resumeTarget(point)).toBeUndefined()
   })
 
   it('môn lạ → undefined, không ném lỗi', () => {

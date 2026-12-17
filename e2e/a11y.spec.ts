@@ -3,16 +3,14 @@ import AxeBuilder from '@axe-core/playwright'
 import { mockLogin, USER_ID, type ThemeName } from './helpers/auth'
 import { openLiveLocationTrip } from './helpers/location'
 import { muteTts } from './helpers/tts'
+import { seedEnglishMistake } from './helpers/mistakes'
 import { freezeAnimations, waitForStableDom } from './helpers/axe'
-import { moCauTuThuLai } from './helpers/stemRetry'
 import {
   mockFriendsState,
   mockPlanPrices,
   mockQuestsStatus,
   mockReferralStats,
-  mockStemSubjectDetail,
   mockWorkData,
-  STEM_DETAIL_SUBJECTS,
 } from './helpers/realDataMocks'
 
 // Quét a11y bằng axe-core (WCAG 2.0/2.1/2.2 A & AA), gồm quyền phóng to viewport.
@@ -122,7 +120,7 @@ const AUTHED_ROUTES = [
   '/so-tay-loi-sai', // sổ lỗi: bộ lọc môn + nhãn bằng chứng + nút "Ôn lại" (S12-2)
   '/lap-trinh/on-tap', // ôn thẻ SRS môn Lập trình (PR-L10) — màn rỗng khi chưa có thẻ
   '/goc-hoc-tap/on-tap', // hub ôn tập xuyên môn (S12-1) — màn rỗng khi chưa có gì đến hạn
-  '/goc-hoc-tap/physics/on-tap', // ôn thẻ một môn STEM (S12-1) — bốn môn dùng chung layout
+  '/goc-hoc-tap/physics/on-tap', // liên kết ôn cũ
   '/lap-trinh/gioi-thieu', // mô tả khoá học & mục tiêu (PR-UX3) — trang chữ dài, nhiều tương phản
   '/lap-trinh/huong', // danh sách 13 hướng chuyên sâu (PR-L-SPEC)
   '/lap-trinh/huong/web--lap-trinh-web', // chi tiết một hướng (13 hướng dùng chung layout)
@@ -147,11 +145,9 @@ const AUTHED_ROUTES = [
   '/action-canvas', // Bảng hành động của Companion
   '/ung-dung-thuc-te', // Ứng dụng thực tế — 22 thanh trượt mô phỏng
   '/luyen-tap', // Phòng luyện tập
-  // [2026-09-13] Bốn môn STEM nối vào app — một khuôn trang dùng chung cho cả bốn môn,
-  // nên quét đại diện một môn là đủ, cộng một trang bài CÓ hoạt ảnh (hoạt ảnh là thứ mới
-  // nhất về a11y: có chữ trong SVG, có nút tạm dừng, có mô tả thay thế).
-  '/goc-hoc-tap/physics/bai-hoc', // danh sách bài: hai nhánh chuẩn/HSG + chọn lớp
-  '/goc-hoc-tap/physics/bai-hoc/ly10-c2-b10--su-roi-tu-do', // bài CÓ hoạt ảnh
+  // Liên kết danh sách và bài cũ đều phải đưa đến thông báo đọc được.
+  '/goc-hoc-tap/physics/bai-hoc',
+  '/goc-hoc-tap/physics/bai-hoc/ly10-c2-b10--su-roi-tu-do',
   '/goc-hoc-tap/english/luyen-nghe', // Luyện nghe: nhóm gập + tìm kiếm + Xem thêm (audit 2026-09-22 P0-1)
 ]
 for (const route of AUTHED_ROUTES) {
@@ -159,6 +155,9 @@ for (const route of AUTHED_ROUTES) {
     test(`a11y: ${route} theme=${theme} — 0 vi phạm A/AA`, async ({ page }) => {
       await mockLogin(page, 'vi', theme)
       await page.goto(route, { waitUntil: 'domcontentloaded' })
+      if (route.startsWith('/goc-hoc-tap/physics/')) {
+        await expect(page.getByRole('heading', { name: 'Môn học này không còn mở' })).toBeVisible()
+      }
       // Chờ theo TRẠNG THÁI, không theo thời gian — xem lý do đầy đủ ở `waitForStableDom`.
       await waitForStableDom(page)
       const { all } = await scan(page)
@@ -228,10 +227,9 @@ const REAL_DATA_CASES: RealDataCase[] = [
     mock: mockFriendsState,
     ready: (page) => page.getByRole('button', { name: /Chép liên kết kết bạn/ }),
   },
-  ...STEM_DETAIL_SUBJECTS.map((subjectId): RealDataCase => ({
+  ...['mathematics', 'physics', 'chemistry', 'biology'].map((subjectId): RealDataCase => ({
     route: `/goc-hoc-tap/${subjectId}`,
-    mock: (page) => mockStemSubjectDetail(page, subjectId),
-    ready: (page) => page.getByRole('button', { name: /AI giải bài tập/ }),
+    ready: (page) => page.getByRole('link', { name: 'Xem các môn học' }),
   })),
   {
     // Lộ trình mục tiêu (dữ liệu tĩnh trong gói subject-programming): 32 nút "Mở bài kiểm" +
@@ -290,40 +288,25 @@ for (const c of REAL_DATA_CASES) {
   }
 }
 
-// ── Khối duyệt chuyên môn STEM (chỉ admin) ──────────────────────────────────────────
-// docs/specs/2026-09-14-quy-trinh-duyet-chuyen-mon-mon-sinh.md (CHỐT Q1): khối duyệt đặt
-// cuối trang bài học + tab "Duyệt nội dung STEM" ở /admin-s, cả hai CHỈ hiện cho admin
-// (RequireAdmin đọc user.isAdmin — mockLogin(..., { isAdmin: true })). Quét cả 5 theme vì
-// đây là UI mới, chưa có cổng chống tụt lùi nào khác canh nó.
-async function mockAdminStemReview(page: Page) {
-  await page.route('**/api/admin-stem-review**', (route) =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: '{"luotDuyet":[]}' }),
-  )
-}
-
 for (const theme of THEMES) {
-  test(`a11y: khối duyệt trong bài học (admin) theme=${theme} — 0 vi phạm A/AA`, async ({
-    page,
-  }) => {
+  test(`a11y: thông báo bài đã gỡ cho admin theme=${theme}`, async ({ page }) => {
     await mockLogin(page, 'vi', theme, { isAdmin: true })
-    await mockAdminStemReview(page)
     await page.goto('/goc-hoc-tap/biology/bai-hoc/sinh12-c1-b1--nhan-doi-adn', {
       waitUntil: 'domcontentloaded',
     })
+    await expect(page.getByRole('heading', { name: 'Môn học này không còn mở' })).toBeVisible()
+    await expect(page.getByRole('button', { name: /Duyệt chuyên môn bài này/ })).toHaveCount(0)
     await waitForStableDom(page)
-    // Mở khối duyệt (mặc định thu gọn) để axe thấy cả nội dung form bên trong.
-    await page.getByRole('button', { name: /Duyệt chuyên môn bài này/ }).click()
-    await expect(page.getByRole('textbox', { name: /Tên người duyệt/ })).toBeVisible()
     const { all } = await scan(page)
     expect(all).toEqual([])
   })
 
-  test(`a11y: tab Duyệt nội dung STEM ở /admin-s theme=${theme} — 0 vi phạm A/AA`, async ({
+  test(`a11y: liên kết tab duyệt cũ ở /admin-s theme=${theme} — 0 vi phạm A/AA`, async ({
     page,
   }) => {
     await mockLogin(page, 'vi', theme, { isAdmin: true })
-    await mockAdminStemReview(page)
     await page.goto('/admin-s?tab=stem-review', { waitUntil: 'domcontentloaded' })
+    await expect(page.getByText(/Duyệt nội dung STEM/)).toHaveCount(0)
     await waitForStableDom(page)
     const { all } = await scan(page)
     expect(all).toEqual([])
@@ -646,82 +629,26 @@ for (const theme of THEMES) {
   })
 }
 
-// ── [S11-3] Màn KẾT QUẢ sau khi nộp bài tự kiểm tra STEM ────────────────────────────
-// Chỉ hiện SAU một lượt POST nên vòng quét theo route ở trên không bao giờ thấy nó. Quét
-// trạng thái "nộp KHÔNG đạt" vì đó là trạng thái vẽ ra NHIỀU thứ nhất: câu tổng kết, dòng
-// ngưỡng, danh sách từng câu kèm lý do sai và lời giảng, nút "Làm lại", liên kết "Bài tiếp theo".
-const BAI_STEM = '/goc-hoc-tap/physics/bai-hoc/ly10-c2-b10--su-roi-tu-do'
-
-/** Server chấm lại và trả "chưa đạt" — chữ trên màn hình là chữ của SERVER (S11 §⑤). */
-async function mockNopChuaDat(page: Page) {
-  await page.route('**/api/learning/evidence*', (route) => {
-    if (route.request().method() !== 'POST') {
-      return route.fulfill({ status: 200, contentType: 'application/json', body: '{"state":[]}' })
-    }
-    return route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({
-        schemaVersion: 1,
-        subjectId: 'physics',
-        contentId: 'ly10-c2-b10',
-        activityKind: 'stem_lesson_check',
-        attemptId: 'attempt-0123456789abcd',
-        clientAt: '2026-09-16T00:00:00.000Z',
-        ownerId: 'u-1',
-        evidenceKind: 'server_graded',
-        correct: 1,
-        total: 4,
-        ratio: 0.25,
-        passed: false,
-        serverAt: '2026-09-16T00:00:01.000Z',
-        items: [
-          { questionIndex: 0, correct: true, reason: 'CORRECT' },
-          { questionIndex: 1, correct: false, reason: 'MISSING_UNIT' },
-          { questionIndex: 2, correct: false, reason: 'WRONG_VALUE' },
-          { questionIndex: 3, correct: false, reason: 'EMPTY' },
-        ],
-      }),
+// Kiểm tra cả hai trạng thái sau khi chuyển bộ lọc trong Sổ lỗi.
+for (const theme of THEMES) {
+  for (const subject of ['Lập trình', 'Tiếng Anh']) {
+    test(`a11y: lọc Sổ lỗi theo ${subject} theme=${theme}`, async ({ page }) => {
+      await seedEnglishMistake(page)
+      await mockLogin(page, 'vi', theme)
+      await page.goto('/so-tay-loi-sai', { waitUntil: 'domcontentloaded' })
+      const filter = page.getByRole('group', { name: 'Lọc sổ lỗi theo môn' })
+      await expect(filter.getByRole('button')).toHaveCount(2)
+      await filter.getByRole('button', { name: 'Lập trình' }).click()
+      await expect(page.getByText('Chưa có bằng chứng câu sai')).toBeVisible()
+      if (subject === 'Tiếng Anh') {
+        await filter.getByRole('button', { name: subject }).click()
+        await page.getByRole('button', { name: /Tất cả/ }).click()
+        await expect(page.getByText('Chưa có bằng chứng câu sai')).toHaveCount(0)
+      }
+      await waitForStableDom(page)
+      expect((await scan(page)).all).toEqual([])
     })
-  })
-}
-
-/** Trả lời hết mọi câu rồi nộp, chờ màn kết quả hiện ra theo TRẠNG THÁI (không theo thời gian). */
-async function nopBaiStem(page: Page) {
-  const cauHoi = page.locator('h2:has-text("Tự kiểm tra") + ul > li')
-  await expect(cauHoi.first()).toBeVisible()
-  for (let i = 0; i < (await cauHoi.count()); i += 1) {
-    const li = cauHoi.nth(i)
-    const o = li.locator('input[id^="tra-loi-"]')
-    if ((await o.count()) > 0) await o.fill('20 m/s')
-    else await li.getByRole('button').first().click()
   }
-  await page.getByRole('button', { name: 'Nộp bài tự kiểm tra' }).click()
-  await expect(page.getByRole('region', { name: 'Kết quả lượt nộp' })).toBeVisible()
-}
-
-for (const theme of THEMES) {
-  test(`a11y: màn kết quả bài STEM (đã nộp) theme=${theme} — 0 vi phạm A/AA`, async ({ page }) => {
-    await mockNopChuaDat(page)
-    await mockLogin(page, 'vi', theme)
-    await page.goto(BAI_STEM, { waitUntil: 'domcontentloaded' })
-    await waitForStableDom(page)
-    await nopBaiStem(page)
-    const { all } = await scan(page)
-    expect(all).toEqual([])
-  })
-}
-
-// [S11b] Câu STEM ở chế độ TỰ THỬ LẠI (vào từ Sổ lỗi, router state) — 0 vi phạm A/AA.
-for (const theme of THEMES) {
-  test(`a11y: câu STEM tự thử lại từ Sổ lỗi, theme=${theme}`, async ({ page }) => {
-    await mockLogin(page, 'vi', theme)
-    await muteTts(page)
-    await moCauTuThuLai(page)
-    await waitForStableDom(page)
-    const { all } = await scan(page)
-    expect(all, `Vi phạm A/AA ở câu STEM tự thử lại, theme=${theme}`).toEqual([])
-  })
 }
 
 // [S06c] Các studio của Bạn Đồng Hành — trước đây cổng chỉ quét studio mặc định, nên 4 studio

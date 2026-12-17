@@ -54,7 +54,6 @@ import programmingTsCheckHandler from './api/subjects/programming/ts-check.js'
 import tutorFeedbackHandler from './api/subjects/english/tutor-feedback.js'
 import feedbackHandler from './api/core/feedback.js'
 import adminSettingsHandler from './api/admin/admin-settings.js'
-import adminStemReviewHandler from './api/admin/admin-stem-review.js'
 import offersHandler from './api/platform/offers.js'
 import appSettingsHandler from './api/platform/app-settings.js'
 import adminGrantPlanHandler from './api/admin/admin-grant-plan.js'
@@ -111,7 +110,6 @@ import automationHandler from './api/personal/automation.js'
 import healthDeepHandler from './api/platform/healthDeep.js'
 import proactiveBriefingHandler from './api/personal/proactive-briefing.js'
 import companionCardsHandler from './api/personal/companion-cards.js'
-import visionSolveHandler from './api/learning/vision-solve.js'
 import integrationsHandler from './api/platform/integrations.js'
 import subconsciousHandler from './api/personal/subconscious.js'
 import ambientVisionHandler from './api/personal/ambient-vision.js'
@@ -129,7 +127,6 @@ import actionCanvasHandler from './api/platform/action-canvas.js'
 import neuralCurriculumHandler from './api/learning/neural-curriculum.js'
 import meshTelemetryHandler from './api/platform/mesh-telemetry.js'
 import debateArenaHandler from './api/learning/debate-arena.js'
-import stemScratchpadHandler from './api/learning/stem-scratchpad.js'
 import learningEvidenceHandler from './api/learning/evidence.js'
 import metacognitiveReflectionHandler from './api/learning/metacognitive-reflection.js'
 import memoryPalaceHandler from './api/learning/memory-palace.js'
@@ -266,7 +263,7 @@ export function registerApiRoutes(app: express.Express): void {
   // STT nhận audio base64 → body lớn hơn nhiều so với chat/tts. Đăng ký parser riêng
   // cho route này TRƯỚC parser JSON 64kb mặc định bên dưới (Express chạy middleware theo
   // thứ tự — nếu để parser 64kb chạy trước, body audio sẽ bị chặn 413 trước khi tới handler).
-  // Cả 3 parser lớn đều quét hình dạng (độ sâu, số token, charset) trên buffer thô TRƯỚC JSON.parse
+  // Cả 2 parser lớn đều quét hình dạng (độ sâu, số token, charset) trên buffer thô TRƯỚC JSON.parse
   // (AUD-SEC-011). `inflate: false`: thân nén (gzip ~1000:1) lách ngân sách token vì chỉ tính cấu trúc,
   // không tính byte, mà vẫn bắt máy chủ giải nén 10 MB + parse + stringify trước khi kiểm Origin.
   // Không client nào của app gửi Content-Encoding; có gửi thì nhận 415.
@@ -276,8 +273,6 @@ export function registerApiRoutes(app: express.Express): void {
   // /api/pronounce-assess cũng nhận audio base64 (câu ngắn ~30s, nhẹ hơn STT hội thoại tự do)
   // — cùng lý do cần parser riêng thay vì giới hạn 64kb mặc định.
   app.post('/api/pronounce-assess', largeJson('5mb'), wrapEdge(pronounceAssessHandler))
-  // /api/vision-solve nhận image base64 từ camera/file upload
-  app.post('/api/vision-solve', largeJson('10mb'), wrapEdge(visionSolveHandler))
 
   app.use(express.json({ limit: '64kb' }))
   // JSON hỏng gửi tới /api/mcp → lỗi JSON-RPC -32700 (AUD-CODE-004); lỗi khác rơi xuống bộ xử lý chung.
@@ -315,7 +310,6 @@ export function registerApiRoutes(app: express.Express): void {
   app.all('/api/tutor-feedback', wrapEdge(tutorFeedbackHandler))
   app.all('/api/feedback', wrapEdge(feedbackHandler))
   app.all('/api/admin-settings', wrapEdge(adminSettingsHandler))
-  app.all('/api/admin-stem-review', wrapEdge(adminStemReviewHandler))
   app.all('/api/offers', wrapEdge(offersHandler))
   app.all('/api/app-settings', wrapEdge(appSettingsHandler))
   app.all('/api/admin-grant-plan', wrapEdge(adminGrantPlanHandler))
@@ -388,7 +382,6 @@ export function registerApiRoutes(app: express.Express): void {
   app.all('/api/proactive-briefing', wrapEdge(proactiveBriefingHandler))
   // "Thẻ hôm nay" của Bạn Đồng Hành (GĐ4a, changelog 0629) — thay /api/proactive-agent giả lập.
   app.all('/api/companion-cards', wrapEdge(companionCardsHandler))
-  // Multimodal Vision Solver (V2 Flagship P1) — STEM & Document OCR solver.
   // External Integrations (V2 Flagship) — Google Calendar & Notion sync.
   app.all('/api/integrations', wrapEdge(integrationsHandler))
   // Subconscious Cognition & Nightly REM Consolidation (V3 Flagship) — Autonomous cognition & predictive strategy.
@@ -426,8 +419,6 @@ export function registerApiRoutes(app: express.Express): void {
   app.all('/api/mesh-telemetry', wrapEdge(meshTelemetryHandler))
   // AI Debate Arena & Socratic Multi-Agent (Platform V5 Phase 2) — Live debate & logic rubric.
   app.all('/api/debate-arena', wrapEdge(debateArenaHandler))
-  // STEM Interactive Scratchpad (Platform V5 Phase 2) — Step-by-step math/chem/physics logic validator.
-  app.all('/api/stem-scratchpad', wrapEdge(stemScratchpadHandler))
   // Bằng chứng hoàn thành hoạt động học (S11) — server chấm LẠI trả lời thô, không tin client.
   app.all('/api/learning/evidence', wrapEdge(learningEvidenceHandler))
   // Deep Metacognitive Reflection Engine & Socratic Journal (Platform V5 Phase 3) — Peak Metacognition & Bias Detection.
