@@ -1,6 +1,6 @@
 # 0762 · Tự động dọn dữ liệu bốn môn đã gỡ ở cuối deploy
 
-Ngày 17/12/2026 · PR chờ số · tiếp nối [0761](0761-2026-12-17-go-bon-mon-s4-s5.md) ·
+Ngày 17/12/2026 · PR #1591 · tiếp nối [0761](0761-2026-12-17-go-bon-mon-s4-s5.md) ·
 [runbook](../ops/go-bon-mon-s5-runbook.md)
 
 Chủ dự án yêu cầu: _"cho chạy auto khi deploy xong đi"_. Đây là lệnh rõ ràng cho phần xoá dữ liệu
