@@ -1,6 +1,6 @@
 # 0759 · Gỡ bốn môn khỏi danh mục, điều hướng và giao diện (S1)
 
-Ngày 17/12/2026 · PR chờ số · theo [đặc tả S1](../specs/2026-12-17-go-bo-bon-mon.md)
+Ngày 17/12/2026 · PR #1589 · theo [đặc tả S1](../specs/2026-12-17-go-bo-bon-mon.md)
 
 Người học chỉ còn thấy Tiếng Anh và Lập trình ở danh mục môn, hub, Bắt đầu, onboarding,
 Hôm nay, ôn tập, sổ lỗi, tiến độ, Bạn Đồng Hành, quản trị và WebMCP. Mở trực tiếp
