@@ -45,6 +45,19 @@ tài liệu sống và công cụ** của yêu cầu đó, trên nền S1 (0759)
   `dist/js/useLang-*.js` vào nhóm "Initial JS" của `.size-limit.json`, **giữ trần 160 kB**
   (đo 142,9 kB).
 
+## Hai cổng CI lộ ra khi CI chạy lần đầu (sửa trong cùng PR)
+
+- **`check:specs`** đỏ vì 43 đường dẫn trong bảy đặc tả STEM còn ghi "Approved for implementation"
+  trong khi mã đã xoá. Đổi trạng thái của bảy đặc tả đó thành "Superseded 2026-12-17" (giữ lịch
+  sử trong ngoặc); không đổi script.
+- **"Ngân sách chunk chương bài học" (`npm run size:chunks`)** đỏ vì chỉ đo chunk `sinh|hoa|ly|toan*.js`
+  của bốn môn đã xoá — không còn gì để đo, và chính script này cố ý đỏ khi không thấy chunk nào.
+  Gỡ cổng (script, lệnh `size:chunks`, bước trong `ci.yml`, dòng trong `build-error-resolver`).
+  **Không** nới ngân sách nào khác: `size-limit` giữ trần 160 kB, độ phủ giữ sàn 94/90/94/94. Đường
+  lùi: revert PR; nếu sau này có môn mới nạp bài bằng chunk JS thì tạo lại cổng với tiền tố mới.
+- CodeQL báo 5 cảnh báo mức cao ở `companionBreakReminder.ts`, `useChat.ts`, worker chạy mã…:
+  đều ở file PR này không sửa; `main` đang có sẵn 78 cảnh báo mức cao mở. Không phải check bắt buộc.
+
 ## Giữ lại có chủ đích (quyết định + đường lùi)
 
 - **Hợp đồng bằng chứng `stem_lesson_check`, cột/bảng CSDL, khoá lưu trữ khách `dhcb_evidence_*`,

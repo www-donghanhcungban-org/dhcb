@@ -1,6 +1,6 @@
 # Đặc tả — Bảng nháp STEM: bộ kiểm bước Toán đọc căn bậc hai (vẫn chính xác)
 
-- **Ngày:** 2026-10-11 · **Trạng thái:** Approved for implementation (chủ dự án chọn "Căn bậc hai
+- **Ngày:** 2026-10-11 · **Trạng thái:** Superseded 2026-12-17 (mã đã gỡ cùng bốn môn STEM; trước đó: Approved for implementation) (chủ dự án chọn "Căn bậc hai
   √" ngày 2026-10-11).
 - **Nguồn việc:** nợ "Bảng nháp STEM" trong `PROGRESS.md`, mục (2) "Toán ngoài phạm vi: căn…".
 - **Nối tiếp:** `docs/specs/2026-10-11-kiem-buoc-bat-phuong-trinh.md` (công thức dấu + phân hoạch
