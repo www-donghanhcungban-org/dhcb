@@ -334,6 +334,11 @@ export default function App() {
       import('./lib/learningSession')
         .then(({ pruneExpiredSessions }) => pruneExpiredSessions())
         .catch(() => {})
+      // Bốn môn STEM đã gỡ (2026-12-17): bỏ bằng chứng + hàng đợi trả lời thô còn sót trên máy.
+      // Nạp động, nhẹ, chạy lại an toàn — xem lib/retiredDeviceData.ts.
+      import('./lib/retiredDeviceData')
+        .then(({ cleanRetiredEvidenceOnDevice }) => cleanRetiredEvidenceOnDevice())
+        .catch(() => {})
     })
     const interval = setInterval(() => {
       void refreshAppSettings()

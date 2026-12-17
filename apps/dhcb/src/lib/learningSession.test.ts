@@ -175,6 +175,28 @@ describe('TTL 7 ngày tính từ updatedAt', () => {
     )
   })
 
+  it('prune dọn cả phiên CHƯA hết hạn của môn đã gỡ, giữ phiên của môn còn mở', () => {
+    const cu = { ...parts, subjectId: 'physics', contentId: 'ly10-c1-b1' }
+    saveSession(cu, { contentVersion: FP, stepIndex: 0, draft: {} }, T0)
+    saveSession(parts, { contentVersion: FP, stepIndex: 0, draft: {} }, T0)
+    expect(pruneExpiredSessions(T0 + 1000)).toBe(1)
+    expect(localStorage.getItem(sessionKey(cu))).toBeNull()
+    expect(localStorage.getItem(sessionKey(parts))).not.toBeNull()
+    expect(pruneExpiredSessions(T0 + 1000)).toBe(0) // chạy lại không đổi gì
+  })
+
+  it('"Học tiếp" không liệt kê phiên của môn đã gỡ', () => {
+    saveSession(
+      { ...parts, subjectId: 'biology', contentId: 'sinh10-c2-b5' },
+      { contentVersion: FP, stepIndex: 0, draft: {} },
+      T0,
+    )
+    saveSession(parts, { contentVersion: FP, stepIndex: 0, draft: {} }, T0)
+    expect(listResumableSessions(account, T0 + 1000).map((s) => s.subjectId)).toEqual([
+      'programming',
+    ])
+  })
+
   it('prune KHÔNG đụng khoá của module khác', () => {
     localStorage.setItem('et_learned_42', '["hello"]')
     localStorage.setItem('srs_42', '{}')
@@ -345,7 +367,7 @@ describe('nguồn cho "Học tiếp" (listResumableSessions)', () => {
   it('sắp theo updatedAt giảm dần và bỏ phiên của chủ khác', () => {
     saveSession(parts, { contentVersion: FP, stepIndex: 0, draft: {} }, T0)
     saveSession(
-      { ...parts, contentId: 'p1-u4-l2', subjectId: 'physics' },
+      { ...parts, contentId: 'p1-u4-l2', subjectId: 'english' },
       { contentVersion: FP, stepIndex: 0, draft: {}, courseId: 'k1', stepLabel: 'Tự viết' },
       T0 + 1_000,
     )

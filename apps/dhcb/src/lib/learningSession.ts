@@ -19,6 +19,7 @@
 import * as z from 'zod/mini'
 import { LEARNING_SESSION_PREFIX } from './storageKeyPrefixes'
 import { fnv1a32 } from '@dhcb/core-contracts/seededRandom'
+import { isRetiredSubjectId } from '@dhcb/core-contracts/retiredSubjects'
 
 /** Nháp quá hạn này (tính từ `updatedAt`) thì không nạp lại nữa — §7 Q2 của đặc tả. */
 export const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000
@@ -262,6 +263,8 @@ export function listResumableSessions(
     const s = raw.session
     if (s.owner.kind !== owner.kind || s.owner.id !== owner.id) return
     if (now - s.updatedAt > SESSION_TTL_MS) return
+    // Phiên của môn đã gỡ không được hiện ở "Học tiếp" (sẽ dẫn tới trang "môn không còn mở").
+    if (isRetiredSubjectId(s.subjectId)) return
     out.push({
       subjectId: s.subjectId,
       contentId: s.contentId,
@@ -285,7 +288,10 @@ export function pruneExpiredSessions(now: number = Date.now()): number {
   forEachSessionKey((key, text) => {
     const raw = parseSession(text)
     if (raw.kind !== 'ok') return
-    if (now - raw.session.updatedAt > SESSION_TTL_MS) expired.push(key)
+    // Quá hạn HOẶC thuộc môn đã gỡ (2026-12-17): cả hai đều không còn đường nào đọc lại.
+    if (now - raw.session.updatedAt > SESSION_TTL_MS || isRetiredSubjectId(raw.session.subjectId)) {
+      expired.push(key)
+    }
   })
   const store = getLocalStorage()
   for (const key of expired) {

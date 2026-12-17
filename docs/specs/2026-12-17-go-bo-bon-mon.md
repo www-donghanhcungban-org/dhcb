@@ -1,6 +1,8 @@
 # Đặc tả gỡ Toán, Vật lí, Hoá học và Sinh học
 
-**Ngày** 2026-12-17 · **Trạng thái** **Approved for implementation** cho S1 sau khi merge vào main. S2–S5 vẫn là Draft.
+**Ngày** 2026-12-17 · **Trạng thái** **Approved for implementation** cho S1. S2 và S3 đã làm trong
+PR #1589 (changelog 0760); S4 mức bảo thủ và công cụ S5 làm ở changelog 0761 (xem mục "Quyết
+định ngày 2026-12-17" cuối đặc tả). **Chạy xoá dữ liệu thật (S5) chưa được thực hiện.**
 
 [Mục tiêu](../goals/2026-12-17-go-bo-bon-mon.md) ·
 [Kiểm kê, truy vấn và thử phục hồi](../research/2026-12-17-kiem-ke-go-bon-mon.md)
@@ -116,9 +118,29 @@ là dữ liệu để rà soát. Chưa được chạy thủ tục xóa dữ li�
 - Nghiệm thu trên main với build, typecheck, lint, format, test, E2E đầy đủ, kiểm tra
   khả năng truy cập, ảnh và đối soát dữ liệu. Không gọi nhà cung cấp trả phí khi kiểm thử.
 
-## Cần chủ dự án duyệt
+## Quyết định ngày 2026-12-17 (chủ dự án ủy quyền "bạn quyết hết")
 
-- Phạm vi phần ứng dụng đời sống và phòng trí nhớ có cả nội dung dùng chung.
-- Cách bảo toàn quyền xét thưởng cho lượt giới thiệu đang chờ nếu phụ thuộc bằng chứng cũ.
-- Phạm vi xóa dữ liệu chỉ lưu trên thiết bị, thời hạn bản sao thực tế và người được phép
-  thực hiện từng bước. Duyệt tài liệu không tự cấp quyền xóa hay triển khai.
+Chọn theo thứ tự: đúng và an toàn → giữ đường lùi → đơn giản/test được. Ghi cả lý do để đảo
+lại được.
+
+1. **Ứng dụng đời sống và phòng trí nhớ: GIỮ.** Là tính năng chung (tiền điện, lãi kép, GPS,
+   Method of Loci…), dùng ở Companion và không thuộc riêng bốn môn. Nhãn `stem_laboratory`,
+   `stem_formula` chỉ là chủ đề nội dung. _Đường lùi:_ gỡ riêng sau bằng một đặc tả khác.
+2. **Thưởng giới thiệu: KHÔNG nới luật.** Điều kiện vẫn là email đã xác minh và (bằng chứng STEM
+   đã đạt do máy chủ chấm HOẶC bài thi CEFR đã xác thực). Không thêm hoạt động Lập trình vì tiến
+   độ bài Lập trình có phần do máy khách tự khai, mở rộng quyền lợi VIP vào đó dễ bị lạm dụng.
+   Người được mời đang chờ thưởng và còn bằng chứng STEM đạt (`PROTECTED_USERS_SQL`) được **giữ
+   nguyên** dữ liệu khi dọn. _Đường lùi/xem lại:_ nếu số lượt giới thiệu hoàn tất tụt, thêm
+   hoạt động do máy chủ chấm (quiz chặng Lập trình) bằng một đặc tả riêng có test idempotent.
+3. **S4 (thiết bị): làm mức BẢO THỦ** — `retiredDeviceData.ts` bỏ dòng bằng chứng/hàng đợi/trạng
+   thái của bốn môn trong localStorage, `learningSession` dọn và không liệt kê phiên của bốn môn.
+   **Cố ý không đụng** `srs_<uid>` và IndexedDB: kho SRS dùng chung với Tiếng Anh, có bộ đệm bộ nhớ
+   làm nguồn sự thật, thẻ cũ đã bị lọc ở mọi đường đọc/ghi và máy chủ sẽ dọn ở S5 (tăng
+   `version` để máy khách kéo lại). Tab cũ ghi lại thẻ cũ chỉ tạo rác tạm thời, không hiện ra.
+4. **S5 (máy chủ): công cụ có sẵn, KHÔNG tự chạy.** `npm run retire:subjects` mặc định chạy khô;
+   chạy thật cần `--apply --yes --backup-verified` (đã `pg_dump` và thử phục hồi vào DB trống).
+   Không nằm trong migration/deploy. Quy trình ở [runbook](../ops/go-bon-mon-s5-runbook.md).
+   **Việc chạy thật trên dữ liệu người dùng vẫn do người vận hành thực hiện.**
+
+Chưa kiểm chứng và được ghi rõ: thiết bị không bao giờ mở lại app, origin `hoc-tap.` cũ, bản
+sao/sao lưu ngoài hệ thống và thời hạn hết hạn thực tế của chúng (cần người vận hành xác nhận).
