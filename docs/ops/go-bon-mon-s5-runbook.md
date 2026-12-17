@@ -3,8 +3,15 @@
 Áp dụng cho [đặc tả gỡ bốn môn](../specs/2026-12-17-go-bo-bon-mon.md) mục S5. Công cụ:
 `npm run retire:subjects` (`scripts/retire-subjects-data.ts`, lõi ở `scripts/lib/retireSubjectsData.ts`).
 
-**Công cụ KHÔNG tự chạy** (không nằm trong migration hay `scripts/deploy.sh`). Chạy thật là thao
-tác **không đảo ngược** trên dữ liệu người dùng: chỉ người vận hành có quyền production làm.
+**Tự chạy cuối `scripts/deploy.sh`** (chủ dự án chốt 2026-12-17: "cho chạy auto khi deploy xong"),
+sau khi PM2 reload để mã chặn ghi cũ đã phục vụ. Chế độ `--auto` tự `pg_dump` sáu bảng sắp sửa
+vào `$RETIRE_BACKUP_DIR` (mặc định `~/dhcb-retire-backups`, thư mục 0700, file 0600, KHÔNG tự xoá),
+kiểm `pg_restore --list` đủ sáu bảng rồi mới dọn. Không còn gì để dọn thì không dump, không ghi.
+Lỗi sao lưu ⇒ không ghi gì và deploy vẫn xong (chỉ cảnh báo). Tắt tạm: `SKIP_RETIRE_SUBJECTS=1`.
+Chạy thật là thao tác **không đảo ngược**: sau lần dọn đầu, **giữ file dump** theo thời hạn giữ
+dữ liệu cá nhân rồi mới xoá, và nhớ máy chủ cần `pg_dump`/`pg_restore` trên `PATH`.
+
+Quy trình thủ công bên dưới dùng khi muốn chạy ngoài deploy hoặc muốn thử phục hồi đầy đủ.
 
 ## Nó làm gì (và KHÔNG làm gì)
 

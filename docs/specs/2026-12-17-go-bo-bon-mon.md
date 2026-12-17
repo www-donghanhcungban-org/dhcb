@@ -137,10 +137,12 @@ lại được.
    **Cố ý không đụng** `srs_<uid>` và IndexedDB: kho SRS dùng chung với Tiếng Anh, có bộ đệm bộ nhớ
    làm nguồn sự thật, thẻ cũ đã bị lọc ở mọi đường đọc/ghi và máy chủ sẽ dọn ở S5 (tăng
    `version` để máy khách kéo lại). Tab cũ ghi lại thẻ cũ chỉ tạo rác tạm thời, không hiện ra.
-4. **S5 (máy chủ): công cụ có sẵn, KHÔNG tự chạy.** `npm run retire:subjects` mặc định chạy khô;
-   chạy thật cần `--apply --yes --backup-verified` (đã `pg_dump` và thử phục hồi vào DB trống).
-   Không nằm trong migration/deploy. Quy trình ở [runbook](../ops/go-bon-mon-s5-runbook.md).
-   **Việc chạy thật trên dữ liệu người dùng vẫn do người vận hành thực hiện.**
+4. **S5 (máy chủ): công cụ `npm run retire:subjects`.** Mặc định chạy khô; chạy tay cần
+   `--apply --yes --backup-verified`. **Cập nhật cùng ngày theo lệnh trực tiếp của chủ dự án
+   ("cho chạy auto khi deploy xong"):** cuối `scripts/deploy.sh` chạy `--auto` — tự `pg_dump` sáu
+   bảng sắp sửa, kiểm file đọc được rồi dọn; không còn gì để dọn thì không làm gì; lỗi chỉ cảnh
+   báo, không ghi gì nếu lỗi ở bước sao lưu. Không nằm trong migration. Tắt tạm:
+   `SKIP_RETIRE_SUBJECTS=1`. Quy trình ở [runbook](../ops/go-bon-mon-s5-runbook.md).
 
 Chưa kiểm chứng và được ghi rõ: thiết bị không bao giờ mở lại app, origin `hoc-tap.` cũ, bản
 sao/sao lưu ngoài hệ thống và thời hạn hết hạn thực tế của chúng (cần người vận hành xác nhận).
