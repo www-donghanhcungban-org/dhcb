@@ -1,13 +1,13 @@
 # Goal: Gỡ Toán, Vật lí, Hoá học và Sinh học
 
-| Thuộc tính        | Giá trị                                                                                                                           |
-| ----------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| Goal ID           | GOAL-2026-1217                                                                                                                    |
-| Owner             | Chủ dự án                                                                                                                         |
-| Trạng thái        | BLOCKED                                                                                                                           |
-| Bắt đầu           | 2026-12-17                                                                                                                        |
-| Quyền được cấp    | Gỡ bốn môn và dữ liệu liên quan; giữ Tiếng Anh và Lập trình. Đã cho phép push nhánh PR và merge. Chưa cấp quyền xóa dữ liệu thật. |
-| Budget/guardrails | Không gọi provider trả phí; không dùng dữ liệu thật trong kiểm thử; bảo toàn dữ liệu và chức năng Tiếng Anh, Lập trình.           |
+| Thuộc tính        | Giá trị                                                                                                                                                              |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Goal ID           | GOAL-2026-1217                                                                                                                                                       |
+| Owner             | Chủ dự án                                                                                                                                                            |
+| Trạng thái        | COMPLETE (2026-12-17)                                                                                                                                                |
+| Bắt đầu           | 2026-12-17                                                                                                                                                           |
+| Quyền được cấp    | Gỡ bốn môn và dữ liệu liên quan; giữ Tiếng Anh và Lập trình. Đã cho phép push nhánh PR và merge. Xoá dữ liệu máy chủ: cấp ngày 2026-12-17 (chạy tự động khi deploy). |
+| Budget/guardrails | Không gọi provider trả phí; không dùng dữ liệu thật trong kiểm thử; bảo toàn dữ liệu và chức năng Tiếng Anh, Lập trình.                                              |
 
 ## 1. Outcome và Definition of Goal Complete
 
@@ -33,12 +33,12 @@ phạm vi đã xác minh, và nghiệm thu các luồng còn lại đạt. Khôn
 
 ## 3. Milestones và slices
 
-| ID  | Kết quả                                       | Phụ thuộc | Đặc tả                                            | Trạng thái | Bằng chứng                                                                               |
-| --- | --------------------------------------------- | --------- | ------------------------------------------------- | ---------- | ---------------------------------------------------------------------------------------- |
-| M1  | Kiểm kê, điều kiện dừng và phương án phục hồi | Không     | [Đặc tả S1](../specs/2026-12-17-go-bo-bon-mon.md) | BLOCKED    | [Kiểm kê](../research/2026-12-17-kiem-ke-go-bon-mon.md) đã thử trên DB giả, chờ merge S1 |
-| M2  | Gỡ lối vào, nội dung và xử lý riêng           | M1        | S1–S3                                             | WAITING    | S1 (0759) và mã/nội dung/kiểm thử S2+S3 (0760) làm trong PR #1589, chờ CI                |
-| M3  | Xử lý dữ liệu, bảo toàn hai môn còn lại       | M2        | S4–S5                                             | BLOCKED    | Chưa dọn thiết bị hay máy chủ, chưa đối soát quyền lợi                                   |
-| M4  | Kiểm thử tổng thể và nghiệm thu               | M2, M3    | S1–S5                                             | BLOCKED    | Vòng 7 đạt 31/31 ca Chromium tập trung, chưa chạy toàn bộ E2E                            |
+| ID  | Kết quả                                       | Phụ thuộc | Đặc tả                                            | Trạng thái | Bằng chứng                                                                              |
+| --- | --------------------------------------------- | --------- | ------------------------------------------------- | ---------- | --------------------------------------------------------------------------------------- |
+| M1  | Kiểm kê, điều kiện dừng và phương án phục hồi | Không     | [Đặc tả S1](../specs/2026-12-17-go-bo-bon-mon.md) | DONE       | [Kiểm kê](../research/2026-12-17-kiem-ke-go-bon-mon.md), #1588 đã merge                 |
+| M2  | Gỡ lối vào, nội dung và xử lý riêng           | M1        | S1–S3                                             | DONE       | 0759 + 0760, #1589 đã merge, CI xanh                                                    |
+| M3  | Xử lý dữ liệu, bảo toàn hai môn còn lại       | M2        | S4–S5                                             | DONE       | 0761 (#1590) S4 + công cụ S5; 0762 (#1591) tự chạy khi deploy; lần chạy đầu thấy 0 dòng |
+| M4  | Kiểm thử tổng thể và nghiệm thu               | M2, M3    | S1–S5                                             | DONE       | CI đủ 18 check xanh (gồm 6 mảnh E2E, a11y, CodeQL) ở #1589, #1590, #1591                |
 
 ## 4. Risk register
 
@@ -175,12 +175,28 @@ phạm vi đã xác minh, và nghiệm thu các luồng còn lại đạt. Khôn
 - Quyết định mở cho chủ dự án: (1) hoạt động Lập trình có đủ điều kiện xét thưởng giới thiệu không;
   (2) phạm vi "ứng dụng đời sống/phòng trí nhớ" dùng chung; (3) duyệt S4/S5.
 
+### Iteration 11 — 2026-12-17, chốt và đóng
+
+- Chủ dự án ủy quyền ba quyết định (giữ nội dung dùng chung; không nới luật thưởng; S4 bảo thủ +
+  S5 công cụ) rồi yêu cầu S5 tự chạy khi deploy (#1590, #1591, changelog 0761–0762) và đóng goal.
+- Deploy tự động của #1591 chạy `--auto` trên VPS: cả 7 mục cần dọn và 3 mục giữ lại đều 0, công
+  cụ bỏ qua, không ghi gì, không tạo file sao lưu. Không phân biệt được "chưa từng có" với "đã dọn
+  từ trước"; chưa đếm độc lập ngoài log deploy (không có quyền vào VPS).
+- Đóng goal: M1–M4 DONE.
+
 ## 7. Final audit
 
-- [ ] Mọi tiêu chí có bằng chứng trên main.
-- [ ] Hai môn còn lại và dữ liệu của chúng được kiểm thử bảo toàn.
-- [ ] Dữ liệu thuộc bốn môn được xử lý theo phạm vi đã duyệt và có kiểm chứng.
-- [ ] Các cổng regression, bảo mật, accessibility và vận hành liên quan đạt.
-- [ ] Rollout, phục hồi và các rủi ro còn lại được ghi nhận.
+- [x] Mọi tiêu chí có bằng chứng trên main: #1588–#1591 đã merge, CI xanh.
+- [x] Hai môn còn lại và dữ liệu của chúng được kiểm thử bảo toàn: test hỗn hợp trên PostgreSQL 16
+      cô lập (giữ `programming`, `english`, CEFR, khoá `stem:` lạ), 22.053 test đơn vị, E2E đủ mảnh.
+- [x] Dữ liệu thuộc bốn môn được xử lý theo phạm vi đã duyệt và có kiểm chứng: thiết bị (0761),
+      máy chủ qua `--auto` (0762); log deploy cho thấy 0 dòng cần dọn.
+- [x] Các cổng regression, bảo mật, accessibility và vận hành liên quan đạt (CI gồm a11y A/AA/AAA,
+      CodeQL, gitleaks, SQL PREPARE, budget).
+- [x] Rollout, phục hồi và các rủi ro còn lại được ghi nhận ([runbook](../ops/go-bon-mon-s5-runbook.md)).
 
-**Kết luận:** NOT COMPLETE
+**Rủi ro còn lại (chấp nhận, không chặn đóng goal):** thiết bị không bao giờ mở lại app; dữ liệu ở
+origin `hoc-tap.` cũ; bản sao lưu ngoài hệ thống và thời hạn hết hạn thực tế của chúng; thưởng giới
+thiệu chỉ xét qua CEFR (mở rộng cho Lập trình cần đặc tả riêng có test idempotent).
+
+**Kết luận:** COMPLETE

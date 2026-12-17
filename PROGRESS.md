@@ -11,7 +11,7 @@ Nhật ký: `docs/changelog/` (`npm run changelog`); nợ đã đóng: `docs/leg
 
 ## Tiếp theo
 
-- **[2026-12-17] Gỡ bốn môn** — [0758](docs/changelog/0758-2026-12-17-go-bon-mon.md) (#1588) duyệt phạm vi (#1589, #1590 đã merge); [0759](docs/changelog/0759-2026-12-17-go-bon-mon-giao-dien.md) và [0760](docs/changelog/0760-2026-12-17-go-bon-mon-ma-nguon.md) (#1589) đã gỡ giao diện, 5 gói, API, nội dung, kiểm thử và công cụ của bốn môn theo yêu cầu "giữ môn hiện tại, xoá phần không liên quan"; [0761](docs/changelog/0761-2026-12-17-go-bon-mon-s4-s5.md): S4 thiết bị đã làm (mức bảo thủ), công cụ S5 `npm run retire:subjects` sẵn sàng, mặc định chạy khô. Đã quyết: giữ "ứng dụng đời sống/phòng trí nhớ"; KHÔNG nới luật thưởng giới thiệu. [0762](docs/changelog/0762-2026-12-17-go-bon-mon-tu-dong-khi-deploy.md): theo lệnh chủ dự án, S5 **tự chạy cuối deploy** (`--auto`: tự `pg_dump` sáu bảng + kiểm rồi dọn; tắt tạm `SKIP_RETIRE_SUBJECTS=1`). Việc tay: sau deploy đầu đọc log, giữ file dump trong `~/dhcb-retire-backups` rồi xoá khi hết thời hạn giữ ([runbook](docs/ops/go-bon-mon-s5-runbook.md)).
+- **[2026-12-17] Gỡ bốn môn — ĐÃ ĐÓNG** — [0763](docs/changelog/0763-2026-12-17-dong-goal-go-bon-mon.md) (GOAL-2026-1217 COMPLETE; #1588–#1591). Dọn máy chủ tự chạy cuối deploy (`SKIP_RETIRE_SUBJECTS=1` để tắt); lần chạy đầu thấy 0 dữ liệu cần dọn. Còn mở: thiết bị không mở lại app, origin `hoc-tap.` cũ, bản sao ngoài hệ thống; mở rộng thưởng giới thiệu cho Lập trình cần đặc tả riêng ([runbook](docs/ops/go-bon-mon-s5-runbook.md)).
 
 - **[2026-12-15] Trợ giúp trên màn nhỏ** — [0752](docs/changelog/0752-2026-12-15-nut-dong-tro-giup.md) giữ nút Đóng trong vùng nhìn khi gợi ý tự cuộn.
 
