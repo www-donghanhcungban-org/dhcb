@@ -136,9 +136,9 @@ describe('buildTodayPlan — thứ tự ưu tiên', () => {
   it('không phiên, không mốc thời gian: theo thứ tự cố định (Anh cuối)', () => {
     const p = plan([
       { subjectId: 'english', next: next('english', 'c1') },
-      { subjectId: 'physics', next: next('physics', 'ly-1') },
+      { subjectId: 'programming', next: next('programming', 'p-1') },
     ])
-    expect(p.primary?.subjectId).toBe('physics')
+    expect(p.primary?.subjectId).toBe('programming')
   })
 
   it('chỉ có ôn tập: review thành việc chính', () => {

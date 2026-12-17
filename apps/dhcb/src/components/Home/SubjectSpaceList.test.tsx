@@ -1,11 +1,22 @@
 // SubjectSpaceList.test.tsx — AC-2/AC-3/AC-4 của đặc tả P1-8.
-import { describe, it, expect, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { SUBJECT_ENTRIES } from '@dhcb/core-learner/subjectEntry'
 import type { TodayPlan, TodayItem } from '@dhcb/core-contracts/todayPlan'
 import SubjectSpaceList from './SubjectSpaceList'
+
+// Dữ liệu giả giữ kiểm thử mở rộng/thu gọn có ý nghĩa khi danh mục thật chỉ còn hai môn.
+vi.mock('@dhcb/core-learner/subjectEntry', () => ({
+  SUBJECT_ENTRIES: ['english', 'programming', 'music', 'art', 'history'].map((id, order) => ({
+    id,
+    label: id,
+    order,
+    ctaPath: `/goc-hoc-tap/${id}`,
+    status: 'live',
+  })),
+}))
 
 ;(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -133,10 +144,10 @@ describe('SubjectSpaceList', () => {
   })
 
   it('môn đang học (subjectsSeen) lên đầu danh sách', () => {
-    const plan = planVoiPrimary(nextItem('biology', 'Di truyền học cơ bản'))
+    const plan = planVoiPrimary(nextItem('art', 'Bài học nghệ thuật'))
     render({ plan, isDesktop: true })
-    const bienBiology = SUBJECT_ENTRIES.find((e) => e.id === 'biology')?.label
-    expect(titles()[0]).toBe(bienBiology)
+    const nhan = SUBJECT_ENTRIES.find((e) => e.id === 'art')?.label
+    expect(titles()[0]).toBe(nhan)
   })
 
   it('mobile có DOM 1–3 → toggle → list 4–6 stable-id; collapse giữ focus và hidden', () => {

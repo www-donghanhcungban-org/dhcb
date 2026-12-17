@@ -41,9 +41,7 @@ describe('GET /api/subjects', () => {
     const res = await handler(req('GET'))
     expect(res.status).toBe(200)
     const json = await res.json()
-    expect(json.subjects.length).toBeGreaterThanOrEqual(5)
-    expect(json.subjects.some((s: { id: string }) => s.id === 'english')).toBe(true)
-    expect(json.subjects.some((s: { id: string }) => s.id === 'mathematics')).toBe(true)
+    expect(json.subjects.map((s: { id: string }) => s.id)).toEqual(['english', 'programming'])
   })
 
   it('filters subjects by category', async () => {
@@ -54,11 +52,11 @@ describe('GET /api/subjects', () => {
   })
 
   it('gets specific subject by id', async () => {
-    const res = await handler(req('GET', '?id=mathematics'))
+    const res = await handler(req('GET', '?id=programming'))
     expect(res.status).toBe(200)
     const json = await res.json()
-    expect(json.subject.id).toBe('mathematics')
-    expect(json.subject.taxonomyKind).toBe('grade_curriculum')
+    expect(json.subject.id).toBe('programming')
+    expect(json.subject.taxonomyKind).toBe('topic_hierarchy')
   })
 
   it('returns 404 for unknown subject', async () => {

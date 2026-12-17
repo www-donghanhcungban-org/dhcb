@@ -3,7 +3,7 @@
 // Quy ước URL mang tiêu đề (CLAUDE.md mục 7): đường dẫn tới một bài học phải là
 // `<mã>--<tiêu đề đã slug hoá>`, và không được tự ghép chuỗi URL rải rác nhiều nơi — mọi nơi
 // tạo liên kết đều gọi hàm ở đây, theo đúng khuôn `lib/programmingRoutes.ts` của môn Lập trình.
-import { buildSlugSegment, idFromSlugSegment } from '@core/slug'
+import { idFromSlugSegment } from '@core/slug'
 import type { StemLessonLoader } from '@dhcb/core-learner/stemLessonLoader'
 import type { StemLessonLike, StemSubjectId } from '@dhcb/core-contracts/stemLesson'
 import { MATH_LOADER } from '@dhcb/subject-math/lessonsLoader'
@@ -61,18 +61,13 @@ export function getStemSubject(subjectId: string | undefined): StemSubject | und
   return STEM_SUBJECTS[subjectId as StemSubjectId]
 }
 
-export { duongDanDanhSachBai, THAM_SO_LOP } from './stemLessonPaths'
+export { duongDanBaiHoc, duongDanDanhSachBai, THAM_SO_LOP } from './stemLessonPaths'
 
 /** Lớp dùng cho MỘT môn khi người học đã chọn `lop` chung cho nhiều môn (màn "Bắt đầu", bảng
  *  tiến độ): môn có bài ở lớp đó thì dùng, không có (vd Vật lí khi chọn lớp 8 — chỉ Toán có THCS)
  *  thì về lớp mặc định của môn — không bao giờ dựng cây rỗng chỉ vì lớp chung không khớp. */
 export function lopChoMon(subject: Pick<StemSubject, 'grades' | 'defaultGrade'>, lop?: string) {
   return lop && subject.grades.includes(lop) ? lop : subject.defaultGrade
-}
-
-/** Đường dẫn một bài học — mã giữ nguyên, phần slug chỉ để người đọc và máy tìm kiếm hiểu. */
-export function duongDanBaiHoc(subjectId: StemSubjectId, lessonId: string, title: string): string {
-  return `/goc-hoc-tap/${subjectId}/bai-hoc/${buildSlugSegment(lessonId, title)}`
 }
 
 /** Lấy lại mã bài từ đoạn URL, bỏ qua phần mô tả phía sau `--`. */

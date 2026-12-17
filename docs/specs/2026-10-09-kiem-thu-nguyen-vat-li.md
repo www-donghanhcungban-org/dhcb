@@ -1,6 +1,6 @@
 # Đặc tả: Kiểm THỨ NGUYÊN từng bước giải Vật lí trong Bảng nháp STEM
 
-**Trạng thái:** Approved for implementation — chủ dự án duyệt hướng "chất lượng cao nhất"
+**Trạng thái:** Superseded (gỡ bốn môn 2026-12-17) — chủ dự án duyệt hướng "chất lượng cao nhất"
 2026-10-09 trong phiên (giao qua coordinator, đợt `0552`; là mục (1) của nợ "Bảng nháp STEM" trong
 `PROGRESS.md`).
 

@@ -41,17 +41,22 @@ async function mockOnboardingSave(page: Page): Promise<void> {
   )
 }
 
-test('người mới chọn Toán: chỉ hỏi nhóm tuổi rồi vào thẳng trang môn Toán', async ({ page }) => {
+test('người mới chọn Lập trình: chỉ hỏi nhóm tuổi rồi vào thẳng trang môn Lập trình', async ({
+  page,
+}) => {
   await mockLogin(page, 'vi', undefined, { onboarded: false })
   await mockOnboardingSave(page)
   await page.goto('/')
   await expect(page).toHaveURL(/\/onboarding$/)
   await expect(page.getByRole('heading', { name: 'Bạn muốn học gì?' })).toBeVisible()
-  await page.getByRole('button', { name: /Toán học/ }).click()
+  await expect(
+    page.getByRole('button', { name: /Toán học|Vật lí|Hóa học|Hoá học|Sinh học/ }),
+  ).toHaveCount(0)
+  await page.getByRole('button', { name: /Lập trình/ }).click()
   await expect(page.getByText('Bước 1 / 1')).toBeVisible()
   await expect(page.getByText('Trình độ')).toHaveCount(0)
   await page.getByRole('button', { name: /Bắt đầu học/ }).click()
-  await expect(page).toHaveURL(/\/goc-hoc-tap\/mathematics/)
+  await expect(page).toHaveURL(/\/goc-hoc-tap\/programming/)
 })
 
 test('người mới chọn Tiếng Anh: đủ 4 bước như cũ, kết thúc ở trang môn Tiếng Anh', async ({

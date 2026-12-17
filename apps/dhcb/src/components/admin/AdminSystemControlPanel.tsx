@@ -135,8 +135,8 @@ export default function AdminSystemControlPanel() {
             onClick={() => toggleCircuitBreaker(!circuitBreaker)}
             className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition shrink-0 shadow-lg ${
               circuitBreaker
-                ? 'bg-emerald-600 hover:bg-emerald-500 text-white'
-                : 'bg-rose-600 hover:bg-rose-500 text-white'
+                ? 'bg-emerald-600 hover:bg-emerald-500 text-[#fff]'
+                : 'bg-rose-600 hover:bg-rose-500 text-[#fff]'
             }`}
           >
             <Power className="w-4 h-4" />

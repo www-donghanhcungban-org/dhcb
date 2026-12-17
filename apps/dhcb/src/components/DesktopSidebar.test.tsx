@@ -111,10 +111,13 @@ describe('DesktopSidebar — Tiếng Anh là một môn trong Góc học tập',
     expect(html).not.toContain('Công cụ Tiếng Anh')
   })
 
-  it('nhóm Góc học tập vẫn đủ 6 môn khi mở (đứng ở một môn thì nhóm tự mở)', () => {
-    const html = render('/goc-hoc-tap/physics')
-    for (const label of ['Tiếng Anh', 'Toán học', 'Vật lí', 'Hóa học', 'Sinh học', 'Lập trình']) {
+  it('nhóm Góc học tập chỉ có hai môn còn mở', () => {
+    const html = render('/goc-hoc-tap/english')
+    for (const label of ['Tiếng Anh', 'Lập trình']) {
       expect(html, label).toContain(label)
+    }
+    for (const label of ['Toán học', 'Vật lí', 'Hóa học', 'Sinh học']) {
+      expect(html, label).not.toContain(label)
     }
   })
 

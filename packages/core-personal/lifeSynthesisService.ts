@@ -273,6 +273,8 @@ export function summarizeLearning(
   const bySubject = new Map<SynthesisSubjectId, { days: Set<string>; completions: number }>()
   const allDays = new Set<string>()
   for (const r of rows) {
+    // Dữ liệu cũ của môn đã gỡ không còn trong registry và không được đưa vào tổng hợp.
+    if (r.subjectId !== 'english' && r.subjectId !== 'programming') continue
     if (r.day < windowStart || r.day > today) continue
     const entry = bySubject.get(r.subjectId) ?? { days: new Set<string>(), completions: 0 }
     entry.days.add(r.day)

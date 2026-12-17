@@ -12,34 +12,20 @@
 // Vì sao không nạp từ điển: số từ vựng đến hạn đọc thẳng từ kho SRS (khoá không mang tiền tố
 // namespace nào), nên hub không kéo theo cả từ điển (~nặng) chỉ để đếm — đúng cảnh báo §8 của
 // đặc tả.
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useSearchParams } from 'react-router-dom'
 import { Brain, ArrowRight, Sparkles } from 'lucide-react'
 import Layout from '../../components/Layout'
 import { PageShell } from '@core/PageShell'
 import { usePageTitle } from '../../lib/usePageTitle'
-import { duongDanSoTayLoiSai } from '../../lib/englishRoutes'
 import { useAuth } from '../../context/useAuth'
 import { getSrsSnapshot } from '../../lib/srs'
 import { getDueProgCards } from '../../lib/programmingSrs'
-import { getDueStemCards } from '../../lib/stemSrs'
 import { getDueMistakes, getMistakes } from '../../lib/mistakes'
 import { getChosenSubject } from '../../lib/onboarding'
 import { subjectHomePath } from '@dhcb/core-learner/subjectHome'
-import {
-  buildReviewQueue,
-  nhanMon,
-  type EvidenceMistakeDue,
-  type ReviewSources,
-} from '../../lib/reviewQueue'
-import { fetchEvidenceAttempts, monStemDaHocTrenMay } from '../../lib/stemEvidence'
-import {
-  mistakesFromEvidence,
-  getDueEvidenceMistakes,
-  hanOnCuaMuc,
-} from '../../lib/evidenceMistakes'
-import { STEM_SUBJECTS } from '../../lib/stemLessonRoutes'
+import { buildReviewQueue, nhanMon, type ReviewSources } from '../../lib/reviewQueue'
 import { docCapTuQuery } from '../../lib/reviewRoutes'
 import type { ReviewQueue } from '@dhcb/core-contracts/reviewItem'
 import { buttonClass } from '@core/buttonStyles'
@@ -85,49 +71,7 @@ export default function ReviewHub() {
   // dưới chân người học (và lint react-hooks/purity cấm gọi Date.now() khi render).
   const [now] = useState(() => Date.now())
 
-  // ── Câu sai của bài STEM (S12-2) ───────────────────────────────────────────────────────────
-  //
-  // Nguồn duy nhất là nhật ký bằng chứng (S11) — phải đi mạng, nên đây là nguồn DUY NHẤT trong
-  // hub không đọc được đồng bộ. Chỉ hỏi những môn người này đã từng nộp bài trên máy: người
-  // chưa học STEM thì hub không phát sinh request nào.
-  const [loiStem, setLoiStem] = useState<{
-    status: 'ready' | 'error'
-    items: EvidenceMistakeDue[]
-  } | null>(null)
-  useEffect(() => {
-    if (!user) return
-    // Danh sách rỗng đi qua ĐÚNG đường dẫn bất đồng bộ này luôn (Promise.all([]) giải ngay):
-    // đặt state thẳng trong thân effect là một lượt render dây chuyền, lint chặn có lý.
-    const mon = monStemDaHocTrenMay(user.id)
-    let cancelled = false
-    void Promise.all(mon.map((m) => fetchEvidenceAttempts(user.id, m))).then((ketQua) => {
-      if (cancelled) return
-      const attempts = ketQua.flatMap((r) => r.attempts)
-      const items = getDueEvidenceMistakes(mistakesFromEvidence(attempts), now).map((e) => ({
-        entryId: e.entryId,
-        subjectId: e.subjectId,
-        contentId: e.contentId,
-        questionIndex: e.questionIndex,
-        dueAt: hanOnCuaMuc(e),
-        href: duongDanSoTayLoiSai(),
-        title: `${STEM_SUBJECTS[e.subjectId].loader.getSummary(e.contentId)?.title ?? e.contentId} · câu ${e.questionIndex + 1}`,
-      }))
-      // Một môn hỏng là cả nguồn 'error': hub phải nói "chưa tải được", KHÔNG được im lặng
-      // hiện phần đọc được như thể đó là toàn bộ.
-      setLoiStem({
-        status: ketQua.some((r) => r.status === 'error') ? 'error' : 'ready',
-        items,
-      })
-    })
-    return () => {
-      cancelled = true
-    }
-  }, [user, now])
-
-  // Bốn nguồn đọc ĐỒNG BỘ từ thiết bị (localStorage) nên hàng đợi dựng ngay trong render và
-  // hiện được ngay. Nguồn thứ năm — `learning.evidence` (câu sai bài STEM, S12-2) — phải đi
-  // mạng nên tới sau và làm hàng đợi dựng lại một lần; trong lúc chờ nó là 'unavailable'
-  // (CHƯA BIẾT), tải hỏng là 'error' — cả hai đều khác "không có lỗi nào".
+  // Các nguồn của Tiếng Anh và Lập trình được đọc đồng bộ từ thiết bị.
   const queue: ReviewQueue | null = useMemo(() => {
     if (!user) return null
     const { words, grammarIds, kho } = nguonAnh(user.id, now)
@@ -136,23 +80,21 @@ export default function ReviewHub() {
       englishDueWords: words,
       englishDueGrammarIds: grammarIds,
       programmingDueCards: getDueProgCards(user.id),
-      stemDueCards: getDueStemCards(user.id),
+      stemDueCards: [],
       englishMistakesDue: getDueMistakes(user.id, now),
-      evidenceMistakesDue: loiStem?.items ?? [],
+      evidenceMistakesDue: [],
       srsCards: kho,
       englishLevelId: capCefrTuBaiNguPhap(grammarIds),
       sourcesState: {
         'english.srs': 'ready',
         'programming.srs': 'ready',
-        'stem.srs': 'ready',
+        'stem.srs': 'unavailable',
         'english.mistakes': 'ready',
-        // Chưa tải xong thì 'unavailable' (chưa biết), tải hỏng thì 'error' — hai điều khác
-        // nhau, và cả hai đều KHÁC "không có lỗi nào".
-        'learning.evidence': loiStem == null ? 'unavailable' : loiStem.status,
+        'learning.evidence': 'unavailable',
       },
     }
     return buildReviewQueue(sources, { cap, now })
-  }, [user, cap, now, loiStem])
+  }, [user, cap, now])
 
   // Nhóm theo MÔN và theo LOẠI (thẻ / lỗi đã mắc): hai loại đó ôn ở hai màn khác nhau, gộp
   // chung một dòng thì nút "Ôn ngay" chỉ dẫn đúng được một nửa. Số đếm là số mục CỦA PHIÊN NÀY
@@ -182,17 +124,18 @@ export default function ReviewHub() {
   const conLai = queue ? Math.max(0, queue.totalDue - queue.items.length) : 0
 
   // [U9b, audit 2026-09-30 M19] "Không có gì đến hạn — quay lại ngày mai" chỉ ĐÚNG với người đã
-  // có thẻ/lỗi đang chờ lịch ôn. Người chưa học gì (kho SRS chung — gồm cả thẻ `prog:`/`stem:` —
-  // rỗng, chưa có lỗi nào, chưa nộp bài STEM nào trên máy) thì "ngày mai" cũng chẳng có gì: phải
-  // chỉ lối BẮT ĐẦU, vào đúng môn đã chọn lúc onboarding nếu có.
+  // có thẻ/lỗi đang chờ lịch ôn. Bỏ qua thẻ của môn đã gỡ khi quyết định có gì để ôn, rồi chỉ lối
+  // BẮT ĐẦU vào môn còn mở đã chọn lúc onboarding nếu có.
   const chuaCoGiDeOn =
     !!user &&
     queue?.totalDue === 0 &&
-    Object.keys(getSrsSnapshot(user.id)).length === 0 &&
-    getMistakes(user.id).length === 0 &&
-    monStemDaHocTrenMay(user.id).length === 0
+    Object.keys(getSrsSnapshot(user.id)).every((key) => key.startsWith('stem:')) &&
+    getMistakes(user.id).length === 0
   const monDaChon = user ? getChosenSubject(user.id) : undefined
-  const loiBatDau = monDaChon ? subjectHomePath(monDaChon) : '/goc-hoc-tap'
+  const loiBatDau =
+    monDaChon === 'english' || monDaChon === 'programming'
+      ? subjectHomePath(monDaChon)
+      : '/goc-hoc-tap'
 
   return (
     <>
@@ -201,15 +144,6 @@ export default function ReviewHub() {
         <h1 tabIndex={-1} className="sr-only focus:outline-none">
           Ôn tập hôm nay
         </h1>
-
-        {queue?.sourcesState['learning.evidence'] === 'error' && (
-          <p className="text-sm text-content-secondary" role="status">
-            Chưa tải được lỗi từ bài STEM — số dưới đây chưa gồm chúng.{' '}
-            <Link to={duongDanSoTayLoiSai()} className="underline font-semibold">
-              Mở sổ lỗi để thử lại
-            </Link>
-          </p>
-        )}
 
         {chuaCoGiDeOn && (
           <div

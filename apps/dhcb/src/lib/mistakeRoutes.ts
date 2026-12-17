@@ -9,7 +9,7 @@
 // phải `/tro-chuyen` như tên gọi trong đặc tả (kiểm bằng `App.tsx` dòng 762).
 import type { StemSubjectId } from '@dhcb/core-contracts/stemLesson'
 import type { MistakeSource } from './mistakes'
-import { duongDanBaiHoc } from './stemLessonRoutes'
+import { duongDanBaiHoc } from './stemLessonPaths'
 import { duongDanLuyenNoi, duongDanLuyenViet, duongDanTroTruyen } from './englishRoutes'
 
 /** Nơi mắc lỗi của sổ lỗi môn Anh → route thật trong `App.tsx`. */

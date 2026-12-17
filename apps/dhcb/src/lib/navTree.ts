@@ -8,17 +8,13 @@
 // thanh điều hướng khác khi cần, và phần logic đóng/mở là hàm thuần nên test được mà không
 // phải dựng React.
 import {
-  Atom,
   BookMarked,
   BookOpen,
   BookText,
-  Calculator,
   Code2,
   Dumbbell,
-  FlaskConical,
   Headphones,
   Languages,
-  Leaf,
   Mic,
   MessagesSquare,
   NotebookPen,
@@ -30,7 +26,6 @@ import {
 } from 'lucide-react'
 import { ENGLISH_PATHS, underPrefix } from './navPaths'
 import { PROGRAMMING_PREFIX } from './programmingRoutes'
-import { duongDanDanhSachBai, THAM_SO_LOP } from './stemLessonPaths'
 import {
   duongDanBaiHocAnh,
   duongDanCauThongDung,
@@ -119,56 +114,7 @@ export const ENGLISH_CHILDREN: NavChild[] = [
   { label: 'Thử thách', icon: Swords, to: duongDanThuThach(), paths: [duongDanThuThach()] },
 ]
 
-/**
- * Mục con CẤP 3 "theo lớp" cho 4 môn STEM (Toán/Lý/Hoá/Sinh) — trỏ tới đúng trang môn kèm
- * `?grade=`, `SubjectDetail.tsx` đã đọc query này để chọn sẵn đúng lớp (dòng ~164), nên đây là
- * LINK SÂU thật, không phải danh sách trang trí. 4 mốc khớp đúng khoá `StemGradeCurriculum.grade`
- * ở `data/stemCurriculum.ts` (`grade_10`/`grade_11`/`grade_12`/`university`).
- */
-export function stemGradeChildren(subjectPath: string): NavChild[] {
-  const grades: Array<[string, string]> = [
-    ['grade_10', 'Lớp 10'],
-    ['grade_11', 'Lớp 11'],
-    ['grade_12', 'Lớp 12'],
-    ['university', 'Đại học'],
-  ]
-  return grades.map(([grade, label]) => ({
-    label,
-    icon: BookOpen,
-    to: `${subjectPath}?grade=${grade}`,
-    // Sáng khi ĐÚNG đường dẫn + đúng `?grade=`. Đánh đổi còn lại: trang tổng quan không ghi lại
-    // URL khi người dùng tự bấm tab lớp khác (chỉ đổi state nội bộ), nên mục sáng là lớp đã mở
-    // bằng link, không phải tab đang xem.
-    paths: [subjectPath],
-    query: ['grade', grade] as const,
-  }))
-}
-
-/**
- * Các lớp THCS của môn Toán (đặc tả `docs/specs/2026-10-10-menu-lop-thcs-va-bat-dau-6-9.md`).
- * Ghi cứng ở đây thay vì đọc `STEM_SUBJECTS.mathematics.grades` vì thanh điều hướng có mặt ở mọi
- * trang, không được kéo chỉ mục bài vào gói khởi động; `navTree.test.ts` đối chiếu với chỉ mục
- * thật để danh sách này không bao giờ trỏ tới một lớp chưa có bài.
- */
-export const LOP_THCS_TOAN = ['6', '7', '8', '9'] as const
-
-/**
- * Mục "theo lớp" cho lớp THCS của Toán. KHÁC `stemGradeChildren`: lớp 6–9 không có phần tổng
- * quan chương trình (`data/stemCurriculum.ts` chỉ có 10–12 + Đại học) nên link thẳng tới DANH
- * SÁCH BÀI ở đúng tab lớp (`?lop=`), nơi đã có bài thật.
- */
-export function mathThcsGradeChildren(): NavChild[] {
-  const listPath = duongDanDanhSachBai('mathematics')
-  return LOP_THCS_TOAN.map((lop) => ({
-    label: `Lớp ${lop}`,
-    icon: BookOpen,
-    to: duongDanDanhSachBai('mathematics', lop),
-    paths: [listPath],
-    query: [THAM_SO_LOP, lop] as const,
-  }))
-}
-
-/** Mục con của "Góc học tập" — 6 môn trong `packages/core-learner/subjectRegistry.ts`. */
+/** Mục con của "Góc học tập" — hai môn đang mở. */
 export const SUBJECT_CHILDREN: NavChild[] = [
   {
     label: 'Tiếng Anh',
@@ -176,34 +122,6 @@ export const SUBJECT_CHILDREN: NavChild[] = [
     subjectId: 'english',
     paths: ENGLISH_PATHS,
     children: ENGLISH_CHILDREN,
-  },
-  {
-    label: 'Toán học',
-    icon: Calculator,
-    subjectId: 'mathematics',
-    paths: ['/goc-hoc-tap/mathematics', '/mathematics'],
-    children: [...mathThcsGradeChildren(), ...stemGradeChildren('/goc-hoc-tap/mathematics')],
-  },
-  {
-    label: 'Vật lí',
-    icon: Atom,
-    subjectId: 'physics',
-    paths: ['/goc-hoc-tap/physics', '/physics'],
-    children: stemGradeChildren('/goc-hoc-tap/physics'),
-  },
-  {
-    label: 'Hóa học',
-    icon: FlaskConical,
-    subjectId: 'chemistry',
-    paths: ['/goc-hoc-tap/chemistry', '/chemistry'],
-    children: stemGradeChildren('/goc-hoc-tap/chemistry'),
-  },
-  {
-    label: 'Sinh học',
-    icon: Leaf,
-    subjectId: 'biology',
-    paths: ['/goc-hoc-tap/biology', '/biology'],
-    children: stemGradeChildren('/goc-hoc-tap/biology'),
   },
   {
     label: 'Lập trình',

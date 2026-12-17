@@ -20,7 +20,6 @@ import { SRS_SESSION_CAP, type SRSCard } from './srs'
 import { REVIEW_SPACING_MS, type Mistake } from './mistakes'
 import type { ProgSrsCardRef } from './programmingSrs'
 import type { StemSrsCardRef } from './stemSrs'
-import { STEM_SUBJECTS } from './stemLessonRoutes'
 import { duongDanOnTapStem } from './reviewRoutes'
 import { duongDanLoTrinh, duongDanSoTayLoiSai } from './englishRoutes'
 
@@ -254,9 +253,9 @@ function khuTrung(items: readonly ReviewItem[]): ReviewItem[] {
   return [...giu.values()]
 }
 
-/** Nhãn môn để hiện trong hub — bốn môn STEM lấy từ bảng chung, hai môn kia khai ở đây. */
+/** Nhãn môn để hiện trong hub; mã lạ giữ nguyên để không tạo tên sai. */
 export function nhanMon(subjectId: string): string {
   if (subjectId === 'english') return 'Tiếng Anh'
   if (subjectId === 'programming') return 'Lập trình'
-  return STEM_SUBJECTS[subjectId as keyof typeof STEM_SUBJECTS]?.label ?? subjectId
+  return subjectId
 }

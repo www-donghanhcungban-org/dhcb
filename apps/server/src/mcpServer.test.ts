@@ -160,7 +160,7 @@ describe('tools/call', () => {
       r.result as { structuredContent: { subjects: { id: string; url: string }[] } }
     ).structuredContent.subjects
     const ids = subjects.map((s) => s.id)
-    expect(ids).toEqual(expect.arrayContaining(['english', 'mathematics', 'programming']))
+    expect(ids).toEqual(['english', 'programming'])
     expect(subjects.find((s) => s.id === 'english')?.url).toBe('https://x.org/goc-hoc-tap/english')
   })
 

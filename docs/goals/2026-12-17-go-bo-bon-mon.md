@@ -150,6 +150,18 @@ phạm vi đã xác minh, và nghiệm thu các luồng còn lại đạt. Khôn
   giao diện và điều hướng. Chuyển kiểm thử các tuyến cũ cùng lúc chặn tuyến.
 - Chờ CI và merge. S2–S5 còn ở bản nháp, chưa duyệt việc xóa dữ liệu hoặc thay đổi quyền lợi.
 
+### Iteration 9 — 2026-12-17, tách S1 khỏi S2 và hoàn tất S1
+
+- State: S1 sẵn sàng PR (changelog 0759). S2–S5 BLOCKED chờ chủ dự án.
+- Cây làm việc có lẫn S2 (gỡ ba API, 410 ở evidence, lọc thẻ `progress.ts`, `learner-intent`,
+  `guestProgress`). Đặc tả S2 chưa duyệt và chặn bằng chứng ảnh hưởng thưởng giới thiệu, nên
+  cất vào `git stash` (`S2-chan-ghi-cu`), không đưa lên nhánh. Bản nháp lọc cả tiền tố `stem:`
+  — S2 phải lọc theo mã bốn môn.
+- Ảnh chụp 1440/390 px lộ hub còn lối tắt "Giải bài tập Toán 12" và nhãn "Theo khối lớp" cho Lập
+  trình: đã sửa kèm ca test. Nút cầu dao quản trị sai tương phản ở theme sáng: đã sửa.
+- Build, typecheck, lint, format đạt; `npm test` 23.216 đạt, 0 lỗi; E2E tập trung 31/31, quét
+  a11y các ca liên quan 0 vi phạm. Chưa chụp ảnh trước; chưa chạy toàn bộ E2E (CI chạy).
+
 ## 7. Final audit
 
 - [ ] Mọi tiêu chí có bằng chứng trên main.

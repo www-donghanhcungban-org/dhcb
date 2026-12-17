@@ -358,6 +358,20 @@ describe('nguồn cho "Học tiếp" (listResumableSessions)', () => {
 })
 
 describe('khách → tài khoản (moveGuestSessionsTo)', () => {
+  it.each(['mathematics', 'physics', 'chemistry', 'biology'])(
+    'không chuyển nháp môn %s và vẫn chuyển nháp Lập trình',
+    (subjectId) => {
+      const old = { ...parts, owner: guest, subjectId, contentId: 'bai-cu' }
+      const programming = { ...parts, owner: guest, subjectId: 'programming' }
+      saveSession(old, { contentVersion: FP, stepIndex: 1, draft: { answer: 'x' } }, T0)
+      saveSession(programming, { contentVersion: FP, stepIndex: 2, draft: { code: 'x' } }, T0)
+      expect(moveGuestSessionsTo(guest.id, account.id)).toBe(1)
+      expect(readSession({ ...old, owner: account }, FP, T0).status).toBe('empty')
+      expect(readSession({ ...programming, owner: account }, FP, T0).status).toBe('ready')
+      expect(localStorage.getItem(sessionKey(old))).toBeNull()
+    },
+  )
+
   it('tài khoản chưa có nháp → lấy bản của khách, khoá khách bị xoá', () => {
     const guestParts: SessionKeyParts = { ...parts, owner: guest }
     saveSession(guestParts, { contentVersion: FP, stepIndex: 3, draft: { code: 'khach' } }, T0)

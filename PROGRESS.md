@@ -11,7 +11,7 @@ Nhật ký: `docs/changelog/` (`npm run changelog`); nợ đã đóng: `docs/leg
 
 ## Tiếp theo
 
-- **[2026-12-17] Gỡ bốn môn** — [0758](docs/changelog/0758-2026-12-17-go-bon-mon.md) (#1588) duyệt phạm vi danh mục và điều hướng S1. Xử lý dữ liệu chờ duyệt riêng.
+- **[2026-12-17] Gỡ bốn môn** — [0758](docs/changelog/0758-2026-12-17-go-bon-mon.md) (#1588) duyệt phạm vi; [0759](docs/changelog/0759-2026-12-17-go-bon-mon-giao-dien.md) làm S1 (danh mục, điều hướng, giao diện), chờ CI. S2–S5 chờ chủ dự án duyệt: thưởng giới thiệu đang chờ, phạm vi ứng dụng dùng chung, xoá dữ liệu thiết bị. Phần S2 đã viết nằm trong `git stash` tên `S2-chan-ghi-cu`; khi dùng phải sửa lọc `stem:` theo mã bốn môn.
 
 - **[2026-12-15] Trợ giúp trên màn nhỏ** — [0752](docs/changelog/0752-2026-12-15-nut-dong-tro-giup.md) giữ nút Đóng trong vùng nhìn khi gợi ý tự cuộn.
 

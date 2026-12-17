@@ -338,7 +338,7 @@ describe('nhãn môn', () => {
   it('hai môn riêng + bốn môn STEM lấy từ bảng chung, mã lạ giữ nguyên', () => {
     expect(nhanMon('english')).toBe('Tiếng Anh')
     expect(nhanMon('programming')).toBe('Lập trình')
-    expect(nhanMon('physics')).toBe('Vật lí')
+    expect(nhanMon('physics')).toBe('physics')
     expect(nhanMon('mon-la')).toBe('mon-la')
   })
 })

@@ -1,6 +1,6 @@
 # Đặc tả: Bảng nháp STEM — gợi ý Socratic, ngân hàng đề thật, nộp lời giải, bố cục 390px
 
-**Trạng thái:** Approved for implementation — coordinator giao đợt `0551` (2026-10-09) để trả ba
+**Trạng thái:** Superseded (gỡ bốn môn 2026-12-17) — coordinator giao đợt `0551` (2026-10-09) để trả ba
 mục còn lại (3)(4)(5) của nợ 🟡 "Bảng nháp STEM" trong `PROGRESS.md`, theo hướng "chất lượng cao
 nhất" chủ dự án đã duyệt cho đợt `0547`.
 

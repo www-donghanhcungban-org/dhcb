@@ -10,12 +10,7 @@
 // KHÔNG nới luật khoá: bảng khoá lấy nguyên từ `levelLockMap`/bộ đệm cấp CEFR do server cấp.
 
 import type { Outline } from '@dhcb/core-contracts/outline'
-import {
-  isStemIntentSubject,
-  type IntentSubjectId,
-  type LearnerIntent,
-} from '@dhcb/core-contracts/learnerIntent'
-import type { StemSubjectId } from '@dhcb/core-contracts/stemLesson'
+import type { IntentSubjectId, LearnerIntent } from '@dhcb/core-contracts/learnerIntent'
 import type { LockPlan } from '@dhcb/subject-programming/levelLock'
 
 /** Bậc/cấp khởi đầu — S05 KHÔNG nới khoá, nên "quen rồi" vẫn vào chặng đầu (quyết định Q2(a)). */
@@ -72,38 +67,15 @@ async function cayLapTrinh(uid: string, plan: LockPlan): Promise<Outline | undef
   })
 }
 
-async function cayStem(
-  subjectId: StemSubjectId,
-  grade: string | undefined,
-): Promise<Outline | undefined> {
-  const [{ buildStemOutline }, routes] = await Promise.all([
-    import('@dhcb/core-learner/outline/stemOutline'),
-    import('../stemLessonRoutes'),
-  ])
-  const subject = routes.STEM_SUBJECTS[subjectId]
-  // Một lớp chung cho mọi môn STEM đã chọn: "Toán + Vật lí, lớp 8" → Toán lớp 8, còn Vật lí (chưa
-  // có bài THCS) về lớp mặc định của môn thay vì dựng cây rỗng.
-  return buildStemOutline(subjectId, routes.lopChoMon(subject, grade), {
-    loader: subject.loader,
-    subjectLabel: subject.label,
-    buildHref: (lesson) => routes.duongDanBaiHoc(subjectId, lesson.id, lesson.title),
-    tierLabel: routes.nhanCapHsg,
-  })
-}
-
 /** Một môn dựng không được thì trả `undefined` — `pickStartAction` tự rơi về trang tổng quan. */
 async function cayMotMon(
   subjectId: IntentSubjectId,
-  intent: LearnerIntent,
   uid: string,
   plan: LockPlan,
 ): Promise<Outline | undefined> {
   try {
     if (subjectId === 'english') return await cayTiengAnh(uid)
     if (subjectId === 'programming') return await cayLapTrinh(uid, plan)
-    if (isStemIntentSubject(subjectId)) {
-      return await cayStem(subjectId as StemSubjectId, intent.grade)
-    }
     return undefined
   } catch {
     // Dữ liệu môn tải lỗi không được làm trắng trang: mất cây thì vẫn còn trang tổng quan môn.
@@ -118,7 +90,7 @@ export async function buildIntentOutlines(
   plan: LockPlan,
 ): Promise<Map<IntentSubjectId, Outline | undefined>> {
   const entries = await Promise.all(
-    intent.subjectIds.map(async (id) => [id, await cayMotMon(id, intent, uid, plan)] as const),
+    intent.subjectIds.map(async (id) => [id, await cayMotMon(id, uid, plan)] as const),
   )
   return new Map(entries)
 }

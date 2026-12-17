@@ -49,10 +49,6 @@ import { MAIN_CONTENT_ID } from '@core/PageShell'
 const SUBJECT_OPTIONS: { value: IntentSubjectId; label: string }[] = [
   { value: 'english', label: 'Tiếng Anh' },
   { value: 'programming', label: 'Lập trình' },
-  { value: 'mathematics', label: 'Toán học' },
-  { value: 'physics', label: 'Vật lí' },
-  { value: 'chemistry', label: 'Hóa học' },
-  { value: 'biology', label: 'Sinh học' },
 ]
 
 const PURPOSE_OPTIONS: { value: IntentPurpose; label: string }[] = [
@@ -95,7 +91,12 @@ function monTuQuery(raw: string | null): IntentSubjectId[] {
   const out: IntentSubjectId[] = []
   for (const phan of raw.split(',')) {
     const parsed = IntentSubjectIdSchema.safeParse(phan.trim())
-    if (parsed.success && !out.includes(parsed.data)) out.push(parsed.data)
+    if (
+      parsed.success &&
+      SUBJECT_OPTIONS.some((option) => option.value === parsed.data) &&
+      !out.includes(parsed.data)
+    )
+      out.push(parsed.data)
   }
   return out
 }
@@ -161,13 +162,18 @@ export default function StartByIntent() {
       if (huy) return
       setDangMo(false)
       if (!daCo) return
-      if (!local) writeLocalIntent(uid, daCo)
-      setSubjectIds([...daCo.subjectIds])
-      setPurpose(daCo.purpose)
-      setTimeBudget(daCo.timeBudget)
-      setLevel(daCo.level)
-      setGrade(daCo.grade)
-      await tinhGoiY(daCo)
+      const monConLai = daCo.subjectIds.filter((id) =>
+        SUBJECT_OPTIONS.some((option) => option.value === id),
+      )
+      if (monConLai.length === 0) return
+      // Ý định cũ có thể trộn môn đã gỡ: giữ thứ tự môn còn lại, không gợi ý tới trang cũ.
+      const intent = { ...daCo, subjectIds: monConLai, grade: undefined }
+      if (!local) writeLocalIntent(uid, intent)
+      setSubjectIds([...intent.subjectIds])
+      setPurpose(intent.purpose)
+      setTimeBudget(intent.timeBudget)
+      setLevel(intent.level)
+      await tinhGoiY(intent)
     })()
     return () => {
       huy = true
