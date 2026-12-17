@@ -144,6 +144,18 @@ echo "── [7/7] Reload PM2 (zero-downtime) + kiểm tra health ────�
 # (cluster mode + wait_ready; tự xử lý chuyển đổi fork→cluster lần đầu)
 PORT="$PORT" bash "$APP_DIR/scripts/pm2-reload.sh"
 
+echo "── Dọn dữ liệu bốn môn đã gỡ (Toán/Lí/Hoá/Sinh) — chạy sau reload ───"
+# Chạy SAU khi mã mới đã phục vụ (API ghi cũ đã trả 410) để không có ai ghi thêm dữ liệu bốn môn.
+# Tự `pg_dump` sáu bảng sắp sửa + kiểm file đọc được rồi mới dọn; không còn gì để dọn thì không làm
+# gì (chạy lại mỗi lần deploy là an toàn). Lỗi KHÔNG làm hỏng deploy (app đã chạy) — chỉ cảnh báo;
+# chạy lại tay: `npm run retire:subjects -- --auto`. Tắt tạm: SKIP_RETIRE_SUBJECTS=1 bash scripts/deploy.sh.
+# Chi tiết: docs/ops/go-bon-mon-s5-runbook.md.
+if [ "${SKIP_RETIRE_SUBJECTS:-0}" = "1" ]; then
+  echo "  ⏭  SKIP_RETIRE_SUBJECTS=1 — bỏ qua"
+elif ! npm run retire:subjects -- --auto; then
+  echo "  ⚠️  Dọn dữ liệu bốn môn LỖI (không ghi gì nếu lỗi ở bước sao lưu) — đọc log ở trên, chạy lại tay."
+fi
+
 echo ""
 echo "═══════════════════════════════════════════════"
 echo "  ✅  Deploy xong! (đã khớp origin/$BRANCH)"
