@@ -11,6 +11,8 @@ Nhật ký: `docs/changelog/` (`npm run changelog`); nợ đã đóng: `docs/leg
 
 ## Tiếp theo
 
+- **[2026-12-17] Gỡ bốn môn** — [0758](docs/changelog/0758-2026-12-17-go-bon-mon.md) (#1588) duyệt phạm vi danh mục và điều hướng S1. Xử lý dữ liệu chờ duyệt riêng.
+
 - **[2026-12-15] Trợ giúp trên màn nhỏ** — [0752](docs/changelog/0752-2026-12-15-nut-dong-tro-giup.md) giữ nút Đóng trong vùng nhìn khi gợi ý tự cuộn.
 
 - **[2026-12-15] Trợ giúp CEFR** — [0750](docs/changelog/0750-2026-12-15-dong-hanh-cefr.md) mở trong lộ trình, từ vựng, ngữ pháp, hội thoại; không mở trong bài thi cùng URL.

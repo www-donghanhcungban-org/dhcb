@@ -2,7 +2,7 @@
 import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, it, expect, vi } from 'vitest'
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest'
 import { guideSchema, type Guide, type Offer, type Program } from '@dhcb/core-contracts/offers'
 import * as ai from '@dhcb/core-ai/anthropicClient'
 import handler from '../api/platform/offers.js'
@@ -471,6 +471,11 @@ describe('Ghi lý do lỗi từng ưu đãi', () => {
 })
 
 describe('Thử lại tới khi đủ hướng dẫn', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(now)
+  })
+  afterEach(() => vi.useRealTimers())
   const pages = {
     'https://www.cloudflare.com/startups/': 'Up to $250,000 cf',
     'https://education.github.com/pack': 'Up to $250,000 pack',
