@@ -26,7 +26,7 @@
 import { chromium } from '@playwright/test'
 import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
 import { pathToFileURL } from 'node:url'
@@ -209,7 +209,11 @@ async function main() {
   // `tmpdir()` + `resolve` thay cho `/tmp` viết cứng, `pathToFileURL` thay cho ghép chuỗi
   // `file://`: trên Windows `/tmp/...` ghi ra thư mục `tmp` ở gốc ổ đĩa nhưng URL
   // `file:///tmp/...` không trỏ tới đó, script gãy ở hoạt ảnh đầu (ERR_FILE_NOT_FOUND).
-  const baseOut = resolve(options.out ?? join(tmpdir(), 'shots', 'lesson-animations', subject))
+  // Không `--out`: tạo thư mục tạm RIÊNG (quyền 0700, tên ngẫu nhiên) thay vì đường dẫn đoán
+  // được trong thư mục tạm chung — tránh người khác cài sẵn symlink ở đó (CodeQL insecure-temporary-file).
+  const baseOut = resolve(
+    options.out ?? mkdtempSync(join(tmpdir(), `dhcb-lesson-animations-${subject}-`)),
+  )
   const legacy =
     options.viewports.length === 1 &&
     options.viewports[0] === 760 &&

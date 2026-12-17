@@ -341,7 +341,7 @@ async function assertA11y(page: Page): Promise<void> {
     .analyze()
   const contentViolations = aaa.violations.filter((violation) =>
     violation.nodes.some((node) =>
-      /^(h[1-6]|p|li|td|th|blockquote)\b/i.test(node.html.replace('<', '')),
+      /^(h[1-6]|p|li|td|th|blockquote)\b/i.test(node.html.replace(/^</, '')),
     ),
   )
   expect(

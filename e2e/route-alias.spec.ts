@@ -54,7 +54,7 @@ for (const [alias, dich] of ALIASES) {
     await page.goto(alias)
     // Chờ chuyển hướng xong rồi mới đối chiếu — <Navigate> chạy ở giai đoạn commit.
     await expect(page).toHaveURL(
-      new RegExp(`${dich.replace(/\//g, '\\/')}(?:--[a-z0-9-]+)?(\\?|$)`),
+      new RegExp(`${dich.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}(?:--[a-z0-9-]+)?(\\?|$)`),
     )
     if (alias === '/programming' || alias.startsWith('/lap-trinh')) {
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible()

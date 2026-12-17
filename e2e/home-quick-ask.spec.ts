@@ -260,7 +260,7 @@ for (const theme of THEMES) {
       .options({ rules: { 'color-contrast-enhanced': { enabled: true } } })
       .analyze()
     const content = violations.filter((v) =>
-      v.nodes.some((n) => /^(h[1-6]|p|li|td|th|blockquote)\b/i.test(n.html.replace('<', ''))),
+      v.nodes.some((n) => /^(h[1-6]|p|li|td|th|blockquote)\b/i.test(n.html.replace(/^</, ''))),
     )
     expect(content.map((v) => `${v.id}: ${v.nodes.map((n) => n.html).join(' | ')}`)).toEqual([])
   })
