@@ -1,6 +1,6 @@
 # 0763 · Đóng goal gỡ bốn môn Toán, Vật lí, Hoá học, Sinh học
 
-Ngày 17/12/2026 · PR chờ số · [goal](../goals/2026-12-17-go-bo-bon-mon.md) ·
+Ngày 17/12/2026 · PR #1592 · [goal](../goals/2026-12-17-go-bo-bon-mon.md) ·
 [0761](0761-2026-12-17-go-bon-mon-s4-s5.md) · [0762](0762-2026-12-17-go-bon-mon-tu-dong-khi-deploy.md)
 
 Chủ dự án chốt và yêu cầu đóng goal. Đợt này chỉ sửa tài liệu.
