@@ -11,7 +11,7 @@ Nhật ký: `docs/changelog/` (`npm run changelog`); nợ đã đóng: `docs/leg
 
 ## Tiếp theo
 
-- **[2026-12-17] Gỡ bốn môn** — [0758](docs/changelog/0758-2026-12-17-go-bon-mon.md) (#1588) duyệt phạm vi; [0759](docs/changelog/0759-2026-12-17-go-bon-mon-giao-dien.md) và [0760](docs/changelog/0760-2026-12-17-go-bon-mon-ma-nguon.md) (#1589) đã gỡ giao diện, 5 gói, API, nội dung, kiểm thử và công cụ của bốn môn theo yêu cầu "giữ môn hiện tại, xoá phần không liên quan"; chờ CI. Chờ chủ dự án: S4/S5 (xoá dữ liệu thiết bị/máy chủ), có cho hoạt động Lập trình đủ điều kiện xét thưởng giới thiệu không (hiện chỉ còn bài thi CEFR hoặc bằng chứng STEM cũ), phạm vi "ứng dụng đời sống/phòng trí nhớ" dùng chung.
+- **[2026-12-17] Gỡ bốn môn** — [0758](docs/changelog/0758-2026-12-17-go-bon-mon.md) (#1588) duyệt phạm vi; [0759](docs/changelog/0759-2026-12-17-go-bon-mon-giao-dien.md) và [0760](docs/changelog/0760-2026-12-17-go-bon-mon-ma-nguon.md) (#1589) đã gỡ giao diện, 5 gói, API, nội dung, kiểm thử và công cụ của bốn môn theo yêu cầu "giữ môn hiện tại, xoá phần không liên quan"; CI xanh, chờ người merge (`merge-check` = human). [0761](docs/changelog/0761-2026-12-17-go-bon-mon-s4-s5.md): S4 thiết bị đã làm (mức bảo thủ), công cụ S5 `npm run retire:subjects` sẵn sàng, mặc định chạy khô. Đã quyết: giữ "ứng dụng đời sống/phòng trí nhớ"; KHÔNG nới luật thưởng giới thiệu. **Việc tay người vận hành:** chạy thật S5 trên production theo [runbook](docs/ops/go-bon-mon-s5-runbook.md) (sao lưu + thử phục hồi trước).
 
 - **[2026-12-15] Trợ giúp trên màn nhỏ** — [0752](docs/changelog/0752-2026-12-15-nut-dong-tro-giup.md) giữ nút Đóng trong vùng nhìn khi gợi ý tự cuộn.
 
