@@ -60,12 +60,15 @@ export default function TalkingPortrait({ character, state, thinking, fallback }
     const abort = new AbortController()
     let cleanup: (() => void) | undefined
     async function mount(surface: HTMLCanvasElement) {
-      if (!surface.getContext('webgl', { alpha: true, antialias: true })) throw Error('WebGL')
+      if (!surface.getContext('webgl2', { alpha: true, antialias: true })) throw Error('WebGL 2')
       // StrictMode có thể dọn lượt đầu ngay sau khi gắn. Chỉ lượt còn hiển thị
-      // sau khi nạp trình vẽ mới được tải GLB và giải mã ảnh.
-      const module = await import('./renderer.mjs')
+      // mới được tải trình vẽ và GLB song song.
+      await Promise.resolve()
       if (abort.signal.aborted) return
-      const response = await fetch(character.model, { signal: abort.signal })
+      const [module, response] = await Promise.all([
+        import('./renderer.mjs'),
+        fetch(character.model, { signal: abort.signal }),
+      ])
       if (!response.ok) throw Error(String(response.status))
       const bytes = await response.arrayBuffer()
       if (abort.signal.aborted) return
@@ -79,6 +82,9 @@ export default function TalkingPortrait({ character, state, thinking, fallback }
       const motion = makeMotion()
       const gestures = makeGestures('gesture' in character ? character.gesture : undefined)
       let nextFrame = 0
+      let lastActive = 0
+      let slowFrames = 0
+      let maxRatio = 3
       let pausedFrame = false
       function draw(now: number) {
         const { state: current, thinking: waiting, previewOpen: open } = activity.current
@@ -92,8 +98,19 @@ export default function TalkingPortrait({ character, state, thinking, fallback }
         const phase = local ? 'speaking' : current
         const speaking = phase === 'speaking' && !reduced
         if (!reduced && now + 0.5 < nextFrame) return
-        const period =
-          1000 / (speaking || waiting || phase === 'recording' || now - start < 2200 ? 60 : 30)
+        const active = speaking || waiting || phase === 'recording' || now - start < 2200
+        const period = 1000 / (active ? 60 : 30)
+        // Chỉ hạ độ phân giải sau nhiều khung chậm liên tiếp ở chế độ 60 Hz.
+        // Không tính lúc nghỉ, khi ẩn tab hoặc khi người học chọn giảm chuyển động.
+        const elapsed = now - lastActive
+        slowFrames =
+          active && !reduced && lastActive && elapsed > 25 && elapsed < 250 ? slowFrames + 1 : 0
+        lastActive = active && !reduced ? now : 0
+        if (slowFrames >= 18 && maxRatio > 1) {
+          maxRatio--
+          slowFrames = 0
+          resize()
+        }
         nextFrame = reduced ? 0 : Math.max(now - period * 0.5, nextFrame) + period
         const time = reduced ? 0 : (now - start) / 1000
         const mouth = local ?? (speaking ? speechMouth(peekSharedAudio()) : {})
@@ -133,9 +150,10 @@ export default function TalkingPortrait({ character, state, thinking, fallback }
       redraw.current = () => {
         if (window.matchMedia(REDUCED_MOTION_QUERY).matches) draw(0)
       }
-      // Vẽ theo số điểm ảnh thực của khung vuông, giữ trần 800 px trên màn hình mật độ cao.
+      // Khung 24rem ở 3×, lấy mẫu 2× trên màn hình thường để giữ nét ngón tay và viền tóc.
       function resize() {
-        const size = Math.min(800, Math.round(surface.clientWidth * window.devicePixelRatio))
+        const ratio = Math.min(maxRatio, Math.max(2, window.devicePixelRatio))
+        const size = Math.min(1152, Math.round(surface.clientWidth * ratio))
         if (!size || size === surface.width) return
         surface.width = surface.height = size
         pausedFrame = false

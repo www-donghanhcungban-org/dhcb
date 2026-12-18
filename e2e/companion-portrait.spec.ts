@@ -49,7 +49,7 @@ for (const width of [390, 1440]) {
     await expect(portraits.getByRole('button', { pressed: true })).toHaveAccessibleName('Robot')
     expect(models).toHaveLength(0)
     const webgl = await page.evaluate(() =>
-      Boolean(document.createElement('canvas').getContext('webgl')),
+      Boolean(document.createElement('canvas').getContext('webgl2')),
     )
     for (const name of ['An', 'Minh', 'Linh', 'Khoa']) {
       await portraits.getByRole('button', { name, exact: true }).press('Enter')
@@ -95,7 +95,7 @@ test('Chọn giáp Hổ Phách bằng bàn phím, chỉ tải một tệp và nh
   await choices.getByRole('button', { name: 'Hổ Phách' }).press('Enter')
   await expect(selected).toHaveAccessibleName('Hổ Phách')
   await expect(page.getByText('Đang tải Hổ Phách…')).toHaveCount(0, { timeout: 15000 })
-  if (await page.evaluate(() => Boolean(document.createElement('canvas').getContext('webgl')))) {
+  if (await page.evaluate(() => Boolean(document.createElement('canvas').getContext('webgl2')))) {
     await expect(page.getByRole('img', { name: 'Bạn đồng hành Hổ Phách' })).toBeVisible()
     expect(models).toHaveLength(1)
     expect(models[0]).toMatch(/\/lua\.glb$/)
@@ -132,7 +132,23 @@ test('Giữ tỷ lệ toàn thân, đổi khung khi thử giọng và quay lại
   const canvas = page.getByRole('img', { name: 'Bạn đồng hành Hổ Phách' })
   await expect(button('Thử giọng')).toBeVisible({ timeout: 15000 })
   await expect(canvas).toHaveAttribute('data-view', 'full')
+  await expect(canvas).toHaveAttribute('data-engine', /^three\.js r\d+$/)
   const full = await canvas.screenshot()
+  // Không có vòng vẽ liên tục khi giảm chuyển động. Khi GPU được trả lại,
+  // chính renderer phải khôi phục ảnh mà không cần nhấn nút hay đổi kích thước.
+  const restored = await canvas.evaluate(async (el: HTMLCanvasElement) => {
+    const ext = el.getContext('webgl2')?.getExtension('WEBGL_lose_context')
+    if (!ext) return false
+    await new Promise<void>((resolve) => {
+      el.addEventListener('webglcontextrestored', () => resolve(), { once: true })
+      el.addEventListener('webglcontextlost', () => setTimeout(() => ext.restoreContext(), 50), {
+        once: true,
+      })
+      ext.loseContext()
+    })
+    return true
+  })
+  if (restored) expect((await canvas.screenshot()).equals(full)).toBe(true)
   await button('Thử giọng').press('Enter')
   await expect(canvas).toHaveAttribute('data-view', 'portrait')
   expect((await canvas.screenshot()).equals(full)).toBe(false)

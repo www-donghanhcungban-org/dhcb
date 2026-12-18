@@ -1,42 +1,39 @@
+import {
+  BufferAttribute,
+  BufferGeometry,
+  DoubleSide,
+  DynamicDrawUsage,
+  Group,
+  Mesh,
+  OrthographicCamera,
+  Scene,
+  ShaderMaterial,
+  Texture,
+  Vector2,
+  Vector3,
+  WebGLRenderer,
+} from 'three'
 import { bodyProfile, fitArm, fitBody } from './body.mjs'
 import { buildArmor } from './armor'
 import { armJoints } from './skeleton'
 
 // Gốc chung của GLB và giáp tại cổ. Một mét của GLB bằng 3200 đơn vị dựng hình.
 const vs = `
-attribute vec3 aPosition;
-attribute vec3 aNormal;
-attribute vec2 aUv;
 attribute vec4 aMetal;
-uniform mat4 uJoint;
-uniform bool uArmor;
 varying vec4 vMetal;
 varying vec3 vNormal;
-uniform vec2 uScale;
-uniform vec3 uPose;
-uniform vec3 uOffset;
-uniform vec2 uShift;
-uniform float uLean;
 varying vec2 vUv;
 varying float vLuma;
-mat2 rot(float a) {float c=cos(a), s=sin(a);return mat2(c,s,-s,c);}
 void main(){
-  vec3 p = (uJoint*vec4(uArmor ? aPosition : aPosition*3200.,1.)).xyz;
-  vec3 n = mat3(uJoint)*aNormal;
-  p.zy=rot(uPose.y)*p.zy; n.zy=rot(uPose.y)*n.zy;
-  p.zx=rot(uPose.x)*p.zx; n.zx=rot(uPose.x)*n.zx;
-  p.xy=rot(uPose.z)*p.xy; n.xy=rot(uPose.z)*n.xy;
-  p+=uOffset;
-  p.xy=rot(uLean)*(p.xy+vec2(0.,1650.))-vec2(0.,1650.);
-  n.xy=rot(uLean)*n.xy;
-  gl_Position=vec4((p.xy + uShift)*uScale,-p.z*.0005,1.);
+  vec3 n = normalize(normalMatrix * normal);
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.);
   vMetal=aMetal;
   vNormal=n;
-  vUv=aUv;
-  vLuma=1.+(n.x-aNormal.x)*.31+(n.y-aNormal.y)*.19;
+  vUv=uv;
+  vLuma=1.+(n.x-normal.x)*.31+(n.y-normal.y)*.19;
 }`
 const fs = `
-precision mediump float;
+precision highp float;
 uniform bool uArmor;
 varying vec4 vMetal;
 varying vec3 vNormal;
@@ -44,36 +41,59 @@ varying vec2 vUv;
 varying float vLuma;
 uniform sampler2D uAtlas;
 uniform vec4 uColor;
-uniform float uLimb;
+uniform bool uBackdrop;
+uniform bool uFull;
+uniform float uAlloy;
+uniform float uReflect;
 uniform vec2 uLight;
+// Phản xạ GGX trong không gian tuyến tính. Đèn chính phía trên và hai dải sáng
+// hai bên giúp phân biệt cạnh giáp mà không cần tải bản đồ môi trường HDR.
+vec3 studio(vec3 base,vec3 n,float roughness){
+  n=n.z<0.?-n:n;
+  vec3 albedo=sRGBTransferEOTF(vec4(base,1.)).rgb;
+  vec3 key=normalize(vec3(-.55,.7,1.));
+  vec3 h=normalize(key+vec3(0.,0.,1.));
+  float nl=max(0.,dot(n,key)), nv=max(.001,n.z), nh=max(0.,dot(n,h));
+  // Giảm nhấp nháy của điểm sáng nhỏ khi các ngón tay chuyển động.
+  vec3 dn=fwidth(n);
+  float a2=min(1.,pow(roughness,4.)+min(.12,.25*dot(dn,dn)));
+  float denom=nh*nh*(a2-1.)+1.;
+  float D=a2/(3.141593*denom*denom);
+  float V=.5/max(.001,nl*sqrt(nv*nv*(1.-a2)+a2)+nv*sqrt(nl*nl*(1.-a2)+a2));
+  vec3 f0=mix(vec3(.04),albedo,.62);
+  vec3 F=mix(f0,vec3(1.),pow(1.-h.z,5.));
+  vec3 r=reflect(vec3(0.,0.,-1.),n);
+  vec3 rim=mix(vec3(.34,.75,1.),vec3(1.,.64,.4),smoothstep(-.35,.35,n.x));
+  float strip=smoothstep(.73,.99,abs(r.x))*(1.-smoothstep(.15,.66,abs(r.y-.12)));
+  float edge=pow(max(0.,1.-nv),4.);
+  vec3 radiance=albedo*(.33+.60*nl+.14*n.y)+.48*nl*D*V*F;
+  radiance+=rim*(strip*.54+.30*edge)*mix(f0,vec3(1.),.24+.76*edge);
+  // Nén phần vượt ngưỡng để giữ sắc kim loại dưới vùng sáng mạnh.
+  vec3 peak=max(vec3(0.),radiance-.72);
+  return sRGBTransferOETF(vec4(min(radiance,vec3(.72))+peak/(1.+peak/.28),1.)).rgb;
+}
 void main(){
   if(uArmor){
-    vec3 n=normalize(vNormal);
-    vec3 key=normalize(vec3(-.45,.7,.85));
-    vec3 rim=mix(vec3(.18,.81,1.),vec3(1.,.49,.31),smoothstep(-.45,.45,n.x));
-    float diffuse=max(0.,dot(n,key));
-    float sheen=pow(max(0.,dot(n,normalize(key+vec3(0.,0.,1.)))),105.);
-    float edge=pow(max(0.,1.-abs(n.z)),2.);
-    float strip=pow(max(0.,1.-abs(n.y+.3)),32.);
-    float softbox=pow(max(0.,dot(n,normalize(vec3(-.75,.12,.65)))),24.);
-    float back=pow(max(0.,dot(n,normalize(vec3(.71,.5,.39)))),32.);
-    vec3 color=vMetal.rgb*(.32+.56*diffuse+.13*n.z)+rim*(.55*edge+.22*strip+.56*softbox+.72*back)+.38*sheen;
+    vec3 color=studio(vMetal.rgb,normalize(vNormal),.36);
     gl_FragColor=vec4(mix(color,vMetal.rgb,vMetal.a),1.);
     return;
   }
   vec3 c=mix(vec3(1.),texture2D(uAtlas,vUv).rgb,uColor.a);
-  if(uLimb < -1.5){
+  if(uBackdrop){
     float opacity=smoothstep(0.,.105,min(vUv.x,1.-vUv.x));
     gl_FragColor=vec4(c*opacity,opacity);
     return;
   }
   vec3 n=normalize(vNormal);
-  if(uLimb < 0.){
+  // Dải phản xạ mềm trên lớp giáp, tách khỏi da, mắt và nền ảnh.
+  vec3 panelDir=normalize(vec3(-.62+uLight.x*.45,.46+uLight.y*.25,1.));
+  float reflection=pow(max(0.,dot(n,panelDir)),32.);
+  if(uFull){
     float spec=pow(max(0.,dot(n,normalize(vec3(uLight,1.)))),26.);
-    gl_FragColor=vec4(c+.065*spec*length(uLight),1.);
+    gl_FragColor=vec4(c+.065*spec*length(uLight)+.08*reflection*uReflect,1.);
     return;
   }
-  float edge=pow(1.-min(1.,abs(n.z)),3.);
+
 
   vec3 lit=c*uColor.rgb*clamp(vLuma,.76,1.24);
   if(uColor.a<.5 && vUv.y>0.){
@@ -82,11 +102,9 @@ void main(){
     float enamel=.68+.36*smoothstep(.35,.94,vUv.y);
     lit*=enamel*(1.-.42*x*x)*(1.-.12*groove);
   }
-  // Preserve the painted face. Shape the gauntlets with a soft key and a cool rim.
-  float keyLight=max(0.,dot(n,normalize(vec3(-.34,.54,.82))));
-  float gloss=pow(max(0.,dot(n,normalize(vec3(.32,.54,.86)))),26.);
-  vec3 alloy=c*(.58+.45*keyLight+.09*abs(n.z))+.16*gloss+.09*edge*vec3(.74,.88,1.);
-  gl_FragColor=vec4(mix(lit,alloy,uLimb),1.);
+  // Không chiếu đèn kim loại lên lớp màu gốc của da và mắt.
+  if(uAlloy>0.) lit=mix(lit,studio(c,n,.44),uAlloy*.86);
+  gl_FragColor=vec4(lit+.075*reflection*uReflect,1.);
 }`
 
 // Độ lệch dọc của đường khép môi theo ảnh gốc, tính bằng tỉ lệ chiều cao ảnh.
@@ -255,10 +273,6 @@ function camera(width, height) {
   const h = Math.max(2350, (2230 * height) / width)
   return [(2 * height) / (h * width), 2 / h, 0, 575]
 }
-function transform(head, frame) {
-  const { yaw = 0, pitch = 0, roll = 0, breath = 0, drift = 0 } = frame
-  return head ? [yaw, pitch, roll, drift, breath, 0] : [0, 0, 0, 0, -733 + breath * 0.76, 0]
-}
 async function decodeJpeg(bytes) {
   const blob = new Blob([bytes], { type: 'image/jpeg' })
   if (typeof createImageBitmap === 'function') return createImageBitmap(blob)
@@ -272,100 +286,103 @@ async function decodeJpeg(bytes) {
     URL.revokeObjectURL(url)
   }
 }
-function initGL(canvas, model, image, armor, fit) {
-  const gl = canvas.getContext('webgl', {
-    alpha: true,
-    antialias: true,
-    premultipliedAlpha: true,
-    preserveDrawingBuffer: false,
-  })
-  if (!gl) throw Error('Trình duyệt chưa bật WebGL')
-  const program = gl.createProgram()
-  function shader(type, source) {
-    const s = gl.createShader(type)
-    gl.shaderSource(s, source)
-    gl.compileShader(s)
-    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(s))
-    gl.attachShader(program, s)
-    gl.deleteShader(s)
+function createScene(canvas, model, image, armor, fit) {
+  const renderer = new WebGLRenderer({ canvas, alpha: true, antialias: true })
+  const scene = new Scene()
+  const units = new Vector3(3200, 3200, 3200)
+  const lens = new OrthographicCamera(-1, 1, 1, -1, 0, 4000)
+  const pivot = new Group(),
+    head = new Group(),
+    chest = new Group()
+  scene.add(pivot)
+  pivot.position.y = -1650
+  pivot.add(head, chest)
+  const atlas = new Texture(image)
+  atlas.flipY = false
+  atlas.anisotropy = renderer.capabilities.getMaxAnisotropy()
+  atlas.needsUpdate = true
+  const light = new Vector2()
+  const fullView = { value: false }
+  // Bốn GLB gốc đặt cổ thấp hơn gốc thân 733 đơn vị. Giáp dựng rời bám thân.
+  const collar = new Group()
+  collar.position.y = armor.torso ? -733 : 0
+  chest.add(collar)
+  const parts = []
+  function add(m, socket = m.socket) {
+    const geometry = new BufferGeometry()
+    const position = new BufferAttribute(m.work ?? m.position, 3)
+    if (m.targets?.length) position.setUsage(DynamicDrawUsage)
+    geometry.setAttribute('position', position)
+    geometry.setAttribute('normal', new BufferAttribute(m.normal, 3))
+    if (m.metal) geometry.setAttribute('aMetal', new BufferAttribute(m.metal, 4))
+    else geometry.setAttribute('uv', new BufferAttribute(m.uv, 2))
+    geometry.setIndex(new BufferAttribute(m.faces, 1))
+    const plate = m.name === 'Breastplate'
+    const material = new ShaderMaterial({
+      vertexShader: vs,
+      fragmentShader: fs,
+      side: DoubleSide,
+      uniforms: {
+        uAtlas: { value: atlas },
+        uLight: { value: light },
+        uArmor: { value: !!m.metal },
+        uColor: { value: m.color ?? [1, 1, 1, 1] },
+        uBackdrop: { value: m.name === 'Scene' },
+        uFull: fullView,
+        uReflect: { value: m.head ? 0 : 1 },
+        uAlloy: { value: socket ? (socket.joint >= 2 ? 0.94 : 0.68) : plate ? 1 : 0 },
+      },
+    })
+    const mesh = new Mesh(geometry, material)
+    mesh.matrixAutoUpdate = false
+    mesh.frustumCulled = false
+    const parent = m.head ? head : m.metal ? chest : collar
+    parent.add(mesh)
+    parts.push({ mesh, m, socket, position })
   }
-  shader(gl.VERTEX_SHADER, vs)
-  shader(gl.FRAGMENT_SHADER, fs)
-  gl.linkProgram(program)
-  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(program))
-  gl.useProgram(program)
-  const tex = gl.createTexture()
-  gl.bindTexture(gl.TEXTURE_2D, tex)
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image)
-  for (const key of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T])
-    gl.texParameteri(gl.TEXTURE_2D, key, gl.CLAMP_TO_EDGE)
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
-  gl.enable(gl.DEPTH_TEST)
-  gl.clearColor(0, 0, 0, 0)
-  const buffers = []
-  function upload(data, index = false, dynamic = false) {
-    const b = gl.createBuffer(),
-      type = index ? gl.ELEMENT_ARRAY_BUFFER : gl.ARRAY_BUFFER
-    buffers.push(b)
-    gl.bindBuffer(type, b)
-    gl.bufferData(type, data, dynamic ? gl.DYNAMIC_DRAW : gl.STATIC_DRAW)
-    return b
+  for (const m of fit?.meshes ?? model.meshes) {
+    if (!m.name.startsWith('Shoulder.')) add(m)
   }
-  const attrs = ['aPosition', 'aNormal', 'aUv'].map((name) => gl.getAttribLocation(program, name))
-  const metal = gl.getAttribLocation(program, 'aMetal')
-  const light = gl.getUniformLocation(program, 'uLight')
-  const limb = gl.getUniformLocation(program, 'uLimb')
-  const isArmor = gl.getUniformLocation(program, 'uArmor')
-  const joint = gl.getUniformLocation(program, 'uJoint')
-  const lean = gl.getUniformLocation(program, 'uLean')
-  const [scale, pose, offset, shift, color] = [
-    'uScale',
-    'uPose',
-    'uOffset',
-    'uShift',
-    'uColor',
-  ].map((name) => gl.getUniformLocation(program, name))
-  for (const a of attrs) gl.enableVertexAttribArray(a)
-  // Giáp vai cũ chỉ có nửa trên và cố định. Thay bằng chỏm xoay cùng cánh tay.
-  const articulated = model.arm.length > 0 || model.meshes.some((m) => m.socket)
-  const data = (fit?.meshes ?? model.meshes)
-    .filter((m) => !m.name.startsWith('Shoulder.'))
-    .map((m) => ({
-      m,
-      verts: [upload(m.work, false, !!m.targets.length), upload(m.normal), upload(m.uv)],
-      index: upload(m.faces, true),
-    }))
-  function rigid(m) {
-    const verts = [upload(m.position), upload(m.normal), upload(m.metal)]
-    const index = upload(m.faces, true)
-    return (matrix) => {
-      gl.uniformMatrix4fv(joint, false, matrix)
-      for (let i = 0; i < 3; i++) {
-        gl.bindBuffer(gl.ARRAY_BUFFER, verts[i])
-        gl.vertexAttribPointer(i === 2 ? metal : attrs[i], i === 2 ? 4 : 3, gl.FLOAT, false, 0, 0)
-      }
-      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, index)
-      gl.drawElements(gl.TRIANGLES, m.faces.length, gl.UNSIGNED_SHORT, 0)
+  if (armor.torso) add(armor.torso)
+  for (const side of [-1, 1]) armor.arm.forEach((m, joint) => add(m, { side, joint }))
+  // Gỡ cả các listener dispose của bộ đệm cũ trước khi Three.js tạo lại context.
+  function release() {
+    for (const { mesh } of parts) {
+      mesh.geometry.dispose()
+      mesh.material.dispose()
     }
+    atlas.dispose()
   }
-  const torso = armor.torso && rigid(armor.torso)
-  const arm = armor.arm.map(rigid)
-  const identity = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1])
+  canvas.addEventListener('webglcontextlost', release)
+  let width, height
   return {
     draw(frame) {
       const w = canvas.width,
         h = canvas.height
-      gl.viewport(0, 0, w, h)
-      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
-      const full = fit && frame.full
-      const [sx, sy, dx, dy] = fit ? fit.view(w, h, full) : camera(w, h)
-      gl.uniform2f(light, frame.yaw * 2, frame.pitch * 2)
-      gl.uniform2f(scale, sx, sy)
-      gl.uniform2f(shift, dx, dy)
-      gl.uniform1f(lean, full ? 0 : frame.gesture.lean * 0.55 + frame.drift * 0.0011)
-      const body = transform(false, full ? {} : frame),
-        head = transform(true, full ? { yaw: frame.yaw * 0.32, pitch: frame.pitch * 0.24 } : frame)
+      const full = !!fit && frame.full
+      if (width !== w || height !== h || fullView.value !== full) {
+        width = w
+        height = h
+        fullView.value = full
+        renderer.setViewport(0, 0, w, h)
+        const [sx, sy, dx, dy] = fit ? fit.view(w, h, full) : camera(w, h)
+        lens.position.set(-dx, -dy, 2000)
+        lens.right = 1 / sx
+        lens.left = -lens.right
+        lens.top = 1 / sy
+        lens.bottom = -lens.top
+        lens.updateProjectionMatrix()
+      }
+      light.set(frame.yaw * 2, frame.pitch * 2)
+      pivot.rotation.z = full ? 0 : frame.gesture.lean * 0.55 + frame.drift * 0.0011
+      head.rotation.set(
+        full ? -frame.pitch * 0.24 : -frame.pitch,
+        full ? frame.yaw * 0.32 : frame.yaw,
+        full ? 0 : frame.roll,
+        'ZYX',
+      )
+      head.position.set(full ? 0 : frame.drift, 1650 + (full ? 0 : frame.breath), 0)
+      chest.position.y = 1650 + (full ? 0 : frame.breath * 0.76)
       const joints = full
         ? []
         : [-1, 1].map((side) => {
@@ -374,48 +391,29 @@ function initGL(canvas, model, image, armor, fit) {
               side === -1 ? frame.gesture.right : frame.gesture.left,
             )
             const chain = [upper, fore, hand, ...digits.flat()]
-            const cap = fit && fitArm(fit, side, chain)
-            return { chain, cap }
+            return { chain, cap: fit && fitArm(fit, side, chain) }
           })
-      // Bốn mẫu GLB đời đầu đặt cổ thấp hơn gốc thân 733 đơn vị.
-      const chest = articulated ? [0, 0, 0, 0, body[4] + 733, 0] : body
-      gl.uniform1i(isArmor, 0)
-      gl.disableVertexAttribArray(metal)
-      gl.enableVertexAttribArray(attrs[2])
-      for (const { m, verts, index } of data) {
-        if (full ? m.socket : m.idleOnly) continue
-        const [y, p, r, x, v, z] = m.head ? head : chest
-        const mount = m.socket
-        const rig = mount && joints[mount.side === 1 ? 1 : 0]
-        const matrix = rig?.cap && m.name.startsWith('Pauldron') ? rig.cap : rig?.chain[mount.joint]
-        gl.uniformMatrix4fv(joint, false, matrix ?? identity)
-        gl.uniform3f(pose, y, p, r)
-        gl.uniform3f(offset, x, v, z)
-        gl.uniform4fv(color, m.color)
-        gl.uniform1f(
-          limb,
-          full ? (m.name === 'Scene' ? -2 : -1) : mount ? (mount.joint >= 2 ? 0.94 : 0.68) : 0,
-        )
-        for (let i = 0; i < 3; i++) {
-          gl.bindBuffer(gl.ARRAY_BUFFER, verts[i])
-          if (!i && morph(m, frame.weights)) gl.bufferSubData(gl.ARRAY_BUFFER, 0, m.work)
-          gl.vertexAttribPointer(attrs[i], i === 2 ? 2 : 3, gl.FLOAT, false, 0, 0)
+      for (const { mesh, m, socket, position } of parts) {
+        mesh.visible = !(full ? socket : m.idleOnly)
+        if (!mesh.visible) continue
+        if (socket) {
+          const rig = joints[socket.side === 1 ? 1 : 0]
+          mesh.matrix.fromArray(
+            rig.cap && m.name?.startsWith('Pauldron') ? rig.cap : rig.chain[socket.joint],
+          )
+        } else mesh.matrix.identity()
+        if (!m.metal) {
+          mesh.matrix.scale(units)
+          if (morph(m, frame.weights)) position.needsUpdate = true
         }
-        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, index)
-        gl.drawElements(gl.TRIANGLES, m.faces.length, gl.UNSIGNED_SHORT, 0)
+        mesh.matrixWorldNeedsUpdate = true
       }
-      gl.uniform1i(isArmor, 1)
-      gl.disableVertexAttribArray(attrs[2])
-      gl.enableVertexAttribArray(metal)
-      gl.uniform3f(pose, 0, 0, 0)
-      gl.uniform3f(offset, 0, body[4] + 733, 0)
-      torso?.(identity)
-      for (const { chain } of joints) arm.forEach((draw, i) => draw(chain[i]))
+      renderer.render(scene, lens)
     },
     destroy() {
-      for (const b of buffers) gl.deleteBuffer(b)
-      gl.deleteTexture(tex)
-      gl.deleteProgram(program)
+      canvas.removeEventListener('webglcontextlost', release)
+      release()
+      renderer.dispose()
     },
   }
 }
@@ -442,18 +440,17 @@ async function renderer(canvas, bytes, name, signal) {
       signal?.throwIfAborted()
       fit = fitBody(model, profile, image.naturalWidth, image.naturalHeight)
     }
-    state = initGL(canvas, model, image, armor, fit)
+    signal?.throwIfAborted()
+    state = createScene(canvas, model, image, armor, fit)
   } catch (err) {
     image.close?.()
     throw err
   }
   let lastFrame
-  const lost = (e) => e.preventDefault(),
-    restore = () => {
-      state = initGL(canvas, model, image, armor, fit)
-      if (lastFrame) state.draw(lastFrame)
-    }
-  canvas.addEventListener('webglcontextlost', lost)
+  // Three.js phục hồi bộ đệm trước listener này. Vẽ lại cả khi đang giảm chuyển động.
+  const restore = () => {
+    if (lastFrame) state.draw(lastFrame)
+  }
   canvas.addEventListener('webglcontextrestored', restore)
   return {
     scene: profile ? image.src : undefined,
@@ -462,11 +459,10 @@ async function renderer(canvas, bytes, name, signal) {
       state.draw(frame)
     },
     destroy() {
-      canvas.removeEventListener('webglcontextlost', lost)
       canvas.removeEventListener('webglcontextrestored', restore)
       state.destroy()
       image.close?.()
     },
   }
 }
-export { renderer, loadBinary, morph, camera, transform, vs, fs }
+export { renderer, loadBinary, morph, camera }
