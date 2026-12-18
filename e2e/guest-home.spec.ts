@@ -79,6 +79,8 @@ for (const theme of ['dark-blue', 'blue-sky', 'kid'] as const) {
 // thêm ra thư mục khi cần dán vào PR (tầng 8b).
 const KHUNG = [
   { width: 1440, height: 900 },
+  { width: 768, height: 1024 },
+  { width: 320, height: 568 },
   { width: 390, height: 844 },
 ] as const
 
@@ -108,12 +110,13 @@ for (const theme of ['dark-blue', 'blue-sky', 'kid'] as const) {
         expect(box.height, 'vùng chạm CTA < 44px').toBeGreaterThanOrEqual(44)
       }
 
-      const chuBiCat = await page
-        .getByRole('group', { name: 'Lời chào của Bạn Đồng Hành' })
-        .locator('p')
-        .evaluateAll((ps) =>
-          ps.filter((p) => p.scrollHeight > p.clientHeight + 1).map((p) => p.textContent),
-        )
+      const loiChao = page.getByRole('group', { name: 'Lời chào của Bạn Đồng Hành' }).locator('p')
+      await expect(loiChao).toHaveCount(2)
+      const chuBiCat = await loiChao.evaluateAll((ps) =>
+        ps
+          .filter((p) => p.scrollHeight > p.clientHeight + 1 || p.scrollWidth > p.clientWidth + 1)
+          .map((p) => p.textContent),
+      )
       expect(chuBiCat, 'lời chào bị cắt bớt chữ').toEqual([])
 
       const ten = `guest-home-${theme}-${width}.png`

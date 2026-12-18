@@ -129,8 +129,7 @@ describe('HomeAiBriefingCard — thẻ AI tập trung (đợt C)', () => {
     for (const cls of FORBIDDEN) expect(html).not.toContain(cls)
     expect(el.textContent).toContain('3/20')
     expect(
-      el.querySelector('[aria-label="Lời chào của Bạn Đồng Hành"]')?.parentElement?.parentElement
-        ?.className,
+      el.querySelector('[aria-label="Lời chào của Bạn Đồng Hành"]')?.parentElement?.className,
     ).toContain('min-h-[98px]')
   })
 
@@ -186,12 +185,11 @@ describe('HomeAiBriefingCard — thẻ AI tập trung (đợt C)', () => {
     expect(el.textContent).toContain('Học 3 từ mới')
     expect(fetchBriefing).toHaveBeenCalledTimes(1)
     expect(
-      el.querySelector('[aria-label="Lời chào của Bạn Đồng Hành"]')?.parentElement?.parentElement
-        ?.className,
+      el.querySelector('[aria-label="Lời chào của Bạn Đồng Hành"]')?.parentElement?.className,
     ).toContain('min-h-[219px]')
   })
 
-  it('mobile hiện trọn summary dài và comeback detail, override line-clamp chỉ tại Home', async () => {
+  it('mobile hiện trọn summary dài và comeback detail', async () => {
     const longSummary =
       'Đây là bản tóm tắt dài cần được hiển thị trọn vẹn trên trang chủ để người học không mất bất kỳ thông tin quan trọng nào dù nội dung vượt quá hai dòng trên màn hình điện thoại nhỏ.'
     fetchBriefing.mockResolvedValue({ summary: longSummary, insights: [] })
@@ -200,10 +198,10 @@ describe('HomeAiBriefingCard — thẻ AI tập trung (đợt C)', () => {
       reserveComeback: true,
       comeback: comebackProp({ daysAway: 123 }),
     })
-    const fullCopy = el.querySelector('[data-testid="home-companion-full-copy"]')
+    const fullCopy = el.querySelector('[aria-label="Lời chào của Bạn Đồng Hành"]')
     const paragraphs = fullCopy?.querySelectorAll('p') ?? []
 
-    expect(fullCopy?.className).toContain('[&_p]:!line-clamp-none')
+    for (const p of paragraphs) expect(p.className).not.toContain('line-clamp')
     expect(paragraphs).toHaveLength(2)
     expect(paragraphs[0]?.textContent).toBe(longSummary)
     expect(paragraphs[1]?.textContent).toContain('Đã 123 ngày')

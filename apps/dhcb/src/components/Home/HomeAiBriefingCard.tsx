@@ -89,7 +89,7 @@ export default function HomeAiBriefingCard({
   return (
     <section
       aria-label="Bạn Đồng Hành AI chào và đề xuất"
-      className="rounded-3xl border border-zinc-800 bg-zinc-900/90 p-4 sm:p-6 animate-fade-up motion-reduce:animate-none"
+      className="rounded-2xl border border-line-subtle bg-surface-card p-4 sm:p-6 animate-fade-up motion-reduce:animate-none"
     >
       <div className="flex items-center gap-3">
         <CompanionAvatar mood={mood} size={isDesktop ? 48 : 32} />
@@ -97,7 +97,7 @@ export default function HomeAiBriefingCard({
           <h2 className="text-base sm:text-lg font-bold text-white tracking-tight">
             Bạn Đồng Hành AI
           </h2>
-          <p className="text-sm text-zinc-400 mt-0.5">{greeting}</p>
+          <p className="text-sm text-content-secondary mt-0.5 wrap-anywhere">{greeting}</p>
         </div>
       </div>
 
@@ -118,45 +118,41 @@ export default function HomeAiBriefingCard({
             <div className="h-3.5 rounded bg-zinc-800 animate-pulse motion-reduce:animate-none w-2/3" />
           </div>
         ) : (
-          // CompanionBubble mặc định clamp hai dòng. Riêng Home phải hiện trọn summary +
-          // comeback detail (§4.1); !important giữ override cục bộ này thắng utility core-ui.
-          <div data-testid="home-companion-full-copy" className="[&_p]:!line-clamp-none">
-            <CompanionBubble
-              variant="home"
-              lead={summary}
-              detail={comeback ? cauQuayLai(comeback.daysAway) : undefined}
-              onSpeak={() => void speak(summary, 'vi-VN')}
-              onDismiss={comeback?.onDismiss}
-            >
-              {isDesktop && insight && (
-                <span className="text-sm text-content-secondary">{insight}</span>
-              )}
-              {comeback && (
-                <>
-                  {comeback.reviewLabel && (
-                    <button
-                      type="button"
-                      onClick={comeback.onReview}
-                      className="tap-44-y text-sm font-medium text-warm-700 hover:underline"
-                    >
-                      {comeback.reviewLabel}
-                    </button>
-                  )}
+          <CompanionBubble
+            variant="home"
+            lead={summary}
+            detail={comeback ? cauQuayLai(comeback.daysAway) : undefined}
+            onSpeak={() => void speak(summary, 'vi-VN')}
+            onDismiss={comeback?.onDismiss}
+          >
+            {isDesktop && insight && (
+              <span className="text-sm text-content-secondary">{insight}</span>
+            )}
+            {comeback && (
+              <>
+                {comeback.reviewLabel && (
                   <button
                     type="button"
-                    onClick={comeback.onLearnNew}
+                    onClick={comeback.onReview}
                     className="tap-44-y text-sm font-medium text-warm-700 hover:underline"
                   >
-                    {comeback.learnLabel}
+                    {comeback.reviewLabel}
                   </button>
-                </>
-              )}
-            </CompanionBubble>
-          </div>
+                )}
+                <button
+                  type="button"
+                  onClick={comeback.onLearnNew}
+                  className="tap-44-y text-sm font-medium text-warm-700 hover:underline"
+                >
+                  {comeback.learnLabel}
+                </button>
+              </>
+            )}
+          </CompanionBubble>
         )}
       </div>
 
-      <div className="mt-3 border-t border-zinc-800 pt-3 text-sm text-zinc-400">
+      <div className="mt-3 border-t border-line-subtle pt-3 text-sm text-content-secondary">
         {showDailyWords ? (
           <span>
             Hôm nay đã học{' '}

@@ -30,8 +30,12 @@ describe('CompanionBubble', () => {
     const lead = 'A'.repeat(200)
     const el = render({ variant: 'home', lead })
     expect(el.textContent).toContain(lead)
-    const p = el.querySelector('p')
-    expect(p?.className).toContain('line-clamp-2')
+    expect(el.querySelector('p')?.className).not.toContain('line-clamp')
+  })
+
+  it.each(['inline', 'done'] as const)('giữ giới hạn hai dòng ở %s', (variant) => {
+    const el = render({ variant, lead: 'Lời nhắn', detail: 'Chi tiết' })
+    expect(el.querySelectorAll('p.line-clamp-2')).toHaveLength(2)
   })
 
   it('chữ luôn dùng text-content, không dùng text-warm-*', () => {
