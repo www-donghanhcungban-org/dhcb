@@ -1,24 +1,9 @@
+// Chỉ giữ tên để kiểm thử giáp của bộ bán thân cũ, không tải ảnh hay GLB cũ.
 export const originals = [
-  {
-    name: 'An',
-    model: new URL('./assets/companion.glb', import.meta.url).href,
-    thumbnail: new URL('./assets/an.jpg', import.meta.url).href,
-  },
-  {
-    name: 'Minh',
-    model: new URL('./assets/minh.glb', import.meta.url).href,
-    thumbnail: new URL('./assets/minh.jpg', import.meta.url).href,
-  },
-  {
-    name: 'Linh',
-    model: new URL('./assets/linh.glb', import.meta.url).href,
-    thumbnail: new URL('./assets/linh.jpg', import.meta.url).href,
-  },
-  {
-    name: 'Khoa',
-    model: new URL('./assets/khoa.glb', import.meta.url).href,
-    thumbnail: new URL('./assets/khoa.jpg', import.meta.url).href,
-  },
+  { name: 'An' },
+  { name: 'Minh' },
+  { name: 'Linh' },
+  { name: 'Khoa' },
 ] as const
 export const collection = [
   {
@@ -188,6 +173,20 @@ export const collection = [
     },
     model: new URL('./assets/cat.glb', import.meta.url).href,
     thumbnail: new URL('./assets/cat.jpg', import.meta.url).href,
+  },
+  {
+    name: 'Dung Nham',
+    gesture: {
+      tempo: 0.93,
+      leftHanded: true,
+      reach: 1.03,
+      nodScale: 0.94,
+      wristBias: -0.19,
+      waveRate: 10.6,
+      supportDelay: 1.63,
+    },
+    model: new URL('./assets/nham.glb', import.meta.url).href,
+    thumbnail: new URL('./assets/nham.jpg', import.meta.url).href,
   },
   {
     name: 'Chỉ Huy',
@@ -386,7 +385,6 @@ export const collection = [
     thumbnail: new URL('./assets/la.jpg', import.meta.url).href,
   },
 ] as const
-export const characters = [...originals, ...collection] as const
+export const characters = collection
 export type Original = (typeof originals)[number]
 export type Character = (typeof characters)[number]
-export const background = new URL('./assets/orbit.jpg', import.meta.url).href

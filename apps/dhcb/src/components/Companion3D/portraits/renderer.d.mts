@@ -8,7 +8,6 @@ export function renderer(
   name: Character['name'],
   signal?: AbortSignal,
 ): Promise<{
-  scene?: string
   draw(frame: Frame & { gesture: Gesture; full: boolean }): void
   destroy(): void
 }>

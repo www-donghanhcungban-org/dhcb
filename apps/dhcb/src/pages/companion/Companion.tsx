@@ -802,7 +802,7 @@ function CompanionSession() {
                   ...(call
                     ? {
                         waveNet:
-                          preference.portrait === 'Minh' || preference.portrait === 'Khoa'
+                          preference.portrait === 'Hổ Phách' || preference.portrait === 'Samurai'
                             ? ('male' as const)
                             : ('female' as const),
                       }
