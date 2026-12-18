@@ -1,7 +1,7 @@
 ---
 title: Mẫu tài liệu
 kind: index
-updated: 2026-12-07
+updated: 2026-12-18
 ---
 
 # Mẫu tài liệu
@@ -19,6 +19,9 @@ updated: 2026-12-07
 | [`PROJECT.md`](PROJECT.md) | `PROJECT.md` — vấn đề, người dùng (JTBD), chỉ số thành công có baseline, MVP MoSCoW, "không làm", dữ liệu & pháp lý, giả định, các bên | G0–G2 · cổng G0/G1; `PM-REQ-*`, `PM-PRIO-*` |
 | [`PROPOSAL.md`](PROPOSAL.md) | Chào giá cho khách: đối chiếu yêu cầu, phạm vi, công nghệ ghép thử, tiến độ theo cổng, ước lượng, bàn giao | Trước G0 · `PM-PLAN-019` |
 | [`DESIGN-REVIEW.md`](DESIGN-REVIEW.md) | Bản thiết kế trình khách: link, phiên bản, màn hình × Desktop/Mobile | Cuối G4 · `UX-DS-023`, `stage design-submit` |
+| [`prototype-kit/`](prototype-kit/README.md) | Bộ giả lập biên mạng dùng lại cho prototype Design-First: năm kịch bản `?scenario=`, giả lập ở `fetch` ngoài `src/`, sinh khung bảng hợp đồng, có test | G4–G6 · Design-First §4 |
+| [`DESIGN-MEMORY.md`](DESIGN-MEMORY.md) | Ghi nhớ thiết kế theo dự án: pattern đã duyệt, đã bác, lỗi tái diễn, mỗi hàng có nguồn; không dữ liệu nhạy cảm | G4–G6 · Design-First §9 |
+| [`DESIGN-BASELINE.md`](DESIGN-BASELINE.md) | Prototype chạy được trình người duyệt: cách mở, manifest ảnh, luồng và trạng thái, điều chưa chứng minh | G4–G6 · Design-First (ADR-0168), `stage design-submit` |
 | [`DESIGN-BRIEF.md`](DESIGN-BRIEF.md) | Người dùng, tác vụ, thiết bị, dữ liệu dài/rỗng và tiêu chí thành công | G4 · trước khi dựng phương án |
 | [`DESIGN-OPTIONS.md`](DESIGN-OPTIONS.md) | So sánh 2–3 phương án cho cùng tác vụ và ghi lý do chọn | G4 · trước khi dựng prototype |
 | [`DESIGN-QUALITY-REVIEW.md`](DESIGN-QUALITY-REVIEW.md) | Rubric theo brief, ảnh/luồng/a11y và phạm vi đã kiểm; ghi trong task hoặc tệp riêng khi cần | G4–G7 · hỗ trợ `ui-design`/`ui-verify`, không tạo cổng mới |
@@ -44,7 +47,8 @@ updated: 2026-12-07
 | [`PRIVACY-DATA-MAP.md`](PRIVACY-DATA-MAP.md) | `docs/privacy/data-map.yaml` (máy đọc) + `docs/privacy/processors.md` — trường PII, phân loại, mục đích, thời hạn, nơi lưu; bên xử lý + DPA | G3 · `CMP-PRIV-001`, `CMP-VN-015` |
 | [`VULN-SLA.md`](VULN-SLA.md) | `docs/ops/VULN-SLA.md` — nguồn quét, hạn vá theo mức (KEV ngắn nhất), ngoại lệ có chủ + hạn | G5 · `OPS-MAINT-004`, `SEC-SUPPLY-030` |
 | [`API-CONTRACT.md`](API-CONTRACT.md) | `docs/api/API-CONTRACT-<slug>.md` — endpoint, schema, lỗi RFC 9457, versioning (`Deprecation`/`Sunset`), phân trang, idempotency, ví dụ chạy được | G3–G4 · trước khi chia việc; `PM-SPEC-005`, `BE-API-*` |
-| [`ui-gates/`](ui-gates/README.md) | `scripts/verify-render.mjs` của dự án web — cổng đo bản render (axe, tràn ngang 320/280 px, tương phản theo trạng thái) | G6–G7 · `UX-A11Y-028/029` |
+| [`task-context.py`](task-context.py) | Trích mục theo ID hoặc tác vụ từ cả blueprint và backlog, giữ nguyên mức | G4–G7 · trước khi sửa |
+| [`ui-gates/`](ui-gates/README.md) | Bằng chứng native và `scripts/verify-render.mjs` của dự án web — cổng đo bản render (axe, tràn ngang 320/280 px, tương phản theo trạng thái) | G6–G7 · `UX-A11Y-028/029` |
 | [`AGENTS.md`](AGENTS.md) | `AGENTS.md` của dự án đích — luật vận hành cho mọi AI agent (Claude Code, Codex, Gemini CLI, Cursor…); `install.py` copy-if-absent | G5 · dựng nền harness |
 | [`CLAUDE.md`](CLAUDE.md) | `CLAUDE.md` của dự án đích — chỉ import `AGENTS.md` + phần riêng cho Claude Code (hook, skill) | G5 · dựng nền harness |
 | [`PULL-REQUEST.md`](PULL-REQUEST.md) | `.github/pull_request_template.md` của dự án đích — mục tiêu + link, bằng chứng exit code, rủi ro/đường lùi, nhãn `risk:`, migration, phụ thuộc mới, hỗ trợ AI; `install.py --with-github` copy-if-absent | Mọi PR · `WF-GIT-014`, `WF-REVIEW-002` |
