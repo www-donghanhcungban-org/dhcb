@@ -31,6 +31,27 @@ test('chưa học bài nào → mời bắt đầu bài đầu tiên, kèm lối
   await expect(page.getByRole('button', { name: 'Bắt đầu bài này' })).toBeVisible()
   // Người chưa học gì mới thấy lối này — người đang học dở không cần nó nữa.
   await expect(page.getByRole('button', { name: /Khoá học này là gì/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Về khoá học' })).toHaveCount(0)
+})
+
+test('320px: đủ bốn lối tắt không cần cuộn ngang, dùng được bằng phím', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 })
+  await mockLogin(page, 'vi', 'blue-sky')
+  await gioLapTiendo(page, [])
+  await page.goto('/goc-hoc-tap/programming', { waitUntil: 'domcontentloaded' })
+  const nav = page.getByRole('navigation', { name: 'Mục lục trang' })
+  const links = nav.getByRole('link')
+  await expect(links).toHaveCount(4)
+  expect(await nav.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+  for (const link of await links.all()) {
+    const href = await link.getAttribute('href')
+    if (!href?.startsWith('#')) throw new Error('Liên kết không trỏ đến mục trong trang')
+    await expect(page.locator(href)).toHaveCount(1)
+    expect((await link.boundingBox())?.height).toBeGreaterThanOrEqual(44)
+  }
+  await links.last().focus()
+  await page.keyboard.press('Enter')
+  await expect(page.locator('#lo-trinh-muc-tieu')).toBeInViewport()
 })
 
 test('đang học dở → thẻ đưa thẳng về ĐÚNG bài dở, không phải bài 1', async ({ page }) => {

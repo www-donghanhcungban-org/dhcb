@@ -4,7 +4,7 @@
 //  ① "hôm nay học gì?"      → thẻ Học tiếp, to nhất, đứng đầu
 //  ② "tôi đi tới đâu rồi?"  → dải tiến độ
 //  ③ "sản phẩm tôi sao rồi?"→ dự án trục, hiện chặng đang ở
-//  ④ "còn gì để làm?"       → ba nút tắt
+//  ④ "còn gì để làm?"       → các nút tắt
 //  ⑤ "đường còn dài không?" → cột mốc 6 bậc
 //
 // Trước PR này trang không đọc tiến độ, nên học viên quay lại sau vài ngày phải tự nhớ mình
@@ -31,7 +31,7 @@ import { useAuth } from '../../../context/useAuth'
 import { fetchProgress, type ProgrammingLessonProgress } from '../../../lib/programmingProgress'
 import { countCompleted, countCompletedByLevel } from '../../../lib/programmingNextLesson'
 import { programmingNext } from '../../../lib/today/programmingNext'
-import { PROGRAMMING_LEVELS } from '@dhcb/subject-programming/curriculum'
+import { PROGRAMMING_LEVELS, type ProgrammingLevel } from '@dhcb/subject-programming/curriculum'
 import { UNLOCK_PCT } from '@dhcb/subject-programming/levelLock'
 import { getProjectStages } from '@dhcb/subject-programming/projectSteps'
 import {
@@ -59,8 +59,8 @@ const SO_KHOA_HIEN_TRUOC = 3
 const MUC_LUC = [
   { id: 'bac-hoc', label: 'Bậc học P1–P5' },
   { id: 'chuyen-sau', label: 'Chuyên sâu' },
-  { id: 'khoa-ngan', label: 'Khoá ngắn' },
-  { id: 'lo-trinh-muc-tieu', label: 'Lộ trình mục tiêu' },
+  ...(SHORT_COURSES.length ? [{ id: 'khoa-ngan', label: 'Khoá ngắn' }] : []),
+  ...(LEARNING_PATHS.length ? [{ id: 'lo-trinh-muc-tieu', label: 'Lộ trình mục tiêu' }] : []),
 ] as const
 
 export default function ProgrammingHome() {
@@ -124,6 +124,15 @@ export default function ProgrammingHome() {
     projectStages.find((s) => s.level === picked?.levelId) ??
     projectStages[projectStages.length - 1]
 
+  const mocBac = {
+    progressOf: (id: string) => countCompletedByLevel(progress, id),
+    onOpen: (level: ProgrammingLevel) => nav(duongDanBac(level)),
+    currentLevelId: loaded ? picked?.levelId : undefined,
+    lockOf: (id: string) => lockMap.get(id),
+    lockHint: loiGiaiThichKhoa,
+    nextLockedLevelId: bacKeTiepDangKhoa,
+  }
+
   const nutPhu =
     'tap-44 flex items-center justify-center gap-2 py-3.5 rounded-2xl bg-zinc-900 border border-zinc-800 hover:border-accent-500/60 text-white font-semibold text-sm transition active:scale-[0.98]'
 
@@ -138,7 +147,7 @@ export default function ProgrammingHome() {
       <Layout title="Môn Lập trình" onBack={() => goToSubjects(nav)} />
 
       {/* [2026-09-02, đợt 4 thiết kế lại desktop] Trước đây một cột `max-w-4xl` ở mọi bề rộng. */}
-      <PageShell width="standard" baseWidth="max-w-4xl" className="space-y-6">
+      <PageShell width="standard" baseWidth="max-w-4xl" className="space-y-5">
         <h1 tabIndex={-1} className="sr-only focus:outline-none">
           Môn Lập trình
         </h1>
@@ -158,13 +167,13 @@ export default function ProgrammingHome() {
         ) : (
           <ContinueCard
             eyebrow={picked?.resuming ? 'Đang học dở' : 'Học tiếp'}
-            {...(item && picked
+            {...(loaded && item && picked
               ? {
                   title: item.title,
                   meta: (
                     <>
                       <LangBadge language={picked.lesson.language} />
-                      <span className="text-[0.6875rem] font-semibold text-zinc-400">
+                      <span className="text-xs font-semibold text-content-secondary">
                         Bậc {picked.levelId.toUpperCase()} — {picked.levelName}
                       </span>
                     </>
@@ -173,7 +182,7 @@ export default function ProgrammingHome() {
               : {})}
             actionLabel={!loaded ? 'Đang tải…' : picked?.resuming ? 'Học tiếp' : 'Bắt đầu bài này'}
             onAction={() => item && nav(item.href)}
-            disabled={!item}
+            disabled={!loaded || !item}
           >
             {done === 0 && loaded && (
               <button
@@ -223,15 +232,12 @@ export default function ProgrammingHome() {
         </section>
 
         {/* Mục lục nhảy — trang dài ~6 màn hình ở mobile, cần đường tắt (Tầng 8b câu 2). */}
-        <nav
-          aria-label="Mục lục trang"
-          className="flex gap-2 overflow-x-auto scrollbar-none -mx-1 px-1"
-        >
+        <nav aria-label="Mục lục trang" className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           {MUC_LUC.map((m) => (
             <a
               key={m.id}
               href={`#${m.id}`}
-              className="tap-44 inline-flex items-center whitespace-nowrap rounded-full border border-zinc-800 bg-zinc-900 px-3.5 py-2 text-xs font-semibold text-zinc-300 hover:border-accent-500/60 hover:text-white transition"
+              className="tap-44 flex items-center justify-center rounded-xl border border-line-subtle bg-surface-card px-2 py-2 text-center text-sm font-medium text-content hover:border-accent-500 transition-colors"
             >
               {m.label}
             </a>
@@ -239,31 +245,23 @@ export default function ProgrammingHome() {
         </nav>
 
         {/* ③ Dự án trục — hiện CHẶNG ĐANG Ở, không còn là thẻ mô tả tĩnh */}
-        <section className="bg-zinc-900/80 border border-zinc-800 rounded-3xl p-5 space-y-3 shadow-sm">
+        <section className="bg-surface-card border border-line-subtle rounded-2xl p-4 sm:p-5 space-y-3">
           <h2 className="text-base font-bold text-white flex items-center gap-2">
             <Rocket className="w-5 h-5 text-accent-400" />
             <span>Dự án xuyên suốt — học tới đâu, xây tới đó</span>
           </h2>
-          {track === 'T1' ? (
-            <p className="text-sm text-zinc-300 leading-relaxed read-measure">
-              Mỗi bậc kết thúc bằng một chặng của <strong>cùng một sản phẩm</strong>: bắt đầu là máy
-              tính tiền chạy chữ, kết thúc là web bán hàng của bạn chạy thật trên Internet — kèm
-              repo GitHub làm hồ sơ xin việc.
-            </p>
-          ) : (
-            <p className="text-sm text-zinc-300 leading-relaxed read-measure">
-              Mỗi bậc kết thúc bằng một chặng của <strong>cùng một sản phẩm</strong> — dự án &ldquo;
-              {trackInfo.name}&rdquo; của bạn: bắt đầu chạy chữ, kết thúc chạy thật trên Internet —
-              kèm repo GitHub làm hồ sơ xin việc.
-            </p>
-          )}
-          <ol className="flex items-center gap-1.5 overflow-x-auto pb-1">
+          <p className="text-sm text-content-secondary leading-relaxed read-measure">
+            {track === 'T1'
+              ? 'Từ máy tính tiền chạy bằng dòng lệnh, bạn sẽ từng bước xây dựng và đưa trang web bán hàng lên mạng.'
+              : `Qua mỗi bậc, bạn sẽ hoàn thiện thêm một phần của dự án “${trackInfo.name}” và đưa sản phẩm lên mạng.`}
+          </p>
+          <ol className="flex flex-wrap items-center gap-1.5">
             {projectStages.map((stage) => {
               const p = countCompletedByLevel(progress, stage.level)
               const xong = p.total > 0 && p.done === p.total
-              const dangO = stage.level === changDangO?.level
+              const dangO = loaded && !xongMon && stage.level === changDangO?.level
               return (
-                <li key={stage.level} className="shrink-0">
+                <li key={stage.level} aria-current={dangO ? 'step' : undefined}>
                   <span
                     className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[0.6875rem] font-semibold border ${
                       xong
@@ -279,7 +277,7 @@ export default function ProgrammingHome() {
               )
             })}
           </ol>
-          {changDangO && (
+          {loaded && !xongMon && changDangO && (
             <p className="text-sm text-zinc-200 flex items-start gap-2">
               <Store className="w-4 h-4 text-accent-400 shrink-0 mt-0.5" aria-hidden="true" />
               <span>
@@ -293,8 +291,8 @@ export default function ProgrammingHome() {
           </button>
         </section>
 
-        {/* ④ Ba nút tắt */}
-        <section className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        {/* ④ Không lặp lối giới thiệu đã có trên thẻ của người mới */}
+        <section className="flex flex-wrap gap-3 [&>button]:flex-1 [&>button]:basis-40">
           <button onClick={() => nav(`${PROGRAMMING_PREFIX}/chay-thu`)} className={nutPhu}>
             <Play className="w-4 h-4 text-accent-400" />
             <span>Chạy thử tự do</span>
@@ -303,10 +301,12 @@ export default function ProgrammingHome() {
             <Brain className="w-4 h-4 text-accent-400" />
             <span>Ôn thẻ</span>
           </button>
-          <button onClick={() => nav(`${PROGRAMMING_PREFIX}/gioi-thieu`)} className={nutPhu}>
-            <BookOpen className="w-4 h-4 text-accent-400" />
-            <span>Về khoá học</span>
-          </button>
+          {(done > 0 || xongMon) && (
+            <button onClick={() => nav(`${PROGRAMMING_PREFIX}/gioi-thieu`)} className={nutPhu}>
+              <BookOpen className="w-4 h-4 text-accent-400" />
+              <span>Về khoá học</span>
+            </button>
+          )}
         </section>
 
         {/* ⑤ Lộ trình 6 bậc — cột mốc, thấy được mình đang ở đâu trên đường dài.
@@ -319,15 +319,7 @@ export default function ProgrammingHome() {
             <Code2 className="w-5 h-5 text-accent-400" />
             <span>Nền tảng — bắt buộc với mọi lập trình viên</span>
           </h2>
-          <LevelMilestones
-            levels={nenTang}
-            progressOf={(levelId) => countCompletedByLevel(progress, levelId)}
-            onOpen={(level) => nav(duongDanBac(level))}
-            currentLevelId={picked?.levelId}
-            lockOf={(levelId) => lockMap.get(levelId)}
-            lockHint={loiGiaiThichKhoa}
-            nextLockedLevelId={bacKeTiepDangKhoa}
-          />
+          <LevelMilestones levels={nenTang} {...mocBac} />
         </section>
 
         <section className="space-y-3">
@@ -335,15 +327,7 @@ export default function ProgrammingHome() {
             <Code2 className="w-5 h-5 text-accent-400" />
             <span>Cơ bản → Nâng cao — {coBanNangCao.length} bậc</span>
           </h2>
-          <LevelMilestones
-            levels={coBanNangCao}
-            progressOf={(levelId) => countCompletedByLevel(progress, levelId)}
-            onOpen={(level) => nav(duongDanBac(level))}
-            currentLevelId={picked?.levelId}
-            lockOf={(levelId) => lockMap.get(levelId)}
-            lockHint={loiGiaiThichKhoa}
-            nextLockedLevelId={bacKeTiepDangKhoa}
-          />
+          <LevelMilestones levels={coBanNangCao} {...mocBac} />
           {plan === 'free' && (
             <p className="text-xs text-zinc-400 leading-relaxed read-measure">
               Bậc sau mở khi bạn hoàn thành ít nhất {Math.round(UNLOCK_PCT * 100)}% số bài của bậc
@@ -356,7 +340,7 @@ export default function ProgrammingHome() {
             đây, thay vì để học viên tự hỏi lúc gần hết P5. */}
         <section
           id="chuyen-sau"
-          className="scroll-mt-20 bg-zinc-900/80 border border-zinc-800 rounded-3xl p-5 space-y-3 shadow-sm"
+          className="scroll-mt-20 bg-surface-card border border-line-subtle rounded-2xl p-4 sm:p-5 space-y-3"
         >
           <h2 className="text-base font-bold text-white flex items-center gap-2">
             <Compass className="w-5 h-5 text-accent-400" aria-hidden="true" />
@@ -368,15 +352,7 @@ export default function ProgrammingHome() {
             web, di động, backend, dữ liệu, AI, hệ thống, game, nhúng… Mỗi hướng 4 chặng và 5 sản
             phẩm phải nộp. Xem trước để biết mình đang học vì cái gì.
           </p>
-          <LevelMilestones
-            levels={chuyenSau}
-            progressOf={(levelId) => countCompletedByLevel(progress, levelId)}
-            onOpen={(level) => nav(duongDanBac(level))}
-            currentLevelId={picked?.levelId}
-            lockOf={(levelId) => lockMap.get(levelId)}
-            lockHint={loiGiaiThichKhoa}
-            nextLockedLevelId={bacKeTiepDangKhoa}
-          />
+          <LevelMilestones levels={chuyenSau} {...mocBac} />
           <button onClick={() => nav(`${PROGRAMMING_PREFIX}/huong`)} className={`${nutPhu} w-full`}>
             <Compass className="w-4 h-4 text-accent-400" />
             <span>Xem {PROGRAMMING_SPECIALIZATIONS.length} hướng chuyên sâu</span>
@@ -389,7 +365,7 @@ export default function ProgrammingHome() {
         {SHORT_COURSES.length > 0 && (
           <section
             id="khoa-ngan"
-            className="scroll-mt-20 bg-zinc-900/80 border border-zinc-800 rounded-3xl p-5 space-y-3 shadow-sm"
+            className="scroll-mt-20 bg-surface-card border border-line-subtle rounded-2xl p-4 sm:p-5 space-y-3"
           >
             <h2 className="text-base font-bold text-white flex items-center gap-2">
               <BookOpen className="w-5 h-5 text-accent-400" aria-hidden="true" />
@@ -433,7 +409,7 @@ export default function ProgrammingHome() {
         {LEARNING_PATHS.length > 0 && (
           <section
             id="lo-trinh-muc-tieu"
-            className="scroll-mt-20 bg-zinc-900/80 border border-zinc-800 rounded-3xl p-5 space-y-3 shadow-sm"
+            className="scroll-mt-20 bg-surface-card border border-line-subtle rounded-2xl p-4 sm:p-5 space-y-3"
           >
             <h2 className="text-base font-bold text-white flex items-center gap-2">
               <Map className="w-5 h-5 text-accent-400" aria-hidden="true" />

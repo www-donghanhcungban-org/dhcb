@@ -816,7 +816,12 @@ export default function CefrLevelPage() {
     // phải đứng trước phần được chọn, khác với cột ngữ cảnh (đứng sau) ở các trang khác.
     return (
       <div className="min-h-dvh bg-zinc-950">
-        <Layout back onBack={headerBack ?? (() => nav(duongDanLoTrinh()))} title={headerTitle} />
+        <Layout
+          focus={manConDangMo !== null}
+          back
+          onBack={headerBack ?? (() => nav(duongDanLoTrinh()))}
+          title={headerTitle}
+        />
         {/* Bề rộng phụ thuộc CÓ cột danh sách hay không: có thì `standard` (1152px = danh sách
             288px + phần chi tiết ~840px); không thì `reading` (768px) để dòng chữ không dài quá
             khổ đọc — màn tổng quan cấp toàn chữ và danh sách mục tiêu, kéo rộng 1152px là mắt
