@@ -177,7 +177,7 @@ export default function EnglishHome() {
               <div>
                 <h2 className="text-base font-bold text-content flex flex-wrap items-center gap-2">
                   {isA ? 'Gia sư tiếng Anh song ngữ' : 'Bilingual English tutor'}
-                  <span className="text-[0.6875rem] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 theme-light:text-emerald-900 font-bold border border-emerald-500/30 whitespace-nowrap">
+                  <span className="text-[0.6875rem] px-2 py-0.5 rounded-full text-content font-bold border border-line-subtle whitespace-nowrap">
                     A1–C2
                   </span>
                 </h2>
