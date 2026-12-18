@@ -9,8 +9,8 @@ import type { ReactNode } from 'react'
 import { Volume2, X } from 'lucide-react'
 
 export interface CompanionBubbleProps {
-  variant: 'home' | 'inline' | 'done'
-  /** Dòng 1, bắt buộc, ≤ 90 ký tự (cắt bằng CSS line-clamp, KHÔNG cắt chuỗi). */
+  variant: 'guest' | 'home' | 'inline' | 'done'
+  /** Dòng 1, bắt buộc, ≤ 90 ký tự (chỉ rút gọn ở inline/done). */
   lead: string
   /** Dòng 2, ≤ 120 ký tự. */
   detail?: string
@@ -23,6 +23,7 @@ export interface CompanionBubbleProps {
 }
 
 const VARIANT_LABEL: Record<CompanionBubbleProps['variant'], string> = {
+  guest: 'Lời chào của Bạn Đồng Hành',
   home: 'Lời chào của Bạn Đồng Hành',
   inline: 'Ghi chú của Bạn Đồng Hành',
   done: 'Lời chúc mừng của Bạn Đồng Hành',
@@ -36,19 +37,27 @@ export function CompanionBubble({
   onDismiss,
   children,
 }: CompanionBubbleProps) {
+  const guest = variant === 'guest'
+  const clamp = variant === 'inline' || variant === 'done' ? 'line-clamp-2' : 'wrap-anywhere'
   return (
     <div
       role="group"
       aria-label={VARIANT_LABEL[variant]}
-      className="relative rounded-2xl border border-warm-100 bg-warm-50 px-4 py-3"
+      className={
+        guest ? 'min-w-0' : 'relative rounded-2xl border border-warm-100 bg-warm-50 px-4 py-3'
+      }
     >
       <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1">
-          <p className="text-sm font-semibold text-content line-clamp-2 leading-relaxed read-measure">
+          <p
+            className={`text-content read-measure ${clamp} ${guest ? 't-h1 text-balance' : 'text-sm font-semibold leading-relaxed'}`}
+          >
             {lead}
           </p>
           {detail && (
-            <p className="mt-1 text-sm text-content line-clamp-2 leading-relaxed read-measure">
+            <p
+              className={`text-content read-measure ${clamp} ${guest ? 'mt-2 t-body' : 'mt-1 text-sm leading-relaxed'}`}
+            >
               {detail}
             </p>
           )}

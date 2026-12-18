@@ -57,17 +57,12 @@ describe('GuestHome', () => {
 
   it('AC-3: dải môn render đủ SUBJECT_ENTRIES.length chip, href đúng entry.ctaPath, ĐÚNG thứ tự', () => {
     render()
-    const links = Array.from(container.querySelectorAll('a')).filter(
-      (a) => !a.className.includes('bg-accent-500'),
+    const links = container.querySelectorAll(
+      'section[aria-labelledby="guest-home-subjects-heading"] ul a',
     )
-    const subjectLinks = SUBJECT_ENTRIES.map((entry) =>
-      links.find((a) => a.getAttribute('href') === entry.ctaPath),
+    expect(Array.from(links, (a) => a.getAttribute('href'))).toEqual(
+      SUBJECT_ENTRIES.map((entry) => entry.ctaPath),
     )
-    // Bất biến: không môn nào "nổi" hơn — đúng thứ tự SUBJECT_ENTRIES, không sắp lại theo môn nào.
-    subjectLinks.forEach((a, i) => {
-      expect(a).toBeDefined()
-      expect(a?.getAttribute('href')).toBe(SUBJECT_ENTRIES[i]!.ctaPath)
-    })
   })
 
   it('có Companion (svg trang trí) + bong bóng chào', () => {
@@ -76,9 +71,9 @@ describe('GuestHome', () => {
     expect(container.textContent).toContain('Học điều bạn muốn. Hiểu điều bạn học.')
     expect(container.textContent).toContain('tự học tốt hơn')
     // Ở 390px câu giới thiệu cần 3 dòng — bong bóng không được cắt (E2E AC-8 đo bằng trình duyệt).
-    expect(
-      container.querySelector('[data-testid="guest-companion-full-copy"]')?.className,
-    ).toContain('[&_p]:!line-clamp-none')
+    const copy = container.querySelectorAll('[aria-label="Lời chào của Bạn Đồng Hành"] p')
+    expect(copy).toHaveLength(2)
+    for (const p of copy) expect(p.className).not.toContain('line-clamp')
   })
 
   it('STEM nói rõ xem trước, không hứa hoàn thiện ngang môn đã mở', () => {

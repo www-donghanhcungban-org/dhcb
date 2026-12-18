@@ -8,8 +8,8 @@ Từ trang môn Tiếng Anh, người học chọn đúng bài đang được gi
 
 ## Các lát cắt
 
-- S1 · VERIFYING · [S06, AC-10 và AC-18](../specs/2026-09-15-learning-ux-s06-hom-nay-hoc-tiep.md). Mở thẳng từ vựng hoặc ngữ pháp. Giữ tab SRS độc lập. Kiểm tra bằng englishNext, EnglishHome.srsButton và e2e/today-plan.
-- S2 · BACKLOG · Trang chủ khách và thành viên. Thống nhất cách hiện đủ lời chào, đồng bộ HTML dựng trước, kiểm tra 320/390/768/1440 px và các theme.
+- S1 · DONE · [S06, AC-10 và AC-18](../specs/2026-09-15-learning-ux-s06-hom-nay-hoc-tiep.md). Mở thẳng từ vựng hoặc ngữ pháp. Giữ tab SRS độc lập. Kiểm tra bằng englishNext, EnglishHome.srsButton và e2e/today-plan.
+- S2 · VERIFYING · Trang chủ khách và thành viên. Thống nhất cách hiện đủ lời chào, đồng bộ HTML dựng trước, kiểm tra 320/390/768/1440 px và các theme.
 - S3 · BACKLOG · Phân biệt bỏ qua từng câu với kết thúc chọn mục tiêu. Đo tỷ lệ vào bài, giữ khả năng bỏ qua.
 - S4 · BACKLOG · Giảm điều hướng cạnh tranh trong phiên học và trên trang Lập trình. Kiểm tra bàn phím, đường quay về và ảnh đối chiếu ổn định.
 - S5 · BACKLOG · Rà soát typography, thành phần dùng chung, ảnh Companion và kích thước bundle. Không tải 3D khi vào trang.
@@ -21,6 +21,8 @@ Chủ dự án kiểm tra cấp bị khoá, liên kết ôn tập và thao tác 
 ## Nhật ký và bước tiếp theo
 
 18/12/2026 · main 0066c3068125a97b57ad14a46c77d53e3cd86a86 · S1 6bf53e76c9ba0f6717ed229ca5323ff7b4388bea. Đã xác nhận đường vòng trên desktop trước sửa. 17 kiểm thử trong hai tệp đạt trong môi trường cô lập có mô phỏng phụ thuộc. Prettier và git diff --check đạt. Chờ CI, kiểm tra giao diện thật và review. Đối chiếu lại main sau merge rồi xử lý S2.
+
+18/12/2026 · [S1 đã merge](https://github.com/www-donghanhcungban-org/dhcb/pull/1593) vào main tại 9550b3c. S2 dùng chung quy tắc hiển thị đủ lời chào, đặt môn học trước phần giới thiệu và đồng bộ HTML dựng sẵn. Giữ một đường bắt đầu chính và nguyên thứ tự danh mục môn. Kiểm tra bằng GuestHome, HomeAiBriefingCard, CompanionBubble, guestHomePrerender và e2e/guest-home. Nếu giao diện bị cắt chữ hoặc lệch khi tải, hoàn tác toàn bộ S2 cùng HTML dựng sẵn. Chờ CI và review. Bước tiếp theo sau merge là đối chiếu S3 với đặc tả chọn mục tiêu.
 
 ## Nghiệm thu cuối
 

@@ -74,44 +74,39 @@
     >
       <div class="space-y-5">
         <h1 class="sr-only">Trang chủ</h1>
-        <div class="flex items-start gap-3">
-          <svg width="48" height="48" viewBox="0 0 64 64" class="shrink-0" aria-hidden="true">
-            <circle
-              cx="32"
-              cy="32"
-              r="30"
-              class="fill-warm-100 stroke-warm-500"
-              stroke-width="2"
-            ></circle>
-            <g class="fill-warm-700 origin-center animate-companion-blink">
-              <circle cx="23" cy="28" r="3.5"></circle>
-              <circle cx="41" cy="28" r="3.5"></circle>
-            </g>
-            <path
-              d="M22 38 Q32 44 42 38"
-              class="stroke-warm-700"
-              stroke-width="3"
-              stroke-linecap="round"
-              fill="none"
-            ></path>
-          </svg>
+        <div
+          class="grid items-center gap-5 rounded-3xl border border-warm-100 bg-warm-50 p-4 sm:p-6 xl:grid-cols-[1fr_22rem] xl:gap-10 xl:p-8"
+        >
           <div
-            data-testid="guest-companion-full-copy"
-            class="flex-1 min-w-0 [&amp;_p]:!line-clamp-none"
+            class="flex min-w-0 flex-col items-center gap-3 text-center sm:flex-row sm:items-start sm:text-left"
           >
-            <div
-              role="group"
-              aria-label="Lời chào của Bạn Đồng Hành"
-              class="relative rounded-2xl border border-warm-100 bg-warm-50 px-4 py-3"
-            >
+            <svg width="48" height="48" viewBox="0 0 64 64" class="shrink-0" aria-hidden="true">
+              <circle
+                cx="32"
+                cy="32"
+                r="30"
+                class="fill-warm-100 stroke-warm-500"
+                stroke-width="2"
+              ></circle>
+              <g class="fill-warm-700 origin-center animate-companion-blink">
+                <circle cx="23" cy="28" r="3.5"></circle>
+                <circle cx="41" cy="28" r="3.5"></circle>
+              </g>
+              <path
+                d="M22 38 Q32 44 42 38"
+                class="stroke-warm-700"
+                stroke-width="3"
+                stroke-linecap="round"
+                fill="none"
+              ></path>
+            </svg>
+            <div role="group" aria-label="Lời chào của Bạn Đồng Hành" class="min-w-0">
               <div class="flex items-start gap-2">
                 <div class="min-w-0 flex-1">
-                  <p
-                    class="text-sm font-semibold text-content line-clamp-2 leading-relaxed read-measure"
-                  >
+                  <p class="text-content read-measure wrap-anywhere t-h1 text-balance">
                     Học điều bạn muốn. Hiểu điều bạn học.
                   </p>
-                  <p class="mt-1 text-sm text-content line-clamp-2 leading-relaxed read-measure">
+                  <p class="text-content read-measure wrap-anywhere mt-2 t-body">
                     Mình là Bạn Đồng Hành — hỗ trợ bạn học hỏi, thực hành và từng bước tự học tốt
                     hơn.
                   </p>
@@ -119,74 +114,38 @@
               </div>
             </div>
           </div>
-        </div>
-        <div class="flex flex-col items-center gap-2 py-2 text-center">
-          <a
-            class="inline-flex items-center justify-center whitespace-nowrap font-semibold transition-colors disabled:opacity-50 disabled:pointer-events-none h-12 px-6 text-base gap-2 rounded-xl bg-accent-500 text-[#09090b] hover:bg-accent-400 active:bg-accent-600 shadow-sm shadow-accent-500/20 w-full max-w-sm"
-            href="/bat-dau"
-            data-discover="true"
-            >Bắt đầu — chọn việc đầu tiên</a
-          >
-          <p class="text-sm text-zinc-400">
-            Không cần tài khoản. Trải nghiệm AI trong hạn mức miễn phí.
-          </p>
-          <p class="text-sm text-zinc-400">
-            Đã có tài khoản?
+          <div class="flex min-w-0 flex-col items-center gap-2 text-center">
             <a
-              class="tap-44 inline-flex items-center font-semibold text-content underline underline-offset-2 hover:no-underline"
-              href="/login"
+              class="bg-accent-500 text-[#09090b] hover:bg-accent-400 active:bg-accent-600 shadow-sm shadow-accent-500/20 flex min-h-12 w-full max-w-sm items-center justify-center rounded-xl px-3 py-2 font-semibold text-balance transition-colors"
+              href="/bat-dau"
               data-discover="true"
-              >Đăng nhập</a
+              >Bắt đầu — chọn việc đầu tiên</a
             >
-          </p>
+            <p class="text-sm text-content-secondary">
+              Không cần tài khoản. Trải nghiệm AI trong hạn mức miễn phí.
+            </p>
+            <p class="text-sm text-content-secondary">
+              Đã có tài khoản?
+              <a
+                class="tap-44 inline-flex items-center font-semibold text-content underline underline-offset-2 hover:no-underline"
+                href="/login"
+                data-discover="true"
+                >Đăng nhập</a
+              >
+            </p>
+          </div>
         </div>
-        <section
-          aria-labelledby="guest-learning-benefits"
-          class="rounded-2xl border border-line-subtle bg-surface-card p-4 space-y-2"
-        >
-          <h2 id="guest-learning-benefits" class="text-base font-bold text-content">
-            Không chỉ học thêm — học tốt hơn
-          </h2>
-          <p class="text-sm text-content-muted">
-            Chọn một việc để bắt đầu, tìm hiểu cách làm, thực hành và ôn lại điều cần củng cố. AI hỗ
-            trợ giải thích và phản hồi; bạn vẫn là người suy nghĩ và quyết định.
-          </p>
-          <a
-            class="tap-44 inline-flex items-center text-sm font-semibold text-content underline underline-offset-2"
-            href="/gioi-thieu"
-            data-discover="true"
-            >Tìm hiểu cách Đồng Hành hỗ trợ việc học</a
-          >
-        </section>
         <section aria-labelledby="guest-home-subjects-heading">
-          <h2 id="guest-home-subjects-heading" class="text-base font-bold text-white mb-2 px-1">
+          <h2 id="guest-home-subjects-heading" class="t-h3 text-content mb-3">
             Bộ môn &amp; không gian
           </h2>
-          <ul class="flex gap-2 overflow-x-auto pb-1 -mx-1 px-1">
-            <li class="shrink-0">
-              <a
-                class="tap-44 flex items-center rounded-full border border-zinc-800 bg-zinc-900/90 px-4 text-sm font-medium text-zinc-200 hover:border-accent-500/40 hover:text-white transition"
-                href="/goc-hoc-tap/english"
-                data-discover="true"
-                >Tiếng Anh</a
-              >
-            </li>
-            <li class="shrink-0">
-              <a
-                class="tap-44 flex items-center rounded-full border border-zinc-800 bg-zinc-900/90 px-4 text-sm font-medium text-zinc-200 hover:border-accent-500/40 hover:text-white transition"
-                href="/goc-hoc-tap/programming"
-                data-discover="true"
-                >Lập trình</a
-              >
-            </li>
-          </ul>
-          <ul class="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+          <ul class="grid gap-3 sm:grid-cols-2">
             <li>
               <a
-                class="tap-44 flex items-center gap-3 rounded-2xl border border-zinc-800 bg-zinc-900/90 px-4 py-3 text-sm font-semibold text-zinc-200 hover:border-zinc-700 hover:text-white transition"
-                href="/ghi-chu"
+                class="tap-44 flex h-full items-center justify-between gap-2 rounded-2xl border border-line-subtle bg-surface-card p-4 font-semibold text-content transition hover:border-accent-500"
+                href="/goc-hoc-tap/english"
                 data-discover="true"
-                ><svg
+                >Tiếng Anh<svg
                   xmlns="http://www.w3.org/2000/svg"
                   width="24"
                   height="24"
@@ -196,31 +155,69 @@
                   stroke-width="2"
                   stroke-linecap="round"
                   stroke-linejoin="round"
-                  class="lucide lucide-sticky-note w-4 h-4 text-purple-400 theme-light:text-purple-800 shrink-0"
+                  class="lucide lucide-chevron-right size-5 shrink-0 text-content-secondary"
                   aria-hidden="true"
                 >
-                  <path
-                    d="M21 9a2.4 2.4 0 0 0-.706-1.706l-3.588-3.588A2.4 2.4 0 0 0 15 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2z"
-                  ></path>
-                  <path d="M15 3v5a1 1 0 0 0 1 1h5"></path></svg
-                ><span
-                  >Ghi chú<span class="block text-sm font-normal text-zinc-300"
-                    >Giữ lại câu hỏi, ý tưởng và việc đang học · Cần tài khoản</span
-                  ></span
-                ></a
-              >
+                  <path d="m9 18 6-6-6-6"></path></svg
+              ></a>
             </li>
             <li>
               <a
-                class="tap-44 flex flex-col justify-center rounded-2xl border border-line-subtle bg-surface-card px-4 py-3 text-sm font-semibold text-content"
-                href="/uu-dai"
+                class="tap-44 flex h-full items-center justify-between gap-2 rounded-2xl border border-line-subtle bg-surface-card p-4 font-semibold text-content transition hover:border-accent-500"
+                href="/goc-hoc-tap/programming"
                 data-discover="true"
-                >Ưu đãi công nghệ<span class="font-normal"
-                  >Gói miễn phí, phần mềm và tín dụng đám mây</span
-                ></a
-              >
+                >Lập trình<svg
+                  xmlns="http://www.w3.org/2000/svg"
+                  width="24"
+                  height="24"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  class="lucide lucide-chevron-right size-5 shrink-0 text-content-secondary"
+                  aria-hidden="true"
+                >
+                  <path d="m9 18 6-6-6-6"></path></svg
+              ></a>
             </li>
           </ul>
+          <div class="mt-3 grid gap-3 sm:grid-cols-2">
+            <a
+              class="tap-44 px-4 py-2 text-sm font-semibold text-content hover:underline"
+              href="/ghi-chu"
+              data-discover="true"
+              >Ghi chú<span class="block font-normal text-content-secondary"
+                >Giữ lại câu hỏi, ý tưởng và việc đang học · Cần tài khoản</span
+              ></a
+            ><a
+              class="tap-44 px-4 py-2 text-sm font-semibold text-content hover:underline"
+              href="/uu-dai"
+              data-discover="true"
+              >Ưu đãi công nghệ<span class="block font-normal text-content-secondary"
+                >Gói miễn phí, phần mềm và tín dụng đám mây</span
+              ></a
+            >
+          </div>
+        </section>
+        <section
+          aria-labelledby="guest-learning-benefits"
+          class="border-t border-line-subtle pt-5 space-y-2"
+        >
+          <h2 id="guest-learning-benefits" class="text-base font-bold text-content">
+            Không chỉ học thêm — học tốt hơn
+          </h2>
+          <p class="read-measure text-sm leading-relaxed text-content-secondary">
+            Chọn một việc để bắt đầu, tìm hiểu cách làm, thực hành và ôn lại điều cần củng cố. AI hỗ
+            trợ giải thích và phản hồi; bạn vẫn là người suy nghĩ và quyết định.
+          </p>
+          <a
+            class="tap-44 inline-flex items-center text-sm font-semibold text-content underline underline-offset-2"
+            href="/gioi-thieu"
+            data-discover="true"
+            >Tìm hiểu cách Đồng Hành hỗ trợ việc học</a
+          >
         </section>
       </div>
     </main>
