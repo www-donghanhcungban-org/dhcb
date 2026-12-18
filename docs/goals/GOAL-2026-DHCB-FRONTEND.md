@@ -12,7 +12,8 @@ Từ trang môn Tiếng Anh, người học chọn đúng bài đang được gi
 - S2 · DONE · Trang chủ khách và thành viên. Thống nhất cách hiện đủ lời chào, đồng bộ HTML dựng trước, kiểm tra 320/390/768/1440 px và các theme.
 - S3 · DONE · Phân biệt bỏ qua từng câu với kết thúc chọn mục tiêu. Đo tỷ lệ vào bài, giữ khả năng bỏ qua.
 - S4 · DONE · Giảm điều hướng cạnh tranh trong phiên học và trên trang Lập trình. Kiểm tra bàn phím, đường quay về và ảnh đối chiếu ổn định.
-- S5a · VERIFYING · Dựng nhân vật bằng Three.js theo yêu cầu của chủ dự án. Chỉ nạp thư viện khi chọn chân dung GLB.
+- S5a · DONE · Dựng nhân vật bằng Three.js theo yêu cầu của chủ dự án. Chỉ nạp thư viện khi chọn chân dung GLB.
+- S5a.1 · VERIFYING · Dựng lại đủ 27 mẫu đơn, bỏ ảnh đôi và bốn chân dung bán thân. Khung 1:1 dùng chung tỷ lệ hai trục.
 - S5b · BACKLOG · Rà soát typography, thành phần dùng chung và kích thước bundle.
 
 ## Rủi ro và khôi phục
@@ -30,6 +31,8 @@ Chủ dự án kiểm tra cấp bị khoá, liên kết ôn tập và thao tác 
 18/12/2026 · [S3 đã merge](https://github.com/www-donghanhcungban-org/dhcb/pull/1595) tại 13f1ca5. S4 dùng lại chế độ tập trung của Layout cho bốn màn con CEFR. Kiểm tra thanh đáy và vị trí cuộn khi quay về. Trang Lập trình đặt các lối tắt trong khung nhìn ngang, không cho mở bài tạm khi tiến độ chưa tải xong. Kiểm tra bàn phím và vùng chạm trong e2e/programming-home, kiểm tra vòng mở và đóng trong e2e/cefr-level-subview-scroll. Hoàn tác commit nếu bị mất điều hướng. Chờ CI, duyệt và merge trước khi đối chiếu main cho S5.
 
 18/12/2026 · [S4 đã merge](https://github.com/www-donghanhcungban-org/dhcb/pull/1596) tại 0a4ffb8 sau khi [CI đạt](https://github.com/www-donghanhcungban-org/dhcb/actions/runs/50204975569). S5a thay bộ vẽ WebGL thủ công bằng Three.js, giữ dữ liệu khớp và khẩu hình, tách gói tải theo lựa chọn. Thiết bị thiếu WebGL 2 chuyển sang Robot. Kiểm tra e2e/companion-portrait, phục hồi GPU khi giảm chuyển động và ngân sách khởi động. Nếu lỗi hiển thị, hoàn tác cả commit gồm cấu hình build và lockfile. Chờ kiểm tra thiết bị thật và duyệt trước khi merge.
+
+18/12/2026 · [S5a đã merge](https://github.com/www-donghanhcungban-org/dhcb/pull/1597) tại b9f271d. S5a.1 dựng lại GLB từ ảnh 01–28 trừ 23, thêm Dung Nham từ ảnh 13. Mô hình toàn thân lắp bằng Three.js khi chạy, dùng ảnh đơn làm vật liệu. Bỏ mặt phẳng ảnh gốc và lớp nền ảnh mờ. Dùng chung khớp cho cả hai khung, căn riêng chân trái và phải cho bốn mẫu. Không suy ra kích thước thật hay mặt khuất từ ảnh đơn. Kiểm tra bằng body, collection, gestures, portraitPreference và e2e/companion-portrait. Hoàn tác cả commit nếu lỗi khớp, ánh xạ hoặc lựa chọn cũ.
 
 ## Nghiệm thu cuối
 

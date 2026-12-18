@@ -234,7 +234,7 @@ export function sculpt(model, profile) {
   for (const side of [-1, 1]) {
     const earY = eye + 15,
       r = ear - temple + 11
-    const pod = surface(13, 20, (row, t) => {
+    const pod = surface(13, 28, (row, t) => {
       const p = (row / 12 - 0.5) * Math.PI,
         c = Math.cos(p),
         a = (2 * t - 1) * Math.PI
@@ -296,7 +296,7 @@ export function shoulderPlate(profile, side) {
     [186, 151],
     [192, 131],
   ]
-  return surface(rings.length, 36, (row, t) => {
+  return surface(rings.length, 60, (row, t) => {
     const [y, r] = rings[row],
       a = (2 * t - 1) * Math.PI,
       s = Math.sin(a),

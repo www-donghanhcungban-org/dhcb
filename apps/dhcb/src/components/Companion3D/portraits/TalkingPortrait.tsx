@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { REDUCED_MOTION_QUERY, startMotionAwareLoop } from '../../../lib/motionAwareLoop'
 import { peekSharedAudio } from '../../../lib/sharedAudio'
 import type { CompanionVoiceState } from '../../CompanionStudios/studioTypes'
-import { background, type Character } from './characters'
+import type { Character } from './characters'
 import { makeMotion, type Mood } from './motion.mjs'
 import { speechMouth } from './speechMotion'
 import VoicePreview, { type Preview } from './VoicePreview'
@@ -29,9 +29,9 @@ function backdrop(name: string) {
   if (/Tử Quang|Neon|Hắc Tinh|Ngân Hà|Lăng Kính/.test(name)) tint = '#c7b4ff'
   if (/Băng|Bắc Cực|Đại Dương|Lam Quang/.test(name)) tint = '#72d9ee'
   return [
+    'radial-gradient(ellipse 21% 3% at 50% 95%, #26384a50, transparent)',
     'radial-gradient(ellipse at 50% 31%, #fff 2%, #ffffff00 56%)',
     'linear-gradient(145deg, #ffffffd9, ' + tint + 'cc 56%, ' + tint + '73)',
-    'url("' + background + '")',
   ].join(', ')
 }
 
@@ -45,10 +45,9 @@ export default function TalkingPortrait({ character, state, thinking, fallback }
   const [previewOpen, setPreviewOpen] = useState(false)
   const idle = state === 'idle' && !thinking
   if (!idle && previewOpen) setPreviewOpen(false)
-  const full = 'gesture' in character && idle && !previewOpen
+  const full = idle && !previewOpen
   const activity = useRef({ state, thinking, full, previewOpen })
   const redraw = useRef<(() => void) | null>(null)
-  const [scene, setScene] = useState<string>()
   const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>('loading')
   useEffect(() => {
     activity.current = { state, thinking, full, previewOpen }
@@ -80,7 +79,7 @@ export default function TalkingPortrait({ character, state, thinking, fallback }
       cleanup = () => gpu.destroy()
       const start = performance.now()
       const motion = makeMotion()
-      const gestures = makeGestures('gesture' in character ? character.gesture : undefined)
+      const gestures = makeGestures(character.gesture)
       let nextFrame = 0
       let lastActive = 0
       let slowFrames = 0
@@ -168,7 +167,6 @@ export default function TalkingPortrait({ character, state, thinking, fallback }
         stop()
         gpu.destroy()
       }
-      setScene(gpu.scene)
       setStatus('ready')
     }
     void mount(target).catch(() => {
@@ -199,13 +197,6 @@ export default function TalkingPortrait({ character, state, thinking, fallback }
         className="relative flex justify-center overflow-hidden rounded-3xl bg-cover bg-center"
         style={{ backgroundImage: backdrop(character.name) }}
       >
-        {full && scene && (
-          <div
-            aria-hidden="true"
-            className="absolute -inset-8 bg-cover bg-center blur-xl brightness-75"
-            style={{ backgroundImage: 'url("' + scene + '")' }}
-          />
-        )}
         <canvas
           data-view={full ? 'full' : 'portrait'}
           width={800}

@@ -111,6 +111,15 @@ const references = [
     ],
   },
   {
+    id: 'nham',
+    name: 'Dung Nham',
+    source: '13_chien_binh_dung_nham_1.webp',
+    points: [
+      433, 74, 146, 23, 187, 20, 219, 54, 244, 336, 474, 559, 101, 69, 151, 44, 349, 164, 460, 178,
+      624, 191, 26,
+    ],
+  },
+  {
     id: 'chihuy',
     name: 'Chỉ Huy',
     source: '14_chi_huy_giap_xanh_vang.webp',

@@ -10,8 +10,8 @@ const read = (path: string) =>
   readFileSync('apps/dhcb/src/components/Companion3D/portraits/assets/' + path)
 const hash = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex')
 
-it('mỗi mẫu dùng đúng một ảnh riêng, loại ảnh đôi và bản giáp cam nhỏ', () => {
-  expect(collection).toHaveLength(26)
+it('mỗi mẫu dùng đúng một ảnh riêng, loại ảnh đôi', () => {
+  expect(collection).toHaveLength(27)
   expect(new Set(characters.map((x) => x.name)).size).toBe(characters.length)
   expect(new Set(characters.map((x) => x.model)).size).toBe(characters.length)
   const sources = collection.map((item) => {
@@ -21,7 +21,7 @@ it('mỗi mẫu dùng đúng một ảnh riêng, loại ảnh đôi và bản gi
     const meta = JSON.parse(data.toString('utf8', 20, 20 + data.readUInt32LE(12)))
     expect(meta.nodes[0].name).toBe(item.name)
     expect(meta.asset.extras.source).toMatch(/^\d\d_[a-z0-9_]+\.webp$/)
-    expect(meta.asset.extras.source).not.toMatch(/^(13|23)_/)
+    expect(meta.asset.extras.source).not.toMatch(/^23_/)
     expect(meta.asset.extras.sha256).toBe(
       hash(readFileSync('docs/design/companion/' + meta.asset.extras.source)),
     )
@@ -42,6 +42,7 @@ it('mỗi mẫu dùng đúng một ảnh riêng, loại ảnh đôi và bản gi
     '10_hiep_si_gothic_tim.webp',
     '11_giap_trang_do_vang.webp',
     '12_nu_chien_binh_sa_mac.webp',
+    '13_chien_binh_dung_nham_1.webp',
     '14_chi_huy_giap_xanh_vang.webp',
     '15_android_trang_vang_xanh_ngoc.webp',
     '16_ve_than_ngan_ha.webp',
