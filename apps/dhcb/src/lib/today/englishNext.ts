@@ -11,6 +11,7 @@ import { todayItemId } from '@dhcb/core-contracts/todayItemId'
 import type { CefrLevel } from '../../data/cefr'
 import type { CircleSummary } from '../../data/curriculum'
 import { circleDoneCount, findNextStep } from '../cefrProgress'
+import { duongDanHoatDongCefr } from '../outline/cefrOutline'
 import { duongDanLoTrinh } from '../englishRoutes'
 
 export const ENGLISH_SUBJECT_ID = 'english'
@@ -82,7 +83,7 @@ export function englishNext(ctx: EnglishNextCtx): EnglishNextResult {
           contentId: circle.id,
           title: `${circle.emoji} ${ten} (${done}/${circle.words.length})`,
           hint: `Từ vựng · Cấp ${level.id}`,
-          href,
+          href: duongDanHoatDongCefr(level.id, step.unit.id, 'vocab', circle.id),
           evidenceSource: 'english.vocab',
         }
       }
@@ -96,7 +97,7 @@ export function englishNext(ctx: EnglishNextCtx): EnglishNextResult {
           contentId: lesson.id,
           title: ctx.isA ? lesson.titleVi : lesson.titleEn,
           hint: `Ngữ pháp · Cấp ${level.id}`,
-          href,
+          href: duongDanHoatDongCefr(level.id, step.unit.id, 'grammar', lesson.id),
           evidenceSource: 'english.cefrGrammar',
         }
       }
