@@ -151,7 +151,9 @@ export default function EnglishHome() {
   const dailyGoal = getDailySpeed(user.id)
 
   function goToNextStep() {
-    if (continueHref) nav(continueHref)
+    // Mở đúng bài ghi trên thẻ. Ôn tập và luồng quay lại vẫn dùng URL cấp.
+    const href = nextItem?.href ?? continueHref
+    if (href) nav(href)
   }
 
   return (
@@ -165,17 +167,17 @@ export default function EnglishHome() {
         {/* ── TIÊU ĐỀ & TIẾP TỤC HỌC CEFR ── */}
         <section
           aria-label="Học tập trọng tâm"
-          className="glass rounded-3xl p-5 border border-emerald-500/30 bg-gradient-to-br from-zinc-900/90 via-zinc-900/60 to-emerald-950/30 theme-light:to-emerald-50 shadow-xl space-y-4"
+          className="rounded-2xl border border-line-subtle bg-surface-card p-4 sm:p-5 space-y-4 shadow-sm"
         >
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3">
-              <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-400 flex items-center justify-center text-zinc-950 font-black shadow-lg">
+              <div className="shrink-0 w-11 h-11 rounded-xl bg-accent-500/10 flex items-center justify-center text-accent-400">
                 <GraduationCap className="w-6 h-6" />
               </div>
               <div>
-                <h2 className="text-base font-bold text-white flex items-center gap-2">
+                <h2 className="text-base font-bold text-content flex flex-wrap items-center gap-2">
                   {isA ? 'Gia sư tiếng Anh song ngữ' : 'Bilingual English tutor'}
-                  <span className="text-[0.6875rem] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 theme-light:text-emerald-900 font-bold border border-emerald-500/30 whitespace-nowrap">
+                  <span className="text-[0.6875rem] px-2 py-0.5 rounded-full text-content font-bold border border-line-subtle whitespace-nowrap">
                     A1–C2
                   </span>
                 </h2>
@@ -213,7 +215,7 @@ export default function EnglishHome() {
                     ? 'Bài đầu tiên theo lộ trình'
                     : 'First roadmap lesson'
                   : isA
-                    ? 'Bài tiếp theo theo lộ trình'
+                    ? 'Bài tiếp theo trong lộ trình'
                     : 'Next roadmap lesson'
               }
               title={nextLabel || (isA ? 'Bắt đầu bài học mới' : 'Start new lesson')}
@@ -280,9 +282,6 @@ export default function EnglishHome() {
             </div>
           </div>
         )}
-
-        {/* ── Mẹo kiếm huy hiệu & thưởng ── */}
-        {uid && <RewardTipBanner uid={uid} isA={isA} />}
 
         {/* ── Gợi ý "Luyện nói với từ vừa học" ── */}
         {recentWords.length > 0 && (
@@ -552,6 +551,9 @@ export default function EnglishHome() {
             </span>
           </button>
         </div>
+
+        {/* ── Mẹo kiếm huy hiệu & thưởng ── */}
+        {uid && <RewardTipBanner uid={uid} isA={isA} />}
 
         <PricePromoBanner isA={isA} />
       </PageShell>

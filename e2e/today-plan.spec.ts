@@ -154,7 +154,7 @@ test('người mới chưa có tín hiệu nào → mời CHỌN MÔN, không đ
   await expect(the.locator('a[href^="/onboarding"]')).toHaveCount(0)
 })
 
-test('chỉ học tiếng Anh → CTA về đúng cấp CEFR đang học, vẫn chỉ MỘT nút chính', async ({
+test('chỉ học tiếng Anh → CTA mở thẳng vòng từ vựng đầu tiên, vẫn chỉ MỘT nút chính', async ({
   page,
 }) => {
   await seedTiengAnh(page)
@@ -164,7 +164,12 @@ test('chỉ học tiếng Anh → CTA về đúng cấp CEFR đang học, vẫn 
 
   const cta = ctaChinh(page)
   await expect(cta).toHaveCount(1)
-  await expect(cta).toHaveAttribute('href', /^\/goc-hoc-tap\/english\/lo-trinh\/[a-c][12]$/)
+  await expect(cta).toHaveAttribute(
+    'href',
+    /^\/goc-hoc-tap\/english\/lo-trinh\/a1\?unit=[^&]+&hd=vocab%3Agreetings$/,
+  )
+  await cta.click()
+  await expect(page.getByRole('button', { name: /Tôi đã biết vòng này/ })).toBeVisible()
 })
 
 test('lỗi tải tiến độ → vẫn có CTA từ dữ liệu cục bộ + dòng "Thử lại"', async ({ page }) => {

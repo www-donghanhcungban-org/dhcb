@@ -8,7 +8,7 @@ import EnglishHome from './EnglishHome'
 
 ;(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
-const state = vi.hoisted(() => ({ levelId: 'A1' as string | undefined, due: 3 }))
+const state = vi.hoisted(() => ({ levelId: 'A1' as string | undefined, due: 3, activity: false }))
 
 vi.mock('../../../components/Layout.js', () => ({ default: () => null }))
 vi.mock('../../../components/PricePromoBanner.js', () => ({ default: () => null }))
@@ -26,7 +26,18 @@ vi.mock('../../../lib/today/englishNext', async (importOriginal) => {
   const real = await importOriginal<typeof import('../../../lib/today/englishNext')>()
   return {
     ...real,
-    englishNext: () => (state.levelId ? { levelId: state.levelId } : {}),
+    englishNext: () =>
+      state.levelId
+        ? {
+            levelId: state.levelId,
+            next: state.activity
+              ? {
+                  title: 'Chào hỏi',
+                  href: '/goc-hoc-tap/english/lo-trinh/a1?unit=u1&hd=vocab%3Ac1',
+                }
+              : undefined,
+          }
+        : {},
   }
 })
 vi.mock('../../../lib/srs', async (importOriginal) => {
@@ -47,6 +58,7 @@ describe('EnglishHome — nút "N thẻ đến hạn"', () => {
     localStorage.clear()
     state.levelId = 'A1'
     state.due = 3
+    state.activity = false
     container = document.createElement('div')
     document.body.appendChild(container)
     root = createRoot(container)
@@ -80,7 +92,26 @@ describe('EnglishHome — nút "N thẻ đến hạn"', () => {
     )
   }
 
+  it.each([true, false])(
+    'mở bài nếu có đích cụ thể, dự phòng bằng cấp học (activity=%s)',
+    async (activity) => {
+      state.activity = activity
+      await hien()
+      const btn = Array.from(container.querySelectorAll('button')).find(
+        (b) => b.textContent?.trim() === 'Bắt đầu',
+      )
+      expect(btn).toBeDefined()
+      act(() => btn!.click())
+      expect(container.querySelector('[data-testid="where"]')?.textContent).toBe(
+        activity
+          ? '/goc-hoc-tap/english/lo-trinh/a1?unit=u1&hd=vocab%3Ac1'
+          : '/goc-hoc-tap/english/lo-trinh/a1',
+      )
+    },
+  )
+
   it('mở tab ôn SRS của cấp đang học, không về /luyen-tap', async () => {
+    state.activity = true
     const { duongDanCapCefr } = await import('../../../lib/today/englishNext')
     await hien()
     const btn = nutOn()

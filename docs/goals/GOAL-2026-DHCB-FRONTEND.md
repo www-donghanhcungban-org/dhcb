@@ -1,0 +1,30 @@
+# Goal GOAL-2026-DHCB-FRONTEND — Vào bài học nhanh hơn
+
+Chủ dự án DHCB · 18/12/2026 · WAITING · Được phép tạo nhánh và draft PR. Merge và deploy do chủ dự án quyết định.
+
+## Kết quả và phạm vi
+
+Từ trang môn Tiếng Anh, người học chọn đúng bài đang được giới thiệu trong một lần bấm (hiện tại hai lần). Kiểm tra cả thẻ Hôm nay khi nguồn là bài kế tiếp. Đo bằng kiểm thử hành trình trước khi merge và kiểm tra lại trên main sau merge. Không thay quyền học, số lượt AI, dữ liệu tiến độ, Design First hay X-Templates. Giữ ngân sách JS/CSS và kiểm tra truy cập hiện có.
+
+## Các lát cắt
+
+- S1 · VERIFYING · [S06, AC-10 và AC-18](../specs/2026-09-15-learning-ux-s06-hom-nay-hoc-tiep.md). Mở thẳng từ vựng hoặc ngữ pháp. Giữ tab SRS độc lập. Kiểm tra bằng englishNext, EnglishHome.srsButton và e2e/today-plan.
+- S2 · BACKLOG · Trang chủ khách và thành viên. Thống nhất cách hiện đủ lời chào, đồng bộ HTML dựng trước, kiểm tra 320/390/768/1440 px và các theme.
+- S3 · BACKLOG · Phân biệt bỏ qua từng câu với kết thúc chọn mục tiêu. Đo tỷ lệ vào bài, giữ khả năng bỏ qua.
+- S4 · BACKLOG · Giảm điều hướng cạnh tranh trong phiên học và trên trang Lập trình. Kiểm tra bàn phím, đường quay về và ảnh đối chiếu ổn định.
+- S5 · BACKLOG · Rà soát typography, thành phần dùng chung, ảnh Companion và kích thước bundle. Không tải 3D khi vào trang.
+
+## Rủi ro và khôi phục
+
+Chủ dự án kiểm tra cấp bị khoá, liên kết ôn tập và thao tác quay lại. Nếu sai đích, hoàn tác commit S1. Không có migration. Phiên học dở vẫn theo resumeTarget vì một vòng có thể thuộc nhiều cấp. Các thay đổi hành vi mới cần duyệt đặc tả trước khi triển khai.
+
+## Nhật ký và bước tiếp theo
+
+18/12/2026 · main 0066c3068125a97b57ad14a46c77d53e3cd86a86 · S1 6bf53e76c9ba0f6717ed229ca5323ff7b4388bea. Đã xác nhận đường vòng trên desktop trước sửa. 17 kiểm thử trong hai tệp đạt trong môi trường cô lập có mô phỏng phụ thuộc. Prettier và git diff --check đạt. Chờ CI, kiểm tra giao diện thật và review. Đối chiếu lại main sau merge rồi xử lý S2.
+
+## Nghiệm thu cuối
+
+- [ ] Các hành trình đạt mục tiêu trên main và có bằng chứng trực quan.
+- [ ] CI, accessibility và ngân sách đạt. Chủ dự án xác nhận kết quả.
+
+NOT COMPLETE
