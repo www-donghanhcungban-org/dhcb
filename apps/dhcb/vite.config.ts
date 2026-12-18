@@ -304,6 +304,8 @@ export default defineConfig(({ mode }) => {
         output: {
           // Chiến lược chunk thông minh: nhóm vendor theo tính năng, tránh duplicate code
           manualChunks(id) {
+            // Three.js chỉ tải khi chọn chân dung GLB, tránh nhập vào vendor-misc lúc khởi động.
+            if (id.includes('/node_modules/three/')) return 'vendor-three'
             // Polyfill modulepreload của Vite: khi chỉ có MỘT entry nó nằm luôn trong chunk index;
             // từ khi thêm entry runner/preview (origin chạy code `run.…`) rolldown tách nó thành
             // chunk riêng → thêm một file vào đường khởi động của app. Gom vào vendor-misc (chunk
