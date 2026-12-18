@@ -172,6 +172,36 @@ describe('StartByIntent', () => {
     expect(container.querySelectorAll('[aria-pressed="true"]')).toHaveLength(0)
   })
 
+  it('nhận gợi ý ngay theo thứ tự đã chọn, không tự điền ba câu tuỳ chọn', async () => {
+    await hien()
+    expect(nut('Xem gợi ý ngay')?.disabled).toBe(true)
+    await bam(nut('Lập trình'))
+    await bam(nut('Tiếng Anh'))
+    await bam(nut('Xem gợi ý ngay'))
+    expect(chu(container)).toContain('Hoặc bắt đầu với môn khác')
+    const daLuu = JSON.parse(localStorage.getItem('dhcb_intent_guest_x') ?? '{}')
+    expect(daLuu.subjectIds).toEqual(['programming', 'english'])
+    for (const key of ['purpose', 'timeBudget', 'level']) expect(daLuu).not.toHaveProperty(key)
+    expect(globalThis.fetch).not.toHaveBeenCalled()
+  })
+
+  it('bỏ qua từng câu vẫn giữ môn đã chọn', async () => {
+    await hien('/bat-dau?mon=english')
+    await bam(nut('Tiếp tục'))
+    for (const question of [
+      'Bạn học để làm gì?',
+      'Mỗi ngày bạn có bao lâu?',
+      'Bạn đã quen với môn này chưa?',
+    ]) {
+      expect(chu(container)).toContain(question)
+      await bam(nut('Bỏ qua câu này'))
+    }
+    expect(nut('Bắt đầu')).toBeDefined()
+    expect(JSON.parse(localStorage.getItem('dhcb_intent_guest_x') ?? '{}').subjectIds).toEqual([
+      'english',
+    ])
+  })
+
   it('khách trả lời xong → lưu localStorage, KHÔNG gọi /api/learner-intent [AC-8/AC-11]', async () => {
     await hien('/bat-dau?mon=programming')
     await bam(nut('Tiếp'))
@@ -221,6 +251,27 @@ describe('StartByIntent', () => {
     expect(container.querySelector('ol')).not.toBeNull()
     // Giá trị cũ điền sẵn.
     expect(container.querySelectorAll('[aria-pressed="true"]')).toHaveLength(1)
+  })
+
+  it('khi đang lưu tài khoản không thể gửi lại, lưu lỗi vẫn nhận gợi ý', async () => {
+    authState.user = { id: 'u-1', name: 'An', plan: 'free', isGuest: false }
+    await hien('/bat-dau?mon=programming')
+    const pending = Promise.withResolvers<Response>()
+    vi.mocked(fetch).mockReturnValueOnce(pending.promise)
+    await bam(nut('Xem gợi ý ngay'))
+    expect(container.querySelector('[role="status"]')).toBeTruthy()
+    expect(nut('Xem gợi ý ngay')).toBeUndefined()
+    expect(fetch).toHaveBeenLastCalledWith(
+      '/api/learner-intent',
+      expect.objectContaining({ method: 'PUT' }),
+    )
+    await act(async () => {
+      pending.resolve(new Response(null, { status: 503 }))
+    })
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain('Chưa lưu được')
+    expect(nut('Bắt đầu')).toBeDefined()
+    await bam(nut('Đổi ý định'))
+    expect(nut('Xem gợi ý ngay')?.disabled).toBe(false)
   })
 
   it('AC-10 — TÀI KHOẢN: chỉ MỘT lượt GET /api/learner-intent khi mở trang', async () => {

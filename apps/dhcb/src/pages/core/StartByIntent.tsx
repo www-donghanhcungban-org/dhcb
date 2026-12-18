@@ -107,7 +107,6 @@ export default function StartByIntent() {
   const [level, setLevel] = useState<IntentLevel>()
 
   const [stepIndex, setStepIndex] = useState(0)
-  const [dangHoi, setDangHoi] = useState(true)
   const [dangTinh, setDangTinh] = useState(false)
   const [ketQua, setKetQua] = useState<StartActionResult | null>(null)
   const [canhBao, setCanhBao] = useState('')
@@ -121,13 +120,11 @@ export default function StartByIntent() {
   /** Tính lại "một việc" từ ý định + tiến độ hiện tại. Ý định `null` ⇒ dẫn về danh mục môn. */
   const tinhGoiY = useCallback(
     async (intent: LearnerIntent | null) => {
-      setDangTinh(true)
       const outlines = intent
         ? await buildIntentOutlines(intent, uid, user?.plan === 'vip' ? 'vip' : 'free')
         : new Map()
       setKetQua(pickStartAction(intent, { outlines, catalogPath: CATALOG_PATH }))
       setDangTinh(false)
-      setDangHoi(false)
     },
     [uid, user?.plan],
   )
@@ -150,6 +147,7 @@ export default function StartByIntent() {
       setPurpose(daCo.purpose)
       setTimeBudget(daCo.timeBudget)
       setLevel(daCo.level)
+      setDangTinh(true)
       await tinhGoiY(daCo)
     })()
     return () => {
@@ -157,21 +155,20 @@ export default function StartByIntent() {
     }
   }, [uid, laKhach, tinhGoiY])
 
+  const dangHoi = !dangMo && !dangTinh && !ketQua
+
   // Đo rớt từng bước — dùng lại event có sẵn, không thêm event mới (đặc tả §① mục 6).
   useEffect(() => {
-    if (dangHoi && !dangMo) track('onboarding_step_view', { refCode: `intent:${step}` })
-  }, [step, dangHoi, dangMo])
+    if (dangHoi) track('onboarding_step_view', { refCode: `intent:${step}` })
+  }, [step, dangHoi])
 
   function chuyenBuoc() {
     setStepIndex((s) => s + 1)
   }
 
-  async function ketThuc(lua: Partial<Record<'purpose' | 'timeBudget' | 'level', unknown>> = {}) {
-    const cuoi = {
-      purpose: (lua.purpose as IntentPurpose | undefined) ?? purpose,
-      timeBudget: (lua.timeBudget as IntentTimeBudget | undefined) ?? timeBudget,
-      level: (lua.level as IntentLevel | undefined) ?? level,
-    }
+  async function ketThuc(mucDo = level) {
+    // Thay các nút bằng trạng thái chờ ngay cả khi đang lưu lên tài khoản.
+    setDangTinh(true)
     // Bỏ HẾT (không chọn môn nào) ⇒ KHÔNG lưu bản rỗng; gợi ý là danh mục môn.
     if (subjectIds.length === 0) {
       await tinhGoiY(null)
@@ -182,9 +179,9 @@ export default function StartByIntent() {
     const intent = buildIntent(
       {
         subjectIds,
-        ...(cuoi.purpose ? { purpose: cuoi.purpose } : {}),
-        ...(cuoi.timeBudget ? { timeBudget: cuoi.timeBudget } : {}),
-        ...(cuoi.level ? { level: cuoi.level } : {}),
+        ...(purpose ? { purpose } : {}),
+        ...(timeBudget ? { timeBudget } : {}),
+        ...(mucDo ? { level: mucDo } : {}),
       },
       now,
       cu?.createdAt ?? now,
@@ -201,14 +198,14 @@ export default function StartByIntent() {
   function doiYDinh() {
     setKetQua(null)
     setStepIndex(0)
-    setDangHoi(true)
+    setCanhBao('')
   }
 
   function chonMon(id: IntentSubjectId) {
     setSubjectIds((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]))
   }
 
-  if (dangMo) {
+  if (dangMo || dangTinh) {
     return (
       <main
         id={MAIN_CONTENT_ID}
@@ -217,14 +214,14 @@ export default function StartByIntent() {
       >
         <p role="status" className="text-sm text-zinc-300 flex items-center gap-2">
           <Loader2 className="w-4 h-4 animate-spin" />
-          Đang mở…
+          {dangMo ? 'Đang mở…' : 'Đang chọn một việc cho bạn…'}
         </p>
       </main>
     )
   }
 
   // ── Màn GỢI Ý: đúng MỘT việc nổi bật ────────────────────────────────────
-  if (!dangHoi) {
+  if (ketQua) {
     return (
       <main
         id={MAIN_CONTENT_ID}
@@ -234,55 +231,42 @@ export default function StartByIntent() {
         <div className="w-full max-w-md space-y-4 animate-fade-in">
           <h1 className="text-xl font-semibold text-white">Mình gợi ý bắt đầu từ đây nhé?</h1>
 
-          {dangTinh && (
-            <p role="status" className="text-sm text-zinc-300 flex items-center gap-2">
-              <Loader2 className="w-4 h-4 animate-spin" />
-              Đang chọn một việc cho bạn…
-            </p>
-          )}
-
           {canhBao && (
             <p role="alert" className="text-sm text-rose-300 theme-light:text-rose-800">
               {canhBao}
             </p>
           )}
 
-          {ketQua && (
-            <>
-              <section className="rounded-2xl border border-accent-500/40 bg-accent-500/10 p-4 space-y-2">
-                <p className="text-base font-semibold text-white break-words">
-                  {ketQua.primary.title}
-                </p>
-                <p className="text-sm text-zinc-200">{ketQua.primary.why}</p>
-                <Button
-                  onClick={() => {
-                    track('cta_click', { refCode: 'intent:start' })
-                    navigate(ketQua.primary.href)
-                  }}
-                  fullWidth
-                  className="mt-2"
-                >
-                  <Check className="w-4 h-4" />
-                  Bắt đầu
-                </Button>
-              </section>
+          <section className="rounded-2xl border border-accent-500/40 bg-accent-500/10 p-4 space-y-2">
+            <p className="text-base font-semibold text-white break-words">{ketQua.primary.title}</p>
+            <p className="text-sm text-zinc-200">{ketQua.primary.why}</p>
+            <Button
+              onClick={() => {
+                track('cta_click', { refCode: 'intent:start' })
+                navigate(ketQua.primary.href)
+              }}
+              fullWidth
+              className="mt-2"
+            >
+              <Check className="w-4 h-4" />
+              Bắt đầu
+            </Button>
+          </section>
 
-              {ketQua.alternatives.length > 0 && (
-                <section className="space-y-2">
-                  <h2 className="text-xs text-zinc-400">Hoặc bắt đầu với môn khác:</h2>
-                  {ketQua.alternatives.map((alt) => (
-                    <button
-                      key={alt.id}
-                      type="button"
-                      onClick={() => navigate(alt.href)}
-                      className="tap-44 w-full text-left rounded-xl border border-zinc-800 bg-zinc-900/60 hover:bg-zinc-800/70 hover:border-zinc-700 transition-colors px-4 py-3 text-sm text-zinc-200 break-words"
-                    >
-                      {alt.title}
-                    </button>
-                  ))}
-                </section>
-              )}
-            </>
+          {ketQua.alternatives.length > 0 && (
+            <section className="space-y-2">
+              <h2 className="text-xs text-zinc-400">Hoặc bắt đầu với môn khác:</h2>
+              {ketQua.alternatives.map((alt) => (
+                <button
+                  key={alt.id}
+                  type="button"
+                  onClick={() => navigate(alt.href)}
+                  className="tap-44 w-full text-left rounded-xl border border-zinc-800 bg-zinc-900/60 hover:bg-zinc-800/70 hover:border-zinc-700 transition-colors px-4 py-3 text-sm text-zinc-200 break-words"
+                >
+                  {alt.title}
+                </button>
+              ))}
+            </section>
           )}
 
           <button
@@ -305,11 +289,9 @@ export default function StartByIntent() {
       onClick={onClick}
       className="tap-44 px-3 text-xs text-zinc-400 hover:text-zinc-200 transition-colors underline underline-offset-2"
     >
-      Bỏ qua
+      Bỏ qua câu này
     </button>
   )
-
-  const laBuocCuoi = stepIndex >= steps.length - 1
 
   return (
     <main
@@ -323,7 +305,9 @@ export default function StartByIntent() {
         <h1 className="sr-only">Bắt đầu</h1>
         <div className="flex items-center gap-2">
           <Sparkles className="w-5 h-5 text-accent-400" aria-hidden="true" />
-          <p className="text-xs text-zinc-400">Vài câu ngắn thôi, câu nào cũng bỏ qua được</p>
+          <p className="text-sm text-content-secondary">
+            {step === 'mon' ? 'Chọn môn để nhận gợi ý ngay.' : 'Bạn có thể bỏ qua từng câu hỏi.'}
+          </p>
         </div>
 
         {/* Chấm chỉ VỊ TRÍ, không phải điểm số — xem ghi chú đầu file */}
@@ -340,7 +324,9 @@ export default function StartByIntent() {
         {step === 'mon' && (
           <fieldset className="space-y-3">
             <legend className="text-lg font-semibold text-white">Bạn muốn học môn gì?</legend>
-            <p className="text-sm text-zinc-300">Chọn được nhiều môn — môn chọn trước học trước.</p>
+            <p className="text-sm text-zinc-300">
+              Bạn có thể chọn nhiều môn. Môn chọn trước sẽ được gợi ý trước.
+            </p>
             <div className="grid grid-cols-2 gap-2">
               {SUBJECT_OPTIONS.map((o) => {
                 const chon = subjectIds.includes(o.value)
@@ -356,17 +342,24 @@ export default function StartByIntent() {
                         : 'border-zinc-700 bg-zinc-900/60 text-zinc-100 hover:bg-zinc-800/70 hover:border-zinc-600'
                     }`}
                   >
+                    {chon && <Check aria-hidden="true" className="inline size-4 me-1" />}
                     {o.label}
                   </button>
                 )
               })}
             </div>
-            <div className="flex items-center gap-3">
-              <Button onClick={chuyenBuoc} className="flex-1">
-                Tiếp
+            <div className="grid gap-1">
+              <Button onClick={() => void ketThuc()} disabled={!subjectIds.length} fullWidth>
+                Xem gợi ý ngay
                 <ArrowRight className="w-4 h-4" aria-hidden="true" />
               </Button>
-              {nutBoQua(() => void ketThuc())}
+              <button
+                type="button"
+                onClick={subjectIds.length ? chuyenBuoc : () => void ketThuc()}
+                className="tap-44 text-sm font-medium text-content-secondary underline underline-offset-2 hover:text-content"
+              >
+                {subjectIds.length ? 'Tiếp tục với 3 câu hỏi' : 'Bỏ qua và xem danh mục'}
+              </button>
             </div>
           </fieldset>
         )}
@@ -430,8 +423,7 @@ export default function StartByIntent() {
                   aria-pressed={level === o.value}
                   onClick={() => {
                     setLevel(o.value)
-                    if (laBuocCuoi) void ketThuc({ level: o.value })
-                    else chuyenBuoc()
+                    void ketThuc(o.value)
                   }}
                   className="tap-44 w-full text-left rounded-xl border border-zinc-700 bg-zinc-900/60 hover:bg-zinc-800/70 hover:border-zinc-600 transition-colors px-4 py-3 text-sm text-zinc-100"
                 >
@@ -439,7 +431,7 @@ export default function StartByIntent() {
                 </button>
               ))}
             </div>
-            {nutBoQua(() => (laBuocCuoi ? void ketThuc() : chuyenBuoc()))}
+            {nutBoQua(() => void ketThuc())}
           </fieldset>
         )}
       </div>

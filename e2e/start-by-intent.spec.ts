@@ -71,6 +71,20 @@ test('?mon=programming tiền điền đúng môn Lập trình, các ô khác kh
   )
 })
 
+test('màn hẹp: chọn môn rồi nhận gợi ý ngay, không cần trả lời thêm', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 })
+  const cam = demRequestCam(page)
+  await page.goto('/bat-dau', { waitUntil: 'domcontentloaded' })
+  await page.getByRole('button', { name: 'Lập trình' }).click()
+  const nhanh = page.getByRole('button', { name: 'Xem gợi ý ngay' })
+  await expect(nhanh).toBeInViewport({ ratio: 1 })
+  await nhanh.click()
+  await expect(page.getByRole('button', { name: 'Bắt đầu', exact: true })).toBeVisible()
+  expect(cam.list).toEqual([])
+  await page.getByRole('button', { name: 'Bắt đầu', exact: true }).click()
+  await expect(page).toHaveURL(/\/goc-hoc-tap\/programming(?:[/?]|$)/)
+})
+
 test('một bấm từ màn gợi ý là vào màn học, Back quay lại KHÔNG hỏi lại 5 câu', async ({ page }) => {
   await page.goto('/bat-dau?mon=programming', { waitUntil: 'domcontentloaded' })
   await page.getByRole('button', { name: 'Tiếp' }).click()
