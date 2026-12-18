@@ -27,6 +27,9 @@ test('mở vòng từ vựng ở cuối danh sách → về đầu màn; đóng 
   await mockLogin(page, 'vi', 'blue-sky')
   await page.goto(CAP_A1, { waitUntil: 'domcontentloaded' })
 
+  const nav = page.locator('nav.bottom-nav')
+  await expect(nav).toBeVisible({ timeout: 60_000 })
+
   for (const vong of VONG) {
     const nut = page.getByRole('button', { name: vong.nut })
     await nut.scrollIntoViewIfNeeded({ timeout: 60_000 })
@@ -35,9 +38,12 @@ test('mở vòng từ vựng ở cuối danh sách → về đầu màn; đóng 
 
     await nut.click()
     await expect(page.getByText(vong.tieuDe, { exact: true })).toBeVisible({ timeout: 60_000 })
+    await expect(nav).toBeHidden()
+    await expect(page.getByRole('button', { name: 'Mục lục cấp học' })).toBeVisible()
     await expect.poll(() => scrollY(page)).toBe(0)
 
     await page.getByRole('button', { name: 'Quay lại', exact: true }).click()
+    await expect(nav).toBeVisible()
     await expect(nut).toBeVisible()
     // Dung sai nhỏ: thanh header dính có thể làm trình duyệt làm tròn khác nhau vài px.
     await expect.poll(async () => Math.abs((await scrollY(page)) - yDanhSach)).toBeLessThan(4)

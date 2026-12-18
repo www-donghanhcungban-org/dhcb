@@ -10,8 +10,8 @@ Từ trang môn Tiếng Anh, người học chọn đúng bài đang được gi
 
 - S1 · DONE · [S06, AC-10 và AC-18](../specs/2026-09-15-learning-ux-s06-hom-nay-hoc-tiep.md). Mở thẳng từ vựng hoặc ngữ pháp. Giữ tab SRS độc lập. Kiểm tra bằng englishNext, EnglishHome.srsButton và e2e/today-plan.
 - S2 · DONE · Trang chủ khách và thành viên. Thống nhất cách hiện đủ lời chào, đồng bộ HTML dựng trước, kiểm tra 320/390/768/1440 px và các theme.
-- S3 · VERIFYING · Phân biệt bỏ qua từng câu với kết thúc chọn mục tiêu. Đo tỷ lệ vào bài, giữ khả năng bỏ qua.
-- S4 · BACKLOG · Giảm điều hướng cạnh tranh trong phiên học và trên trang Lập trình. Kiểm tra bàn phím, đường quay về và ảnh đối chiếu ổn định.
+- S3 · DONE · Phân biệt bỏ qua từng câu với kết thúc chọn mục tiêu. Đo tỷ lệ vào bài, giữ khả năng bỏ qua.
+- S4 · VERIFYING · Giảm điều hướng cạnh tranh trong phiên học và trên trang Lập trình. Kiểm tra bàn phím, đường quay về và ảnh đối chiếu ổn định.
 - S5 · BACKLOG · Rà soát typography, thành phần dùng chung, ảnh Companion và kích thước bundle. Không tải 3D khi vào trang.
 
 ## Rủi ro và khôi phục
@@ -25,6 +25,8 @@ Chủ dự án kiểm tra cấp bị khoá, liên kết ôn tập và thao tác 
 18/12/2026 · [S1 đã merge](https://github.com/www-donghanhcungban-org/dhcb/pull/1593) vào main tại 9550b3c. S2 dùng chung quy tắc hiển thị đủ lời chào, đặt môn học trước phần giới thiệu và đồng bộ HTML dựng sẵn. Giữ một đường bắt đầu chính và nguyên thứ tự danh mục môn. Kiểm tra bằng GuestHome, HomeAiBriefingCard, CompanionBubble, guestHomePrerender và e2e/guest-home. Nếu giao diện bị cắt chữ hoặc lệch khi tải, hoàn tác toàn bộ S2 cùng HTML dựng sẵn. Chờ CI và review. Bước tiếp theo sau merge là đối chiếu S3 với đặc tả chọn mục tiêu.
 
 18/12/2026 · [S2 đã merge](https://github.com/www-donghanhcungban-org/dhcb/pull/1594) tại f6aaa93. S3 làm rõ đường tắt hiện có theo [S05](../specs/2026-09-15-learning-ux-s05-bat-dau-theo-y-dinh.md). Sau khi chọn môn, một lần bấm để xem gợi ý hoặc tiếp tục với ba câu tuỳ chọn. Giữ đường danh mục khi bỏ hết. Kiểm tra StartByIntent và e2e/start-by-intent, đặc biệt thứ tự môn, lưu lỗi và khách không gọi API riêng. Chưa có số liệu tỷ lệ chuyển đổi sau phát hành. Hoàn tác commit S3 nếu sai luồng. Đối chiếu main và đặc tả S4 sau khi duyệt và merge.
+
+18/12/2026 · [S3 đã merge](https://github.com/www-donghanhcungban-org/dhcb/pull/1595) tại 13f1ca5. S4 dùng lại chế độ tập trung của Layout cho bốn màn con CEFR. Kiểm tra thanh đáy và vị trí cuộn khi quay về. Trang Lập trình đặt các lối tắt trong khung nhìn ngang, không cho mở bài tạm khi tiến độ chưa tải xong. Kiểm tra bàn phím và vùng chạm trong e2e/programming-home, kiểm tra vòng mở và đóng trong e2e/cefr-level-subview-scroll. Hoàn tác commit nếu bị mất điều hướng. Chờ CI, duyệt và merge trước khi đối chiếu main cho S5.
 
 ## Nghiệm thu cuối
 
