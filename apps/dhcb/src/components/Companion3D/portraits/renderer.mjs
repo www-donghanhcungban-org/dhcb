@@ -33,7 +33,7 @@ void main(){
   vLuma=1.+(n.x-normal.x)*.31+(n.y-normal.y)*.19;
 }`
 const fs = `
-precision mediump float;
+precision highp float;
 uniform bool uArmor;
 varying vec4 vMetal;
 varying vec3 vNormal;
@@ -46,18 +46,35 @@ uniform bool uFull;
 uniform float uAlloy;
 uniform float uReflect;
 uniform vec2 uLight;
+// Phản xạ GGX trong không gian tuyến tính. Đèn chính phía trên và hai dải sáng
+// hai bên giúp phân biệt cạnh giáp mà không cần tải bản đồ môi trường HDR.
+vec3 studio(vec3 base,vec3 n,float roughness){
+  n=n.z<0.?-n:n;
+  vec3 albedo=sRGBTransferEOTF(vec4(base,1.)).rgb;
+  vec3 key=normalize(vec3(-.55,.7,1.));
+  vec3 h=normalize(key+vec3(0.,0.,1.));
+  float nl=max(0.,dot(n,key)), nv=max(.001,n.z), nh=max(0.,dot(n,h));
+  // Giảm nhấp nháy của điểm sáng nhỏ khi các ngón tay chuyển động.
+  vec3 dn=fwidth(n);
+  float a2=min(1.,pow(roughness,4.)+min(.12,.25*dot(dn,dn)));
+  float denom=nh*nh*(a2-1.)+1.;
+  float D=a2/(3.141593*denom*denom);
+  float V=.5/max(.001,nl*sqrt(nv*nv*(1.-a2)+a2)+nv*sqrt(nl*nl*(1.-a2)+a2));
+  vec3 f0=mix(vec3(.04),albedo,.62);
+  vec3 F=mix(f0,vec3(1.),pow(1.-h.z,5.));
+  vec3 r=reflect(vec3(0.,0.,-1.),n);
+  vec3 rim=mix(vec3(.34,.75,1.),vec3(1.,.64,.4),smoothstep(-.35,.35,n.x));
+  float strip=smoothstep(.73,.99,abs(r.x))*(1.-smoothstep(.15,.66,abs(r.y-.12)));
+  float edge=pow(max(0.,1.-nv),4.);
+  vec3 radiance=albedo*(.33+.60*nl+.14*n.y)+.48*nl*D*V*F;
+  radiance+=rim*(strip*.54+.30*edge)*mix(f0,vec3(1.),.24+.76*edge);
+  // Nén phần vượt ngưỡng để giữ sắc kim loại dưới vùng sáng mạnh.
+  vec3 peak=max(vec3(0.),radiance-.72);
+  return sRGBTransferOETF(vec4(min(radiance,vec3(.72))+peak/(1.+peak/.28),1.)).rgb;
+}
 void main(){
   if(uArmor){
-    vec3 n=normalize(vNormal);
-    vec3 key=normalize(vec3(-.45,.7,.85));
-    vec3 rim=mix(vec3(.18,.81,1.),vec3(1.,.49,.31),smoothstep(-.45,.45,n.x));
-    float diffuse=max(0.,dot(n,key));
-    float sheen=pow(max(0.,dot(n,normalize(key+vec3(0.,0.,1.)))),105.);
-    float edge=pow(max(0.,1.-abs(n.z)),2.);
-    float strip=pow(max(0.,1.-abs(n.y+.3)),32.);
-    float softbox=pow(max(0.,dot(n,normalize(vec3(-.75,.12,.65)))),24.);
-    float back=pow(max(0.,dot(n,normalize(vec3(.71,.5,.39)))),32.);
-    vec3 color=vMetal.rgb*(.32+.56*diffuse+.13*n.z)+rim*(.55*edge+.22*strip+.56*softbox+.72*back)+.38*sheen;
+    vec3 color=studio(vMetal.rgb,normalize(vNormal),.36);
     gl_FragColor=vec4(mix(color,vMetal.rgb,vMetal.a),1.);
     return;
   }
@@ -76,7 +93,7 @@ void main(){
     gl_FragColor=vec4(c+.065*spec*length(uLight)+.08*reflection*uReflect,1.);
     return;
   }
-  float edge=pow(1.-min(1.,abs(n.z)),3.);
+
 
   vec3 lit=c*uColor.rgb*clamp(vLuma,.76,1.24);
   if(uColor.a<.5 && vUv.y>0.){
@@ -85,13 +102,9 @@ void main(){
     float enamel=.68+.36*smoothstep(.35,.94,vUv.y);
     lit*=enamel*(1.-.42*x*x)*(1.-.12*groove);
   }
-  // Preserve the painted face. Shape the gauntlets with a soft key and a cool rim.
-  float keyLight=max(0.,dot(n,normalize(vec3(-.34,.54,.82))));
-  float gloss=pow(max(0.,dot(n,normalize(vec3(.32,.54,.86)))),26.);
-  vec3 rim=mix(vec3(.32,.75,1.),vec3(1.,.68,.42),smoothstep(-.5,.5,n.x));
-  float panel=pow(max(0.,dot(n,normalize(vec3(-.82,.2,.54)))),18.);
-  vec3 alloy=c*(.56+.46*keyLight+.09*abs(n.z))+.18*gloss+(.14*edge+.12*panel)*rim;
-  gl_FragColor=vec4(mix(lit,alloy,uAlloy)+.105*reflection*uReflect,1.);
+  // Không chiếu đèn kim loại lên lớp màu gốc của da và mắt.
+  if(uAlloy>0.) lit=mix(lit,studio(c,n,.44),uAlloy*.86);
+  gl_FragColor=vec4(lit+.075*reflection*uReflect,1.);
 }`
 
 // Độ lệch dọc của đường khép môi theo ảnh gốc, tính bằng tỉ lệ chiều cao ảnh.
@@ -286,7 +299,7 @@ function createScene(canvas, model, image, armor, fit) {
   pivot.add(head, chest)
   const atlas = new Texture(image)
   atlas.flipY = false
-  atlas.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy())
+  atlas.anisotropy = renderer.capabilities.getMaxAnisotropy()
   atlas.needsUpdate = true
   const light = new Vector2()
   const fullView = { value: false }
