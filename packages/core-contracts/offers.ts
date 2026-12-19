@@ -157,10 +157,17 @@ export const snapshotSchema = z
   .array(offerSchema)
   .max(ids.length)
   .refine((rows) => new Set(rows.map((row) => row.id)).size === rows.length)
+// Hạn giữ ưu đãi KHÔNG công bố hạn đăng ký khi không kiểm lại được (quét hỏng, nguồn chặn…).
+// Trước đây mọi ưu đãi bị ẩn sau 72 giờ kể từ lần khớp cuối, nên quét hỏng vài ngày là cả danh sách
+// biến mất dù ưu đãi còn hạn (2026-12-19). Nay: ưu đãi CÓ hạn thì giữ tới đúng hạn đó; ưu đãi không
+// có hạn thì giữ tối đa 14 ngày. Ưu đãi bị thu hồi thật vẫn ẩn ngay vì lượt quét sau gỡ nó khỏi danh sách.
+export const undatedGraceMs = 14 * 24 * 3600000
 export function currentOffers(rows: Offer[], now = Date.now()) {
   return rows.filter((row) => {
     const age = now - Date.parse(row.checkedAt)
-    return age >= 0 && age < 72 * 3600000 && (!row.expiresAt || Date.parse(row.expiresAt) > now)
+    if (age < 0) return false
+    if (row.expiresAt) return Date.parse(row.expiresAt) > now
+    return age < undatedGraceMs
   })
 }
 
