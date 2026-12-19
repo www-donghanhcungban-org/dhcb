@@ -56,6 +56,11 @@ const DUONG_DAN_SKILL_TAO_RA = new Set([
   'docs/autopilot/PLAN.md', // /autopilot tạo ở Pha 1
   'docs/ops/AUDIT-STATUS.md', // /audit tạo sổ máy đọc
   'docs/gaps.md', // /research: file của repo NGUỒN đang được xác minh, không phải của DHCB
+  // /factory (khung 3.46.0) — bốn file do luồng Design-First/nghiệm thu/phát hành tạo ra khi chạy:
+  'docs/autopilot/DESIGN.json', // sổ duyệt thiết kế, tạo bởi `stage design-submit`
+  'docs/design/DESIGN-BASELINE.md', // baseline thiết kế, lập từ mẫu của khung
+  'docs/autopilot/ACCEPTANCE.paths', // danh sách đường dẫn SPEC/test nghiệm thu của một đợt
+  'docs/ops/SETUP-ONCE.md', // việc cài đặt một lần cần người làm ở giai đoạn phát hành
 ])
 
 /** Đường dẫn tồn tại nếu là file/thư mục thật, hoặc là tiền tố của file đang được git theo dõi (vd `docs/changelog/0206`). */

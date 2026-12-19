@@ -7,15 +7,15 @@ on:
     branches: [main]
     paths:
       - VERSION
-      - "GO-NO-GO*.md"
-      - "docs/GO-NO-GO*.md"
-      - "docs/ops/GO-NO-GO*.md"
+      - 'GO-NO-GO*.md'
+      - 'docs/GO-NO-GO*.md'
+      - 'docs/ops/GO-NO-GO*.md'
   workflow_dispatch:
     inputs:
       sha:
-        description: "Commit đã merge có VERSION, xt.yaml và GO-NO-GO khớp main (để trống = SHA của sự kiện)."
+        description: 'Commit đã merge có VERSION, xt.yaml và GO-NO-GO khớp main (để trống = SHA của sự kiện).'
         required: false
-        default: ""
+        default: ''
 
 permissions:
   contents: read
@@ -99,7 +99,7 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         if: steps.candidate.outputs.target != ''
         with:
-          python-version: "3.15.2"
+          python-version: '3.15.2'
       - name: Công cụ cho các lệnh kiểm blueprint
         if: steps.candidate.outputs.target != ''
         run: |
