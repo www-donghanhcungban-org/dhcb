@@ -64,7 +64,7 @@ describe('Xác minh ưu đãi', () => {
     expect(verify(data, [{ ...result, benefit: '$999 free' }], now)).toEqual([])
     expect(verify(data, [{ ...result, id: 'ms' }], now)).toEqual([])
   })
-  it('kiểm hạn ở Việt Nam và mốc 72 giờ', () => {
+  it('kiểm hạn ở Việt Nam; ưu đãi còn hạn không bị ẩn chỉ vì lâu chưa kiểm lại', () => {
     const day = '14/12/2026'
     const page = new Map<Program, string>([['cf', text + ' ' + day]])
     expect(verify(page, [result], now)).toEqual([])
@@ -72,7 +72,37 @@ describe('Xác minh ưu đãi', () => {
     const rows = verify(page, [{ ...result, end: day }], now)
     expect(rows).toHaveLength(1)
     expect(currentOffers(rows, Date.parse('2026-12-14T17:00:00Z'))).toEqual([])
-    expect(currentOffers(verify(data, [result], now), +now + 72 * 3600000)).toEqual([])
+    // Không công bố hạn: vẫn giữ qua 72 giờ không kiểm được, chỉ ẩn khi quá 14 ngày.
+    const undated = verify(data, [result], now)
+    expect(currentOffers(undated, +now + 72 * 3600000)).toEqual(undated)
+    expect(currentOffers(undated, +now + 14 * 24 * 3600000)).toEqual([])
+    // Có hạn trong tương lai: giữ nguyên tới đúng hạn dù checkedAt đã cũ nhiều ngày.
+    const dated = [{ ...undated[0]!, expiresAt: '2027-03-01T16:59:59.999Z' }]
+    expect(currentOffers(dated, Date.parse('2027-02-01T00:00:00Z'))).toEqual(dated)
+    expect(currentOffers(dated, Date.parse('2027-03-01T17:00:00Z'))).toEqual([])
+    // Đồng hồ lệch (checkedAt ở tương lai) vẫn bị loại.
+    expect(currentOffers(undated, +now - 1)).toEqual([])
+  })
+  it('quét hỏng nhiều ngày liền vẫn giữ ưu đãi còn hạn', async () => {
+    dir = await mkdtemp(join(tmpdir(), 'offers-'))
+    const old = new Date(Date.now() - 5 * 24 * 3600000)
+    const kept = [
+      {
+        ...verify(data, [result], old)[0]!,
+        expiresAt: new Date(Date.now() + 30 * 24 * 3600000).toISOString(),
+      },
+    ]
+    await publish(dir, kept)
+    // Mọi nguồn rớt mạng → không còn gì để xác minh.
+    await scanDay(
+      'fake',
+      dir,
+      async () => {
+        throw Error('timeout')
+      },
+      vi.fn(),
+    )
+    expect(await readOffers(dir)).toEqual(kept)
   })
   it('tôn trọng robots và không tải ngoài danh mục khi lỗi', async () => {
     const deny = vi.fn(async () => new Response('User-agent: *\nDisallow: /'))
