@@ -4,7 +4,8 @@
 // Gom 6 thể loại, lọc bằng chip (thay vì 8 tab — không đủ chỗ trên điện thoại).
 import { ENGLISH_PREFIX, duongDanTruyen } from '../../../lib/englishRoutes'
 import { useMemo, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
+import XgamePanel from './XgamePanel'
 import { usePageTitle } from '../../../lib/usePageTitle'
 import Layout from '../../../components/Layout'
 import { PageShell } from '@core/PageShell'
@@ -75,6 +76,7 @@ function EmptyState({ isA }: { isA: boolean }) {
 export default function Stories() {
   usePageTitle('Truyện song ngữ | Đồng Hành Cùng Bạn')
   const nav = useNavigate()
+  const [params] = useSearchParams()
   const { T } = useLang()
   const isA = getDirection() === 'A'
 
@@ -156,6 +158,9 @@ export default function Stories() {
         <h1 tabIndex={-1} className="sr-only focus:outline-none">
           {isA ? 'Nghe - đọc - kể truyện' : 'Listen - Read - Tell Stories'}
         </h1>
+        {all && params.get('xgame') === 'voice' && (
+          <XgamePanel stories={all} id={params.get('story')} />
+        )}
 
         {indexState.status === 'error' ? (
           <LoadError

@@ -11,7 +11,7 @@ Nhật ký: `docs/changelog/` (`npm run changelog`); nợ đã đóng: `docs/leg
 
 ## Tiếp theo
 
-- **[2026-12-22] X-gaming** — [0767](docs/changelog/0767-2026-12-22-x-gaming-dac-ta.md) đặc tả đọc theo vai, giữ quyền và hạn mức. Bước tiếp theo là kết nối trình đọc.
+- **[2026-12-23] X-gaming** — [0768](docs/changelog/0768-2026-12-23-x-gaming-giong-truyen.md) kết nối đọc theo vai. Xác minh sau phát hành theo [GOAL-2026-1222](docs/goals/GOAL-2026-1222.md).
 
 - **[2026-12-17] Gỡ bốn môn — ĐÃ ĐÓNG** — [0763](docs/changelog/0763-2026-12-17-dong-goal-go-bon-mon.md) (GOAL-2026-1217 COMPLETE; #1588–#1591). Dọn máy chủ tự chạy cuối deploy (`SKIP_RETIRE_SUBJECTS=1` để tắt); lần chạy đầu thấy 0 dữ liệu cần dọn. Còn mở: thiết bị không mở lại app, origin `hoc-tap.` cũ, bản sao ngoài hệ thống; mở rộng thưởng giới thiệu cho Lập trình cần đặc tả riêng ([runbook](docs/ops/go-bon-mon-s5-runbook.md)).
 
