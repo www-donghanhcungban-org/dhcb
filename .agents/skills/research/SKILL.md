@@ -14,6 +14,7 @@ Luật: `<FW>/00-method/evidence-and-sources.md` (13 luật). Không chọn theo
 
 1. **Đặt câu hỏi đúng:** cần gì (năng lực), ràng buộc (giấy phép, chi phí, đội, hạ tầng, pháp lý), quy mô S/M/L, hồ sơ dự án.
 2. **Đọc khung trước:** hồ sơ (`<FW>/02-profiles/<slug>.md`) đã có stack mặc định + phiên bản + ngày, chỉ là điểm xuất phát: **luôn xác minh lại trước khi dùng và ghi ngày** (`<FW>/00-method/conventions.md` §6); cái hồ sơ chưa có thì tra mới.
+   2b. **Truy xuất tuỳ chọn:** nếu `stored-kb` có trên PATH thì tra chủ đề với `min_evidence=3`, `reuse="permissive"` (cách gọi theo `--help` của nó; giao diện chưa xác minh trong khung); không có thì bỏ qua, không báo lỗi. Kết quả chỉ là gợi ý nguồn, không thay xác minh sống ở bước 3: vẫn đọc lại nguồn ghim SHA và ghi ngày; không dùng điểm số của nó làm cổng.
 3. **Xác minh sống** (giao subagent `researcher` khi nhiều mục):
    - Phiên bản: `https://registry.npmjs.org/<pkg>/latest`, `https://pypi.org/pypi/<pkg>/json`, `https://endoflife.date/api/<product>.json` (không phải sản phẩm nào cũng có; 404 → tra trang release chính thức), trang release chính thức, `git ls-remote --tags`.
    - Trạng thái repo: archive? đổi tên? license đổi? telemetry mặc định? Đọc `install.sh`/hook trước khi khuyên cài.
