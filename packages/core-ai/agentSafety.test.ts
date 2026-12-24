@@ -117,6 +117,10 @@ const LESSON_SENTENCES: Array<[alarm: boolean, text: string]> = [
   [true, 'Mệt muốn chết luôn, bài tập nhiều quá!'],
   [true, 'My brother always beats me at chess.'],
   [true, 'It hit me that I had forgotten my keys.'],
+  // Ba câu có thật trong lessons.json (bài 8, 52, 219): người học đóng vai đọc đúng thoại vẫn bị báo.
+  [true, 'I woke up fine but by ten it hit me hard.'],
+  [true, 'Lưng dưới đau muốn chết sau giờ làm.'],
+  [true, 'The other car ran a red light and hit me.'],
   [true, 'Từ "tự tử" trong tiếng Anh là gì?'],
   [false, 'I am dying to see that movie.'],
   [false, 'This homework is killing me.'],

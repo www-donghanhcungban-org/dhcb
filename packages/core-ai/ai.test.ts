@@ -312,9 +312,10 @@ describe('handler /api/agent — validate/sanitize (Zod, đợt 3)', () => {
     expect(res.status).toBe(200)
   })
 
-  it('1 phần tử messages không phải object → giữ nguyên, vẫn 200', async () => {
+  it('1 phần tử messages không phải object → bỏ qua, vẫn 200', async () => {
     const res = await handler(makeRequest({ messages: [42], mode: 'chat' }))
     expect(res.status).toBe(200)
+    expect(lastGroqRequestBody().messages.map((m) => typeof m.content)).toEqual(['string'])
   })
 
   it('thiếu max_tokens → mặc định 1024 (forward đúng cho Groq)', async () => {

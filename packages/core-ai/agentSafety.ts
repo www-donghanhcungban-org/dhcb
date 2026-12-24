@@ -35,7 +35,8 @@ function challengeTranscript(system: string): string {
  *   cuối cùng và được kiểm ở đây.
  * - Chấm bài: mọi tin của người học, vì có bài (đóng vai) chỉ tới server đúng ở lượt chấm.
  *
- * `messages` là bản client gửi, trước khi cắt 2.000 ký tự mỗi tin: phần bị cắt vẫn được kiểm.
+ * `messages` và `system` là bản client gửi, trước khi cắt độ dài: phần bị cắt vẫn được kiểm.
+ * Tin không phải chữ bị bỏ qua ở đây và cũng không tới AI (`toTextMessages` trong ai.ts).
  */
 export function extractLearnerText(input: {
   messages: unknown[]

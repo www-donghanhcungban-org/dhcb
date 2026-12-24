@@ -166,7 +166,9 @@ Chữ của người học ở mọi chế độ của `/api/agent` đi qua `ass
   trước làm bối cảnh; chấm bài là mọi câu của người học; thử thách 1 phút là bản ghi trong prompt.
 - `safety` cùng khuôn với Companion (`packages/core-contracts/companionSafety.ts`), có cả trong phản hồi lỗi.
   `/api/agent` không có chế độ stream.
-- Lượt có `safety` không vào Sổ lỗi cá nhân, không tự đọc to.
+- Lượt có `safety` không vào Sổ lỗi cá nhân (chat, nói, viết), không tự đọc to.
+- Người học rời màn, đổi phiên hay thu gọn bài kiểm trong lúc chờ thì thẻ hiện ở hộp chung.
+- Nhà cung cấp AI chỉ nhận tin dạng chữ, đúng những tin lớp an toàn đã đọc.
 - Không ghi nội dung hay kết luận mức rủi ro vào nhật ký.
 - Ngưỡng và từ khoá giữ nguyên. Số câu bài học bị báo nhầm được ghi trong `packages/core-ai/agentSafety.test.ts`.
 

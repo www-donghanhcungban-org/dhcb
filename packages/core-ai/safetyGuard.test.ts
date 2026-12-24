@@ -120,6 +120,57 @@ describe('classifyCrisis — tầng Haiku', () => {
     expect(content.match(/<\/luot>/g)).toHaveLength(1)
   })
 
+  const sentContent = () =>
+    (
+      anthropicMock.callAnthropicText.mock.calls.at(-1)![0] as {
+        messages: Array<{ content: string }>
+      }
+    ).messages[0]!.content
+  const classify = (message: string) => {
+    anthropicMock.callAnthropicText.mockResolvedValueOnce(
+      success({ risk: 'none', category: 'none', reason: '' }),
+    )
+    return classifyCrisis({ apiKey: 'k', message })
+  }
+
+  it('đọc trọn lượt hiện tại: câu ở đầu, giữa, cuối bài 12.000 ký tự đều tới bộ phân loại', async () => {
+    const half = 'x'.repeat(5900)
+    await classify(`[ĐẦU]${half}[GIỮA]${half}[CUỐI]`)
+    for (const mark of ['[ĐẦU]', '[GIỮA]', '[CUỐI]']) expect(sentContent()).toContain(mark)
+  })
+
+  it('dài hơn 12.000 ký tự → giữ đúng 12.000 ký tự CUỐI', async () => {
+    await classify(`[ĐẦU]${'x'.repeat(13_000)}[CUỐI]`)
+    expect(sentContent()).toContain('[CUỐI]\n</luot>')
+    expect(sentContent()).not.toContain('[ĐẦU]')
+    expect(sentContent().match(/x/g)).toHaveLength(12_000 - '[CUỐI]'.length)
+  })
+
+  it('lượt cũ chỉ là bối cảnh → cắt ở 1.500 ký tự đầu', async () => {
+    anthropicMock.callAnthropicText.mockResolvedValueOnce(
+      success({ risk: 'none', category: 'none', reason: '' }),
+    )
+    await classifyCrisis({
+      apiKey: 'k',
+      message: 'm',
+      recentUserTurns: [`[ĐẦU]${'x'.repeat(3000)}[CUỐI]`],
+    })
+    expect(sentContent()).toContain('[ĐẦU]')
+    expect(sentContent()).not.toContain('[CUỐI]')
+  })
+
+  it('thẻ không đóng cũng bị tước, chữ quanh nó giữ nguyên', async () => {
+    await classify('trước <luot giữa <LUOT a="1"> sau </luot')
+    expect(sentContent()).toBe('<luot hien_tai="true">\ntrước  giữa  sau \n</luot>')
+  })
+
+  it('thời gian làm sạch không tăng vọt theo độ dài', async () => {
+    const startedAt = performance.now()
+    await classify('<luot '.repeat(100_000))
+    // Tuyến tính: vài chục ms. Khuôn quét lại từ mỗi thẻ mở thì mất hàng chục giây.
+    expect(performance.now() - startedAt).toBeLessThan(2000)
+  })
+
   it.each([
     ['lỗi mạng', { kind: 'network_error', message: 'x', latencyMs: 1 }],
     [

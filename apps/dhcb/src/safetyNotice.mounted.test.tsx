@@ -7,16 +7,23 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { buildSafetyNotice } from '@dhcb/core-contracts/companionSafety'
 import Chat from './pages/subjects/english/Chat'
 import Speaking from './pages/subjects/english/Speaking'
+import Writing from './pages/subjects/english/Writing'
+import { ReverseInterview } from './pages/learning/practice/ReverseInterview'
+import PathStageQuiz from './components/PathStageQuiz'
+import { submitPathQuiz } from './lib/programmingPathQuiz'
+import { startListening } from './lib/stt'
+import type { User } from './types'
 import SafetyNoticeHost from './components/SafetyNoticeHost'
 import { callClaude } from './lib/ai'
 import { dismissSafetyNotice, getSafetyNotice, readSafetyNotice } from './lib/safetyNotice'
-import { addMistake } from './lib/mistakes'
+import { addMistake, addMistakes, scheduleMistakeSync } from './lib/mistakes'
 import { getChatSessions, getUsage } from './lib/storage'
 
 Reflect.set(globalThis, 'IS_REACT_ACT_ENVIRONMENT', true)
 const edge = vi.hoisted(() => ({
   user: { id: 'u1', name: 'Fixture', plan: 'free' },
   speakBilingual: vi.fn(async () => 1),
+  stt: false, // có micro thì Luyện nói ẩn ô gõ
 }))
 vi.mock('./components/Layout', () => ({ default: () => null }))
 vi.mock('./context/useAuth', () => ({ useAuth: () => ({ user: edge.user }) }))
@@ -40,7 +47,17 @@ vi.mock('./lib/cloud', () => ({
   pushSpeakingSession: vi.fn(),
   pushLearnDay: vi.fn(),
 }))
-vi.mock('./lib/mistakes', () => ({ addMistake: vi.fn(), scheduleMistakeSync: vi.fn() }))
+vi.mock('./lib/mistakes', () => ({
+  addMistake: vi.fn(),
+  addMistakes: vi.fn(),
+  scheduleMistakeSync: vi.fn(),
+}))
+vi.mock('./lib/programmingPathQuiz', () => ({ submitPathQuiz: vi.fn() }))
+vi.mock('./lib/stt', async (original) => ({
+  ...(await original<typeof import('./lib/stt')>()),
+  isSTTSupported: () => edge.stt,
+  startListening: vi.fn(() => vi.fn()),
+}))
 vi.mock('./lib/errorTracking', () => ({ captureException: vi.fn(async () => {}) }))
 
 const text = (t: string, extra: object = {}) =>
@@ -69,13 +86,25 @@ async function clickButton(match: RegExp) {
   act(() => button.click())
   await settle()
 }
-async function typeAndSend(selector: string, value: string, send: RegExp) {
-  const input = box.querySelector<HTMLInputElement>(selector)!
+function fill(selector: string, value: string) {
+  const input = box.querySelector<HTMLInputElement | HTMLTextAreaElement>(selector)!
   act(() => {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value)
+    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), 'value')!.set!.call(input, value)
     input.dispatchEvent(new Event('input', { bubbles: true }))
   })
+}
+async function typeAndSend(selector: string, value: string, send: RegExp) {
+  fill(selector, value)
   await clickButton(send)
+}
+/** Lượt gọi AI treo cho tới khi test trả lời: để làm việc khác trong lúc chờ. */
+function pendingAgent() {
+  let answer!: (r: Response) => void
+  agent.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)))
+  return async (r: Response) => {
+    answer(r)
+    await settle()
+  }
 }
 /** Chờ hết khoảng nghỉ giữa hai lượt (useApiThrottle). */
 async function waitThrottle() {
@@ -154,19 +183,37 @@ describe('callClaude + SafetyNoticeHost', () => {
 })
 
 describe('Chat', () => {
-  async function openAndSay(reply: Response) {
+  async function open() {
     agent.mockResolvedValueOnce(text('Hi!'))
     await mount(<Chat />)
     await clickButton(/^Bắt đầu hội thoại/)
     await waitThrottle()
-    agent.mockResolvedValueOnce(reply)
-    await typeAndSend('#message-input', 'câu của em', /^Gửi tin nhắn/)
   }
+  const say = () => typeAndSend('#message-input', 'câu của em', /^Gửi tin nhắn/)
+  async function openAndSay(reply: Response) {
+    await open()
+    agent.mockResolvedValueOnce(reply)
+    await say()
+  }
+
+  it.each([
+    ['rời trang', () => mount(<p>trang khác</p>)],
+    ['bấm Hội thoại mới', () => clickButton(/^Hội thoại mới/)],
+  ])('%s trong lúc chờ → thẻ vào hộp chung, không mất', async (_label, leave) => {
+    await open()
+    const answer = pendingAgent()
+    await say()
+    await leave()
+    expect(getSafetyNotice()).toBeNull()
+    await answer(Response.json({ error: { message: 'AI đang bận' }, ...CONCERN }, { status: 502 }))
+    expect(getSafetyNotice()?.level).toBe('concern')
+  })
 
   it('concern: thẻ nằm dưới lời đáp, câu không vào sổ lỗi, thẻ không vào lịch sử', async () => {
     await openAndSay(text('Mình nghe đây.\n✅ Nhận xét: thiếu mạo từ', CONCERN))
     const html = box.textContent!
     expect(html.indexOf('Bạn không đơn độc')).toBeGreaterThan(html.indexOf('Mình nghe đây.'))
+    expect(getSafetyNotice()).toBeNull()
     expect(box.querySelector('a[href="tel:111"]')).not.toBeNull()
     expect(addMistake).not.toHaveBeenCalled()
     expect(getUsage('u1').chatCount).toBe(2)
@@ -195,20 +242,34 @@ describe('Chat', () => {
 })
 
 describe('Speaking', () => {
-  async function openAndSay(reply: Response) {
+  async function open() {
     agent.mockResolvedValueOnce(text('{"speech":"Hi!","feedback":"","corrected":""}'))
     await mount(<Speaking />)
     await clickButton(/^Bắt đầu luyện nói/)
     await waitThrottle()
     edge.speakBilingual.mockClear()
-    agent.mockResolvedValueOnce(reply)
-    await typeAndSend('main input[inputmode="text"]', 'câu của em', /^(Gửi|Send)/)
   }
+  const say = () => typeAndSend('main input[inputmode="text"]', 'câu của em', /^(Gửi|Send)/)
+  async function openAndSay(reply: Response) {
+    await open()
+    agent.mockResolvedValueOnce(reply)
+    await say()
+  }
+
+  it('rời trang trong lúc chờ → thẻ vào hộp chung, không mất', async () => {
+    await open()
+    const answer = pendingAgent()
+    await say()
+    await mount(<p>trang khác</p>)
+    await answer(text('Mình đang ở đây với bạn.', IMMINENT))
+    expect(getSafetyNotice()?.level).toBe('imminent')
+  })
 
   it('imminent là chữ thường, không phải JSON: hiện nguyên văn + thẻ, không tự đọc to', async () => {
     await openAndSay(text('Mình đang ở đây với bạn.', IMMINENT))
     expect(box.textContent).toContain('Mình đang ở đây với bạn.')
     expect(box.querySelector('a[href="tel:111"]')).not.toBeNull()
+    expect(getSafetyNotice()).toBeNull()
     expect(edge.speakBilingual).not.toHaveBeenCalled()
     expect(getUsage('u1').speakingCount).toBe(1)
   })
@@ -224,5 +285,110 @@ describe('Speaking', () => {
     expect(edge.speakBilingual).toHaveBeenCalledTimes(1)
     expect(addMistake).toHaveBeenCalledTimes(1)
     expect(box.querySelector('a[href="tel:111"]')).toBeNull()
+  })
+})
+
+describe('Luyện viết', () => {
+  const RESULT = JSON.stringify({
+    scores: { task_response: 5, coherence: 5, lexical: 5, grammar: 5, overall: 5 },
+    errors: [{ original: 'câu của em', corrected: 'my sentence', explanation: 'x' }],
+    suggestions: [],
+    sample: 's',
+    encouragement: 'e',
+  })
+  async function submitEssay(reply: Response) {
+    await mount(
+      <>
+        <Writing />
+        <SafetyNoticeHost />
+      </>,
+    )
+    fill('#prompt-input', 'Đề bài')
+    agent.mockResolvedValueOnce(reply)
+    await typeAndSend('#essay-input', 'I like my school. '.repeat(10), /^Chấm bài ngay/)
+  }
+
+  it('concern: vẫn có điểm, thẻ ở hộp chung, câu không vào sổ lỗi và không đồng bộ', async () => {
+    await submitEssay(text(RESULT, CONCERN))
+    expect(box.textContent).toContain('my sentence')
+    expect(document.body.querySelector('[role="dialog"] a[href="tel:111"]')).not.toBeNull()
+    expect(addMistakes).not.toHaveBeenCalled()
+    expect(scheduleMistakeSync).not.toHaveBeenCalled()
+  })
+
+  it('bài thường: không thẻ, lỗi vẫn vào sổ như cũ', async () => {
+    await submitEssay(text(RESULT))
+    expect(getSafetyNotice()).toBeNull()
+    expect(addMistakes).toHaveBeenCalledTimes(1)
+    expect(scheduleMistakeSync).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('Giải thích lại sau bài kiểm', () => {
+  async function answerQuestion() {
+    vi.mocked(submitPathQuiz).mockResolvedValue({ correct: 1, total: 1, passed: true })
+    await mount(
+      <PathStageQuiz pathId="principal-ai" stageId="ai-s1" stageName="Chặng 1" topics={[]} />,
+    )
+    await clickButton(/Mở bài kiểm/)
+    const names = new Set([...box.querySelectorAll('input')].map((i) => i.name))
+    for (const name of names) {
+      act(() => box.querySelector<HTMLInputElement>(`input[name="${name}"]`)!.click())
+    }
+    await clickButton(/^Nộp bài/)
+    agent.mockResolvedValueOnce(text('Bạn hiểu gì về bài này?'))
+    await clickButton(/^Giải thích lại/)
+    const answer = pendingAgent()
+    await typeAndSend('textarea', 'câu của em', /^Gửi/)
+    return answer
+  }
+
+  it('ở lại: thẻ hiện tại chỗ, hộp chung im', async () => {
+    const answer = await answerQuestion()
+    await answer(text('Mình nghe đây.', CONCERN))
+    expect(box.querySelector('a[href="tel:111"]')).not.toBeNull()
+    expect(getSafetyNotice()).toBeNull()
+  })
+
+  it('thu gọn bài kiểm trong lúc chờ → thẻ vào hộp chung, không mất', async () => {
+    const answer = await answerQuestion()
+    await clickButton(/Thu gọn/)
+    await answer(text('Mình đang ở đây với bạn.', IMMINENT))
+    expect(getSafetyNotice()?.level).toBe('imminent')
+  })
+})
+
+describe('Phỏng vấn ngược', () => {
+  beforeEach(() => void (edge.stt = true))
+  afterEach(() => void (edge.stt = false))
+
+  async function gradeWith(reply: Response) {
+    const user = { id: 'u1', plan: 'free' } as User
+    await mount(<ReverseInterview user={user} isA uiLang="vi" onExit={() => {}} />)
+    await clickButton(/^Trả lời bằng giọng nói/)
+    act(() => vi.mocked(startListening).mock.calls[0]![2]('câu của em'))
+    agent.mockResolvedValueOnce(reply)
+    await clickButton(/^AI chấm điểm/)
+  }
+
+  it('imminent: câu cố định đọc được trên trang, thẻ ở hộp chung', async () => {
+    await gradeWith(
+      Response.json({ error: { message: 'Hãy gọi 111' }, ...IMMINENT }, { status: 422 }),
+    )
+    expect(box.textContent).toContain('Hãy gọi 111')
+    expect(box.textContent).not.toContain('Không chấm được')
+    expect(getSafetyNotice()?.level).toBe('imminent')
+  })
+
+  it('concern mà AI trả sai khuôn: vẫn câu báo lỗi chung, không lộ chuỗi kỹ thuật', async () => {
+    await gradeWith(text('không phải JSON', CONCERN))
+    expect(box.textContent).toContain('Không chấm được câu trả lời')
+    expect(getSafetyNotice()?.level).toBe('concern')
+  })
+
+  it('lỗi thường: giữ câu báo lỗi chung như cũ', async () => {
+    await gradeWith(Response.json({ error: { message: 'provider down' } }, { status: 502 }))
+    expect(box.textContent).toContain('Không chấm được câu trả lời')
+    expect(getSafetyNotice()).toBeNull()
   })
 })

@@ -3,7 +3,7 @@ import CrisisSupportCard from '../../../components/CompanionStudios/CrisisSuppor
 import { publishSafetyNotice } from '../../../lib/safetyNotice'
 import { assistantSpeech } from '../../../lib/assistantSpeech'
 import { buttonClass, buttonVariantClass } from '@core/buttonStyles'
-import { Fragment, useState, useRef, useEffect, useMemo } from 'react'
+import { Fragment, useState, useRef, useEffect, useLayoutEffect, useMemo } from 'react'
 import { thongDiepLoiThanThien } from '../../../lib/friendlyError'
 import { duongDanMonTiengAnh } from '../../../lib/subjectsHost'
 import { useSearchParams } from 'react-router-dom'
@@ -525,6 +525,12 @@ export default function Chat() {
   const inputRef = useRef<HTMLInputElement>(null)
   // Chặn setState sau khi rời trang giữa lúc đang chờ AI trả lời (callClaude có thể mất vài giây)
   const mountedRef = useMountedRef()
+  // Phiên đang mở trên màn: người học có thể bấm "Hội thoại mới" trong lúc chờ AI.
+  const openSessionIdRef = useRef<string | null>(null)
+  const openSessionId = session?.id ?? null
+  useLayoutEffect(() => {
+    openSessionIdRef.current = openSessionId
+  }, [openSessionId])
 
   // Rate limit chặn double-click/bão request — giới hạn lượt/ngày đã cap riêng
   // qua daily_usage nên throttle chỉ cần mức nhẹ (mặc định 3s của hook).
@@ -666,9 +672,10 @@ export default function Chat() {
       const reply = await callClaude(history, sys, undefined, undefined, undefined, undefined, {
         onSafety: (n) => {
           flagged.notice = n
-          // Đã rời trang → hiện ở hộp chung thay vì mất thẻ.
-          if (!mountedRef.current) publishSafetyNotice(n)
-          else setSupport({ sessionId: updated.id, afterId: userMsg.id, notice: n })
+          // Đã rời trang hoặc rời phiên này → hiện ở hộp chung thay vì mất thẻ.
+          const stillHere = mountedRef.current && openSessionIdRef.current === updated.id
+          if (stillHere) setSupport({ sessionId: updated.id, afterId: userMsg.id, notice: n })
+          else publishSafetyNotice(n)
         },
       })
       const assistantMsg: Message = newMessage('assistant', reply)

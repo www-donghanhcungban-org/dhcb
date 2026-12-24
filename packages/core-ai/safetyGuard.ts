@@ -167,6 +167,9 @@ export interface ClassifyCrisisInput {
   fetchImpl?: typeof fetch
 }
 
+// Thẻ đủ thì bỏ cả thẻ, thẻ không đóng thì bỏ phần mở. `[^<>]` để thời gian luôn tuyến tính.
+const TURN_TAG = /<\/?luot[^<>]*>|<\/?luot/gi
+
 /**
  * Tầng 2 — hỏi Haiku. Trả `null` khi KHÔNG kết luận được (lỗi mạng/JSON/từ chối): caller rơi
  * về tầng 1. Không ném lỗi.
@@ -177,7 +180,7 @@ export async function classifyCrisis(
   const turns = [...(input.recentUserTurns ?? []).slice(-SAFETY_CONTEXT_TURNS), input.message]
   const content = turns
     .map((t, i) => {
-      const clean = t.replace(/<\/?luot[^>]*>/gi, '')
+      const clean = t.replace(TURN_TAG, '')
       return i === turns.length - 1
         ? `<luot hien_tai="true">\n${clean.slice(-CURRENT_TURN_CHARS)}\n</luot>`
         : `<luot thu="${i + 1}">\n${clean.slice(0, CONTEXT_TURN_CHARS)}\n</luot>`

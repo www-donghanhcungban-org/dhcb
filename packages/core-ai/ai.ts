@@ -62,27 +62,20 @@ const MAX_MESSAGES = 30 // số tin cuối giữ lại từ lịch sử client g
 const MAX_MSG_CONTENT = 2000 // mỗi tin nhắn không quá 2000 ký tự
 const MAX_TOTAL_CONTENT = 40000 // tổng nội dung messages không quá 40000 ký tự
 
-// Xử lý 1 tin nhắn — object có field `content` thì cắt bớt content (nếu là string) + giữ
-// nguyên role; còn lại (không phải object / không có content) thì giữ nguyên KHÔNG đổi. Handler
-// này CỐ TÌNH lenient (không từ chối input lạ, chỉ coi như rỗng/cắt bớt) — Zod ở đây định hình
-// lại logic cũ, KHÔNG siết chặt thêm.
-function sanitizeMessage(msg: unknown): unknown {
-  if (typeof msg === 'object' && msg !== null && 'content' in msg) {
-    const m = msg as { role?: unknown; content?: unknown }
-    return {
-      role: m.role,
-      content:
-        typeof m.content === 'string' ? m.content.trim().slice(0, MAX_MSG_CONTENT) : m.content,
-    }
-  }
-  return msg
+// Giữ các tin có `content` là chữ (cắt bớt nếu dài), bỏ qua phần tử khác: giao diện chỉ gửi chữ,
+// và mọi nhà cung cấp AI phải nhận đúng những tin mà lớp an toàn đã đọc. Handler này CỐ TÌNH
+// lenient (không từ chối input lạ, chỉ coi như rỗng/cắt bớt).
+function toTextMessages(messages: unknown[]): Array<{ role: unknown; content: string }> {
+  return messages.flatMap((msg) => {
+    if (typeof msg !== 'object' || msg === null) return []
+    const { role, content } = msg as { role?: unknown; content?: unknown }
+    if (typeof content !== 'string') return []
+    return [{ role, content: content.trim().slice(0, MAX_MSG_CONTENT) }]
+  })
 }
 
-function sumStringContent(messages: unknown[]): number {
-  return messages.reduce((sum: number, msg: unknown) => {
-    const m = msg as { content?: unknown }
-    return sum + (typeof m?.content === 'string' ? m.content.length : 0)
-  }, 0)
+function sumContentLength(messages: Array<{ content: string }>): number {
+  return messages.reduce((sum, m) => sum + m.content.length, 0)
 }
 
 // Mode HỢP LỆ cho /api/agent — CHỈ 3 giá trị này (khớp CallMode ở src/lib/ai.ts). Cố ý
@@ -106,7 +99,7 @@ const AiBodySchema = z
     messages: z
       .array(z.unknown())
       .catch([])
-      .transform((arr) => arr.slice(-MAX_MESSAGES).map(sanitizeMessage)),
+      .transform((arr) => toTextMessages(arr.slice(-MAX_MESSAGES))),
     max_tokens: z
       .number()
       .catch(1024)
@@ -133,7 +126,7 @@ const AiBodySchema = z
       .optional()
       .transform((v) => (isGradingSchemaName(v) ? v : null)),
   })
-  .refine((d) => sumStringContent(d.messages) <= MAX_TOTAL_CONTENT, {
+  .refine((d) => sumContentLength(d.messages) <= MAX_TOTAL_CONTENT, {
     error: 'Nội dung hội thoại quá dài',
     params: { status: 413 },
   })
@@ -285,16 +278,25 @@ export default async function handler(req: Request): Promise<Response> {
 
   // ── Lớp nhận biết khủng hoảng (safetyGuard.ts, chung với Bạn Đồng Hành) ───────
   // Chạy trước mọi nhà cung cấp AI, trên chữ của người học. Bộ phân loại hỏng thì còn tầng từ khoá.
-  const clientMessages = (rawBody as { messages?: unknown }).messages
+  // Đọc bản client gửi, trước khi cắt độ dài: phần bị cắt vẫn được kiểm.
+  const { messages: clientMessages, system: clientSystem } = rawBody as {
+    messages?: unknown
+    system?: unknown
+  }
   const learner = extractLearnerText({
     messages: Array.isArray(clientMessages) ? clientMessages.slice(-MAX_MESSAGES) : [],
-    system: parsedBody.data.system,
+    system: typeof clientSystem === 'string' ? clientSystem : '',
     task,
     outputSchema: outputSchemaName,
   })
-  const safety = learner.message
-    ? await assessSafety({ ...learner, ...(anthropicKey ? { anthropicApiKey: anthropicKey } : {}) })
-    : null
+  // Bộ phân loại cũng gọi Claude nên dùng chung trần đồng thời với lời gọi gia sư.
+  const safety = !learner.message
+    ? null
+    : anthropicKey
+      ? await withConcurrencyLimit('anthropic', () =>
+          assessSafety({ ...learner, anthropicApiKey: anthropicKey }),
+        )
+      : await assessSafety(learner)
   const notice =
     safety && safety.level !== 'none' ? buildSafetyNotice(safety.level, safety.category) : null
   // Mọi phản hồi từ đây trở đi, kể cả báo lỗi, đều kèm thẻ số hỗ trợ khi có dấu hiệu.
@@ -305,8 +307,8 @@ export default async function handler(req: Request): Promise<Response> {
     // Không gọi AI sinh lời nên không tính lượt, như /api/companion. Các màn này hiện chữ thường.
     await refundActorUsage(actor, mode, gate.day, clientIp)
     const text = IMMINENT_SAFETY_REPLY.replaceAll('**', '')
-    // Màn chấm điểm chờ JSON có điểm số: không dựng điểm giả, đi đường báo lỗi vì đó là chỗ duy
-    // nhất mọi màn chấm (cả bản client cũ) hiện nguyên văn lời của server.
+    // Màn chấm điểm chờ JSON có điểm số: không dựng điểm giả, đi đường báo lỗi vì các
+    // màn chấm hiện nguyên văn lời của server ở đó.
     return task === 'grade'
       ? reply({ error: { message: text } }, 422)
       : reply({ content: [{ type: 'text', text }] }, 200)

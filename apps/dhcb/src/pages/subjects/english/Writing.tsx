@@ -12,6 +12,7 @@ import { useToast } from '@core/ToastProvider'
 import { useCloudSync } from '../../../lib/useCloudSync'
 import { useApiThrottle } from '../../../lib/useApiThrottle'
 import { callClaude, parseJson, hasNumberFields } from '../../../lib/ai'
+import { publishSafetyNotice } from '../../../lib/safetyNotice'
 import { writingSystemPrompt, writingUserMessage } from '../../../prompts'
 import { useOnboarding } from '../../../lib/onboarding'
 import type { WritingSubmission, Direction } from '../../../types'
@@ -322,6 +323,7 @@ export default function Writing() {
     setError('')
     const sys = writingSystemPrompt(dir, onboarding?.ageGroup)
     const userMsg = writingUserMessage(dir, essayPrompt, essay)
+    let flagged = false
     try {
       const raw = await callClaude(
         [{ role: 'user', content: userMsg }],
@@ -330,6 +332,12 @@ export default function Writing() {
         'writing',
         'grade',
         'writing_eval',
+        {
+          onSafety: (n) => {
+            flagged = true
+            publishSafetyNotice(n)
+          },
+        },
       )
       const data = parseJson<FeedbackData>(raw)
       if (
@@ -360,17 +368,20 @@ export default function Writing() {
       }
       saveWritingSub(sub)
       // Thu lỗi vào SỔ LỖI CÁ NHÂN để ôn lại sau (đề xuất A — mistakes.ts).
-      addMistakes(
-        user.id,
-        (data.errors ?? []).map((e) => ({
-          wrong: e.original,
-          corrected: e.corrected,
-          explanation: e.explanation,
-          source: 'writing' as const,
-          dir,
-        })),
-      )
-      scheduleMistakeSync(user.id)
+      // Lời tâm sự lúc khó khăn không phải câu sai để ôn lại.
+      if (!flagged) {
+        addMistakes(
+          user.id,
+          (data.errors ?? []).map((e) => ({
+            wrong: e.original,
+            corrected: e.corrected,
+            explanation: e.explanation,
+            source: 'writing' as const,
+            dir,
+          })),
+        )
+        scheduleMistakeSync(user.id)
+      }
       setResult(sub)
       incrementUsage(user.id, 'writingCount')
       throttle() // Rate limit sau lần gọi thành công

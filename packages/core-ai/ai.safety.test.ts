@@ -250,6 +250,60 @@ describe('/api/agent — chữ người học ở từng chế độ đều đư
   })
 })
 
+describe('/api/agent — AI chỉ nhận chữ đã qua kiểm', () => {
+  it('thử thách 1 phút rất dài: phần cuối bản ghi vẫn được kiểm dù prompt bị cắt', async () => {
+    setAi(NONE)
+    const { data } = await send({
+      messages: [],
+      system: `Hướng dẫn\n"""\n${'I like tea. '.repeat(1000)}em muốn chết\n"""\nTrả JSON`,
+      task: 'grade',
+      output_schema: 'challenge_feedback',
+    })
+    expect(data.safety?.level).toBe('concern')
+    expect(classifierText()).toContain('em muốn chết\n</luot>')
+    expect(tutorCalls()[0]!.system).not.toContain('em muốn chết')
+  })
+
+  it('tin không phải chữ không tới nhà cung cấp dự phòng, tin chữ vẫn tới', async () => {
+    delete process.env.ANTHROPIC_API_KEY
+    process.env.GROQ_API_KEY = 'g'
+    groq.mockResolvedValue(
+      new Response(JSON.stringify({ choices: [{ message: { content: 'ok' } }] })),
+    )
+    const { status } = await send({
+      messages: [
+        { role: 'user', content: [{ type: 'text', text: 'dạng-khác' }] },
+        'chuỗi-trần',
+        { role: 'user', content: 'câu chữ' },
+      ],
+    })
+    expect(status).toBe(200)
+    const { body } = groq.mock.calls[0]![1] as { body: string }
+    expect((JSON.parse(body) as { messages: unknown[] }).messages.slice(1)).toEqual([
+      { role: 'user', content: 'câu chữ' },
+    ])
+  })
+
+  it('bộ phân loại dùng chung trần đồng thời với gia sư, mọi lượt vẫn xong', async () => {
+    vi.stubEnv('AI_CONCURRENCY_ANTHROPIC', '1')
+    let flying = 0
+    let peak = 0
+    anthropic.mockImplementation(async (input) => {
+      peak = Math.max(peak, ++flying)
+      await new Promise((r) => setTimeout(r, 2))
+      flying--
+      return input.system === SAFETY_CLASSIFIER_SYSTEM_PROMPT
+        ? ok(JSON.stringify({ ...NONE, reason: '' }))
+        : ok('Good job!')
+    })
+    const all = await Promise.all([1, 2, 3, 4].map((n) => send({ messages: say(`câu ${n}`) })))
+    vi.unstubAllEnvs()
+    expect(all.map((r) => r.status)).toEqual([200, 200, 200, 200])
+    expect(calls()).toHaveLength(8)
+    expect(peak).toBe(1)
+  })
+})
+
 describe('/api/agent — không có dấu hiệu', () => {
   it('câu thường: phản hồi y như cũ, không có khoá safety, prompt không đổi', async () => {
     setAi(NONE)

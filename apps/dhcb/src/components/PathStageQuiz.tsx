@@ -17,6 +17,8 @@ import {
 } from '@dhcb/subject-programming/learningPaths/stageQuizzes'
 import { submitPathQuiz } from '../lib/programmingPathQuiz'
 import { callClaude } from '../lib/ai'
+import { publishSafetyNotice } from '../lib/safetyNotice'
+import { useMountedRef } from '../lib/useMountedRef'
 import { pathCheckSystemPrompt } from '../prompts/pathCheckPrompt'
 
 interface Props {
@@ -227,6 +229,7 @@ function CompanionCheckIn({ stageName, topics }: { stageName: string; topics: st
   const [support, setSupport] = useState<CompanionSafetyNotice | null>(null)
   const [loading, setLoading] = useState(false)
   const [err, setErr] = useState<string | null>(null)
+  const mountedRef = useMountedRef()
 
   async function ask() {
     setStarted(true)
@@ -264,7 +267,10 @@ function CompanionCheckIn({ stageName, topics }: { stageName: string; topics: st
         'chat',
         undefined,
         undefined,
-        { onSafety: setSupport },
+        {
+          // Đã thu gọn bài kiểm hoặc rời trang → hiện ở hộp chung thay vì mất thẻ.
+          onSafety: (n) => (mountedRef.current ? setSupport(n) : publishSafetyNotice(n)),
+        },
       )
       setReply(text)
     } catch (e) {
