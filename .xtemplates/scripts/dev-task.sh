@@ -16,10 +16,13 @@
 #      Ngoại lệ (ADR-0011): autopilot đang chạy (.autopilot/state.json "active": true) mà `lint`/`test`
 #      rỗng hoặc là lệnh không kiểm gì (true, :, exit 0, echo …) → ĐỎ. Cổng rỗng không phải bằng chứng.
 #
-# Task hỗ trợ: format | lint | typecheck | test | build | gate | gate-par | gate-fast | test-shard | test-combine |
-#   test-weights | test-mode | e2e-mode | e2e | require | setup | bootstrap (CPython ≥ 3.13 + công cụ cổng vào .venv)
+# Task hỗ trợ: format | lint | typecheck | test | build | critical | gate | gate-par | gate-fast | test-shard |
+#   test-combine | test-weights | test-mode | e2e-mode | e2e | require | setup | bootstrap (CPython ≥ 3.13 + công cụ
+#   cổng vào .venv)
 #   gate = chạy tuần tự build→typecheck→lint→test (cái nào phân giải được), đỏ 1 cái → fail. Cổng đầy đủ = CI (ADR-0056;
-#          cục bộ trước cắt bản), `xt.py loop record` dùng đúng lệnh này. Khai `test_floor` → chạy thêm sau `test`.
+#          cục bộ trước cắt bản), `xt.py loop record` dùng đúng lệnh này. Khai `test_floor` → chạy thêm sau `test`;
+#          khai `critical` (kiểm thêm theo tệp đổi, T-5423) → chạy cuối. Vắng khoá tuỳ chọn → không chạy, không log skip.
+#   critical = chạy khoá `critical` (vắng → skip như typecheck/build). gate-fast KHÔNG chạy nó (cổng commit giữ nhẹ).
 #   gate-par = cùng các lệnh của `gate` nhưng chia nhóm độc lập chạy nền CÙNG LÚC (D-128, job `gate` của CI mẫu):
 #          typecheck ∥ lint ∥ build → test (→ test_floor). Guard hỏi một lần cho mọi lệnh trước khi chạy nhóm nào; mỗi
 #          nhóm log riêng, in lại nguyên khối kèm nhãn nhóm khi xong (theo thứ tự nhóm); đỏ khi nhóm nào đỏ — exit code
@@ -87,7 +90,7 @@ python_pin() { # phiên bản ghim trong .python-version: dòng đầu không r�
 }
 
 if [ -z "$TASK" ]; then
-  log "thiếu tên task. Dùng: dev-task.sh format|lint|typecheck|test|build|gate|gate-fast|gate-par|test-shard|test-combine|test-weights|test-mode|e2e-mode|e2e|require|setup|bootstrap"
+  log "thiếu tên task. Dùng: dev-task.sh format|lint|typecheck|test|build|critical|gate|gate-fast|gate-par|test-shard|test-combine|test-weights|test-mode|e2e-mode|e2e|require|setup|bootstrap"
   exit 2
 fi
 
@@ -502,11 +505,12 @@ gate_report() { # $1=rc $2=tên cổng → log kết quả, exit rc
 
 # --- gate-par: nhóm độc lập của `gate` chạy nền cùng lúc (D-128) ------------------------------------------------------
 gate_par() { # → exit qua gate_report (rc = exit code nhóm đỏ đầu tiên theo thứ tự nhóm); 126 nếu guard cấm lệnh nào
-  local floor="" d i grc rc=0 ran=0 n; local -a groups=() pids=()
+  local floor="" crit="" d i grc rc=0 ran=0 n; local -a groups=() pids=()
   [ -n "$(declared_cmd test_floor)" ] && floor=" test_floor"
-  # shellcheck disable=SC2086 # $floor rỗng hoặc một tên task
-  guard_turn build typecheck lint test $floor || exit 126
-  groups=("typecheck" "lint" "build test$floor")
+  [ -n "$(declared_cmd critical)" ] && crit=" critical"
+  # shellcheck disable=SC2086 # $floor/$crit rỗng hoặc một tên task
+  guard_turn build typecheck lint test $floor $crit || exit 126
+  groups=("typecheck" "lint" "build test$floor$crit")
   d="$(mktemp -d)" || exit 2
   trap 'kill "${pids[@]}" 2>/dev/null; rm -rf -- "$d"' INT TERM
   for i in "${!groups[@]}"; do
@@ -560,7 +564,7 @@ shard_pick() { # stdin=id (sắp xếp, bỏ trùng) $1=I $2=N → id của shar
   xt_py test-shard-plan "$1" "$2" --weights "$w"
 }
 test_shard() { # $1=I (1..N) $2=N [$3=thư mục dữ liệu coverage]
-  local i="$1" n="$2" min="${XT_MIN_TESTS:-1}" list unit ids total pick count rc
+  local i="$1" n="$2" min="${XT_MIN_TESTS:-1}" list unit ids total pick count rc id
   if ! [[ "$i" =~ ^[1-9][0-9]{0,5}$ && "$n" =~ ^[1-9][0-9]{0,5}$ && "$min" =~ ^[0-9]{1,9}$ ]] || [ "$i" -gt "$n" ]; then
     log "test-shard: cần 1 ≤ I ≤ N và XT_MIN_TESTS là số (nhận I='$i' N='$n' XT_MIN_TESTS='$min')"; return 2
   fi
@@ -568,7 +572,7 @@ test_shard() { # $1=I (1..N) $2=N [$3=thư mục dữ liệu coverage]
   unset XT_COV_DIR
   if [ -n "${3:-}" ]; then cov_dir "$3" || return 2; fi
   { guard_cached "$list" && guard_cached "$unit"; } || { guard_ok "$list" && guard_ok "$unit"; } || return 126
-  ids="$(cd "$ROOT" && bash -o pipefail -c "$list" | sed -E 's/[[:space:]]+$//' | grep -v '^$' | LC_ALL=C sort -u)" ||
+  ids="$(cd "$ROOT" && bash -o pipefail -c "$list" | sed 's/\r$//' | grep -v '^[[:space:]]*$' | LC_ALL=C sort -u)" ||
     { log "test-shard: 'test_list' đỏ hoặc không in id nào"; return 1; }
   total="$(printf '%s\n' "$ids" | grep -c .)"
   if [ "$total" -lt "$min" ]; then
@@ -587,7 +591,8 @@ test_shard() { # $1=I (1..N) $2=N [$3=thư mục dữ liệu coverage]
   count="$(printf '%s\n' "$pick" | grep -c .)"
   log "test-shard $i/$n: $count/$total id"
   slots_take "$(slot_want "$count")" # T-5339: không muốn quá số id của shard
-  printf '%s\n' "$pick" | (cd "$ROOT" && run_counted xargs -r -P "$(shard_jobs)" -n 1 bash -o pipefail -c "$unit" _)
+  while IFS= read -r id; do printf '%s\0' "$id"; done <<< "$pick" |
+    (cd "$ROOT" && run_counted xargs -0 -r -P "$(shard_jobs)" -n 1 bash -o pipefail -c "$unit" _)
   rc=$?
   slots_drop
   return "$rc"
@@ -785,7 +790,7 @@ resolve_format_file() { # $1=path -> in lệnh format 1 file (file là "$1" khi 
 
 # --- Điều phối ---------------------------------------------------------------
 case "$TASK" in
-  format|lint|typecheck|test|build)
+  format|lint|typecheck|test|build|critical)
     run_task "$TASK"; exit $? ;;
   format-file)
     P="${2:-}"; [ -n "$P" ] || { log "format-file: thiếu path"; exit 0; }
@@ -825,8 +830,10 @@ case "$TASK" in
     rc=0
     # test_floor (T-1812): khoá có lệnh → chạy sau `test` (vd kiểm sàn runtime của dự án); vắng/rỗng → không chạy.
     FLOOR=""; [ -n "$(declared_cmd test_floor)" ] && FLOOR=test_floor
-    guard_turn build typecheck lint test $FLOOR || exit 126
-    for t in build typecheck lint test $FLOOR; do
+    # critical (T-5423): kiểm thêm theo tệp đổi, chạy cuối; vắng khoá → không chạy (dự án đích không phải khai).
+    CRIT=""; [ -n "$(declared_cmd critical)" ] && CRIT=critical
+    guard_turn build typecheck lint test $FLOOR $CRIT || exit 126
+    for t in build typecheck lint test $FLOOR $CRIT; do
       run_task "$t" || { rc=1; log "GATE ĐỎ ở '$t' → dừng"; break; }
     done
     gate_report "$rc" GATE ;;
@@ -904,5 +911,5 @@ case "$TASK" in
     guard_ok "$C" || exit 126
     ( cd "$ROOT" && bash -o pipefail -c "$C" ); exit $? ;;
   *)
-    log "task không hợp lệ: '$TASK' (format|lint|typecheck|test|build|gate|gate-fast|gate-par|test-shard|test-combine|test-weights|test-mode|e2e-mode|e2e|require|setup|bootstrap)"; exit 2 ;;
+    log "task không hợp lệ: '$TASK' (format|lint|typecheck|test|build|critical|gate|gate-fast|gate-par|test-shard|test-combine|test-weights|test-mode|e2e-mode|e2e|require|setup|bootstrap)"; exit 2 ;;
 esac

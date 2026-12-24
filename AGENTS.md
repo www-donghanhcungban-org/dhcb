@@ -73,7 +73,9 @@ npm test
 
 Run `npm run test:e2e` when UI, routing, auth, API integration or learner flows change. For a
 documentation-only change, `npx prettier --check <changed-markdown-files>` and `git diff --check`
-are sufficient. Report exact results; do not reuse numbers from an older commit.
+are sufficient. Report exact results; do not reuse numbers from an older commit. **Khi số hiệu PR chia hết cho 5** (PR vừa mở là #5, #10, #15…, hoặc số đã vượt một bội của 5 chưa quét — số hiệu dùng chung với issue): quét PR mở **một lần**: `git fetch origin` + cập nhật nhánh chính + `gh pr list --state open`; còn PR mở (kể cả của phiên khác/Dependabot) thì xử lý **tuần tự**, số nhỏ nhất trước, mỗi PR `<XT> pr next` → làm đúng `do` (sửa CI, merge) xong mới sang PR kế (`wait` CI thì `merge-watch` nền và làm tiếp, không ngồi chờ), hết PR mở được xử lý rồi mới làm tiếp; không sửa nội dung PR người khác (`LOOP-STOP-032`).
+
+- **Kỷ luật đẩy và chờ nền** (SHOULD): fetch + gộp nhánh đích ngay trước `gh pr create`/`ready`, `git add` lại mọi tệp sau cổng commit đỏ rồi `git show --stat HEAD` trước `push` (`WF-GIT-021`); chờ nền bằng `run_in_background`/PID, không `until ! pgrep -f` (`LOOP-HARNESS-034`).
 
 ## Pull requests
 
