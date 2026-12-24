@@ -124,13 +124,13 @@
     "qrcode": "^1.5.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "react-router-dom": "^7.18.7",
+    "react-router-dom": "^7.18.8",
     "robots-parser": "^3.1.2",
     "sql.js": "^1.17.0",
     "ts-fsrs": "^6.0.1",
     "typescript": "~6.0.3",
     "web-push": "^4.0.0",
-    "ws": "^8.23.2",
+    "ws": "^8.23.3",
     "zod": "^4.6.7"
   },
   "devDependencies": {
