@@ -74,7 +74,7 @@ không cấp gói mà đưa khoản đó vào hàng chờ "Cần hoàn tiền" �
     trong `<details>`.
   - Thao tác "Đã hoàn tiền" bắt buộc có ghi chú (1–500 ký tự):
     `POST /api/admin-payments {action:'mark-refunded', refundId, note}`.
-  - Đánh dấu là chuyển MỘT CHIỀU `needed → refunded`. Trigger CSDL cấm mọi sửa khác, cấm xoá và
+  - Đánh dấu là chuyển MỘT CHIỀU `needed → refunded` (cách đóng thứ hai: mục ⑦). Trigger CSDL cấm mọi sửa khác, cấm xoá và
     truncate, nên dòng đã hoàn chính là bản ghi kiểm toán (ai, khi nào, ghi chú). Kèm log
     `PAYMENT_REFUND_MARKED`.
   - Bấm lại thì idempotent và KHÔNG ghi đè.
@@ -249,9 +249,22 @@ Webhook so mã giao dịch SePay gửi tới với `payments.provider_txn_id`:
 - **Vì sao đơn khớp tay có lý do riêng:** khớp tay không lưu mã giao dịch ngân hàng, nên khoản về sau
   có thể là chính khoản đã đối chiếu (webhook tới muộn) hoặc khoản thứ hai. Bỏ qua thì có thể mất dấu
   tiền của khách; ghi "chuyển trùng" thì có thể hoàn nhầm. Vì vậy ghi vào sổ và để admin đối chiếu.
+- **Mã giao dịch là chứng từ của đơn khác** (đang là `provider_txn_id` của một đơn khác): không ghi hai lý
+  do trong bảng, trả 200 và log `SEPAY_PAYMENT_TXN_OF_OTHER_ORDER`. Kiểm và ghi nằm trong cùng một câu
+  INSERT (`not exists`). Lý do `cancelled_by_user` và `account_deleted` không áp điều kiện này.
 - **/admin:** `duplicate_payment` nằm trong "Cần hoàn tiền"; `manual_match_review` nằm ở nhóm riêng
   "Cần đối chiếu", không tính vào số cần hoàn.
-- **Giới hạn đã biết:** sổ chỉ có `needed → refunded`, chưa có cách đóng dòng đối chiếu xong mà
-  KHÔNG phải hoàn; dòng đó được để nguyên.
+- **Đóng khoản đã đối chiếu, không phải hoàn:** trạng thái `not_needed`, một chiều từ `needed`, chỉ cho
+  `manual_match_review`. `POST /api/admin-payments {action: 'mark-not-needed', refundId, note}` (ghi chú
+  1–500 ký tự), cùng kiểm quyền và giới hạn tần suất với `mark-refunded`, log `PAYMENT_REFUND_NOT_NEEDED`.
+  - Ba cột `refunded_at`, `refunded_by`, `refund_note` giữ thời điểm, người và ghi chú của lần đóng, dùng
+    chung cho hai cách đóng. Tính tiền đã hoàn thì lọc `status = 'refunded'`.
+  - Gọi lại: 200 `alreadyClosed`, giữ bản ghi cũ. Khoản chắc chắn phải hoàn, hoặc khoản đã đóng bằng cách
+    kia: 409. Không có khoản: 404. Hai admin đóng hai kiểu cùng lúc: đúng một bên ghi được.
+  - Giao diện: ở nhóm "Cần đối chiếu", nút "Không phải hoàn" và "Đã hoàn tiền" đều có bước xác nhận. Enter
+    trong ô ghi chú không tự chọn cách đóng.
+- **Thứ tự danh sách:** khoản chưa xử lý trước; trong đó khoản chắc chắn phải hoàn đứng trước khoản cần
+  đối chiếu, để giới hạn 100 dòng không che khoản phải hoàn.
 - Test: `payment-webhook.test.ts`, `paymentRefunds.test.ts`, `AdminRefundQueue.test.tsx`,
-  `payment-cancel.integration.test.ts` (Postgres thật).
+  `admin-payments.refunds.test.ts`, `e2e/account-pending-payment.spec.ts`,
+  `payment-cancel.integration.test.ts` (Postgres thật, chạy ở job CI `sql-prepare`).

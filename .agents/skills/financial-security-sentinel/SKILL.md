@@ -38,6 +38,7 @@ dòng cũ trong DB được đọc thành `vip` tới hết `plan_expires_at`. G
    ▼
 [Đơn 'cancelled' · user_id null (tài khoản đã xoá) · đã 'paid' bằng mã KHÁC / khớp tay?]
    ──(có)──► INSERT payment_refunds … ON CONFLICT DO NOTHING ──► 200, KHÔNG cấp gói
+              (đơn đã 'paid' mà mã đang là chứng từ của ĐƠN KHÁC ⇒ chỉ log, không ghi sổ)
    ▼                          (lỗi CSDL ⇒ ném 500 để SePay gửi lại)
 [Quá hạn đơn + ân hạn 24h?] ──(quá)──► 200 + log LATE, giữ 'pending' cho admin đối chiếu
    ▼
@@ -70,11 +71,17 @@ dòng cũ trong DB được đọc thành `vip` tới hết `plan_expires_at`. G
    đua với webhook thì đúng một bên thắng) hoặc `user_id null` (xoá tài khoản, 0533) ⇒ dòng
    `public.payment_refunds` (UNIQUE `(provider, provider_txn_id)`; chỉ lưu mã giao dịch, mã tham
    chiếu, ngân hàng, TK nhận, thời điểm — KHÔNG lưu nội dung CK). Admin hoàn tay rồi
-   `mark-refunded` (ghi chú bắt buộc); trigger chỉ cho `needed → refunded`, cấm sửa/xoá ⇒ dòng là
-   bản ghi kiểm toán. Khớp tay (`manual-match`) đơn `cancelled` bị chặn.
+   `mark-refunded` (ghi chú bắt buộc); trigger chỉ cho đóng MỘT CHIỀU (`needed → refunded`,
+   hoặc `needed → not_needed` bên dưới), cấm sửa/xoá ⇒ dòng là bản ghi kiểm toán.
+   Khớp tay (`manual-match`) đơn `cancelled` bị chặn.
    - **Khách chuyển hai lần** (changelog 0773, migration `0099`): đơn `paid` mà giao dịch về khác
      `provider_txn_id` đã lưu ⇒ dòng `duplicate_payment`. Đơn admin khớp tay (mã `MANUAL_…` hoặc
      trống) không có gì để so ⇒ `manual_match_review`: cần đối chiếu, CHƯA khẳng định phải hoàn.
+   - **Đối chiếu xong mà không phải hoàn** ⇒ `mark-not-needed` (ghi chú bắt buộc) đưa dòng sang
+     `not_needed`. CHỈ cho `manual_match_review`, CHECK của CSDL canh. Ba cột `refunded_*`/`refund_note`
+     dùng chung cho hai cách đóng ⇒ tính tiền đã hoàn phải lọc `status = 'refunded'`.
+   - Mã giao dịch đang là `provider_txn_id` của một đơn khác ⇒ chỉ log
+     `SEPAY_PAYMENT_TXN_OF_OTHER_ORDER`, không ghi hai lý do của đơn đã trả.
 6. **Xoá tài khoản chặn khi còn đơn `pending` "sống"** (`LIVE_PENDING_CONDITION_SQL` trong
    `packages/core-billing/paymentCancel.ts` — MỘT điều kiện dùng chung cho chốt trong transaction
    của `deleteAccount`, danh sách đơn ở giao diện, và khớp với ân hạn của webhook). Người dùng tự
