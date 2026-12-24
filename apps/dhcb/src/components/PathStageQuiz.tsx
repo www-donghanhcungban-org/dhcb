@@ -8,7 +8,7 @@
 import type { CompanionSafetyNotice } from '@dhcb/core-contracts/companionSafety'
 import CrisisSupportCard from './CompanionStudios/CrisisSupportCard'
 import { thongDiepLoiThanThien } from '../lib/friendlyError'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { CheckCircle2, ClipboardCheck, XCircle, MessageCircle, Loader2 } from 'lucide-react'
 import { buttonClass } from '@core/buttonStyles'
 import {
@@ -17,6 +17,7 @@ import {
 } from '@dhcb/subject-programming/learningPaths/stageQuizzes'
 import { submitPathQuiz } from '../lib/programmingPathQuiz'
 import { callClaude } from '../lib/ai'
+import { revealSupportCard } from '../lib/revealSupportCard'
 import { publishSafetyNotice } from '../lib/safetyNotice'
 import { useMountedRef } from '../lib/useMountedRef'
 import { pathCheckSystemPrompt } from '../prompts/pathCheckPrompt'
@@ -230,6 +231,11 @@ function CompanionCheckIn({ stageName, topics }: { stageName: string; topics: st
   const [loading, setLoading] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const mountedRef = useMountedRef()
+  const supportRef = useRef<HTMLDivElement>(null)
+  // Thẻ mọc ra dưới lời đáp, dễ nằm dưới mép màn hình điện thoại.
+  useEffect(() => {
+    if (support) revealSupportCard(supportRef.current)
+  }, [support, reply])
 
   async function ask() {
     setStarted(true)
@@ -319,7 +325,12 @@ function CompanionCheckIn({ stageName, topics }: { stageName: string; topics: st
           {reply}
         </p>
       )}
-      {support && <CrisisSupportCard notice={support} />}
+      {support && (
+        // Chừa chỗ cho thanh đầu trang dính ở mép trên.
+        <div ref={supportRef} className="scroll-mt-16">
+          <CrisisSupportCard notice={support} />
+        </div>
+      )}
       {err && <p className="text-xs text-rose-400 theme-light:text-rose-900">{err}</p>}
     </div>
   )

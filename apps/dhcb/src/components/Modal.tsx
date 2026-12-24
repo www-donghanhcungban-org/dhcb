@@ -38,6 +38,8 @@ export type ModalProps = {
   closeLabel?: string
   /** Dáng hộp thoại. Mặc định `center` — giữ nguyên mọi nơi đang dùng. */
   variant?: ModalVariant
+  /** Nằm trên mọi lớp phủ khác và thông báo nổi. Chỉ dành cho thẻ số hỗ trợ. */
+  topmost?: boolean
 }
 
 export default function Modal({
@@ -47,6 +49,7 @@ export default function Modal({
   maxWidth = 'max-w-lg',
   closeLabel = 'Đóng',
   variant = 'center',
+  topmost = false,
 }: ModalProps) {
   const { dialogProps, titleId, backdropProps } = useDialogBehavior(onClose)
   const laSheet = variant === 'sheet'
@@ -54,7 +57,7 @@ export default function Modal({
   const noiDung = (
     // Lớp nền: bấm vào ĐÚNG lớp này (không phải phần tử con) thì đóng.
     <div
-      className={`fixed inset-0 z-50 flex bg-black/70 backdrop-blur-sm ${
+      className={`fixed inset-0 ${topmost ? 'z-[110]' : 'z-50'} flex bg-black/70 backdrop-blur-sm ${
         laSheet ? 'items-end justify-center p-0' : 'items-center justify-center p-4'
       }`}
       {...backdropProps}

@@ -10,6 +10,11 @@ import Speaking from './pages/subjects/english/Speaking'
 import Writing from './pages/subjects/english/Writing'
 import { ReverseInterview } from './pages/learning/practice/ReverseInterview'
 import PathStageQuiz from './components/PathStageQuiz'
+import Challenge from './pages/subjects/english/Challenge'
+import { getChallenge, startChallenge } from './lib/challenge'
+import { ACHIEVEMENTS } from './data/achievements'
+import { haptics } from './lib/haptics'
+import { sound } from './lib/sound'
 import { submitPathQuiz } from './lib/programmingPathQuiz'
 import { startListening } from './lib/stt'
 import type { User } from './types'
@@ -23,12 +28,13 @@ Reflect.set(globalThis, 'IS_REACT_ACT_ENVIRONMENT', true)
 const edge = vi.hoisted(() => ({
   user: { id: 'u1', name: 'Fixture', plan: 'free' },
   speakBilingual: vi.fn(async () => 1),
+  toast: { error: vi.fn(), success: vi.fn(), info: vi.fn() },
   stt: false, // có micro thì Luyện nói ẩn ô gõ
 }))
 vi.mock('./components/Layout', () => ({ default: () => null }))
 vi.mock('./context/useAuth', () => ({ useAuth: () => ({ user: edge.user }) }))
 vi.mock('@core/ToastProvider', () => ({
-  useToast: () => ({ error: vi.fn(), success: vi.fn(), info: vi.fn() }),
+  useToast: () => edge.toast,
 }))
 vi.mock('@core/authHeader', async (original) => ({
   ...(await original<typeof import('@core/authHeader')>()),
@@ -52,6 +58,10 @@ vi.mock('./lib/mistakes', () => ({
   addMistakes: vi.fn(),
   scheduleMistakeSync: vi.fn(),
 }))
+vi.mock('./lib/achievements', async (original) => {
+  const real = await original<typeof import('./lib/achievements')>()
+  return { ...real, checkNewAchievements: () => [ACHIEVEMENTS[0]!] }
+})
 vi.mock('./lib/programmingPathQuiz', () => ({ submitPathQuiz: vi.fn() }))
 vi.mock('./lib/stt', async (original) => ({
   ...(await original<typeof import('./lib/stt')>()),
@@ -68,6 +78,16 @@ const IMMINENT = { safety: buildSafetyNotice('imminent', 'abuse') }
 let root: Root
 let box: HTMLDivElement
 const agent = vi.fn<() => Promise<Response>>()
+let scrolled: { card: boolean; how: unknown }[]
+const CARD_TOP = { card: true, how: { block: 'start', behavior: 'smooth' } }
+const imminentRejection = () =>
+  Response.json({ error: { message: 'Hãy gọi 111' }, ...IMMINENT }, { status: 422 })
+const SCORES = JSON.stringify({
+  scores: { fluency: 5, lexical: 5, grammar: 5, pronunciation: 5, overall: 5 },
+  errors: [],
+  strengths: [],
+  suggestions: [],
+})
 
 async function settle() {
   await act(async () => {
@@ -114,12 +134,20 @@ async function waitThrottle() {
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] })
   localStorage.clear()
+  window.history.replaceState(null, '', '/') // màn kết phiên giữ `?xong=1` trong URL
   vi.clearAllMocks()
   agent.mockReset()
   vi.stubGlobal('fetch', (url: string) =>
     url === '/api/agent' ? agent() : Promise.resolve(Response.json({})),
   )
-  vi.spyOn(HTMLElement.prototype, 'scrollIntoView').mockImplementation(() => {})
+  scrolled = []
+  vi.spyOn(HTMLElement.prototype, 'scrollIntoView').mockImplementation(function (
+    this: HTMLElement,
+    how,
+  ) {
+    const card = this.parentElement!.querySelector('[data-support-card]')
+    scrolled.push({ card: !!card && this.contains(card), how })
+  })
   vi.spyOn(console, 'warn').mockImplementation(() => {})
   box = document.createElement('div')
   document.body.appendChild(box)
@@ -234,6 +262,110 @@ describe('Chat', () => {
     expect(box.textContent).toContain('Bạn không đơn độc')
   })
 
+  it('lượt có thẻ thì cuộn tới đầu thẻ; câu thường sau đó lại cuộn xuống cuối', async () => {
+    await openAndSay(text('Mình nghe đây.', CONCERN))
+    expect(scrolled.at(-1)).toEqual(CARD_TOP)
+    await waitThrottle()
+    agent.mockResolvedValueOnce(text('Great.'))
+    await say()
+    expect(scrolled.at(-1)?.card).toBe(false)
+  })
+
+  it('ô nhập nhận tiêu điểm muộn (bàn phím vừa mở) cũng không kéo khỏi thẻ', async () => {
+    await openAndSay(text('Mình nghe đây.', CONCERN))
+    act(() => box.querySelector<HTMLInputElement>('#message-input')!.focus())
+    act(() =>
+      box
+        .querySelector('#message-input')!
+        .dispatchEvent(new FocusEvent('focusin', { bubbles: true })),
+    )
+    const before = scrolled.length
+    await act(async () => vi.advanceTimersByTime(400))
+    expect(scrolled.length).toBeGreaterThan(before)
+    expect(scrolled.at(-1)).toEqual(CARD_TOP)
+  })
+
+  it('giảm chuyển động: nhảy thẳng tới thẻ, không trượt', async () => {
+    vi.spyOn(window, 'matchMedia').mockImplementation(
+      (query) =>
+        ({
+          matches: query.includes('reduced-motion'),
+          addEventListener() {},
+          removeEventListener() {},
+        }) as unknown as MediaQueryList,
+    )
+    await openAndSay(text('Mình nghe đây.', CONCERN))
+    expect(scrolled.at(-1)).toEqual({ card: true, how: { block: 'start', behavior: 'auto' } })
+  })
+
+  it('lượt có thẻ mà AI hỏng: lỗi nằm trong trang, không có thông báo nổi', async () => {
+    await openAndSay(
+      Response.json({ error: { message: 'AI đang bận' }, ...CONCERN }, { status: 502 }),
+    )
+    expect(box.textContent).toContain('AI đang bận')
+    expect(edge.toast.error).not.toHaveBeenCalled()
+  })
+
+  async function openToGrade() {
+    await open()
+    for (let i = 0; i < 3; i++) {
+      agent.mockResolvedValueOnce(text('Great.'))
+      await say()
+      await waitThrottle()
+    }
+    agent.mockClear()
+  }
+
+  it('chấm cuối phiên ở mức nguy cấp: câu cố định trong trang, không có thông báo nổi', async () => {
+    await openToGrade()
+    agent.mockResolvedValueOnce(imminentRejection())
+    await clickButton(/^Kết thúc & chấm điểm/)
+    expect(getSafetyNotice()?.level).toBe('imminent')
+    expect(box.textContent).toContain('Hãy gọi 111')
+    expect(edge.toast.error).not.toHaveBeenCalled()
+  })
+
+  it('chấm lỗi thường: vẫn có thông báo nổi như cũ', async () => {
+    await openToGrade()
+    agent.mockResolvedValueOnce(
+      Response.json({ error: { message: 'AI đang bận' } }, { status: 502 }),
+    )
+    await clickButton(/^Kết thúc & chấm điểm/)
+    expect(edge.toast.error).toHaveBeenCalledWith('AI đang bận')
+  })
+
+  it('đang chấm thì không gửi được câu mới bằng mọi nút; chấm xong gửi lại được', async () => {
+    await openToGrade()
+    fill('#message-input', 'câu gõ dở')
+    const answer = pendingAgent()
+    await clickButton(/^Kết thúc & chấm điểm/)
+    const input = box.querySelector<HTMLInputElement>('#message-input')!
+    expect(input.disabled).toBe(true)
+    await clickButton(/^Gửi tin nhắn/)
+    await clickButton(/^AI phản hồi/)
+    await act(async () => {
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    })
+    expect(agent).toHaveBeenCalledTimes(1)
+    await answer(text('hỏng'))
+    await waitThrottle()
+    expect(box.querySelector<HTMLInputElement>('#message-input')!.disabled).toBe(false)
+  })
+
+  it('mở hội thoại mới trong lúc chấm: phiên mới gõ được, điểm phiên cũ không chen vào', async () => {
+    await openToGrade()
+    const answer = pendingAgent()
+    await clickButton(/^Kết thúc & chấm điểm/)
+    await clickButton(/^Hội thoại mới/)
+    agent.mockResolvedValueOnce(text('Hi again!'))
+    await clickButton(/^Bắt đầu hội thoại/)
+    await waitThrottle()
+    expect(box.querySelector<HTMLInputElement>('#message-input')!.disabled).toBe(false)
+    await answer(text(SCORES))
+    expect(box.textContent).toContain('Hi again!')
+    expect(box.querySelector('#message-input')).not.toBeNull()
+  })
+
   it('câu thường: không thẻ, nhận xét vẫn vào sổ lỗi như cũ', async () => {
     await openAndSay(text('Great.\n✅ Nhận xét: thiếu mạo từ'))
     expect(box.querySelector('a[href="tel:111"]')).toBeNull()
@@ -280,6 +412,29 @@ describe('Speaking', () => {
     expect(addMistake).not.toHaveBeenCalled()
   })
 
+  it('lượt có thẻ thì cuộn tới đầu thẻ, câu thường cuộn xuống cuối', async () => {
+    await openAndSay(text('{"speech":"Mình nghe đây."}', CONCERN))
+    expect(scrolled.at(-1)).toEqual(CARD_TOP)
+    await waitThrottle()
+    agent.mockResolvedValueOnce(text('{"speech":"Nice."}'))
+    await say()
+    expect(scrolled.at(-1)?.card).toBe(false)
+  })
+
+  it('chấm cuối phiên ở mức nguy cấp: câu cố định trong trang, không có thông báo nổi', async () => {
+    await open()
+    for (let i = 0; i < 3; i++) {
+      agent.mockResolvedValueOnce(text('{"speech":"Nice."}'))
+      await say()
+      await waitThrottle()
+    }
+    agent.mockResolvedValueOnce(imminentRejection())
+    await clickButton(/^Kết thúc & chấm điểm/)
+    expect(getSafetyNotice()?.level).toBe('imminent')
+    expect(box.textContent).toContain('Hãy gọi 111')
+    expect(edge.toast.error).not.toHaveBeenCalled()
+  })
+
   it('câu thường: vẫn đọc to và ghi sổ lỗi như cũ', async () => {
     await openAndSay(text('{"speech":"Nice.","feedback":"x","corrected":"y"}'))
     expect(edge.speakBilingual).toHaveBeenCalledTimes(1)
@@ -314,6 +469,14 @@ describe('Luyện viết', () => {
     expect(document.body.querySelector('[role="dialog"] a[href="tel:111"]')).not.toBeNull()
     expect(addMistakes).not.toHaveBeenCalled()
     expect(scheduleMistakeSync).not.toHaveBeenCalled()
+    expect(edge.toast.success).not.toHaveBeenCalled()
+  })
+
+  it('nguy cấp: câu cố định trong trang, không có thông báo nổi', async () => {
+    await submitEssay(imminentRejection())
+    expect(box.textContent).toContain('Hãy gọi 111')
+    expect(getSafetyNotice()?.level).toBe('imminent')
+    expect(edge.toast.error).not.toHaveBeenCalled()
   })
 
   it('bài thường: không thẻ, lỗi vẫn vào sổ như cũ', async () => {
@@ -321,6 +484,57 @@ describe('Luyện viết', () => {
     expect(getSafetyNotice()).toBeNull()
     expect(addMistakes).toHaveBeenCalledTimes(1)
     expect(scheduleMistakeSync).toHaveBeenCalledTimes(1)
+    expect(edge.toast.success).toHaveBeenCalled()
+  })
+})
+
+describe('Thử thách 1 phút', () => {
+  const FEEDBACK = JSON.stringify({ praise: 'Bạn kể rất rõ.', corrections: [], upgrade: 'x' })
+  const saved = () => Object.values(getChallenge('u1')!.entries)
+  const dialogs = () =>
+    [...document.body.querySelectorAll('[role="dialog"]')].map(
+      (d) => document.getElementById(d.getAttribute('aria-labelledby')!)?.textContent,
+    )
+  async function submitTyped(reply: Response) {
+    vi.spyOn(sound, 'milestone')
+    vi.spyOn(haptics, 'success')
+    startChallenge('u1')
+    await mount(
+      <>
+        <Challenge />
+        <SafetyNoticeHost />
+      </>,
+    )
+    await clickButton(/^Bắt đầu quay challenge/)
+    agent.mockResolvedValueOnce(reply)
+    await typeAndSend('textarea', 'câu của em', /^Nộp challenge/)
+  }
+
+  it('concern: chỉ có thẻ hỗ trợ, không ăn mừng, không huy hiệu; bài vẫn lưu', async () => {
+    await submitTyped(text(FEEDBACK, CONCERN))
+    expect(dialogs()).toEqual(['Hỗ trợ khẩn cấp'])
+    expect(sound.milestone).not.toHaveBeenCalled()
+    expect(haptics.success).not.toHaveBeenCalled()
+    expect(edge.toast.success).not.toHaveBeenCalled()
+    expect(saved()).toHaveLength(1)
+    expect(saved()[0]).toMatchObject({ transcript: 'câu của em', feedback: FEEDBACK })
+    expect(box.textContent).toContain('Bạn kể rất rõ.')
+  })
+
+  it('nguy cấp: câu cố định trong trang, bài gõ còn nguyên, không có thông báo nổi', async () => {
+    await submitTyped(imminentRejection())
+    expect(dialogs()).toEqual(['Hỗ trợ khẩn cấp'])
+    expect(box.textContent).toContain('Hãy gọi 111')
+    expect(box.querySelector('textarea')!.value).toBe('câu của em')
+    expect(edge.toast.error).not.toHaveBeenCalled()
+    expect(saved()).toHaveLength(0)
+  })
+
+  it('bài thường: vẫn ăn mừng như cũ', async () => {
+    await submitTyped(text(FEEDBACK))
+    expect(dialogs()).toEqual(['Đã xong phiên học'])
+    expect(sound.milestone).toHaveBeenCalledTimes(1)
+    expect(saved()).toHaveLength(1)
   })
 })
 
@@ -348,6 +562,7 @@ describe('Giải thích lại sau bài kiểm', () => {
     await answer(text('Mình nghe đây.', CONCERN))
     expect(box.querySelector('a[href="tel:111"]')).not.toBeNull()
     expect(getSafetyNotice()).toBeNull()
+    expect(scrolled.at(-1)).toEqual(CARD_TOP)
   })
 
   it('thu gọn bài kiểm trong lúc chờ → thẻ vào hộp chung, không mất', async () => {

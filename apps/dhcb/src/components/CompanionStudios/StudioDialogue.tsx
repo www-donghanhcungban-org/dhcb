@@ -408,7 +408,7 @@ export default function StudioDialogue({
             })}
           </div>
 
-          <MessageWindow sentId={lastUserMsg?.id}>
+          <MessageWindow sentId={lastUserMsg?.id} supportLatest={!!messages.at(-1)?.safety}>
             {messages.map((msg) => {
               const isBot = msg.sender === 'companion'
               return (

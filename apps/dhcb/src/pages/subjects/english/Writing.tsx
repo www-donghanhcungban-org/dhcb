@@ -386,7 +386,9 @@ export default function Writing() {
       incrementUsage(user.id, 'writingCount')
       throttle() // Rate limit sau lần gọi thành công
       // Huy hiệu mới (kỹ năng — ② M2) — bài viết vừa được chấm + lưu.
-      for (const a of checkNewAchievements(user.id)) toast.success(achievementMessage(a, isA))
+      // Lượt có thẻ hỗ trợ thì không báo; lần kiểm kế tiếp sẽ báo.
+      if (!flagged)
+        for (const a of checkNewAchievements(user.id)) toast.success(achievementMessage(a, isA))
     } catch (e) {
       const m = thongDiepLoiThanThien(
         e,
@@ -394,7 +396,8 @@ export default function Writing() {
         isA ? 'vi' : 'en',
       )
       setError(m)
-      toast.error(m)
+      // Lượt có thẻ hỗ trợ: lời máy chủ đã nằm trong trang, thông báo nổi chỉ che mất thẻ.
+      if (!flagged) toast.error(m)
     }
     setLoading(false)
   }

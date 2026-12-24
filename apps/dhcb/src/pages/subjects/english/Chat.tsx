@@ -1,5 +1,6 @@
 import type { CompanionSafetyNotice } from '@dhcb/core-contracts/companionSafety'
 import CrisisSupportCard from '../../../components/CompanionStudios/CrisisSupportCard'
+import { scrollToLatest } from '../../../lib/revealSupportCard'
 import { publishSafetyNotice } from '../../../lib/safetyNotice'
 import { assistantSpeech } from '../../../lib/assistantSpeech'
 import { buttonClass, buttonVariantClass } from '@core/buttonStyles'
@@ -522,6 +523,7 @@ export default function Chat() {
   const [evaluation, setEvaluation] = useState<EvaluationResult | null>(null)
   const [evaluating, setEvaluating] = useState(false)
   const bottomRef = useRef<HTMLDivElement>(null)
+  const supportRef = useRef<HTMLElement>(null) // chỉ gắn khi lượt MỚI NHẤT có thẻ
   const inputRef = useRef<HTMLInputElement>(null)
   // Chặn setState sau khi rời trang giữa lúc đang chờ AI trả lời (callClaude có thể mất vài giây)
   const mountedRef = useMountedRef()
@@ -541,16 +543,21 @@ export default function Chat() {
   // Dừng audio khi thoát trang chat
   useEffect(() => () => stopSpeaking(), [])
 
+  // Lời đáp đứng ngay sau câu của người học; AI hỏng (chưa có lời đáp) thì thẻ nằm dưới câu đó.
+  const messageCount = session?.messages.length ?? 0
+  const flaggedIdx = session?.messages.findIndex((m) => m.id === support?.afterId) ?? -1
+  const supportIdx = flaggedIdx < 0 ? -1 : Math.min(flaggedIdx + 1, messageCount - 1)
+  const supportIsLatest = supportIdx >= 0 && supportIdx === messageCount - 1
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
-  }, [session?.messages.length, loading])
+    scrollToLatest(supportRef.current, bottomRef.current)
+  }, [messageCount, loading, supportIsLatest])
 
   // Bàn phím ảo iOS KHÔNG làm `100dvh` co lại → ô nhập bị che. Đo vùng nhìn thấy thật.
   const { height: viewportHeight, keyboardOpen } = useVisualViewportHeight()
 
   // Khi bàn phím vừa mở/đóng, khung vừa đổi chiều cao → kéo tin nhắn cuối vào tầm nhìn.
   useEffect(() => {
-    if (keyboardOpen) bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
+    if (keyboardOpen) scrollToLatest(supportRef.current, bottomRef.current)
   }, [keyboardOpen])
 
   async function startSession(situation: string, level: Level) {
@@ -632,7 +639,8 @@ export default function Chat() {
     // `base`: phiên đã được cắt bỏ tin nhắn lỗi (nút "Thử lại"). Không đọc từ state vì
     // setSession chưa kịp áp dụng trong cùng một lượt render.
     const current = opts?.base ?? session
-    if (!text || !current || loading) return
+    // Đang chấm cả phiên thì chờ: bảng điểm sắp thay chỗ khung chat, thẻ của câu gửi thêm sẽ khuất.
+    if (!text || !current || loading || evaluating) return
     if (isThrottled) {
       toast.error(
         isA ? `Chờ ${throttleCountdown}s để tiếp tục...` : `Wait ${throttleCountdown}s...`,
@@ -713,17 +721,19 @@ export default function Chat() {
         isA ? 'vi' : 'en',
       )
       setError(msg)
-      toast.error(msg)
+      // Lỗi đã nằm trong trang; có thẻ hỗ trợ thì thông báo nổi chỉ che mất thẻ.
+      if (!flagged.notice) toast.error(msg)
     }
     if (!mountedRef.current) return
     setLoading(false)
-    setTimeout(() => inputRef.current?.focus(), 50)
+    // Có thẻ hỗ trợ thì không tự mở bàn phím: ô nhập nhận tiêu điểm là trang cuộn khỏi thẻ.
+    if (!flagged.notice) setTimeout(() => inputRef.current?.focus(), 50)
   }
 
   // Nút "AI phản hồi" — nhờ AI chủ động gợi ý câu hỏi/chủ đề tiếp theo dựa trên
   // câu trả lời gần nhất của nó, không cần học viên tự gõ.
   function requestAiFollowUp() {
-    if (!session || loading || isThrottled) return
+    if (!session || loading || evaluating || isThrottled) return
     void sendMessage(
       isA
         ? 'Hãy chủ động gợi ý một câu hỏi hoặc chủ đề tiếp theo để mình tiếp tục hội thoại, dựa trên nội dung bạn vừa trả lời.'
@@ -734,7 +744,7 @@ export default function Chat() {
   // Thử lại sau lỗi (mạng/AI 500). Câu người dùng đã nằm trong phiên nên phải GỠ nó ra
   // trước khi gửi lại, nếu không bong bóng sẽ bị nhân đôi.
   function retryLastSend() {
-    if (!session || loading || isThrottled) return
+    if (!session || loading || evaluating || isThrottled) return
     const msgs = session.messages
     const idx = msgs.map((m) => m.role).lastIndexOf('user')
     if (idx === -1) return
@@ -770,8 +780,16 @@ export default function Chat() {
     setError('')
     const sys = chatFullEvaluationPrompt(dir)
     const history = session.messages.map((m) => ({ role: m.role, content: m.content }))
+    // Rời trang hoặc mở hội thoại khác trong lúc chờ → bỏ điểm và lỗi của phiên cũ.
+    const stillHere = () => mountedRef.current && openSessionIdRef.current === session.id
+    let flagged = false
     try {
-      const raw = await callClaude(history, sys, 2048, 'chat', 'grade', 'chat_eval')
+      const raw = await callClaude(history, sys, 2048, 'chat', 'grade', 'chat_eval', {
+        onSafety: (n) => {
+          flagged = true
+          publishSafetyNotice(n)
+        },
+      })
       const data = parseJson<EvaluationResult>(raw)
       if (
         !data ||
@@ -786,27 +804,24 @@ export default function Chat() {
             : 'AI returned invalid format. Please try again.',
         )
       incrementUsage(user.id, 'chatCount')
-      if (!mountedRef.current) return
+      if (!stillHere()) return
       setEvaluation(data)
       throttle()
     } catch (e) {
-      if (!mountedRef.current) return
+      if (!stillHere()) return
       const msg = thongDiepLoiThanThien(
         e,
         isA ? 'Lỗi không xác định' : 'Unknown error',
         isA ? 'vi' : 'en',
       )
       setError(msg)
-      toast.error(msg)
+      // Lượt có thẻ hỗ trợ: lời máy chủ đã nằm trong trang, thông báo nổi chỉ che mất thẻ.
+      if (!flagged) toast.error(msg)
     }
-    if (mountedRef.current) setEvaluating(false)
+    if (stillHere()) setEvaluating(false)
   }
 
   const userTurns = session?.messages.filter((m) => m.role === 'user').length ?? 0
-  // Lời đáp đứng ngay sau câu của người học; AI hỏng (chưa có lời đáp) thì thẻ nằm dưới câu đó.
-  const flaggedIdx = session?.messages.findIndex((m) => m.id === support?.afterId) ?? -1
-  const supportIdx =
-    flaggedIdx < 0 ? -1 : Math.min(flaggedIdx + 1, (session?.messages.length ?? 0) - 1)
   const prevSessions = getChatSessions(user.id).slice(0, 3)
 
   return (
@@ -911,7 +926,10 @@ export default function Chat() {
                     />
                     {/* Ngay dưới lời đáp cho câu có dấu hiệu khó khăn. */}
                     {support?.sessionId === session.id && i === supportIdx && (
-                      <CrisisSupportCard notice={support.notice} />
+                      <CrisisSupportCard
+                        ref={supportIsLatest ? supportRef : null}
+                        notice={support.notice}
+                      />
                     )}
                   </Fragment>
                 ))}
@@ -943,6 +961,7 @@ export default function Chat() {
                 <button
                   onClick={() => {
                     setSession(null)
+                    setEvaluating(false)
                     setError('')
                     setLimitHit(false)
                   }}
@@ -982,7 +1001,7 @@ export default function Chat() {
                     // GIỮ vá tạm này: `visualViewport.resize` chỉ bắn SAU khi bàn phím
                     // trượt lên xong (~300ms trên iOS), nên lần mở đầu tiên vẫn cần cuộn
                     // chủ động; hook useVisualViewportHeight lo phần co khung sau đó.
-                    setTimeout(() => bottomRef.current?.scrollIntoView({ behavior: 'smooth' }), 300)
+                    setTimeout(() => scrollToLatest(supportRef.current, bottomRef.current), 300)
                   }}
                   onKeyDown={(e) => {
                     const isMobile = window.matchMedia('(pointer: coarse)').matches
@@ -992,14 +1011,14 @@ export default function Chat() {
                     }
                   }}
                   placeholder={isA ? 'Nhập tiếng Anh...' : 'Type in Vietnamese...'}
-                  disabled={loading || limitHit || isThrottled}
+                  disabled={loading || evaluating || limitHit || isThrottled}
                   inputMode="text"
                   className="flex-1 min-w-0 bg-zinc-900/80 border border-zinc-800/80 rounded-xl px-4 py-2.5 text-base sm:text-sm text-white placeholder:text-zinc-400 outline-none focus:border-accent-500/60 focus:bg-zinc-900 transition disabled:opacity-50"
                 />
 
                 <button
                   onClick={() => sendMessage()}
-                  disabled={!input.trim() || loading || limitHit || isThrottled}
+                  disabled={!input.trim() || loading || evaluating || limitHit || isThrottled}
                   className={`${buttonVariantClass('primary')} tap-44 flex items-center justify-center p-2.5 rounded-xl shrink-0 relative disabled:opacity-40`}
                   aria-label={`${isA ? 'Gửi tin nhắn' : 'Send message'}${
                     isThrottled && throttleCountdown > 0 ? ` — ${throttleCountdown}s` : ''
@@ -1015,7 +1034,7 @@ export default function Chat() {
 
                 <button
                   onClick={requestAiFollowUp}
-                  disabled={loading || limitHit || isThrottled}
+                  disabled={loading || evaluating || limitHit || isThrottled}
                   className="tap-44 flex items-center justify-center p-2.5 text-zinc-400 hover:text-amber-400 border border-zinc-800/80 hover:border-amber-500/50 rounded-xl transition shrink-0 hover:bg-zinc-800/50 disabled:opacity-40"
                   title={isA ? 'AI phản hồi (gợi ý tiếp)' : 'AI follow-up suggestion'}
                   aria-label={isA ? 'AI phản hồi (gợi ý tiếp)' : 'AI follow-up suggestion'}

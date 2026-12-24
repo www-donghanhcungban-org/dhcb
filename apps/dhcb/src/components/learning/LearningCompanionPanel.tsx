@@ -8,6 +8,7 @@ import { isLessonAudioBusy, startScopedSpeech } from '../../lib/tts'
 import { voiceMetrics } from '../../lib/voiceMetricsLocal'
 import ChatProse from '../CompanionStudios/ChatProse'
 import CrisisSupportCard from '../CompanionStudios/CrisisSupportCard'
+import { revealSupportCard } from '../../lib/revealSupportCard'
 
 export default function LearningCompanionPanel({
   activity,
@@ -37,8 +38,10 @@ export default function LearningCompanionPanel({
   ].includes(activity[0])
   const request = useRef<AbortController | null>(null)
   const replyBox = useRef<HTMLElement>(null)
+  const supportRef = useRef<HTMLElement>(null)
   useEffect(() => {
-    if (reply) replyBox.current?.scrollIntoView({ block: 'nearest' })
+    if (reply?.safety) revealSupportCard(supportRef.current)
+    else if (reply) replyBox.current?.scrollIntoView({ block: 'nearest' })
   }, [reply])
 
   useLayoutEffect(
@@ -209,12 +212,13 @@ export default function LearningCompanionPanel({
       {reply && (
         <section
           ref={replyBox}
-          className="max-h-[35dvh] space-y-2 overflow-y-auto rounded-lg border border-line-subtle p-3"
+          // Có thẻ hỗ trợ thì bỏ khung cuộn thấp, để các số gọi không khuất bên trong.
+          className={`${reply.safety ? '' : 'max-h-[35dvh] overflow-y-auto '}space-y-2 rounded-lg border border-line-subtle p-3`}
           aria-live="polite"
           aria-label="Gợi ý của Bạn Đồng Hành"
         >
           {reply.reply && <ChatProse text={reply.reply} />}
-          {reply.safety && <CrisisSupportCard notice={reply.safety} />}
+          {reply.safety && <CrisisSupportCard ref={supportRef} notice={reply.safety} />}
         </section>
       )}
     </div>
