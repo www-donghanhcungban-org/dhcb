@@ -1,6 +1,6 @@
 # 0773 · Ghi nhận khoản chuyển trùng để hoàn tiền
 
-Ngày 25/12/2026 · PR chưa có số · nối tiếp hàng chờ hoàn tiền (`0546`)
+Ngày 25/12/2026 · PR #1614 · nối tiếp hàng chờ hoàn tiền (`0546`)
 
 Khách chuyển khoản hai lần cho cùng một đơn thì khoản thứ hai trước đây không để lại dòng nào trong hàng
 chờ hoàn tiền. Từ đợt này mọi khoản về cho đơn đã trả đều được phân loại và ghi lại.
