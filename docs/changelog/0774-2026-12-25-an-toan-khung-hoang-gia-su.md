@@ -28,8 +28,16 @@ Trước đây chỉ Bạn Đồng Hành (`/api/companion`) nhận ra câu nói 
   - Thử thách 1 phút ở lượt có thẻ không mở màn ăn mừng, không âm thanh, không rung, không huy hiệu; bài vẫn lưu.
     Luyện viết cũng không báo huy hiệu ở lượt đó. Huy hiệu không mất, lần kiểm kế tiếp sẽ báo.
   - Chat, Luyện nói, Luyện viết, Thử thách: lỗi của lượt có thẻ chỉ hiện trong trang, không lặp lại ở thông báo nổi.
-  - Hộp chung nằm trên mọi lớp phủ và thông báo nổi. Thẻ nằm trong trang thì `ToastProvider` tự ẩn thông báo nào
-    chồng lên thẻ (trình đọc màn hình vẫn đọc được) và hiện lại khi thẻ đã cuộn đi. Màn mới không phải tự nhớ.
+  - Hộp chung mở bằng `showModal()` nên nằm trên mọi lớp phủ, kể cả hộp trợ giúp "Bạn Đồng Hành" đang mở trong bài:
+    số bấm được ngay, Escape chỉ đóng thẻ, tiêu điểm về đúng chỗ cũ. Thẻ của Chat, Luyện nói hay bài kiểm về đúng lúc
+    một hộp thoại đang che trang thì hiện thêm ở hộp chung.
+  - Thẻ nằm trong trang thì `ToastProvider` ẩn riêng thông báo nào chồng lên phần thẻ **còn thấy được** (trình đọc màn
+    hình vẫn đọc được) và hiện lại khi thẻ đã cuộn đi; lúc bị ẩn không tính vào thời gian đọc. Thẻ đã cuộn khuất hoặc
+    nằm chỗ khác thì không làm mất thông báo. Màn mới không phải tự nhớ.
+- **Thử lại không làm mất thẻ:** Chat gửi lại đúng tin cũ nên thẻ ở nguyên trong lúc chờ, cả khi lần sau mất mạng,
+  hết lượt hay thành công mà không kèm thẻ. Trước đây bấm "Thử lại" là thẻ biến mất.
+- **Đàm thoại giọng nói của Bạn Đồng Hành có thẻ** dưới khung lời thoại, tự cuộn tới. Thẻ ở lại qua các lượt sau, vì màn
+  này chỉ hiện lượt mới nhất và trong cuộc gọi tiếng ồn cũng thành một lượt.
 - **Thấy ngay số đầu tiên:** lượt có thẻ thì Chat, Luyện nói, phần giải thích lại sau bài kiểm và trợ giúp trong bài
   học cuộn tới đầu thẻ thay vì xuống cuối; ô nhập nhận tiêu điểm muộn cũng không kéo khỏi thẻ. Khung tin của Bạn
   Đồng Hành dừng ở đầu thẻ, khung quá thấp thì dừng ở số đầu tiên. Máy bật giảm chuyển động thì nhảy thẳng.
@@ -64,8 +72,6 @@ qua kiểm không giữ cả phiên ở mức cảnh báo.
 - Hết lượt trong ngày thì yêu cầu bị từ chối trước khi tới lớp này, giống Bạn Đồng Hành.
 - Bản ứng dụng cũ còn trong bộ nhớ đệm không hiện thẻ cho tới khi tải lại; mức nguy cấp vẫn hiện câu cố định
   có số gọi, trừ màn phỏng vấn ngược.
-- Đàm thoại bằng giọng nói ở Bạn Đồng Hành chỉ đọc và hiện câu trả lời, chưa hiện thẻ; chuyển sang hội thoại văn
-  bản thì thấy. Có từ trước đợt này.
 - Chưa có lớp này: tranh biện, bảng kế hoạch, góp ý mã, trợ giúp theo màn hình, thoại trực tiếp.
 
 ## Đường lùi
@@ -77,7 +83,8 @@ Hoàn tác PR. Không có thay đổi dữ liệu.
 - `ai.safety.test.ts` viết với lớp thật, chỉ giả mạng: 16/20 ca đỏ trên `ai.ts` cũ, 20/20 xanh trên bản mới.
   Gồm hai lượt đồng thời, nhật ký không chứa chữ người học, mọi AI đều hỏng.
 - `e2e/safety-notice.spec.ts` dùng đúng câu cố định ở 360x640 và 390x844, kiểm điểm chạm của từng số ở mọi màn có
-  thẻ: 21/24 ca điện thoại đỏ trên giao diện trước khi sửa, 30/30 ca xanh sau khi sửa.
+  thẻ. Có ca hộp trợ giúp đang mở, Thử lại rồi mất mạng, màn giọng nói, và báo hết lượt ở Bạn Đồng Hành (thêm 1280 và
+  1440 px). 44/44 ca xanh; bỏ từng phần sửa thì ca tương ứng đỏ.
 - `safetyNotice.mounted.test.tsx` mount thật Chat, Luyện nói, Luyện viết, Thử thách, bài kiểm chặng và Phỏng vấn
   ngược, gồm cả ca rời màn trong lúc chờ; `challengeSafety.contract.test.ts` giữ khuôn
   prompt thử thách khớp với máy chủ.

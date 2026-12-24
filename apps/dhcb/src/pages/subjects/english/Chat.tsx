@@ -630,12 +630,12 @@ export default function Chat() {
   // ghi vào Sổ lỗi cá nhân vì đây là câu nhắc hệ thống, không phải học viên tự viết.
   async function sendMessage(
     overrideText?: string,
-    opts?: { isRetry?: boolean; base?: ChatSession },
+    opts?: { retryOf: Message; base: ChatSession },
   ) {
     const text = overrideText ?? input.trim()
     // Gửi lại sau lỗi mạng vẫn là câu của HỌC VIÊN → vẫn phải vào Sổ lỗi cá nhân;
     // chỉ câu nhắc hệ thống ("AI phản hồi") mới bị loại.
-    const isSuggestionRequest = overrideText !== undefined && !opts?.isRetry
+    const isSuggestionRequest = overrideText !== undefined && !opts
     // `base`: phiên đã được cắt bỏ tin nhắn lỗi (nút "Thử lại"). Không đọc từ state vì
     // setSession chưa kịp áp dụng trong cùng một lượt render.
     const current = opts?.base ?? session
@@ -657,7 +657,8 @@ export default function Chat() {
       setLimitHit(true)
       return
     }
-    const userMsg: Message = newMessage('user', text)
+    // Gửi lại đúng tin cũ, cùng mã: thẻ hỗ trợ gắn theo mã tin nên ở nguyên dưới câu đó.
+    const userMsg: Message = opts?.retryOf ?? newMessage('user', text)
     const updated = { ...current, messages: [...current.messages, userMsg] }
     setSession(updated)
     saveChatSession(updated)
@@ -676,11 +677,14 @@ export default function Chat() {
       targetWords: current.targetWords,
       ageGroup: onboarding?.ageGroup,
     }
-    const flagged: { notice?: CompanionSafetyNotice } = {}
+    const flagged: { notice?: CompanionSafetyNotice; card: boolean } = {
+      card: !!opts && support?.afterId === userMsg.id, // thẻ của lần gửi trước
+    }
     try {
       const reply = await callClaude(history, prompt, {
         onSafety: (n) => {
           flagged.notice = n
+          flagged.card = true
           // Đã rời trang hoặc rời phiên này → hiện ở hộp chung thay vì mất thẻ.
           const stillHere = mountedRef.current && openSessionIdRef.current === updated.id
           if (stillHere) setSupport({ sessionId: updated.id, afterId: userMsg.id, notice: n })
@@ -693,7 +697,7 @@ export default function Chat() {
       // Nếu gia sư có phần "✅ Nhận xét" → thu vào SỔ LỖI CÁ NHÂN. Chat không tách riêng
       // "câu đúng" nên chỉ lưu câu học viên (wrong) + giải thích; câu đúng để rỗng.
       // Lời tâm sự lúc khó khăn không phải câu sai để ôn lại.
-      if (!isSuggestionRequest && !flagged.notice) {
+      if (!isSuggestionRequest && !flagged.card) {
         const { feedback } = parseAssistantReply(reply)
         if (feedback) {
           addMistake(user.id, {
@@ -723,12 +727,12 @@ export default function Chat() {
       )
       setError(msg)
       // Lỗi đã nằm trong trang; có thẻ hỗ trợ thì thông báo nổi chỉ che mất thẻ.
-      if (!flagged.notice) toast.error(msg)
+      if (!flagged.card) toast.error(msg)
     }
     if (!mountedRef.current) return
     setLoading(false)
     // Có thẻ hỗ trợ thì không tự mở bàn phím: ô nhập nhận tiêu điểm là trang cuộn khỏi thẻ.
-    if (!flagged.notice) setTimeout(() => inputRef.current?.focus(), 50)
+    if (!flagged.card) setTimeout(() => inputRef.current?.focus(), 50)
   }
 
   // Nút "AI phản hồi" — nhờ AI chủ động gợi ý câu hỏi/chủ đề tiếp theo dựa trên
@@ -742,19 +746,19 @@ export default function Chat() {
     )
   }
 
-  // Thử lại sau lỗi (mạng/AI 500). Câu người dùng đã nằm trong phiên nên phải GỠ nó ra
-  // trước khi gửi lại, nếu không bong bóng sẽ bị nhân đôi.
+  // Thử lại sau lỗi (mạng/AI 500). Câu người dùng đã nằm trong phiên nên phải cắt phiên tới
+  // trước câu đó rồi gửi lại, nếu không bong bóng sẽ bị nhân đôi.
   function retryLastSend() {
     if (!session || loading || evaluating || isThrottled) return
     const msgs = session.messages
     const idx = msgs.map((m) => m.role).lastIndexOf('user')
     if (idx === -1) return
-    const lastText = msgs[idx]!.content
-    const trimmed = { ...session, messages: msgs.slice(0, idx) }
-    setSession(trimmed)
-    saveChatSession(trimmed)
+    const retryOf = msgs[idx]!
     setError('')
-    void sendMessage(lastText, { isRetry: true, base: trimmed })
+    void sendMessage(retryOf.content, {
+      retryOf,
+      base: { ...session, messages: msgs.slice(0, idx) },
+    })
   }
 
   // Kết thúc & chấm điểm cả phiên — gọi AI 1 lần thêm với prompt chấm điểm, tính

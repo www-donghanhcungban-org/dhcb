@@ -75,6 +75,6 @@ Hoàn tác PR; không đổi dữ liệu. Ứng dụng đã tải bản mới m�
 - `agentPrompts.test.ts` (so với bản chụp, lọc chữ tự do, ứng dụng cũ), `agent.test.ts` (nối các lớp thật, hai yêu
   cầu đồng thời, nhật ký không chứa nội dung), `ai.test.ts`, `ai.safety.test.ts`.
 - `safetyNotice.mounted.test.tsx` mount Chat, Luyện nói, Luyện viết, Thử thách, bài kiểm chặng và hai màn đóng vai, kiểm
-  nguyên `prompt` gửi đi. Lượt chấm kiểm ở cả hai chiều học: 9 lỗi cố ý (nhầm chế độ, đảo chiều, sai mã chặng) đều đỏ.
+  nguyên `prompt` gửi đi; "Thử lại" ở Chat gửi lại y nguyên yêu cầu cũ. Lượt chấm kiểm ở cả hai chiều học: 9 lỗi cố ý (nhầm chế độ, đảo chiều, sai mã chặng) đều đỏ.
 - 8 lỗi cố ý (cho `system` đi qua, bỏ lọc từ, bỏ kiểm khuôn…) đều làm test đỏ; thêm 15 lỗi cố ý ở đợt sửa
   sau lượt rà (trần từng chế độ, tham số từng màn, vai, thẻ ở lượt bị từ chối), cũng đều đỏ.
