@@ -126,22 +126,54 @@ lên Cloudflare R2 (dùng lại tài khoản R2 đã có cho audio — xem `.env
 ```bash
 # .env: thêm R2_BACKUP_BUCKET (bucket MỚI, KHÁC R2_BUCKET của audio), để PRIVATE trên
 # Cloudflare Dashboard (KHÔNG bật Public access — file chứa toàn bộ dữ liệu người dùng).
-npm run backup:r2 -- --dry-run   # xem trước
-npm run backup:r2                 # chạy thật
+# Nạp ENV_BACKUP_PASSPHRASE (mục 7.3) cho phiên shell hiện tại, không gõ thẳng vào lệnh:
+set -a; . /root/.dhcb-cron-env; set +a
+npm run backup:r2 -- --require-encryption --dry-run   # xem trước
+npm run backup:r2 -- --require-encryption             # chạy thật
 ```
+
+**Mã hoá.** Có `ENV_BACKUP_PASSPHRASE` (dùng chung với `backup:env`/`backup:system`), script mã hoá
+AES-256-GCM theo luồng rồi chỉ đưa lên `<tên>.sql.gz.enc`; bản rõ không rời máy chủ.
+
+- Thiếu passphrase thì script **vẫn đưa bản rõ lên** và in `CẢNH BÁO` vào log, để máy chủ chưa sửa
+  cron không mất sao lưu. Cờ `--require-encryption` đổi việc đó thành lỗi (thoát mã 1, không đưa gì
+  lên). Đặt cờ này vào cron ngay khi passphrase đã được truyền đúng.
+- ⚠️ **Mất passphrase là mất mọi bản sao đã mã hoá**, không có cách nào mở lại. Cất nó **ngoài máy
+  chủ** (password manager hoặc giấy cất riêng), không chỉ trong `/root/.dhcb-cron-env`.
+- **Đổi passphrase** chỉ có tác dụng với bản tạo sau đó. Bản cũ vẫn cần passphrase cũ: giữ passphrase
+  cũ kèm ngày đổi cho tới khi bản cuối cùng dùng nó hết hạn trên R2 (`BACKUP_KEEP_DAYS`).
 
 Thêm vào cron, chạy NGAY SAU giờ `pg_dump` (mục 7) để backup mới nhất luôn được đẩy lên R2 kịp
 thời:
 
 ```bash
-sudo -u postgres crontab -e
+sudo crontab -e   # crontab của ROOT — user postgres không đọc được /root/.dhcb-cron-env
 # 3h05 sáng — 5 phút sau pg_dump (0 3 * * *) để chắc chắn file đã ghi xong local trước khi upload:
-5 3 * * * cd /var/www/dhcb && npm run backup:r2 >> /var/log/pg-backup-r2.log 2>&1
+5 3 * * * set -a; . /root/.dhcb-cron-env; set +a; cd /var/www/dhcb && npm run backup:r2 -- --require-encryption >> /var/log/pg-backup-r2.log 2>&1
 ```
+
+`set -a` là bắt buộc, lý do ở `docs/deploy-vps-ubuntu.md` **Bước 2b**. Nếu crontab của `postgres` còn
+dòng `backup:r2` cũ thì xoá dòng đó, kẻo mỗi đêm vẫn có một lượt chạy không passphrase.
 
 An toàn chạy lại nhiều lần — file đã có trên R2 (đúng kích thước) sẽ tự bỏ qua, nên nếu R2 lỗi
 vài ngày, lần chạy kế tiếp tự bù các ngày còn thiếu. Mặc định giữ 30 ngày trên R2
-(`BACKUP_KEEP_DAYS`), tự xoá bản cũ hơn.
+(`BACKUP_KEEP_DAYS`), tự xoá bản cũ hơn (cả `.sql.gz` lẫn `.sql.gz.enc`), và chỉ xoá khi đã đối
+chiếu được một bản mới trên R2.
+
+#### Chuyển từ bản rõ sang bản mã hoá (làm một lần trên máy chủ đang chạy)
+
+1. Chạy tay hai lệnh `backup:r2` ở trên. Lần đầu script đưa lại mọi dump còn trong `BACKUP_DIR` dưới
+   dạng `.enc`. Nếu lượt này đứt giữa chừng thì chạy lại cho xong trước khi khôi phục "bản mới nhất":
+   thứ tự mới/cũ tính theo giờ đưa lên R2, không theo ngày trong tên file.
+2. `npm run restore:r2 -- --list` phải thấy `dhcb_<hôm nay>.sql.gz.enc`.
+3. **Khôi phục thử bản mã hoá** vào database tạm theo `docs/kiem-thu-restore-into-staging.md`, dùng
+   passphrase lấy từ nơi cất ngoài máy chủ (để kiểm luôn rằng bản cất đó đúng).
+4. Sửa cron như trên, có `--require-encryption`. Sáng hôm sau xem log: có `.enc`, không có `CẢNH BÁO`.
+5. Bản rõ cũ **không bị xoá ngay**: script giữ chúng tới khi quá `BACKUP_KEEP_DAYS`. Muốn xoá sớm thì
+   chỉ làm **sau khi bước 3 thành công**: Cloudflare Dashboard → R2 → bucket sao lưu → thư mục
+   `pg-backups/` → chọn các object kết thúc bằng `.sql.gz` (**không** chọn `.sql.gz.enc`) → Delete.
+
+**Khôi phục:** `restore:r2` tự nhận loại file, xem `docs/ke-hoach-khoi-phuc-su-co-server.md` mục 3.9.
 
 ### 7.3 Backup file `.env` (BẮT BUỘC — `pg_dump` KHÔNG backup secret/API key)
 
@@ -159,19 +191,18 @@ ENV_BACKUP_PASSPHRASE="passphrase-cua-ban" npm run backup:env -- --dry-run   # x
 ENV_BACKUP_PASSPHRASE="passphrase-cua-ban" npm run backup:env                 # chạy thật
 ```
 
-Thêm vào cron (chạy cùng giờ với `backup:r2`, đặt passphrase trực tiếp trong dòng cron vì cron
-không đọc `.env` của shell tương tác):
+Thêm vào cron (chạy cùng giờ với `backup:r2`, nạp passphrase từ file chỉ root đọc được):
 
 ```bash
-sudo -u postgres crontab -e
-10 3 * * * . /root/.dhcb-cron-env && cd /var/www/dhcb && npm run backup:env >> /var/log/env-backup-r2.log 2>&1
+sudo crontab -e
+10 3 * * * set -a; . /root/.dhcb-cron-env; set +a; cd /var/www/dhcb && npm run backup:env >> /var/log/env-backup-r2.log 2>&1
 ```
 
 > **`/root/.dhcb-cron-env` là gì:** file `chmod 600` chứa `ENV_BACKUP_PASSPHRASE` (và
 > `FEATURE_STATUS_CRON_KEY`). Cách tạo: `docs/deploy-vps-ubuntu.md` **Bước 2b**.
 > Không viết passphrase thẳng vào crontab — `crontab -l` là lệnh người ta chạy hằng ngày,
 > nên bí mật sẽ lộ trong những tình huống hoàn toàn bình thường (dán output đi hỏi, chụp
-> màn hình). Passphrase này giải mã được **toàn bộ `.env`** từ bản backup trên R2.
+> màn hình). Passphrase này giải mã được **toàn bộ `.env`** và **cơ sở dữ liệu** từ bản backup trên R2.
 
 **Khôi phục** khi cần (tải bản mới nhất, giải mã, ghi ra `.env.restored` để tự kiểm tra trước khi
 đổi tên thành `.env`):
@@ -198,11 +229,11 @@ ENV_BACKUP_PASSPHRASE="passphrase-cua-ban" npm run backup:system                
 ```
 
 Thêm vào cron (chạy cùng giờ với `backup:env`, cần quyền `root` để đọc `/etc/nginx` + crontab của
-user khác — khác `backup:r2`/`backup:env` chạy bằng user `postgres`):
+user khác):
 
 ```bash
 sudo crontab -e
-15 3 * * * . /root/.dhcb-cron-env && cd /var/www/dhcb && npm run backup:system >> /var/log/system-backup-r2.log 2>&1
+15 3 * * * set -a; . /root/.dhcb-cron-env; set +a; cd /var/www/dhcb && npm run backup:system >> /var/log/system-backup-r2.log 2>&1
 ```
 
 **Khôi phục** khi cần (tải bản mới nhất, giải mã, ghi ra `system-restored.tar.gz` — KHÔNG tự giải
@@ -223,8 +254,8 @@ logic, chỉ gộp lời gọi) — dùng khi VPS hỏng hẳn, cần khôi ph�
 
 ### 7.6 Thực tế trên VPS: gộp cả 3 backup vào 1 script (KHÔNG theo đúng 3 dòng cron riêng ở trên)
 
-Các mục 7.2–7.4 mô tả CÁCH LÀM CƠ BẢN (mỗi backup 1 dòng cron riêng, passphrase nhúng thẳng vào
-dòng cron). Trên VPS thật (xác nhận 2026-07-31) đã gộp cả `backup:r2` + `backup:env` +
+Các mục 7.2–7.4 mô tả CÁCH LÀM CƠ BẢN (mỗi backup 1 dòng cron riêng). Trên VPS thật
+(xác nhận 2026-07-31) đã gộp cả `backup:r2` + `backup:env` +
 `backup:system` vào **1 script `/root/backup-all.sh`** (chỉ `root` đọc được, `chmod 700`), gọi bởi
 **1 dòng cron duy nhất** — gọn hơn, tránh phải nhớ/nhập passphrase nhiều chỗ, và tránh chạy
 `backup:r2` 2 lần (từng bị trùng giữa cron `postgres` cũ và ý định gộp):
@@ -235,11 +266,14 @@ dòng cron). Trên VPS thật (xác nhận 2026-07-31) đã gộp cả `backup:r
 set -e
 cd /var/www/dhcb
 export ENV_BACKUP_PASSPHRASE="passphrase-that-cua-ban"
-npm run backup:r2
+npm run backup:r2 -- --require-encryption
 npm run backup:env
 pm2 save
 npm run backup:system
 ```
+
+Script này đã `export` passphrase nên `backup:r2` tự mã hoá; chủ dự án cần thêm tay
+`--require-encryption` như trên vì file không nằm trong git.
 
 Cron thật đang chạy (xác nhận 2026-07-31):
 

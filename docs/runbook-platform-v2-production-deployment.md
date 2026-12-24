@@ -61,11 +61,13 @@ graph TD
 Trước khi chạy bất kỳ thay đổi nào, thực hiện snapshot toàn bộ cơ sở dữ liệu lên Cloudflare R2:
 
 ```bash
-# Trên VPS:
-npm run backup:r2
+# Trên VPS (root) — backup:r2 chỉ đưa lên dump đã có, nên tạo dump mới trước:
+sudo -u postgres pg_dump dhcb | gzip > /var/backups/dhcb_truoc-deploy-$(date +%Y%m%d-%H%M).sql.gz
+set -a; . /root/.dhcb-cron-env; set +a
+npm run backup:r2 -- --require-encryption
 ```
 
-_Xác nhận log trả về `Backup PostgreSQL lên Cloudflare R2 thành công` kèm mã hash dump._
+_Xác nhận log có dòng `Upload dhcb_truoc-deploy-….sql.gz.enc … xong.` và `✅ Hoàn tất`._
 
 ---
 
@@ -129,8 +131,10 @@ pm2 reload ecosystem.config.cjs
 # Liệt kê các bản backup gần nhất
 npm run restore:r2 -- --list
 
-# Khôi phục từ bản backup an toàn nhất
-npm run restore:r2 -- --latest
+# Khôi phục đúng bản đã chọn — XOÁ và tạo lại database `dhcb`. Bản .enc cần ENV_BACKUP_PASSPHRASE;
+# cần RESTORE_PSQL_URL (chi tiết: docs/ke-hoach-khoi-phuc-su-co-server.md mục 3.9).
+set -a; . /root/.dhcb-cron-env; set +a
+npm run restore:r2 -- --restore-into dhcb --key <tên-file> --yes
 ```
 
 ---

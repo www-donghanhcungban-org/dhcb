@@ -140,9 +140,10 @@ pm2 set pm2-logrotate:compress true
 > `crontab -l` là lệnh người ta chạy hằng ngày để xem lịch, nên bí mật lộ ra trong những tình
 > huống hoàn toàn bình thường: dán output đi hỏi, chụp màn hình, gửi log.
 >
-> Nguy hiểm nhất là `ENV_BACKUP_PASSPHRASE`: nó giải mã **bản backup `.env`** trên R2. Ai có nó
-> cộng một file backup là mở được toàn bộ secret của dự án — `DATABASE_URL`, khoá AI, khoá
-> SePay. Một dòng crontab đánh đổi tất cả.
+> Nguy hiểm nhất là `ENV_BACKUP_PASSPHRASE`: nó giải mã **mọi bản backup** trên R2: `.env`, cấu
+> hình hệ thống và cơ sở dữ liệu (`.sql.gz.enc`). Ai có nó cộng một file backup là mở được toàn bộ
+> secret của dự án — `DATABASE_URL`, khoá AI, khoá SePay — và dữ liệu người dùng. Một dòng crontab
+> đánh đổi tất cả.
 
 Cất secret của cron vào một file chỉ root đọc được:
 
@@ -161,11 +162,18 @@ FEATURE_STATUS_CRON_KEY=<khoa-that-khop-.env>
 Rồi trong crontab, nạp file đó thay vì viết giá trị ra:
 
 ```cron
-5 3 * * * . /root/.dhcb-cron-env && cd /var/www/dhcb && BACKUP_DIR=/var/backups/pg npm run backup:r2 >> /var/log/pg-backup-r2.log 2>&1
-10 3 * * * . /root/.dhcb-cron-env && cd /var/www/dhcb && npm run backup:env >> /var/log/env-backup-r2.log 2>&1
-15 3 * * * . /root/.dhcb-cron-env && cd /var/www/dhcb && npm run backup:system >> /var/log/system-backup-r2.log 2>&1
+5 3 * * * set -a; . /root/.dhcb-cron-env; set +a; cd /var/www/dhcb && BACKUP_DIR=/var/backups/pg npm run backup:r2 -- --require-encryption >> /var/log/pg-backup-r2.log 2>&1
+10 3 * * * set -a; . /root/.dhcb-cron-env; set +a; cd /var/www/dhcb && npm run backup:env >> /var/log/env-backup-r2.log 2>&1
+15 3 * * * set -a; . /root/.dhcb-cron-env; set +a; cd /var/www/dhcb && npm run backup:system >> /var/log/system-backup-r2.log 2>&1
 0 0,12 * * * . /root/.dhcb-cron-env && curl -s -X POST -H "x-cron-key: $FEATURE_STATUS_CRON_KEY" https://en-vi.donghanhcungban.org/api/admin-feature-status >/dev/null 2>&1
 ```
+
+> **`set -a` là bắt buộc.** File trên không có `export`, nên `. file && npm run …` chỉ đặt biến
+> trong shell của cron: tiến trình `npm` **không** nhận được `ENV_BACKUP_PASSPHRASE`. `set -a` làm mọi
+> biến nạp sau đó được export, `set +a` tắt lại. (Dòng `curl` không cần vì chính shell thay biến.)
+> Cron cũ còn viết `. /root/.dhcb-cron-env && cd …` thì sửa theo mẫu này.
+>
+> Các dòng này nằm trong crontab của **root** (`sudo crontab -e`): user khác không đọc được file.
 
 Kiểm quyền file (phải là `-rw-------`):
 
@@ -174,8 +182,9 @@ sudo ls -l /root/.dhcb-cron-env
 ```
 
 **Nếu lỡ để lộ passphrase** (dán vào chat, chụp màn hình, commit nhầm): đổi passphrase mới
-**và** xoá các bản backup `.env` cũ trên R2 rồi tạo lại — bản cũ vẫn mã hoá bằng passphrase cũ,
-đổi khoá không làm chúng an toàn trở lại.
+**và** xoá các bản backup cũ trên R2 (`.env`, hệ thống, `.sql.gz.enc`) rồi tạo lại — bản cũ vẫn mã
+hoá bằng passphrase cũ, đổi khoá không làm chúng an toàn trở lại. Chỉ xoá bản cũ sau khi đã khôi
+phục thử thành công một bản mới.
 
 ```bash
 openssl rand -base64 32     # passphrase backup mới

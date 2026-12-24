@@ -23,6 +23,7 @@
 | Health check            | `curl https://en-vi.donghanhcungban.org/api/health`                                            |
 | Database                | PostgreSQL tự host, db `dhcb`, user `dhcb_app`                                                 |
 | Backup DB               | `/var/backups/dhcb_YYYYMMDD.sql.gz` (cron 3h sáng, giữ 7 bản)                                  |
+| Backup DB trên R2       | `pg-backups/dhcb_YYYYMMDD.sql.gz.enc` — cần `ENV_BACKUP_PASSPHRASE`, cất NGOÀI máy chủ         |
 | Audio storage           | `STORAGE_DRIVER` — `r2` (Cloudflare R2, độc lập VPS)                                           |
 | Nhà cung cấp VPS/domain | _(điền: tên nhà cung cấp, cách đăng nhập control panel để restart VPS nếu SSH không vào được)_ |
 | Người liên hệ khẩn      | _(điền: SĐT/email người quản trị dự phòng nếu không phải chỉ 1 người)_                         |
@@ -401,10 +402,18 @@ tài liệu khác (`docs/deploy-vps-ubuntu.md`) vẫn ghi IP cũ tới khi có n
    ```bash
    cd /var/www/dhcb
    npm run restore:r2 -- --list                       # xem các bản backup có sẵn
+   # Bản đuôi .enc cần passphrase LÚC bản đó được tạo. `read -rs` để nó không nằm trong lịch sử lệnh:
+   read -rs ENV_BACKUP_PASSPHRASE && export ENV_BACKUP_PASSPHRASE
    RESTORE_PSQL_URL='postgresql://postgres:MẬT-KHẨU-SUPERUSER@localhost:5432/postgres' \
      npm run restore:r2 -- --restore-into dhcb --yes
    ```
 
+   - Script tự nhận bản mã hoá (`.sql.gz.enc`) hay bản rõ cũ (`.sql.gz`) theo nội dung file. Bản mã
+     hoá được giải mã ra thư mục tạm chỉ chủ sở hữu đọc được, xác thực, kiểm gzip, **rồi mới** xoá
+     database đích. Sai passphrase, file cụt hay bị sửa thì lệnh dừng khi database còn nguyên. Đĩa
+     cần trống khoảng hai lần kích thước dump nén.
+   - **Mất passphrase là không mở được bản `.enc` nào.** Nếu vừa đổi passphrase, bản tạo trước ngày
+     đổi cần passphrase cũ.
    - Nếu **không nhớ/không chắc mật khẩu superuser `postgres`** trên máy mới (rất có thể — máy mới
      không kế thừa gì từ máy cũ): đặt lại trực tiếp bằng quyền hệ thống (không cần biết mật khẩu cũ):
      ```bash
@@ -416,12 +425,18 @@ tài liệu khác (`docs/deploy-vps-ubuntu.md`) vẫn ghi IP cũ tới khi có n
      đã tải về (kết hợp `--download`), bỏ qua R2 hoàn toàn — dump vài GB mà tải lại từ đầu trong
      lúc dịch vụ đang sập là mất thời gian vô ích:
      ```bash
-     npm run restore:r2 -- --download                 # tải 1 lần, giữ lại file
+     npm run restore:r2 -- --download                 # tải 1 lần, giải mã, giữ lại file .sql.gz
      RESTORE_PSQL_URL='...' npm run restore:r2 -- \
-       --restore-into dhcb --from-file ./dhcb-2026-08-08.sql.gz --yes
+       --restore-into dhcb --from-file ./dhcb_20260808.sql.gz --yes
      ```
-     File truyền qua `--from-file` **không bị script tự xoá** (khác file tạm tự tải, sẽ xoá sau khi
-     restore xong).
+     Chạy `--download` khi chưa có passphrase thì file giữ nguyên `.enc`; `--from-file` nhận thẳng file
+     đó khi đã có passphrase, hoặc giải mã riêng (ví dụ để chạy `verify-pg-backup.sh`):
+     ```bash
+     npm run restore:r2 -- --download --from-file ./dhcb_20260808.sql.gz.enc --out ./dhcb_20260808.sql.gz
+     ```
+     File đã giải mã chứa toàn bộ dữ liệu người dùng: xoá ngay khi dùng xong.
+     File truyền qua `--from-file` **không bị script tự xoá** (khác file tạm tự tải, luôn bị xoá kể
+     cả khi restore lỗi — nên với dump lớn hãy `--download` trước).
    - **[2026-08-08] Nhánh `--restore-into` ĐÃ ĐƯỢC KIỂM CHỨNG THẬT** (trước đó chỉ mới thử nhánh an
      toàn `--download`): dựng cụm Postgres 16 nháp, nạp `postgres/schema.sql` + toàn bộ migration
      (47 bảng `public` + `english`) + 1 user thật, `pg_dump | gzip` đúng định dạng cron, rồi chạy
