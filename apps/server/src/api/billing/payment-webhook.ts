@@ -21,6 +21,7 @@ import { grantPlanDays } from '@dhcb/core-billing/planGrant'
 import {
   recordRefundNeeded,
   refundReasonFor,
+  type RecordRefundResult,
   type RefundReason,
   type SepayRefundEvidence,
 } from '@dhcb/core-billing/paymentRefunds'
@@ -56,7 +57,7 @@ type PaidRow = { user_id: string; plan: PayablePlan; cycle: PayableCycle; years:
 type WebhookOutcome =
   | { kind: 'paid'; row: PaidRow }
   | { kind: 'raced' }
-  | { kind: 'refund'; reason: RefundReason; created: boolean }
+  | { kind: 'refund'; reason: RefundReason; result: RecordRefundResult }
 const RACED: WebhookOutcome = { kind: 'raced' }
 
 function ok(headers: Record<string, string>) {
@@ -124,18 +125,19 @@ export default async function handler(req: Request): Promise<Response> {
   // còn ai để cấp) nhưng tiền ĐÃ VÀO ⇒ ghi hàng chờ hoàn tiền thủ công cho admin. Kiểm TRƯỚC nhánh
   // quá hạn/chuyển thiếu: với đơn đã huỷ, mọi khoản tiền về đều phải hoàn, bất kể thời điểm/số tiền.
   // Đơn ĐÃ TRẢ mà giao dịch này KHÁC mã đã lưu (khách chuyển hai lần — changelog 0773) cũng đi đường
-  // này; đơn admin khớp tay thì ghi lý do "cần đối chiếu".
+  // này; đơn admin khớp tay thì ghi lý do "cần đối chiếu". Riêng mã giao dịch đang là chứng từ của một
+  // ĐƠN KHÁC thì chỉ ghi log (recordRefundNeeded tự kiểm).
   // Lỗi CSDL khi ghi ⇒ NÉM (500) để SePay gửi lại — không được mất dấu vết tiền.
   const earlyRefund = refundReasonFor(payment, txnId)
   if (earlyRefund) {
-    const { created } = await recordRefundNeeded(pool, {
+    const result = await recordRefundNeeded(pool, {
       paymentId: payment.id,
       providerTxnId: txnId,
       amountVnd: transferAmount,
       reason: earlyRefund,
       ...evidence,
     })
-    logRefundNeeded(payment.id, txnId, transferAmount, earlyRefund, created, 'select')
+    logRefundNeeded(payment.id, txnId, transferAmount, earlyRefund, result, 'select')
     return ok(headers)
   }
   if (payment.status === 'paid') return ok(headers) // SePay gửi lặp cùng giao dịch — idempotent
@@ -204,14 +206,14 @@ export default async function handler(req: Request): Promise<Response> {
         const cur = current[0]
         const reason = cur ? refundReasonFor(cur, txnId) : null
         if (!reason) return RACED
-        const { created } = await recordRefundNeeded(client, {
+        const result = await recordRefundNeeded(client, {
           paymentId: payment.id,
           providerTxnId: txnId,
           amountVnd: transferAmount,
           reason,
           ...evidence,
         })
-        return { kind: 'refund', reason, created }
+        return { kind: 'refund', reason, result }
       }
 
       // years > 1 CHỈ có ý nghĩa với cycle='year' (mua nhiều năm liền — xem api/checkout.ts).
@@ -222,7 +224,7 @@ export default async function handler(req: Request): Promise<Response> {
     })
     if (won.kind === 'raced') return ok(headers) // lần gửi song song cùng giao dịch vừa xử lý xong
     if (won.kind === 'refund') {
-      logRefundNeeded(payment.id, txnId, transferAmount, won.reason, won.created, 'update')
+      logRefundNeeded(payment.id, txnId, transferAmount, won.reason, won.result, 'update')
       return ok(headers)
     }
 
@@ -269,22 +271,34 @@ const REFUND_LOG_EVENT: Record<RefundReason, string> = {
 
 /**
  * Log tiền về đơn không cấp gói được. Chỉ id kỹ thuật — không PII. `refundQueued` = đã có dòng ở
- * `payment_refunds`; `duplicate` = SePay gửi lại giao dịch đã ghi (không phải khách chuyển trùng).
+ * `payment_refunds`; `duplicate` = SePay gửi lại giao dịch đã ghi (không phải khách chuyển trùng). Mã
+ * giao dịch thuộc đơn khác có tên sự kiện riêng: không có dòng nào trong sổ, chỉ còn log này.
  */
 function logRefundNeeded(
   paymentId: string,
   txnId: string,
   transferAmount: number,
   reason: RefundReason,
-  created: boolean,
+  result: RecordRefundResult,
   stage: 'select' | 'update',
 ): void {
+  if (result === 'other_order_receipt') {
+    logSecurityEvent('SEPAY_PAYMENT_TXN_OF_OTHER_ORDER', 'sepay', {
+      paymentId,
+      txnId,
+      transferAmount,
+      reason,
+      refundQueued: false,
+      stage,
+    })
+    return
+  }
   logSecurityEvent(REFUND_LOG_EVENT[reason], 'sepay', {
     paymentId,
     txnId,
     transferAmount,
     refundQueued: true,
-    duplicate: !created,
+    duplicate: result === 'already_recorded',
     stage,
   })
 }

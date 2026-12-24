@@ -146,6 +146,127 @@ describe('AdminRefundQueue', () => {
     expect(container.querySelector('h4')?.textContent).toBe('Cần hoàn tiền (0)')
   })
 
+  describe('nhóm "Cần đối chiếu": đóng khoản', () => {
+    const REVIEW: AdminRefundRow = { ...NEEDED, reason: 'manual_match_review' }
+    const button = (name: string) =>
+      Array.from(container.querySelectorAll('button')).find((b) => b.textContent === name)
+    const typeNote = (value: string) => {
+      const input = container.querySelector<HTMLInputElement>('[data-refund-review] input')!
+      act(() => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(
+          input,
+          value,
+        )
+        input.dispatchEvent(new Event('input', { bubbles: true }))
+      })
+    }
+
+    it.each([
+      { open: 'Không phải hoàn', confirm: 'Xác nhận không phải hoàn', action: 'mark-not-needed' },
+      { open: 'Đã hoàn tiền', confirm: 'Xác nhận đã hoàn tiền', action: 'mark-refunded' },
+    ])(
+      '"$open": khoá tới khi có ghi chú, phải xác nhận rồi mới gửi',
+      async ({ open, confirm, action }) => {
+        fetchMock
+          .mockReturnValueOnce(respond({ refunds: [REVIEW] }))
+          .mockReturnValueOnce(respond({ ok: true }))
+          .mockReturnValueOnce(
+            respond({ refunds: [{ ...REVIEW, ...DONE, reason: REVIEW.reason, id: REVIEW.id }] }),
+          )
+        await render()
+        expect(button(open)!.disabled).toBe(true)
+        typeNote(' Khớp sao kê ')
+        await act(async () => button(open)!.click())
+        expect(fetchMock).toHaveBeenCalledTimes(1) // chưa gửi gì trước khi xác nhận
+        expect(container.querySelector('[role="group"]')?.textContent).toContain(
+          'không mở lại được',
+        )
+        expect(document.activeElement).toBe(button(confirm))
+        await act(async () => button(confirm)!.click())
+        await act(async () => {})
+        const [url, init] = fetchMock.mock.calls[1] as [string, RequestInit]
+        expect(url).toBe('/api/admin-payments')
+        expect(init.method).toBe('POST')
+        expect(JSON.parse(String(init.body))).toEqual({
+          action,
+          refundId: REVIEW.id,
+          note: 'Khớp sao kê',
+        })
+        expect(fetchMock).toHaveBeenCalledTimes(3)
+        // Dòng vừa đóng biến mất ⇒ trả tiêu điểm về tiêu đề mục, không để rơi về đầu trang.
+        expect(document.activeElement).toBe(container.querySelector('h4'))
+      },
+    )
+
+    it('"Quay lại" không gửi gì, giữ ghi chú, trả tiêu điểm về nút vừa bấm', async () => {
+      fetchMock.mockReturnValueOnce(respond({ refunds: [REVIEW] }))
+      await render()
+      typeNote('abc')
+      await act(async () => button('Không phải hoàn')!.click())
+      await act(async () => button('Quay lại')!.click())
+      expect(container.querySelector('[role="group"]')).toBeNull()
+      expect(container.querySelector('input')?.value).toBe('abc')
+      expect(document.activeElement).toBe(button('Không phải hoàn'))
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+    })
+
+    it('Enter trong ô ghi chú KHÔNG tự đóng khoản (chưa chọn cách đóng)', async () => {
+      fetchMock.mockReturnValueOnce(respond({ refunds: [REVIEW] }))
+      await render()
+      typeNote('abc')
+      const form = container.querySelector('form')!
+      await act(async () => {
+        form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+      })
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+    })
+
+    it('server từ chối (admin khác vừa đóng) → báo lỗi tại dòng, không mất ghi chú', async () => {
+      fetchMock
+        .mockReturnValueOnce(respond({ refunds: [REVIEW] }))
+        .mockReturnValueOnce(respond({ error: 'Khoản này đã được đánh dấu hoàn tiền' }, 409))
+      await render()
+      typeNote('abc')
+      await act(async () => button('Không phải hoàn')!.click())
+      await act(async () => button('Xác nhận không phải hoàn')!.click())
+      await act(async () => {})
+      expect(container.querySelector('[role="alert"]')?.textContent).toContain(
+        'đã được đánh dấu hoàn tiền',
+      )
+      expect(container.querySelector('input')?.value).toBe('abc')
+      expect(fetchMock).toHaveBeenCalledTimes(2)
+    })
+
+    it('khoản chắc chắn phải hoàn KHÔNG có nút "Không phải hoàn"', async () => {
+      fetchMock.mockReturnValueOnce(respond({ refunds: [NEEDED] }))
+      await render()
+      expect(button('Không phải hoàn')).toBeUndefined()
+      expect(button('Đã hoàn tiền')).toBeDefined()
+    })
+
+    it('khoản đã đóng gom riêng, không gọi là "đã hoàn"; mục hết nổi bật; không còn lời khuyên để nguyên', async () => {
+      const closed: AdminRefundRow = {
+        ...DONE,
+        reason: 'manual_match_review',
+        status: 'not_needed',
+        refundNote: 'Khớp sao kê ngày 9',
+      }
+      fetchMock.mockReturnValueOnce(respond({ refunds: [{ ...REVIEW }, closed] }))
+      await render()
+      expect(container.textContent).not.toContain('để nguyên')
+      fetchMock.mockReturnValueOnce(respond({ refunds: [closed] }))
+      act(() => root.unmount())
+      root = createRoot(container)
+      await render()
+      expect(container.querySelector('section')?.className).not.toContain('border-warm-500')
+      expect(container.querySelector('summary')?.textContent).toBe(
+        'Đã đối chiếu, không phải hoàn (1)',
+      )
+      expect(container.querySelector('details')?.textContent).toContain('Khớp sao kê ngày 9')
+      expect(container.querySelector('details')?.textContent).not.toContain('Đã hoàn lúc')
+    })
+  })
+
   it('lỗi tải ⇒ thông báo + Thử lại', async () => {
     fetchMock.mockReturnValueOnce(respond({ error: 'x' }, 500))
     await render()

@@ -2,12 +2,12 @@
 // (changelog 0546) hoặc đơn ĐÃ TRẢ bằng giao dịch khác (0773). Khoản về đơn admin khớp tay nằm riêng
 // ở "Cần đối chiếu": chưa rõ là khoản đầu hay khoản thừa nên không khẳng định phải hoàn.
 // Webhook không cấp gói cho các khoản này; admin hoàn tiền ngoài hệ thống (tra sao kê theo mã tham
-// chiếu) rồi bấm "Đã hoàn tiền" + ghi chú — dòng CSDL chỉ chuyển được một chiều needed → refunded nên
-// đó chính là bản ghi kiểm toán.
+// chiếu) rồi bấm "Đã hoàn tiền" + ghi chú. Khoản cần đối chiếu có thêm cách đóng "Không phải hoàn". Dòng
+// CSDL chỉ chuyển được một chiều (needed → refunded hoặc not_needed) nên đó chính là bản ghi kiểm toán.
 //
-// Hiện NỔI BẬT ở đầu mục thanh toán khi còn khoản chưa hoàn; ẩn hẳn khi chưa từng có khoản nào.
+// Hiện NỔI BẬT ở đầu mục thanh toán khi còn khoản chưa xử lý; ẩn hẳn khi chưa từng có khoản nào.
 
-import { useCallback, useEffect, useId, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { getAuthHeader } from '@core/authHeader'
 import { buttonClass } from '@core/buttonStyles'
 import {
@@ -24,14 +24,54 @@ const REASON_LABEL: Record<AdminRefundRow['reason'], string> = {
   manual_match_review: 'Đơn đã khớp tay: chưa rõ khoản này là khoản đầu hay chuyển trùng',
 }
 
+type CloseAction = 'mark-refunded' | 'mark-not-needed'
+
+/** Hai cách đóng một khoản cần đối chiếu. Cả hai đều một chiều nên đều phải xác nhận. */
+const REVIEW_ACTIONS: Array<{
+  action: CloseAction
+  label: string
+  confirmLabel: string
+  consequence: string
+}> = [
+  {
+    action: 'mark-not-needed',
+    label: 'Không phải hoàn',
+    confirmLabel: 'Xác nhận không phải hoàn',
+    consequence: 'Khoản này sẽ được ghi là đã đối chiếu, không phải hoàn.',
+  },
+  {
+    action: 'mark-refunded',
+    label: 'Đã hoàn tiền',
+    confirmLabel: 'Xác nhận đã hoàn tiền',
+    consequence: 'Khoản này sẽ được ghi là đã chuyển trả cho khách.',
+  },
+]
+
+const smButton = (variant: 'primary' | 'outline') =>
+  buttonClass({ variant, size: 'sm', className: 'tap-44' })
+
 function RefundItem({ row, onMarked }: { row: AdminRefundRow; onMarked: () => void }) {
   const uid = useId()
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [confirming, setConfirming] = useState<CloseAction | null>(null)
+  const confirmRef = useRef<HTMLButtonElement>(null)
+  // Nút vừa mở bước xác nhận — "Quay lại" thì trả tiêu điểm về đúng nút đó.
+  const returnTo = useRef<CloseAction | null>(null)
+  const actionRefs = useRef<Partial<Record<CloseAction, HTMLButtonElement | null>>>({})
+  const isReview = row.reason === 'manual_match_review'
 
-  async function markRefunded(e: React.FormEvent) {
-    e.preventDefault()
+  useEffect(() => {
+    if (confirming) {
+      confirmRef.current?.focus()
+    } else if (returnTo.current) {
+      actionRefs.current[returnTo.current]?.focus()
+      returnTo.current = null
+    }
+  }, [confirming])
+
+  async function close(action: CloseAction) {
     if (busy || !note.trim()) return
     setBusy(true)
     setError('')
@@ -39,7 +79,7 @@ function RefundItem({ row, onMarked }: { row: AdminRefundRow; onMarked: () => vo
       const res = await fetch('/api/admin-payments', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...getAuthHeader() },
-        body: JSON.stringify({ action: 'mark-refunded', refundId: row.id, note: note.trim() }),
+        body: JSON.stringify({ action, refundId: row.id, note: note.trim() }),
       })
       const data: unknown = await res.json().catch(() => null)
       if (!res.ok) {
@@ -56,6 +96,14 @@ function RefundItem({ row, onMarked }: { row: AdminRefundRow; onMarked: () => vo
       setBusy(false)
     }
   }
+
+  function onSubmit(e: React.FormEvent) {
+    e.preventDefault()
+    // Khoản cần đối chiếu có HAI cách đóng ⇒ Enter trong ô ghi chú không được tự chọn thay admin.
+    if (!isReview) void close('mark-refunded')
+  }
+
+  const pending = REVIEW_ACTIONS.find((a) => a.action === confirming)
 
   // [nhãn, giá trị, là mã (chữ đơn cách để đọc/đối chiếu từng ký tự)]
   const fields: Array<[string, string, boolean]> = [
@@ -79,26 +127,31 @@ function RefundItem({ row, onMarked }: { row: AdminRefundRow; onMarked: () => vo
         {fields.map(([k, v, isCode]) => (
           <div key={k} className="contents">
             <dt className="text-content-secondary">{k}</dt>
-            <dd className={`mb-1 break-all sm:mb-0 ${isCode ? 'font-mono' : ''}`}>{v}</dd>
+            <dd className={`mb-1 sm:mb-0 ${isCode ? 'break-all font-mono' : 'break-words'}`}>
+              {v}
+            </dd>
           </div>
         ))}
       </dl>
-      {row.status === 'refunded' ? (
+      {row.status !== 'needed' ? (
         <p className="text-xs text-content">
-          Đã hoàn lúc {row.refundedAt ? new Date(row.refundedAt).toLocaleString('vi-VN') : '—'} ·
-          Ghi chú: {row.refundNote}
+          {row.status === 'refunded' ? 'Đã hoàn' : 'Đã đối chiếu, không phải hoàn'} lúc{' '}
+          {row.refundedAt ? new Date(row.refundedAt).toLocaleString('vi-VN') : '—'} · Ghi chú:{' '}
+          {row.refundNote}
         </p>
       ) : (
-        <form className="space-y-2" onSubmit={(e) => void markRefunded(e)}>
+        <form className="space-y-2" onSubmit={onSubmit}>
           <label htmlFor={`${uid}-note`} className="block text-xs text-content">
-            Ghi chú hoàn tiền (vd mã giao dịch chuyển trả) — bắt buộc
+            {isReview
+              ? 'Ghi chú đối chiếu (vd ngày và mã trên sao kê, hoặc mã giao dịch chuyển trả) — bắt buộc'
+              : 'Ghi chú hoàn tiền (vd mã giao dịch chuyển trả) — bắt buộc'}
           </label>
           <input
             id={`${uid}-note`}
             value={note}
             onChange={(e) => setNote(e.target.value)}
             maxLength={REFUND_NOTE_MAX}
-            disabled={busy}
+            disabled={busy || confirming !== null}
             className="w-full rounded-lg border border-line-strong bg-surface-card px-3 py-2 text-sm text-content"
           />
           {error && (
@@ -106,13 +159,67 @@ function RefundItem({ row, onMarked }: { row: AdminRefundRow; onMarked: () => vo
               {error}
             </p>
           )}
-          <button
-            type="submit"
-            disabled={busy || !note.trim()}
-            className={buttonClass({ variant: 'primary', size: 'sm', className: 'tap-44' })}
-          >
-            {busy ? 'Đang ghi nhận…' : 'Đã hoàn tiền'}
-          </button>
+          {!isReview && (
+            <button type="submit" disabled={busy || !note.trim()} className={smButton('primary')}>
+              {busy ? 'Đang ghi nhận…' : 'Đã hoàn tiền'}
+            </button>
+          )}
+          {isReview && !pending && (
+            <div className="flex flex-wrap gap-2">
+              {REVIEW_ACTIONS.map(({ action, label }) => (
+                <button
+                  key={action}
+                  ref={(el) => {
+                    actionRefs.current[action] = el
+                  }}
+                  type="button"
+                  disabled={!note.trim()}
+                  onClick={() => {
+                    setError('')
+                    setConfirming(action)
+                  }}
+                  className={smButton('outline')}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
+          {isReview && pending && (
+            <div
+              role="group"
+              aria-labelledby={`${uid}-confirm`}
+              className="space-y-2 rounded-lg border border-line-strong p-3"
+            >
+              <p id={`${uid}-confirm`} className="text-xs text-content">
+                {pending.consequence} Ghi xong thì không sửa và không mở lại được.
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  ref={confirmRef}
+                  type="button"
+                  // Không `disabled` khi đang gửi: nút mất tiêu điểm thì người dùng bàn phím rơi về đầu
+                  // trang. `close()` tự chặn bấm lặp.
+                  aria-disabled={busy}
+                  onClick={() => void close(pending.action)}
+                  className={smButton('primary')}
+                >
+                  {busy ? 'Đang ghi nhận…' : pending.confirmLabel}
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => {
+                    returnTo.current = pending.action
+                    setConfirming(null)
+                  }}
+                  className={smButton('outline')}
+                >
+                  Quay lại
+                </button>
+              </div>
+            </div>
+          )}
         </form>
       )}
     </li>
@@ -121,6 +228,7 @@ function RefundItem({ row, onMarked }: { row: AdminRefundRow; onMarked: () => vo
 
 export default function AdminRefundQueue() {
   const titleId = useId()
+  const titleRef = useRef<HTMLHeadingElement>(null)
   const [rows, setRows] = useState<AdminRefundRow[] | null>(null)
   const [error, setError] = useState('')
 
@@ -144,6 +252,11 @@ export default function AdminRefundQueue() {
     void Promise.resolve().then(load)
   }, [load])
 
+  /** Khoản vừa đóng rời khỏi danh sách đang mở ⇒ đưa tiêu điểm về tiêu đề, không để rơi về đầu trang. */
+  const reloadAfterClose = () => {
+    void load().then(() => titleRef.current?.focus())
+  }
+
   if (error) {
     return (
       <div role="alert" className="rounded-xl border border-line-strong p-3 text-xs text-content">
@@ -164,7 +277,13 @@ export default function AdminRefundQueue() {
   const open = rows.filter((r) => r.status === 'needed')
   const needed = open.filter((r) => r.reason !== 'manual_match_review')
   const review = open.filter((r) => r.reason === 'manual_match_review')
-  const done = rows.filter((r) => r.status === 'refunded')
+  const closedGroups = [
+    { label: 'Đã hoàn', rows: rows.filter((r) => r.status === 'refunded') },
+    {
+      label: 'Đã đối chiếu, không phải hoàn',
+      rows: rows.filter((r) => r.status === 'not_needed'),
+    },
+  ].filter((g) => g.rows.length > 0)
   return (
     <section
       aria-labelledby={titleId}
@@ -172,7 +291,7 @@ export default function AdminRefundQueue() {
         open.length > 0 ? 'border-2 border-warm-500' : 'border border-line-subtle'
       }`}
     >
-      <h4 id={titleId} className="text-sm font-semibold text-content">
+      <h4 id={titleId} ref={titleRef} tabIndex={-1} className="text-sm font-semibold text-content">
         Cần hoàn tiền ({needed.length})
       </h4>
       <p className="text-xs text-content">
@@ -183,7 +302,7 @@ export default function AdminRefundQueue() {
       {needed.length > 0 && (
         <ul className="space-y-2">
           {needed.map((r) => (
-            <RefundItem key={r.id} row={r} onMarked={() => void load()} />
+            <RefundItem key={r.id} row={r} onMarked={reloadAfterClose} />
           ))}
         </ul>
       )}
@@ -192,28 +311,29 @@ export default function AdminRefundQueue() {
           <h5 className="text-sm font-semibold text-content">Cần đối chiếu ({review.length})</h5>
           <p className="text-xs text-content">
             Đơn đã được admin khớp tay nên chưa rõ khoản này là khoản đầu hay khách chuyển trùng.
-            Đối chiếu sao kê trước. Chỉ khi là khoản thừa và đã chuyển trả thì mới bấm “Đã hoàn
-            tiền”; nếu là khoản đầu thì không hoàn, cứ để nguyên dòng này.
+            Đối chiếu sao kê trước. Nếu đây chính là khoản đã khớp tay thì ghi chú rồi bấm “Không
+            phải hoàn”. Nếu là khoản thừa thì chuyển trả cho khách trước, rồi mới bấm “Đã hoàn
+            tiền”.
           </p>
           <ul className="space-y-2">
             {review.map((r) => (
-              <RefundItem key={r.id} row={r} onMarked={() => void load()} />
+              <RefundItem key={r.id} row={r} onMarked={reloadAfterClose} />
             ))}
           </ul>
         </div>
       )}
-      {done.length > 0 && (
-        <details>
+      {closedGroups.map((g) => (
+        <details key={g.label}>
           <summary className="tap-44 cursor-pointer text-xs text-content">
-            Đã hoàn ({done.length})
+            {g.label} ({g.rows.length})
           </summary>
           <ul className="mt-2 space-y-2">
-            {done.map((r) => (
-              <RefundItem key={r.id} row={r} onMarked={() => void load()} />
+            {g.rows.map((r) => (
+              <RefundItem key={r.id} row={r} onMarked={reloadAfterClose} />
             ))}
           </ul>
         </details>
-      )}
+      ))}
     </section>
   )
 }

@@ -147,3 +147,77 @@ for (const theme of ['blue-sky', 'dark-blue'] as const) {
     expect(posted).toEqual([{ action: 'mark-refunded', refundId: refund.id, note: 'FT999' }])
   })
 }
+
+for (const theme of ['blue-sky', 'dark-blue'] as const) {
+  test(`admin: khoản cần đối chiếu đóng được bằng "Không phải hoàn", chỉ dùng bàn phím (${theme})`, async ({
+    page,
+  }) => {
+    await mockLogin(page, 'vi', theme, { isAdmin: true })
+    const review = {
+      id: '33333333-3333-4333-8333-333333333333',
+      paymentId: PENDING.id,
+      paymentCode: 'DHCB7K2M9QRT',
+      provider: 'sepay',
+      providerTxnId: '92705',
+      amountVnd: 99000,
+      reason: 'manual_match_review',
+      gateway: 'Vietcombank',
+      referenceCode: 'MBVCB.3278907688',
+      receivingAccount: '0123499999',
+      transactionDate: '2026-12-25 09:15:00',
+      receivedAt: new Date(now).toISOString(),
+      status: 'needed',
+      refundedAt: null as string | null,
+      refundedBy: null as string | null,
+      refundNote: null as string | null,
+    }
+    const posted: unknown[] = []
+    await page.route('**/api/admin-payments**', (route) => {
+      const req = route.request()
+      if (req.method() === 'POST') {
+        posted.push(req.postDataJSON())
+        Object.assign(review, {
+          status: 'not_needed',
+          refundedAt: new Date().toISOString(),
+          refundedBy: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+          refundNote: 'Khớp sao kê',
+        })
+        return route.fulfill({ json: { ok: true, alreadyClosed: false } })
+      }
+      return new URL(req.url()).searchParams.get('view') === 'refunds'
+        ? route.fulfill({ json: { refunds: [review] } })
+        : route.fulfill({ json: { payments: [] } })
+    })
+    await page.goto('/admin-s?tab=grant-plan', { waitUntil: 'domcontentloaded' })
+    const queue = page.getByRole('region', { name: /Cần hoàn tiền/ })
+    await expect(queue.getByRole('heading', { name: 'Cần đối chiếu (1)' })).toBeVisible({
+      timeout: 30_000,
+    })
+    await freezeAnimations(page)
+    const axe = async () => {
+      const { violations } = await new AxeBuilder({ page })
+        .include('section:has(> h4)')
+        .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
+        .analyze()
+      return violations.map((v) => `${v.id}: ${v.nodes.length}`)
+    }
+    await expect(queue.getByRole('button', { name: 'Không phải hoàn' })).toBeDisabled()
+    await queue.getByLabel(/Ghi chú đối chiếu/).focus()
+    await page.keyboard.type('Khớp sao kê')
+    await page.keyboard.press('Enter') // chưa chọn cách đóng ⇒ không gửi gì
+    expect(posted).toEqual([])
+    await page.keyboard.press('Tab')
+    await expect(queue.getByRole('button', { name: 'Không phải hoàn' })).toBeFocused()
+    await page.keyboard.press('Enter')
+    await expect(queue.getByRole('button', { name: 'Xác nhận không phải hoàn' })).toBeFocused()
+    expect(await axe()).toEqual([])
+    await page.keyboard.press('Enter')
+    await expect(queue.getByText('Đã đối chiếu, không phải hoàn (1)')).toBeVisible()
+    await expect(queue.getByRole('heading', { name: 'Cần hoàn tiền (0)' })).toBeFocused()
+    await expect(queue.getByRole('heading', { name: /Cần đối chiếu/ })).toHaveCount(0)
+    expect(posted).toEqual([
+      { action: 'mark-not-needed', refundId: review.id, note: 'Khớp sao kê' },
+    ])
+    expect(await axe()).toEqual([])
+  })
+}

@@ -158,6 +158,9 @@ describe('/api/payment-webhook', () => {
     expect(resp.status).toBe(200)
     expect(granted.calls).toEqual([])
     expect(query).toHaveBeenCalledTimes(1)
+    // CSDL giả trả đủ cột dù câu SQL thiếu ⇒ phải canh câu SQL: thiếu cột này thì mọi lần gửi lặp
+    // đều bị ghi nhầm thành khoản cần đối chiếu.
+    expect(String(query.mock.calls[0]?.[0])).toMatch(/^select [^;]*\bprovider_txn_id\b[^;]* from /)
     expect(vi.mocked(logSecurityEvent)).not.toHaveBeenCalled()
   })
 
@@ -606,7 +609,7 @@ describe('/api/payment-webhook — tiền về cho đơn đã trả (0773)', () 
    * CSDL giả có trạng thái: UPDATE có điều kiện + UNIQUE của hàng chờ như Postgres. `holdSelects`
    * giữ các SELECT đầu tới khi đủ số request ⇒ mọi request đều thấy đơn `pending` rồi mới đua UPDATE.
    */
-  function fakeDb(initial: Partial<Row> = {}, holdSelects = 0) {
+  function fakeDb(initial: Partial<Row> = {}, holdSelects = 0, otherOrderTxns: string[] = []) {
     const row: Row = { status: 'pending', user_id: 'user-1', provider_txn_id: null, ...initial }
     const refunds = new Map<string, { paymentId: string; amount: number; reason: string }>()
     let waiting: (() => void)[] = []
@@ -633,10 +636,12 @@ describe('/api/payment-webhook — tiền về cho đơn đã trả (0773)', () 
       }
       if (sql.includes('insert into public.payment_refunds')) {
         const [paymentId, txnId, amount, reason] = params as [string, string, number, string]
-        if (refunds.has(txnId)) return { rows: [], rowCount: 0 }
+        if (refunds.has(txnId) || otherOrderTxns.includes(txnId)) return { rows: [], rowCount: 0 }
         refunds.set(txnId, { paymentId, amount, reason })
         return { rows: [{ id: `refund-${txnId}` }], rowCount: 1 }
       }
+      if (sql.startsWith('select exists'))
+        return { rows: [{ recorded: refunds.has(String(params[0])) }], rowCount: 1 }
       throw new Error(`SQL ngoài kịch bản: ${sql}`)
     })
     return { row, refunds }
@@ -717,6 +722,36 @@ describe('/api/payment-webhook — tiền về cho đơn đã trả (0773)', () 
       expect(types).toEqual([
         'SEPAY_PAYMENT_AFTER_MANUAL_MATCH',
         'SEPAY_PAYMENT_AFTER_MANUAL_MATCH',
+      ])
+    },
+  )
+
+  it.each([
+    { stage: 'select', stored: '100', reason: 'duplicate_payment' },
+    { stage: 'select', stored: `MANUAL_${ORDER_ID}`, reason: 'manual_match_review' },
+    { stage: 'update', stored: '100', reason: 'duplicate_payment' },
+  ])(
+    'mã giao dịch là chứng từ của ĐƠN KHÁC ($reason, $stage) → 200, chỉ ghi log riêng, không vào hàng chờ',
+    async ({ stage, stored, reason }) => {
+      const db = fakeDb({ status: 'paid', provider_txn_id: stored }, 0, ['200'])
+      // Nhánh thua đua: SELECT đầu còn thấy pending, tới UPDATE thì đơn đã trả bằng mã khác.
+      if (stage === 'update') query.mockResolvedValueOnce({ rows: [PENDING_PAYMENT] })
+      expect((await pay(200)).status).toBe(200)
+      expect(db.refunds.size).toBe(0)
+      expect(granted.calls).toEqual([])
+      expect(vi.mocked(logSecurityEvent).mock.calls).toEqual([
+        [
+          'SEPAY_PAYMENT_TXN_OF_OTHER_ORDER',
+          'sepay',
+          {
+            paymentId: ORDER_ID,
+            txnId: '200',
+            transferAmount: 40_000,
+            reason,
+            refundQueued: false,
+            stage,
+          },
+        ],
       ])
     },
   )

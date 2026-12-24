@@ -1,7 +1,9 @@
 // Unit test hàng chờ hoàn tiền (changelog 0546). Ràng buộc/trigger thật: paymentCancel.integration.test.ts.
 import { describe, it, expect, vi } from 'vitest'
 import {
+  listRefunds,
   manualMatchTxnId,
+  markNotNeeded,
   markRefunded,
   normalizeRefundAmount,
   recordRefundNeeded,
@@ -58,9 +60,9 @@ describe('recordRefundNeeded', () => {
     transactionDate: '2026-10-09 14:02:37',
   }
 
-  it('dòng mới → created=true; idempotent nhờ on conflict', async () => {
+  it('dòng mới → created; idempotent nhờ on conflict', async () => {
     const query = vi.fn().mockResolvedValue({ rowCount: 1, rows: [{ id: 'r1' }] })
-    expect(await recordRefundNeeded({ query } as never, input)).toEqual({ created: true })
+    expect(await recordRefundNeeded({ query } as never, input)).toBe('created')
     const [sql, params] = query.mock.calls[0] as [string, unknown[]]
     expect(sql).toContain('on conflict (provider, provider_txn_id) do nothing')
     expect(params).toEqual([
@@ -75,10 +77,32 @@ describe('recordRefundNeeded', () => {
     ])
   })
 
-  it('SePay gửi lại → created=false (không lỗi)', async () => {
+  it('SePay gửi lại → already_recorded (không lỗi); lý do cũ không tra thêm gì', async () => {
     const query = vi.fn().mockResolvedValue({ rowCount: 0, rows: [] })
-    expect(await recordRefundNeeded({ query } as never, input)).toEqual({ created: false })
+    expect(await recordRefundNeeded({ query } as never, input)).toBe('already_recorded')
+    expect(query).toHaveBeenCalledTimes(1)
   })
+
+  // 0773: mã giao dịch đã là chứng từ của đơn KHÁC thì không phải khoản thừa của đơn này.
+  it.each(['duplicate_payment', 'manual_match_review'] as const)(
+    '%s không ghi được dòng → phân biệt "đã có dòng" với "chứng từ của đơn khác"',
+    async (reason) => {
+      for (const [recorded, want] of [
+        [true, 'already_recorded'],
+        [false, 'other_order_receipt'],
+      ] as const) {
+        const query = vi
+          .fn()
+          .mockResolvedValueOnce({ rowCount: 0, rows: [] })
+          .mockResolvedValueOnce({ rowCount: 1, rows: [{ recorded }] })
+        expect(await recordRefundNeeded({ query } as never, { ...input, reason })).toBe(want)
+        const [insertSql] = query.mock.calls[0] as [string]
+        // Kiểm và ghi trong CÙNG một câu lệnh.
+        expect(insertSql).toMatch(/insert into public\.payment_refunds[\s\S]*not exists/)
+        expect(query.mock.calls[1]?.[1]).toEqual(['92704'])
+      }
+    },
+  )
 
   it('lỗi CSDL → ném', async () => {
     const query = vi.fn().mockRejectedValue(new Error('db down'))
@@ -118,5 +142,56 @@ describe('markRefunded', () => {
     expect(await markRefunded({ query } as never, 'r1', 'a1', 'note')).toEqual({
       kind: 'not_found',
     })
+  })
+
+  it('đã đóng "không phải hoàn" → báo đúng trạng thái, không phải not_found', async () => {
+    const query = vi
+      .fn()
+      .mockResolvedValueOnce({ rowCount: 0, rows: [] })
+      .mockResolvedValueOnce({
+        rows: [{ status: 'not_needed', refunded_at: new Date('2026-10-01T00:00:00Z') }],
+      })
+    expect(await markRefunded({ query } as never, 'r1', 'a1', 'note')).toEqual({
+      kind: 'already_not_needed',
+      closedAt: '2026-10-01T00:00:00.000Z',
+    })
+  })
+})
+
+describe('markNotNeeded — đóng khoản đã đối chiếu, không phải hoàn', () => {
+  const closedAt = new Date('2026-10-09T08:00:00Z')
+
+  it('needed + manual_match_review → marked; điều kiện nằm trong câu UPDATE', async () => {
+    const query = vi.fn().mockResolvedValue({ rowCount: 1, rows: [{ refunded_at: closedAt }] })
+    expect(await markNotNeeded({ query } as never, 'r1', 'a1', 'note')).toEqual({
+      kind: 'marked',
+      closedAt: closedAt.toISOString(),
+    })
+    const [sql, params] = query.mock.calls[0] as [string, unknown[]]
+    expect(sql).toContain("status = 'needed' and reason = 'manual_match_review'")
+    expect(params).toEqual(['r1', 'a1', 'note'])
+  })
+
+  it.each([
+    [{ status: 'not_needed', refunded_at: closedAt }, 'already_not_needed'],
+    [{ status: 'refunded', refunded_at: closedAt }, 'already_refunded'],
+    [{ status: 'needed', refunded_at: null }, 'reason_not_allowed'],
+    [undefined, 'not_found'],
+  ])('không đổi được dòng nào, đọc lại thấy %j → %s', async (row, kind) => {
+    const query = vi
+      .fn()
+      .mockResolvedValueOnce({ rowCount: 0, rows: [] })
+      .mockResolvedValueOnce({ rows: row ? [row] : [] })
+    expect(await markNotNeeded({ query } as never, 'r1', 'a1', 'note')).toMatchObject({ kind })
+  })
+})
+
+describe('listRefunds — giới hạn số dòng không được che khoản chắc chắn phải hoàn', () => {
+  it('xếp: chưa xử lý trước, trong đó khoản cần đối chiếu đứng sau', async () => {
+    const query = vi.fn().mockResolvedValue({ rows: [] })
+    await listRefunds({ query } as never)
+    expect(String(query.mock.calls[0]?.[0])).toContain(
+      "order by r.status asc, (r.reason = 'manual_match_review') asc, r.received_at desc",
+    )
   })
 })
