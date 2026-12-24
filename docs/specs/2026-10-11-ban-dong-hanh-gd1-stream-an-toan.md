@@ -168,6 +168,8 @@ Chữ của người học ở mọi chế độ của `/api/agent` đi qua `ass
   `/api/agent` không có chế độ stream.
 - Lượt có `safety` không vào Sổ lỗi cá nhân (chat, nói, viết), không tự đọc to.
 - Người học rời màn, đổi phiên hay thu gọn bài kiểm trong lúc chờ thì thẻ hiện ở hộp chung.
+- Không lớp phủ hay thông báo nổi nào che thẻ; lượt có thẻ không ăn mừng, không âm thanh, rung hay huy hiệu. Màn có
+  tự cuộn thì cuộn tới đầu thẻ, theo cài đặt giảm chuyển động. Canh bởi `e2e/safety-notice.spec.ts`.
 - Nhà cung cấp AI chỉ nhận tin dạng chữ, đúng những tin lớp an toàn đã đọc.
 - Không ghi nội dung hay kết luận mức rủi ro vào nhật ký.
 - Ngưỡng và từ khoá giữ nguyên. Số câu bài học bị báo nhầm được ghi trong `packages/core-ai/agentSafety.test.ts`.

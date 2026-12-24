@@ -1,5 +1,6 @@
 import type { CompanionSafetyNotice } from '@dhcb/core-contracts/companionSafety'
 import CrisisSupportCard from '../../../components/CompanionStudios/CrisisSupportCard'
+import { scrollToLatest } from '../../../lib/revealSupportCard'
 import { publishSafetyNotice } from '../../../lib/safetyNotice'
 import { holdLessonAudio } from '../../../lib/lessonAudioOwnership'
 import { assistantSpeech } from '../../../lib/assistantSpeech'
@@ -665,6 +666,7 @@ export default function Speaking() {
   const recTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const pendingTimerRef = useRef<ReturnType<typeof setInterval> | null>(null)
   const bottomRef = useRef<HTMLDivElement>(null)
+  const supportRef = useRef<HTMLElement>(null) // chỉ gắn khi lượt MỚI NHẤT có thẻ
   const scopeRef = useRef<SpeakingScope | null>(null)
   const turnRef = useRef<SpeakingTurn | null>(null)
   const phaseRef = useRef<SpeakingPhase | null>(null)
@@ -704,15 +706,20 @@ export default function Speaking() {
     onCountdown: setThrottleCountdown,
   })
 
+  // Lời đáp đứng ngay sau câu của người học; AI hỏng (chưa có lời đáp) thì thẻ nằm dưới câu đó.
+  const messageCount = session?.messages.length ?? 0
+  const flaggedIdx = session?.messages.findIndex((m) => m.id === support?.afterId) ?? -1
+  const supportIdx = flaggedIdx < 0 ? -1 : Math.min(flaggedIdx + 1, messageCount - 1)
+  const supportIsLatest = supportIdx >= 0 && supportIdx === messageCount - 1
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
-  }, [session?.messages.length, loading])
+    scrollToLatest(supportRef.current, bottomRef.current)
+  }, [messageCount, loading, supportIsLatest])
 
   // Bàn phím ảo iOS KHÔNG làm `100dvh` co lại → thanh điều khiển ghi âm bị che.
   const { height: viewportHeight, keyboardOpen } = useVisualViewportHeight()
 
   useEffect(() => {
-    if (keyboardOpen) bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
+    if (keyboardOpen) scrollToLatest(supportRef.current, bottomRef.current)
   }, [keyboardOpen])
 
   const releaseTurn = useCallback((status: Status = 'cancelled', reason: Reason = 'superseded') => {
@@ -1302,7 +1309,8 @@ export default function Speaking() {
         isA ? 'vi' : 'en',
       )
       setError(m)
-      toast.error(m)
+      // Lỗi đã nằm trong trang; có thẻ hỗ trợ thì thông báo nổi chỉ che mất thẻ.
+      if (!flagged.notice) toast.error(m)
     } finally {
       if (loadingOwnerRef.current === owner && !discardStaleTurn(owner)) {
         setLoading(false)
@@ -1349,6 +1357,7 @@ export default function Speaking() {
       role: m.role,
       content: m.role === 'assistant' ? (m.speechEn ?? m.content) : m.content,
     }))
+    let flagged = false
     try {
       const raw = await callClaude(
         history,
@@ -1356,6 +1365,10 @@ export default function Speaking() {
         {
           isCurrent: () => isCurrent(owner),
           metrics: owner.metrics,
+          onSafety: (n) => {
+            flagged = true
+            publishSafetyNotice(n)
+          },
         },
       )
       const data = parseJson<EvaluationResult>(raw)
@@ -1384,7 +1397,8 @@ export default function Speaking() {
         isA ? 'vi' : 'en',
       )
       setError(m)
-      toast.error(m)
+      // Lượt có thẻ hỗ trợ: lời máy chủ đã nằm trong trang, thông báo nổi chỉ che mất thẻ.
+      if (!flagged) toast.error(m)
     } finally {
       if (loadingOwnerRef.current === owner && !discardStaleTurn(owner)) {
         setEvaluating(false)
@@ -1394,10 +1408,6 @@ export default function Speaking() {
   }
 
   const userTurns = session?.messages.filter((m) => m.role === 'user').length ?? 0
-  // Lời đáp đứng ngay sau câu của người học; AI hỏng (chưa có lời đáp) thì thẻ nằm dưới câu đó.
-  const flaggedIdx = session?.messages.findIndex((m) => m.id === support?.afterId) ?? -1
-  const supportIdx =
-    flaggedIdx < 0 ? -1 : Math.min(flaggedIdx + 1, (session?.messages.length ?? 0) - 1)
 
   return (
     // Bàn phím ảo mở → dùng chiều cao vùng nhìn thấy thật thay cho `100dvh`.
@@ -1474,7 +1484,10 @@ export default function Speaking() {
                     />
                     {/* Ngay dưới lời đáp cho câu có dấu hiệu khó khăn. */}
                     {support?.sessionId === session.id && i === supportIdx && (
-                      <CrisisSupportCard notice={support.notice} />
+                      <CrisisSupportCard
+                        ref={supportIsLatest ? supportRef : null}
+                        notice={support.notice}
+                      />
                     )}
                   </Fragment>
                 ))}

@@ -7,6 +7,7 @@ import {
   useRef,
   useState,
   type ReactNode,
+  type RefObject,
 } from 'react'
 import { CheckCircle2, AlertCircle, Info, X } from 'lucide-react'
 
@@ -50,8 +51,39 @@ const STYLES: Record<ToastKind, { cls: string; Icon: typeof Info }> = {
   },
 }
 
+/**
+ * Thông báo nổi có đang chồng lên thẻ số hỗ trợ (`data-support-card`) không. Thẻ là số gọi khẩn cấp
+ * nên luôn được ưu tiên: thông báo ẩn đi, và hiện lại nếu thẻ đã cuộn khỏi chỗ đó. Đo theo khung
+ * hình vì thẻ có thể mọc ra, cuộn hay trượt sau khi thông báo đã hiện; không có thông báo thì
+ * không đo gì.
+ */
+function useOverSupportCard(area: RefObject<HTMLElement | null>, active: boolean): boolean {
+  const [over, setOver] = useState(false)
+  useEffect(() => {
+    if (!active) return
+    let frame = 0
+    const measure = () => {
+      const a = area.current?.getBoundingClientRect()
+      const cards = document.querySelectorAll('[data-support-card]')
+      setOver(
+        !!a &&
+          [...cards].some((card) => {
+            const c = card.getBoundingClientRect()
+            return c.top < a.bottom && c.bottom > a.top && c.left < a.right && c.right > a.left
+          }),
+      )
+      frame = requestAnimationFrame(measure)
+    }
+    frame = requestAnimationFrame(measure)
+    return () => cancelAnimationFrame(frame)
+  }, [area, active])
+  return active && over
+}
+
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([])
+  const areaRef = useRef<HTMLDivElement>(null)
+  const hidden = useOverSupportCard(areaRef, toasts.length > 0)
 
   const remove = useCallback((id: string) => {
     setToasts((list) => list.filter((t) => t.id !== id))
@@ -86,7 +118,11 @@ export function ToastProvider({ children }: { children: ReactNode }) {
           Layout.tsx). Trước đây `top-0` nên toast phủ lên header và che nút Back suốt 4
           giây trên mobile (audit 2026-08-31 mục B2). `pt-safe` giữ nguyên cho trang KHÔNG
           có header — phần safe-area chỉ cộng thêm, không làm toast tụt quá xa. */}
-      <div className="fixed top-14 inset-x-0 z-[100] flex flex-col items-center gap-2 px-4 pt-3 pt-safe pointer-events-none">
+      <div
+        ref={areaRef}
+        // Ẩn bằng độ mờ, không gỡ khỏi trang: trình đọc màn hình vẫn đọc được nội dung.
+        className={`fixed top-14 inset-x-0 z-[100] flex flex-col items-center gap-2 px-4 pt-3 pt-safe pointer-events-none${hidden ? ' opacity-0' : ''}`}
+      >
         {/* Hai vùng thông báo LUÔN có mặt trong DOM (WCAG 4.1.3): trình đọc màn hình chỉ đọc nội
             dung được THÊM vào một vùng live đã tồn tại sẵn. Lỗi đi vùng `assertive` (đọc ngay, ngắt
             lời), thành công/thông tin đi vùng `polite` (đọc khi rảnh). Cố ý KHÔNG gắn `role="alert"`/
@@ -97,14 +133,14 @@ export function ToastProvider({ children }: { children: ReactNode }) {
           {toasts
             .filter((t) => t.kind === 'error')
             .map((t) => (
-              <ToastItem key={t.id} toast={t} onClose={remove} />
+              <ToastItem key={t.id} toast={t} onClose={remove} hidden={hidden} />
             ))}
         </div>
         <div aria-live="polite" className="flex w-full flex-col items-center gap-2">
           {toasts
             .filter((t) => t.kind !== 'error')
             .map((t) => (
-              <ToastItem key={t.id} toast={t} onClose={remove} />
+              <ToastItem key={t.id} toast={t} onClose={remove} hidden={hidden} />
             ))}
         </div>
       </div>
@@ -123,7 +159,15 @@ export function toastDurationMs(kind: ToastKind, message: string): number {
   return Math.max(MIN_MS[kind], message.length * MS_PER_CHAR)
 }
 
-function ToastItem({ toast, onClose }: { toast: Toast; onClose: (id: string) => void }) {
+function ToastItem({
+  toast,
+  onClose,
+  hidden,
+}: {
+  toast: Toast
+  onClose: (id: string) => void
+  hidden: boolean
+}) {
   const { id, kind, message } = toast
   const { cls, Icon } = STYLES[kind]
   const [paused, setPaused] = useState(false)
@@ -146,7 +190,7 @@ function ToastItem({ toast, onClose }: { toast: Toast; onClose: (id: string) => 
       onMouseLeave={() => setPaused(false)}
       onFocus={() => setPaused(true)}
       onBlur={() => setPaused(false)}
-      className={`pointer-events-auto w-full max-w-sm flex items-start gap-2.5 rounded-xl border px-4 py-3 text-sm shadow-lg backdrop-blur-md animate-fade-in ${cls}`}
+      className={`${hidden ? 'pointer-events-none' : 'pointer-events-auto'} w-full max-w-sm flex items-start gap-2.5 rounded-xl border px-4 py-3 text-sm shadow-lg backdrop-blur-md animate-fade-in ${cls}`}
     >
       <Icon className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
       <span className="flex-1 leading-snug">{message}</span>
@@ -155,6 +199,7 @@ function ToastItem({ toast, onClose }: { toast: Toast; onClose: (id: string) => 
       <button
         onClick={() => onClose(id)}
         aria-label="Đóng thông báo"
+        tabIndex={hidden ? -1 : undefined}
         /* `tap-44` + flex căn giữa: icon chỉ 14px nên không ép kích thước tối thiểu
            thì vùng chạm ~14×14px, xa sàn 44px (CLAUDE.md mục 4.7). `-my-2` để nút to
            hơn không làm cao thêm cả hộp toast. */

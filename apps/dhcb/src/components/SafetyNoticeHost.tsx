@@ -11,7 +11,7 @@ export default function SafetyNoticeHost() {
   const notice = useSyncExternalStore(subscribeSafetyNotice, getSafetyNotice, () => null)
   if (!notice) return null
   return (
-    <Modal title="Hỗ trợ khẩn cấp" onClose={dismissSafetyNotice} variant="sheet">
+    <Modal title="Hỗ trợ khẩn cấp" onClose={dismissSafetyNotice} variant="sheet" topmost>
       <CrisisSupportCard notice={notice} />
     </Modal>
   )

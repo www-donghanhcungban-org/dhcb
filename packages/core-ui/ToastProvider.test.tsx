@@ -132,3 +132,38 @@ describe('ToastProvider — hẹn giờ', () => {
     expect(alertRegion()?.textContent).toBe('')
   })
 })
+
+describe('ToastProvider — nhường chỗ cho thẻ hỗ trợ', () => {
+  const rect = (top: number, bottom: number) => new DOMRect(0, top, 300, bottom - top)
+  let card: HTMLElement
+  const area = () => alertRegion()!.parentElement!
+  const frame = () => act(async () => vi.advanceTimersByTime(50))
+
+  beforeEach(() => {
+    card = document.createElement('section')
+    card.setAttribute('data-support-card', '')
+    document.body.appendChild(card)
+    vi.spyOn(area(), 'getBoundingClientRect').mockReturnValue(rect(56, 140))
+  })
+  afterEach(() => card.remove())
+
+  it('chồng lên thẻ thì ẩn và không chặn bấm, trình đọc màn hình vẫn đọc được', async () => {
+    vi.spyOn(card, 'getBoundingClientRect').mockReturnValue(rect(100, 500))
+    await act(async () => api.error('Mất mạng'))
+    await frame()
+    expect(area().className).toContain('opacity-0')
+    expect(alertRegion()!.firstElementChild!.className).toContain('pointer-events-none')
+    expect(alertRegion()!.querySelector('button')!.tabIndex).toBe(-1)
+    expect(alertRegion()!.textContent).toContain('Mất mạng')
+  })
+
+  it('thẻ cuộn đi chỗ khác thì thông báo hiện lại', async () => {
+    const at = vi.spyOn(card, 'getBoundingClientRect').mockReturnValue(rect(100, 500))
+    await act(async () => api.error('Mất mạng'))
+    await frame()
+    at.mockReturnValue(rect(300, 700))
+    await frame()
+    expect(area().className).not.toContain('opacity-0')
+    expect(alertRegion()!.firstElementChild!.className).toContain('pointer-events-auto')
+  })
+})

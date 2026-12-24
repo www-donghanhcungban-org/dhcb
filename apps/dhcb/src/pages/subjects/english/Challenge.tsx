@@ -27,6 +27,7 @@ import { effectivePlan } from '../../../lib/promo'
 import { hasReachedDailyLimit, isLeaderboardEnabled } from '../../../lib/appSettings'
 import { vnDateStr } from '../../../lib/date'
 import { callClaude, parseJson } from '../../../lib/ai'
+import { publishSafetyNotice } from '../../../lib/safetyNotice'
 import { speak } from '../../../lib/tts'
 import { haptics } from '../../../lib/haptics'
 import { getAuthHeader } from '@core/authHeader'
@@ -528,6 +529,7 @@ export default function Challenge() {
 
     setStage('submitting')
     setSubmitError('')
+    let flagged = false
     try {
       let transcript: string
       if (isTyped) {
@@ -551,11 +553,16 @@ export default function Challenge() {
         }
       }
 
-      const raw = await callClaude([{ role: 'user', content: transcript }], {
-        id: 'challenge_feedback',
-        dir,
-        topicDay: topic.day,
-      })
+      const raw = await callClaude(
+        [{ role: 'user', content: transcript }],
+        { id: 'challenge_feedback', dir, topicDay: topic.day },
+        {
+          onSafety: (n) => {
+            flagged = true
+            publishSafetyNotice(n)
+          },
+        },
+      )
       incrementUsage(uid, 'chatCount')
       throttle()
       const feedback = parseJson<ChallengeFeedback>(raw)
@@ -597,13 +604,17 @@ export default function Challenge() {
         wordCount,
       })
 
-      const nowComplete = getWeekCells(nextChallenge, todayStr).every((c) => c.entry)
-      if (!beforeComplete && nowComplete) setCelebrateWeek(true)
-      // Màn kết phiên (P1-6) — SessionDone tự rung/phát âm thanh mừng, không gọi thêm ở đây.
-      // Challenge không ghi "ngày có học" nên không bật tầng streak/mục tiêu tuần học.
-      moKetPhien(challengeSessionOutcome({ day: todayStr, transcript, isTyped, durationSec }))
-      // Huy hiệu mới (② M2) — sau khi lưu entry để getTotalSubmitted/hasPerfectWeek thấy bài vừa nộp.
-      for (const a of checkNewAchievements(uid)) toast.success(achievementMessage(a, isA))
+      // Lượt có thẻ hỗ trợ: bài vẫn lưu, nhưng không ăn mừng, không âm thanh/rung/huy hiệu. Huy hiệu
+      // không mất: lần kiểm kế tiếp sẽ báo.
+      if (!flagged) {
+        const nowComplete = getWeekCells(nextChallenge, todayStr).every((c) => c.entry)
+        if (!beforeComplete && nowComplete) setCelebrateWeek(true)
+        // Màn kết phiên (P1-6) — SessionDone tự rung/phát âm thanh mừng, không gọi thêm ở đây.
+        // Challenge không ghi "ngày có học" nên không bật tầng streak/mục tiêu tuần học.
+        moKetPhien(challengeSessionOutcome({ day: todayStr, transcript, isTyped, durationSec }))
+        // Huy hiệu mới (② M2) — sau khi lưu entry để getTotalSubmitted/hasPerfectWeek thấy bài vừa nộp.
+        for (const a of checkNewAchievements(uid)) toast.success(achievementMessage(a, isA))
+      }
 
       if (previewUrl) URL.revokeObjectURL(previewUrl)
       setPreviewUrl(null)
@@ -619,7 +630,8 @@ export default function Challenge() {
         isA ? 'vi' : 'en',
       )
       setSubmitError(m)
-      toast.error(m)
+      // Lượt có thẻ hỗ trợ: lời máy chủ đã nằm trong trang, thông báo nổi chỉ che mất thẻ.
+      if (!flagged) toast.error(m)
       setStage(isTyped ? 'typed' : recording ? 'reviewing' : 'idle')
     }
   }
