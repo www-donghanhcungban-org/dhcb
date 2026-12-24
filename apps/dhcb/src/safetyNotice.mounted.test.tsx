@@ -67,6 +67,7 @@ const IMMINENT = { safety: buildSafetyNotice('imminent', 'abuse') }
 
 let root: Root
 let box: HTMLDivElement
+const CHAT = { id: 'chat', dir: 'A', level: 'beginner', situation: 'free' } as const
 const agent = vi.fn<() => Promise<Response>>()
 
 async function settle() {
@@ -141,7 +142,7 @@ describe('callClaude + SafetyNoticeHost', () => {
     await mount(<SafetyNoticeHost />)
     expect(dialog()).toBeNull()
     agent.mockResolvedValue(text('{"ok":1}', CONCERN))
-    await act(async () => expect(await callClaude([], 's')).toBe('{"ok":1}'))
+    await act(async () => expect(await callClaude([], CHAT)).toBe('{"ok":1}'))
     expect(dialog()?.querySelector('a[href="tel:111"]')).not.toBeNull()
     act(() => dialog()!.querySelector<HTMLButtonElement>('button[aria-label="Đóng"]')!.click())
     expect(dialog()).toBeNull()
@@ -153,9 +154,7 @@ describe('callClaude + SafetyNoticeHost', () => {
       Response.json({ error: { message: 'Hãy gọi 111' }, ...IMMINENT }, { status: 422 }),
     )
     await act(async () => {
-      await expect(callClaude([], 's', 1, 'writing', 'grade', 'writing_eval')).rejects.toThrow(
-        'Hãy gọi 111',
-      )
+      await expect(callClaude([], { id: 'writing_eval', dir: 'A' })).rejects.toThrow('Hãy gọi 111')
     })
     expect(dialog()?.textContent).toContain('Hãy gọi một người thật ngay bây giờ')
   })
@@ -163,7 +162,7 @@ describe('callClaude + SafetyNoticeHost', () => {
   it('màn tự hiện thẻ (onSafety) thì hộp chung im; phản hồi thường không có thẻ', async () => {
     const onSafety = vi.fn()
     agent.mockResolvedValueOnce(text('a', CONCERN)).mockResolvedValueOnce(text('b'))
-    const ask = () => callClaude([], 's', undefined, undefined, undefined, undefined, { onSafety })
+    const ask = () => callClaude([], CHAT, { onSafety })
     await ask()
     await ask()
     expect(onSafety).toHaveBeenCalledTimes(1)
@@ -327,9 +326,7 @@ describe('Luyện viết', () => {
 describe('Giải thích lại sau bài kiểm', () => {
   async function answerQuestion() {
     vi.mocked(submitPathQuiz).mockResolvedValue({ correct: 1, total: 1, passed: true })
-    await mount(
-      <PathStageQuiz pathId="principal-ai" stageId="ai-s1" stageName="Chặng 1" topics={[]} />,
-    )
+    await mount(<PathStageQuiz pathId="principal-ai" stageId="ai-s1" stageName="Chặng 1" />)
     await clickButton(/Mở bài kiểm/)
     const names = new Set([...box.querySelectorAll('input')].map((i) => i.name))
     for (const name of names) {

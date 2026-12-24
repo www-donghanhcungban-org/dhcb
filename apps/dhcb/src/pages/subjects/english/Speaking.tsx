@@ -38,11 +38,7 @@ import { useIsDesktopViewport } from '../../../lib/useIsDesktopViewport'
 import { useVisualViewportHeight } from '../../../lib/useVisualViewportHeight'
 import { useOnboarding } from '../../../lib/onboarding'
 import { callClaude, parseJson, hasNumberFields } from '../../../lib/ai'
-import {
-  speakingSystemPrompt,
-  speakingFullEvaluationPrompt,
-  situationLabel,
-} from '../../../prompts'
+import { situationLabel } from '@dhcb/subject-english/tutorPrompts'
 import { startListening, isSTTSupported, type StopListening } from '../../../lib/stt'
 import { startRecording, isRecordingSupported, type Recorder } from '../../../lib/sttServer'
 import { speakBilingual, stopSpeaking, isTTSSupported, getRatePref } from '../../../lib/tts'
@@ -1006,15 +1002,16 @@ export default function Speaking() {
     setLoading(true)
     setError('')
     const targets = practiceWords.length > 0 ? practiceWords : undefined
-    const sys = speakingSystemPrompt(
-      situationLabel(situation, dir),
-      level,
+    const prompt = {
+      id: 'speaking' as const,
       dir,
-      targets,
-      onboarding?.ageGroup,
-    )
+      level,
+      situation,
+      targetWords: targets,
+      ageGroup: onboarding?.ageGroup,
+    }
     try {
-      const raw = await callClaude([], sys, 1024, 'speaking', undefined, undefined, {
+      const raw = await callClaude([], prompt, {
         isCurrent: () => isCurrent(owner),
         metrics: owner.metrics,
       })
@@ -1233,16 +1230,17 @@ export default function Speaking() {
       role: m.role,
       content: m.role === 'assistant' ? (m.speechEn ?? m.content) : m.content,
     }))
-    const sys = speakingSystemPrompt(
-      situationLabel(session.situation, dir),
-      session.level,
+    const prompt = {
+      id: 'speaking' as const,
       dir,
-      session.targetWords,
-      onboarding?.ageGroup,
-    )
+      level: session.level,
+      situation: session.situation,
+      targetWords: session.targetWords,
+      ageGroup: onboarding?.ageGroup,
+    }
     const flagged: { notice?: CompanionSafetyNotice } = {}
     try {
-      const raw = await callClaude(history, sys, 1024, 'speaking', undefined, undefined, {
+      const raw = await callClaude(history, prompt, {
         isCurrent: () => isCurrent(owner),
         metrics: owner.metrics,
         onSafety: (n) => {
@@ -1347,16 +1345,19 @@ export default function Speaking() {
     setPendingCountdown(0)
     setEvaluating(true)
     setError('')
-    const sys = speakingFullEvaluationPrompt(dir)
     const history = session.messages.map((m) => ({
       role: m.role,
       content: m.role === 'assistant' ? (m.speechEn ?? m.content) : m.content,
     }))
     try {
-      const raw = await callClaude(history, sys, 2048, 'speaking', 'grade', 'speaking_eval', {
-        isCurrent: () => isCurrent(owner),
-        metrics: owner.metrics,
-      })
+      const raw = await callClaude(
+        history,
+        { id: 'speaking_eval', dir },
+        {
+          isCurrent: () => isCurrent(owner),
+          metrics: owner.metrics,
+        },
+      )
       const data = parseJson<EvaluationResult>(raw)
       if (
         !data ||

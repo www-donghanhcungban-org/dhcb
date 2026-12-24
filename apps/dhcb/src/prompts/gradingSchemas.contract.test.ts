@@ -3,8 +3,7 @@
 // Schema ở packages/core-ai/gradingSchemas.ts ép Claude trả JSON đúng khuôn. Nếu ai đó thêm/bớt
 // một khoá trong prompt mà quên sửa schema (hoặc ngược lại), Claude sẽ bị ÉP theo schema cũ và
 // lặng lẽ bỏ khoá mới — không ai thấy lỗi. Test này đối chiếu tập khoá JSON mà prompt mô tả với
-// tập khoá trong schema, ở CẢ HAI chiều học A/B. Đặt ở apps/ (không phải packages/) vì gói
-// không được import prompt của app.
+// tập khoá trong schema, ở CẢ HAI chiều học A/B.
 import { describe, it, expect } from 'vitest'
 import {
   GRADING_SCHEMA_NAMES,
@@ -18,17 +17,16 @@ import {
   interviewAnswerFeedbackPrompt,
   speakingFullEvaluationPrompt,
   writingSystemPrompt,
-} from './index'
-import { challengeFeedbackSystemPrompt } from './challenge'
-import { CHALLENGE_TOPICS } from '../data/challengeTopics'
+} from '@dhcb/subject-english/tutorPrompts'
+import { challengeFeedbackSystemPrompt } from '@dhcb/subject-english/challengePrompt'
+import { CHALLENGE_TOPICS } from '@dhcb/subject-english/challengeTopics'
 import type { Direction } from '../types'
 
 const PROMPT_OF: Record<GradingSchemaName, (dir: Direction) => string> = {
   writing_eval: (dir) => writingSystemPrompt(dir),
   speaking_eval: (dir) => speakingFullEvaluationPrompt(dir),
   chat_eval: (dir) => chatFullEvaluationPrompt(dir),
-  challenge_feedback: (dir) =>
-    challengeFeedbackSystemPrompt('I go to school.', CHALLENGE_TOPICS[0]!, dir),
+  challenge_feedback: (dir) => challengeFeedbackSystemPrompt(CHALLENGE_TOPICS[0]!, dir),
   interview_feedback: (dir) => interviewAnswerFeedbackPrompt(dir),
 }
 

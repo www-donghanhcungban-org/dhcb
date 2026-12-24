@@ -13,7 +13,7 @@ import { useCloudSync } from '../../../lib/useCloudSync'
 import { useApiThrottle } from '../../../lib/useApiThrottle'
 import { callClaude, parseJson, hasNumberFields } from '../../../lib/ai'
 import { publishSafetyNotice } from '../../../lib/safetyNotice'
-import { writingSystemPrompt, writingUserMessage } from '../../../prompts'
+import { writingUserMessage } from '@dhcb/subject-english/tutorPrompts'
 import { useOnboarding } from '../../../lib/onboarding'
 import type { WritingSubmission, Direction } from '../../../types'
 import { effectivePlan } from '../../../lib/promo'
@@ -321,17 +321,12 @@ export default function Writing() {
     }
     setLoading(true)
     setError('')
-    const sys = writingSystemPrompt(dir, onboarding?.ageGroup)
     const userMsg = writingUserMessage(dir, essayPrompt, essay)
     let flagged = false
     try {
       const raw = await callClaude(
         [{ role: 'user', content: userMsg }],
-        sys,
-        2048,
-        'writing',
-        'grade',
-        'writing_eval',
+        { id: 'writing_eval', dir, ageGroup: onboarding?.ageGroup },
         {
           onSafety: (n) => {
             flagged = true

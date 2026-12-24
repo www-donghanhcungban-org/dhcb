@@ -6,10 +6,9 @@ import { getUsage, incrementUsage } from '../../../lib/storage'
 import { startListening, isSTTSupported } from '../../../lib/stt'
 import { callClaude, parseJson } from '../../../lib/ai'
 import { publishSafetyNotice } from '../../../lib/safetyNotice'
-import { interviewAnswerFeedbackPrompt } from '../../../prompts'
 import { effectivePlan } from '../../../lib/promo'
 import { hasReachedDailyLimit } from '../../../lib/appSettings'
-import { CHALLENGE_TOPICS } from '../../../data/challengeTopics'
+import { CHALLENGE_TOPICS } from '@dhcb/subject-english/challengeTopics'
 import type { User } from '../../../types'
 import { shuffle } from '@dhcb/core-contracts/shuffle'
 import { Button } from '@core/Button'
@@ -143,14 +142,9 @@ export function ReverseInterview({
     let imminent = false
     try {
       const question = isA ? topic.titleEn : topic.titleVi
-      const sys = interviewAnswerFeedbackPrompt(isA ? 'A' : 'B')
       const raw = await callClaude(
         [{ role: 'user', content: `Câu hỏi: "${question}"\nCâu trả lời: "${transcript}"` }],
-        sys,
-        512,
-        'speaking',
-        'grade',
-        'interview_feedback',
+        { id: 'interview_feedback', dir: isA ? 'A' : 'B' },
         {
           onSafety: (n) => {
             imminent = n.level === 'imminent'

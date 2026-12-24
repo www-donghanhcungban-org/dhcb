@@ -1,7 +1,7 @@
 // Eval khói tối thiểu cho pathCheckPrompt — kiểm PROMPT chứa các ràng buộc bất biến, không
 // kiểm hành vi model thật (đó là việc của eval:tutor cho prompt Companion chính).
 import { describe, it, expect } from 'vitest'
-import { pathCheckSystemPrompt } from './pathCheckPrompt'
+import { pathCheckSystemPrompt } from './pathCheckPrompt.js'
 
 describe('pathCheckSystemPrompt', () => {
   it('luôn yêu cầu trả lời bằng tiếng Việt', () => {

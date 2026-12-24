@@ -204,7 +204,6 @@ it('PronounceList preserves second item on UI change', () => {
 })
 
 import { callClaude } from '../lib/ai'
-import { interviewAnswerFeedbackPrompt } from '../prompts'
 it('Interview pending grading error uses the current UI and keeps direction prompt', async () => {
   let reject!: (reason: Error) => void
   vi.mocked(callClaude).mockImplementation(
@@ -219,7 +218,7 @@ it('Interview pending grading error uses the current UI and keeps direction prom
   act(() => vi.mocked(startListening).mock.calls[0]![2]('I enjoy reading'))
   fireEvent.click(screen.getByRole('button', { name: 'AI chấm điểm' }))
   expect(callClaude).toHaveBeenCalledTimes(1)
-  expect(vi.mocked(callClaude).mock.calls[0]![1]).toBe(interviewAnswerFeedbackPrompt('A'))
+  expect(vi.mocked(callClaude).mock.calls[0]![1]).toEqual({ id: 'interview_feedback', dir: 'A' })
   rerender(<ReverseInterview user={user} isA uiLang="en" onExit={() => {}} />)
   expect(screen.getByRole('button', { name: 'Grading...' })).toBeTruthy()
   await act(async () => reject(new Error('provider unavailable')))

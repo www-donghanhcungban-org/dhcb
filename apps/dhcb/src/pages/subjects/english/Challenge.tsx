@@ -34,8 +34,8 @@ import {
   getTopicForDay,
   CHALLENGE_TOPICS_TOTAL_DAYS,
   type ChallengeTopic,
-} from '../../../data/challengeTopics'
-import { challengeFeedbackSystemPrompt, type ChallengeFeedback } from '../../../prompts/challenge'
+} from '@dhcb/subject-english/challengeTopics'
+import type { ChallengeFeedback } from '@dhcb/subject-english/challengePrompt'
 import {
   getChallenge,
   startChallenge,
@@ -551,8 +551,11 @@ export default function Challenge() {
         }
       }
 
-      const sys = challengeFeedbackSystemPrompt(transcript, topic, dir)
-      const raw = await callClaude([], sys, 1024, 'chat', 'grade', 'challenge_feedback')
+      const raw = await callClaude([{ role: 'user', content: transcript }], {
+        id: 'challenge_feedback',
+        dir,
+        topicDay: topic.day,
+      })
       incrementUsage(uid, 'chatCount')
       throttle()
       const feedback = parseJson<ChallengeFeedback>(raw)

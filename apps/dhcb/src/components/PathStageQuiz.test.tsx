@@ -9,7 +9,7 @@ import PathStageQuiz from './PathStageQuiz'
 describe('PathStageQuiz — trạng thái đóng ban đầu (SSR)', () => {
   it('hiện nút "Mở bài kiểm", KHÔNG hiện câu hỏi nào khi chưa mở', () => {
     const html = renderToStaticMarkup(
-      <PathStageQuiz pathId="principal-ai" stageId="ai-s1" stageName="Ứng dụng LLM" topics={[]} />,
+      <PathStageQuiz pathId="principal-ai" stageId="ai-s1" stageName="Ứng dụng LLM" />,
     )
     expect(html).toContain('Bài kiểm sau chặng')
     expect(html).toContain('Mở bài kiểm')
@@ -18,7 +18,7 @@ describe('PathStageQuiz — trạng thái đóng ban đầu (SSR)', () => {
 
   it('không hiện điểm số/kết quả nào khi chưa nộp — chưa có gì để lộ', () => {
     const html = renderToStaticMarkup(
-      <PathStageQuiz pathId="principal-ai" stageId="data-s1" stageName="Dữ liệu" topics={[]} />,
+      <PathStageQuiz pathId="principal-ai" stageId="data-s1" stageName="Dữ liệu" />,
     )
     expect(html).not.toMatch(/\d+\/\d+ câu đúng/)
   })
@@ -26,13 +26,7 @@ describe('PathStageQuiz — trạng thái đóng ban đầu (SSR)', () => {
 
 describe('PathStageQuiz — dạng gọn cho danh sách chặng (changelog 0500, audit M22)', () => {
   const html = renderToStaticMarkup(
-    <PathStageQuiz
-      inline
-      pathId="principal-ai"
-      stageId="ai-s1"
-      stageName="Ứng dụng LLM"
-      topics={[]}
-    />,
+    <PathStageQuiz inline pathId="principal-ai" stageId="ai-s1" stageName="Ứng dụng LLM" />,
   )
 
   it('chỉ còn MỘT nút, không có hộp nhãn "Bài kiểm sau chặng" lặp lại', () => {

@@ -17,7 +17,6 @@ import { type Lesson } from '../../../../data/lessons/loader'
 import type { Plan, EvaluationResult } from '../../../../types'
 import { startRecording, isRecordingSupported, type Recorder } from '../../../../lib/sttServer'
 import { callClaude, parseJson } from '../../../../lib/ai'
-import { speakingFullEvaluationPrompt } from '../../../../prompts'
 import { effectivePlan } from '../../../../lib/promo'
 import { isFeatureEnabled } from '../../../../lib/planFeatures'
 import { hasReachedDailyLimit } from '../../../../lib/appSettings'
@@ -275,13 +274,12 @@ export function useRolePlay({
     setRpEvaluating(true)
     setRpError('')
     const role = rolePlay.role
-    const sys = speakingFullEvaluationPrompt(isA ? 'A' : 'B')
     const history = lesson.turns.map((t, i) => ({
       role: t.speaker === role ? ('user' as const) : ('assistant' as const),
       content: t.speaker === role ? (rpTranscripts[i] ?? '') : isA ? t.en : t.vi,
     }))
     try {
-      const raw = await callClaude(history, sys, 2048, 'speaking', 'grade', 'speaking_eval')
+      const raw = await callClaude(history, { id: 'speaking_eval', dir: isA ? 'A' : 'B' })
       // Đã rời phiên (điều hướng/đổi bài/owner) khi đang chấm → bỏ phản hồi: không hiện điểm,
       // không cộng lượt. Lượt gọi AI đã tốn thì không lấy lại được, nhưng không "ghi điểm" sai chỗ.
       if (the !== theHeRef.current) return

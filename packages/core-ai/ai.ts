@@ -3,15 +3,13 @@
 // Giữ API key ở phía server (biến môi trường ANTHROPIC_API_KEY, KHÔNG có tiền tố VITE_
 // nên sẽ không bị đóng gói vào file JS gửi cho browser).
 //
-// Frontend (src/lib/ai.ts) chỉ gọi POST /api/agent với { system, messages, max_tokens }
-// — không hề biết và không cần gửi API key.
+// Frontend (src/lib/ai.ts) chỉ gọi POST /api/agent với { prompt, messages } — không hề biết và
+// không cần gửi API key.
 //
-// BẢO MẬT: Server tự quyết định model và giới hạn max_tokens,
-// không tin giá trị client gửi lên (tránh bị gọi model đắt / token lớn). Client chỉ được xin
-// NHIỆM VỤ (`task`: 'converse' | 'grade') trong danh sách cho phép — model của từng nhiệm vụ
-// tra ở aiConfig.ts#getAnthropicRoute. Lượt chấm điểm gửi thêm TÊN schema (`output_schema`)
-// để Claude trả JSON đúng khuôn (structured outputs) — schema thô do server giữ ở
-// gradingSchemas.ts, client không gửi được schema tuỳ ý.
+// BẢO MẬT: `prompt` là mã chế độ + tham số đã kiểm (core-contracts/tutorPrompt.ts). Chỉ dẫn hệ
+// thống, model, khuôn JSON, trần token và cột đếm lượt đều do server suy ra từ mã đó, không nhận từ
+// client. Nơi giữ chỉ dẫn được truyền vào qua `resolvePrompt` (apps/server/src/api/platform/agent.ts)
+// vì gói lõi không phụ thuộc gói môn học.
 
 import { z } from 'zod'
 import {
@@ -21,7 +19,6 @@ import {
   validateContentType,
   logSecurityEvent,
 } from '@dhcb/core-auth/security'
-import { type UsageMode } from '@dhcb/core-billing/usage'
 import { resolveActor } from '@dhcb/core-auth/guest'
 import { checkAndConsumeActorUsage, refundActorUsage } from '@dhcb/core-auth/actorUsage'
 import { callGemini } from './geminiApi.js'
@@ -43,34 +40,33 @@ import {
   GROQ_CHAT_MODEL,
   SYSTEM_GUARDRAIL,
   getAnthropicRoute,
-  isClientAiTask,
 } from './aiConfig.js'
 import { assessSafety } from './safetyGuard.js'
 import { IMMINENT_SAFETY_REPLY } from './safetyReply.js'
 import { agentSafetyGuidance, extractLearnerText } from './agentSafety.js'
 import { buildSafetyNotice } from '@dhcb/core-contracts/companionSafety'
-import { getGradingSchema, isGradingSchemaName, type GradingSchemaName } from './gradingSchemas.js'
+import type { ResolveAgentPrompt } from './agentPrompt.js'
+import { getGradingSchema } from './gradingSchemas.js'
 
 // Thời gian chờ tối đa cho 1 lần gọi AI (ms) — tránh treo vô hạn khi nhà cung cấp chậm.
 const AI_TIMEOUT_MS = 30_000
 
-// Trần max_tokens cho Groq/Gemini (dự phòng). Nhánh Anthropic dùng trần RIÊNG theo nhiệm vụ
-// (aiConfig.ts) vì phần "suy nghĩ" của Claude đời mới cũng tính vào max_tokens.
-const MAX_TOKENS_LIMIT = 2048 // tối đa cho phép (writing cần 2048, chat 1024)
 const MAX_BODY_BYTES = 64 * 1024 // 64KB — đủ cho 1 cuộc hội thoại dài
 const MAX_MESSAGES = 30 // số tin cuối giữ lại từ lịch sử client gửi
-const MAX_MSG_CONTENT = 2000 // mỗi tin nhắn không quá 2000 ký tự
 const MAX_TOTAL_CONTENT = 40000 // tổng nội dung messages không quá 40000 ký tự
 
 // Giữ các tin có `content` là chữ (cắt bớt nếu dài), bỏ qua phần tử khác: giao diện chỉ gửi chữ,
 // và mọi nhà cung cấp AI phải nhận đúng những tin mà lớp an toàn đã đọc. Handler này CỐ TÌNH
 // lenient (không từ chối input lạ, chỉ coi như rỗng/cắt bớt).
-function toTextMessages(messages: unknown[]): Array<{ role: unknown; content: string }> {
+function toTextMessages(
+  messages: unknown[],
+  maxChars: number,
+): Array<{ role: unknown; content: string }> {
   return messages.flatMap((msg) => {
     if (typeof msg !== 'object' || msg === null) return []
     const { role, content } = msg as { role?: unknown; content?: unknown }
     if (typeof content !== 'string') return []
-    return [{ role, content: content.trim().slice(0, MAX_MSG_CONTENT) }]
+    return [{ role, content: content.trim().slice(0, maxChars) }]
   })
 }
 
@@ -78,70 +74,13 @@ function sumContentLength(messages: Array<{ content: string }>): number {
   return messages.reduce((sum, m) => sum + m.content.length, 0)
 }
 
-// Mode HỢP LỆ cho /api/agent — CHỈ 3 giá trị này (khớp CallMode ở src/lib/ai.ts). Cố ý
-// KHÔNG dùng isUsageMode() chung của usage.ts (nay còn có 'stt'/'pronounce' — các mode đó đếm
-// vào /api/stt và /api/pronounce-assess riêng): dùng chung sẽ cho phép client gửi
-// mode:'stt'/'pronounce' để /api/agent ÂM THẦM trừ nhầm sang cột đếm khác, né giới hạn chat.
-const CHAT_ENDPOINT_MODES = new Set<UsageMode>(['chat', 'writing', 'speaking'])
-function isChatEndpointMode(v: unknown): v is 'chat' | 'writing' | 'speaking' {
-  return typeof v === 'string' && CHAT_ENDPOINT_MODES.has(v as UsageMode)
-}
+// Client gửi thứ không phải mảng → coi như chưa có tin nào (hành vi cũ, không từ chối).
+const AgentBodySchema = z.looseObject({ messages: z.array(z.unknown()).catch([]) })
 
-// Schema validate body /api/agent — xem api/ai.ts đầu file: server tự quyết định model/giới
-// hạn, KHÔNG tin giá trị client gửi lên. `.catch()` tái tạo đúng hành vi lenient cũ (input sai
-// kiểu → coi như rỗng/mặc định, KHÔNG từ chối) — duy nhất `.refine()` cuối vẫn từ chối (413) khi
-// tổng nội dung quá lớn, giống hệt logic cũ.
-const AiBodySchema = z
-  .object({
-    // Client gửi nhưng server KHÔNG dùng — model do server quyết định theo nhiệm vụ
-    // (aiConfig.ts#getAnthropicRoute).
-    model: z.string().optional(),
-    messages: z
-      .array(z.unknown())
-      .catch([])
-      .transform((arr) => toTextMessages(arr.slice(-MAX_MESSAGES))),
-    max_tokens: z
-      .number()
-      .catch(1024)
-      .transform((v) => Math.min(v, MAX_TOKENS_LIMIT)),
-    system: z
-      .string()
-      .catch('')
-      .transform((v) => v.slice(0, 8000)),
-    // `.optional()` BẮT BUỘC với Zod 4: thiếu hẳn khoá thì z.unknown() không optional nữa khi đã
-    // .transform() → 400 "expected nonoptional" (body thiếu `mode`/`task` bị từ chối oan).
-    mode: z
-      .unknown()
-      .optional()
-      .transform((v) => (isChatEndpointMode(v) ? v : 'chat')),
-    // Nhiệm vụ để server chọn model Claude. Giá trị lạ/thiếu → null, suy ra từ mode bên dưới.
-    task: z
-      .unknown()
-      .optional()
-      .transform((v) => (isClientAiTask(v) ? v : null)),
-    // TÊN schema chấm điểm (structured outputs, xem gradingSchemas.ts). Client chỉ chọn được
-    // tên trong danh sách cho phép — schema thô do server giữ. Tên lạ/thiếu → null (không ép).
-    output_schema: z
-      .unknown()
-      .optional()
-      .transform((v) => (isGradingSchemaName(v) ? v : null)),
-  })
-  .refine((d) => sumContentLength(d.messages) <= MAX_TOTAL_CONTENT, {
-    error: 'Nội dung hội thoại quá dài',
-    params: { status: 413 },
-  })
-
-// Client cũ (chưa gửi `task`): chế độ Luyện viết toàn là chấm bài → 'grade'; còn lại trò chuyện.
-// Có schema chấm điểm mà thiếu `task` → cũng là chấm bài.
-function resolveTask(
-  task: 'converse' | 'grade' | null,
-  mode: UsageMode,
-  outputSchema: GradingSchemaName | null,
-): 'converse' | 'grade' {
-  if (task) return task
-  if (outputSchema) return 'grade'
-  return mode === 'writing' ? 'grade' : 'converse'
-}
+// Bản ứng dụng cũ mà server không nhận ra chế độ: mời tải lại, màn hiện nguyên văn câu này.
+const MSG_OUTDATED_APP =
+  'Ứng dụng đã có bản mới. Hãy tải lại trang rồi thử lại. / A new version is available — please reload the page and try again.'
+const MSG_INVALID_PROMPT = 'Yêu cầu không hợp lệ. / Invalid request.'
 
 // Thông điệp trả client khi Claude hỏng và KHÔNG còn provider dự phòng — song ngữ, có hành động
 // rõ ràng (frontend hiện nguyên văn message server trả).
@@ -156,7 +95,10 @@ function anthropicFailureStatus(r: Exclude<AnthropicTextResult, { kind: 'success
   return 502
 }
 
-export default async function handler(req: Request): Promise<Response> {
+export async function handleAgentRequest(
+  req: Request,
+  resolvePrompt: ResolveAgentPrompt,
+): Promise<Response> {
   // requestId riêng cho MỖI lượt gọi — ghép vào mọi dòng log của lượt này (Phase 01 mục 6,
   // docs/phases/01-foundation-os.md) để lọc đúng 1 request giữa hàng nghìn dòng log khác chạy
   // song song trên VPS. Chỉ ảnh hưởng NỘI DUNG LOG, không đổi response trả cho client.
@@ -243,11 +185,9 @@ export default async function handler(req: Request): Promise<Response> {
     return jsonResponse({ error: { message: 'Body không hợp lệ (cần JSON)' } }, 400, allHeaders)
   }
 
-  // Validate + sanitize (Zod) — schema tái tạo đúng logic lenient cũ (cắt bớt tin nhắn/nội
-  // dung, mặc định max_tokens/system, coi messages sai kiểu là rỗng), chỉ từ chối (413) khi
-  // tổng nội dung quá lớn. Không dùng readJsonBody (api/_lib/validation.ts) vì body Request đã
-  // đọc qua req.text() ở trên để kiểm tra MAX_BODY_BYTES — stream chỉ đọc được 1 lần.
-  const parsedBody = validateBody(AiBodySchema, rawBody)
+  // Không dùng readJsonBody (core-http/validation) vì body Request đã đọc qua req.text() ở trên để
+  // kiểm tra MAX_BODY_BYTES — stream chỉ đọc được 1 lần.
+  const parsedBody = validateBody(AgentBodySchema, rawBody)
   if (!parsedBody.ok) {
     return jsonResponse(
       { error: { message: parsedBody.error.message } },
@@ -255,15 +195,30 @@ export default async function handler(req: Request): Promise<Response> {
       allHeaders,
     )
   }
-  const sanitizedMessages = parsedBody.data.messages
-  const maxTokens = parsedBody.data.max_tokens
+
+  // ── Chế độ → chỉ dẫn hệ thống ────────────────────────────────────────────────
+  // Chưa trừ lượt ở đây nên từ chối không cần hoàn. Bộ đếm chỉ ghi SỐ LẦN, không ghi nội dung.
+  const resolved = resolvePrompt(parsedBody.data)
+  if (resolved.kind !== 'ok') {
+    incrementCounter(`agent_prompt_${resolved.kind}`)
+    const message = resolved.kind === 'invalid' ? MSG_INVALID_PROMPT : MSG_OUTDATED_APP
+    return jsonResponse({ error: { message } }, 400, allHeaders)
+  }
+  if (resolved.legacy) incrementCounter('agent_prompt_legacy')
+  const { mode, task, outputSchema: outputSchemaName, maxTokens, dataTurn } = resolved.prompt
+
+  // Bản client gửi, trước khi cắt độ dài: lớp an toàn bên dưới đọc bản này.
+  const rawMessages = (resolved.messages ?? parsedBody.data.messages).slice(-MAX_MESSAGES)
+  const learnerMessages = toTextMessages(rawMessages, resolved.prompt.maxMessageChars)
+  if (sumContentLength(learnerMessages) > MAX_TOTAL_CONTENT) {
+    return jsonResponse({ error: { message: 'Nội dung hội thoại quá dài' } }, 413, allHeaders)
+  }
+  const sanitizedMessages = dataTurn
+    ? [{ role: 'user', content: dataTurn }, ...learnerMessages]
+    : learnerMessages
 
   // ── Giới hạn lượt dùng ở SERVER (theo gói Free/Pro) ──────────────────────────
-  // mode do client gửi: 'chat' | 'writing' | 'speaking' (mặc định 'chat').
   // Server đếm authoritative trong daily_usage → client không tự vượt giới hạn được.
-  const mode = parsedBody.data.mode
-  const outputSchemaName = parsedBody.data.output_schema
-  const task = resolveTask(parsedBody.data.task, mode, outputSchemaName)
   const gate = await checkAndConsumeActorUsage(actor, mode, clientIp)
   if (!gate.ok) {
     logSecurityEvent('USAGE_LIMIT', clientIp, { path: '/api/agent', mode })
@@ -279,16 +234,7 @@ export default async function handler(req: Request): Promise<Response> {
   // ── Lớp nhận biết khủng hoảng (safetyGuard.ts, chung với Bạn Đồng Hành) ───────
   // Chạy trước mọi nhà cung cấp AI, trên chữ của người học. Bộ phân loại hỏng thì còn tầng từ khoá.
   // Đọc bản client gửi, trước khi cắt độ dài: phần bị cắt vẫn được kiểm.
-  const { messages: clientMessages, system: clientSystem } = rawBody as {
-    messages?: unknown
-    system?: unknown
-  }
-  const learner = extractLearnerText({
-    messages: Array.isArray(clientMessages) ? clientMessages.slice(-MAX_MESSAGES) : [],
-    system: typeof clientSystem === 'string' ? clientSystem : '',
-    task,
-    outputSchema: outputSchemaName,
-  })
+  const learner = extractLearnerText({ messages: rawMessages, task })
   // Bộ phân loại cũng gọi Claude nên dùng chung trần đồng thời với lời gọi gia sư.
   const safety = !learner.message
     ? null
@@ -314,11 +260,11 @@ export default async function handler(req: Request): Promise<Response> {
       : reply({ content: [{ type: 'text', text }] }, 200)
   }
 
-  // Guardrail cố định phía server + prompt nền của client (đã cắt độ dài trong schema). Có dấu
-  // hiệu khủng hoảng thì lượt trò chuyện thêm lời dặn; lượt chấm vẫn chấm, thẻ hỗ trợ đi kèm.
+  // Guardrail cố định + chỉ dẫn của chế độ, cả hai do server giữ. Có dấu hiệu khủng hoảng thì
+  // lượt trò chuyện thêm lời dặn; lượt chấm vẫn chấm, thẻ hỗ trợ đi kèm.
   const system =
     SYSTEM_GUARDRAIL +
-    parsedBody.data.system +
+    resolved.prompt.system +
     (notice && task === 'converse' ? agentSafetyGuidance(notice.category) : '')
 
   // ── Nhánh Anthropic (AI chính — model theo nhiệm vụ, xem aiConfig.ts) ─────────

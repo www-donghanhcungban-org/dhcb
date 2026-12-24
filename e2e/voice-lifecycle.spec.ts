@@ -184,7 +184,7 @@ for (const dir of ['A', 'B'] as const) {
       await page.clock.runFor(2500)
       await expect.poll(() => f.count('/api/agent')).toBe(2)
       expect(f.calls.filter((call) => call.path === '/api/agent')[1]?.body).toMatchObject({
-        mode: 'speaking',
+        prompt: { id: 'speaking', dir },
         messages: expect.arrayContaining([{ role: 'user', content: 'synthetic final transcript' }]),
       })
       expect((await usage(page)).stt).toBe(baselineUsage.stt)

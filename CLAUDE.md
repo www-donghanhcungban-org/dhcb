@@ -137,7 +137,8 @@ thì sửa cả hai bản. Danh sách các skill bản cũ: `docs/claude-md-chi-
   Lịch sử cải tổ + mô tả từng gói: `docs/claude-md-chi-tiet.md` §6.
 
 - **Đặt tên:** component PascalCase (`apps/dhcb/src/components`), tiện ích camelCase
-  (`apps/dhcb/src/lib`), prompt gửi AI để riêng trong `apps/dhcb/src/prompts/`.
+  (`apps/dhcb/src/lib`), prompt gửi AI chỉ dựng ở máy chủ
+  (`apps/server/src/api/_lib/agentPrompts.ts`).
 
 ## 7. Quy ước khi viết code & cách làm việc
 
@@ -202,7 +203,7 @@ trình đồng bộ vòng từ vựng:** `docs/claude-md-chi-tiet.md` §8.
 phải `npm test`.
 
 **Đổi prompt/model AI ⇒ chạy eval (cần key trong `.env`) và dán kết quả vào mô tả PR:**
-`apps/dhcb/src/prompts/*` hoặc `packages/core-ai/aiConfig.ts` ⇒ `npm run eval:tutor`, so với
+`packages/subject-english/*Prompt*.ts` hoặc `packages/core-ai/aiConfig.ts` ⇒ `npm run eval:tutor`, so với
 `docs/research/eval-tutor-baseline.md` (recall/precision không được tụt) ·
 `packages/subject-programming/feedbackPrompt.ts` ⇒ `npm run eval:code-feedback` ·
 `packages/core-personal/actionCanvasPrompt.ts`/`goalDecomposition.ts` ⇒ `npm run eval:action-canvas`.
