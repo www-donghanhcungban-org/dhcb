@@ -1,6 +1,7 @@
 // Unit test hàng chờ hoàn tiền (changelog 0546). Ràng buộc/trigger thật: paymentCancel.integration.test.ts.
 import { describe, it, expect, vi } from 'vitest'
 import {
+  manualMatchTxnId,
   markRefunded,
   normalizeRefundAmount,
   recordRefundNeeded,
@@ -10,15 +11,24 @@ import {
 describe('refundReasonFor — đơn nào mà tiền về thì phải hoàn', () => {
   it.each([
     { status: 'pending', user_id: 'u1', want: null },
-    { status: 'paid', user_id: 'u1', want: null },
-    { status: 'paid', user_id: null, want: null }, // đã trả xong rồi mới xoá tài khoản: không hoàn
     { status: 'expired', user_id: 'u1', want: null }, // quá hạn thường: giữ luồng LATE cũ
     { status: 'cancelled', user_id: 'u1', want: 'cancelled_by_user' },
     { status: 'cancelled', user_id: null, want: 'cancelled_by_user' },
     { status: 'expired', user_id: null, want: 'account_deleted' },
     { status: 'pending', user_id: null, want: 'account_deleted' },
   ])('status=$status user=$user_id → $want', ({ status, user_id, want }) => {
-    expect(refundReasonFor({ status, user_id })).toBe(want)
+    expect(refundReasonFor({ status, user_id, provider_txn_id: null }, 't1')).toBe(want)
+  })
+
+  // Đơn ĐÃ TRẢ (0773): phân biệt gửi lặp · khoản chuyển trùng · đơn admin khớp tay. Kết quả không
+  // phụ thuộc chủ tài khoản còn hay đã xoá.
+  it.each(['u1', null])('đơn paid, user=%s: so mã giao dịch', (user_id) => {
+    const reason = (stored: string | null, incoming: string) =>
+      refundReasonFor({ status: 'paid', user_id, provider_txn_id: stored }, incoming)
+    expect(reason('t1', 't1')).toBeNull()
+    expect(reason('t1', 't2')).toBe('duplicate_payment')
+    expect(reason(null, 't2')).toBe('manual_match_review')
+    expect(reason(manualMatchTxnId('p1'), 't2')).toBe('manual_match_review')
   })
 })
 

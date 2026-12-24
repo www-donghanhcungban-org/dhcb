@@ -47,7 +47,13 @@ export type PaymentCancelErrorCode = (typeof PAYMENT_CANCEL_ERROR_CODES)[number]
 
 // ── Admin: hàng chờ hoàn tiền ──────────────────────────────────────────────────
 
-export const RefundReasonSchema = z.enum(['cancelled_by_user', 'account_deleted'])
+/** Phải khớp CHECK `payment_refunds.reason` (migration 0099) và `RefundReason` ở core-billing. */
+export const RefundReasonSchema = z.enum([
+  'cancelled_by_user',
+  'account_deleted',
+  'duplicate_payment', // đơn đã trả bằng giao dịch khác: khoản thừa, phải hoàn
+  'manual_match_review', // đơn admin khớp tay: chưa rõ khoản đầu hay khoản thừa, phải đối chiếu
+])
 
 export const AdminRefundRowSchema = z.object({
   id: z.string(),

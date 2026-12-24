@@ -14,7 +14,7 @@ import { randomBytes } from 'node:crypto'
 import { Pool } from 'pg'
 import { getPgPool } from '@dhcb/core-db/pgPool'
 import { cancelPendingPayment, listLivePendingPayments } from '@dhcb/core-billing/paymentCancel'
-import { listRefunds, markRefunded } from '@dhcb/core-billing/paymentRefunds'
+import { listRefunds, manualMatchTxnId, markRefunded } from '@dhcb/core-billing/paymentRefunds'
 import { deleteAccount, hasLivePendingPayment } from '@dhcb/core-personal/accountErasureService'
 import webhook from './payment-webhook.js'
 
@@ -211,6 +211,75 @@ describe.skipIf(!DATABASE_URL)('huỷ đơn chờ + hàng chờ hoàn tiền (Po
     expect((await order(o.id)).status).toBe('paid')
     expect(await plan(u)).toBe('vip')
     expect(await refundsFor(o.id)).toEqual([])
+  })
+
+  it('chuyển khoản HAI LẦN (0773): khoản đầu cấp VIP, khoản hai đúng một dòng duplicate_payment; xoá tài khoản xong vẫn đúng', async () => {
+    const u = await newUser()
+    const o = await newOrder(u)
+    const [t1, t2, t3] = [txn(), txn(), txn()]
+    await payViaWebhook(o.code, t1)
+    const { rows: before } = await pool.query<{ plan_expires_at: Date }>(
+      'select plan_expires_at from public.profiles where id = $1',
+      [u],
+    )
+    await payViaWebhook(o.code, t1) // gửi lặp khoản đầu
+    expect(await refundsFor(o.id)).toEqual([])
+    await payViaWebhook(o.code, t2)
+    await payViaWebhook(o.code, t2) // gửi lặp khoản hai
+    expect((await refundsFor(o.id)).map((r) => r.reason)).toEqual(['duplicate_payment'])
+    expect((await order(o.id)).provider_txn_id).toBe(t1)
+    const { rows: after } = await pool.query<{ plan_expires_at: Date }>(
+      'select plan_expires_at from public.profiles where id = $1',
+      [u],
+    )
+    expect(after).toEqual(before) // không cộng thêm ngày
+
+    await deleteAccount(pool, u)
+    await payViaWebhook(o.code, t1)
+    expect(await refundsFor(o.id)).toHaveLength(1)
+    await payViaWebhook(o.code, t3)
+    expect((await refundsFor(o.id)).map((r) => r.reason)).toEqual([
+      'duplicate_payment',
+      'duplicate_payment',
+    ])
+  })
+
+  it('đơn admin khớp tay (mã MANUAL_ hoặc trống) + tiền về → một dòng manual_match_review', async () => {
+    for (const manual of [true, false]) {
+      const u = await newUser()
+      const o = await newOrder(u, { status: 'paid' })
+      if (manual) {
+        await pool.query('update public.payments set provider_txn_id = $2 where id = $1', [
+          o.id,
+          manualMatchTxnId(o.id),
+        ])
+      }
+      const t = txn()
+      await payViaWebhook(o.code, t)
+      await payViaWebhook(o.code, t)
+      expect((await refundsFor(o.id)).map((r) => r.reason)).toEqual(['manual_match_review'])
+    }
+  })
+
+  it('ĐUA (song song thật, 10 đơn, 0773): khác mã → một cấp gói + một dòng chờ; cùng mã → không có dòng chờ', async () => {
+    const cases = await Promise.all(
+      Array.from({ length: 10 }, async (_, i) => {
+        const u = await newUser()
+        const first = txn()
+        return { u, o: await newOrder(u), txns: [first, i % 2 === 0 ? txn() : first] }
+      }),
+    )
+    await Promise.all(cases.flatMap(({ o, txns }) => txns.map((t) => payViaWebhook(o.code, t))))
+    for (const { u, o, txns } of cases) {
+      expect(await plan(u)).toBe('vip')
+      const stored = (await order(o.id)).provider_txn_id
+      const { rows } = await pool.query<{ provider_txn_id: string; reason: string }>(
+        'select provider_txn_id, reason from public.payment_refunds where payment_id = $1',
+        [o.id],
+      )
+      const lost = [...new Set(txns)].filter((t) => t !== stored)
+      expect(rows).toEqual(lost.map((t) => ({ provider_txn_id: t, reason: 'duplicate_payment' })))
+    }
   })
 
   it('huỷ → xoá tài khoản được → tiền về sau đó vẫn vào hàng chờ (lý do "người dùng huỷ")', async () => {

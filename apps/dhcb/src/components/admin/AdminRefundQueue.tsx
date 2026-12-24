@@ -1,7 +1,9 @@
-// AdminRefundQueue — "Cần hoàn tiền": tiền SePay về cho đơn người dùng ĐÃ HUỶ hoặc của tài khoản
-// ĐÃ XOÁ (changelog 0546). Webhook không cấp gói cho các khoản này; admin hoàn tiền ngoài hệ thống
-// (tra sao kê theo mã tham chiếu) rồi bấm "Đã hoàn tiền" + ghi chú — dòng CSDL chỉ chuyển được
-// một chiều needed → refunded nên đó chính là bản ghi kiểm toán.
+// AdminRefundQueue — "Cần hoàn tiền": tiền SePay về cho đơn người dùng ĐÃ HUỶ, của tài khoản ĐÃ XOÁ
+// (changelog 0546) hoặc đơn ĐÃ TRẢ bằng giao dịch khác (0773). Khoản về đơn admin khớp tay nằm riêng
+// ở "Cần đối chiếu": chưa rõ là khoản đầu hay khoản thừa nên không khẳng định phải hoàn.
+// Webhook không cấp gói cho các khoản này; admin hoàn tiền ngoài hệ thống (tra sao kê theo mã tham
+// chiếu) rồi bấm "Đã hoàn tiền" + ghi chú — dòng CSDL chỉ chuyển được một chiều needed → refunded nên
+// đó chính là bản ghi kiểm toán.
 //
 // Hiện NỔI BẬT ở đầu mục thanh toán khi còn khoản chưa hoàn; ẩn hẳn khi chưa từng có khoản nào.
 
@@ -18,6 +20,8 @@ import { thongDiepLoiQuanTri } from '../../lib/friendlyError'
 const REASON_LABEL: Record<AdminRefundRow['reason'], string> = {
   cancelled_by_user: 'Người dùng đã tự huỷ đơn',
   account_deleted: 'Tài khoản đã xoá',
+  duplicate_payment: 'Khách chuyển trùng: đơn đã trả bằng giao dịch khác',
+  manual_match_review: 'Đơn đã khớp tay: chưa rõ khoản này là khoản đầu hay chuyển trùng',
 }
 
 function RefundItem({ row, onMarked }: { row: AdminRefundRow; onMarked: () => void }) {
@@ -157,21 +161,24 @@ export default function AdminRefundQueue() {
   // Chưa tải xong hoặc chưa từng có khoản nào ⇒ không chiếm chỗ.
   if (!rows || rows.length === 0) return null
 
-  const needed = rows.filter((r) => r.status === 'needed')
+  const open = rows.filter((r) => r.status === 'needed')
+  const needed = open.filter((r) => r.reason !== 'manual_match_review')
+  const review = open.filter((r) => r.reason === 'manual_match_review')
   const done = rows.filter((r) => r.status === 'refunded')
   return (
     <section
       aria-labelledby={titleId}
       className={`space-y-3 rounded-xl bg-surface-card p-3 ${
-        needed.length > 0 ? 'border-2 border-warm-500' : 'border border-line-subtle'
+        open.length > 0 ? 'border-2 border-warm-500' : 'border border-line-subtle'
       }`}
     >
       <h4 id={titleId} className="text-sm font-semibold text-content">
         Cần hoàn tiền ({needed.length})
       </h4>
       <p className="text-xs text-content">
-        Tiền đã về cho đơn người dùng đã huỷ hoặc tài khoản đã xoá — hệ thống KHÔNG cấp gói. Tra sao
-        kê theo mã tham chiếu để biết tài khoản nguồn, chuyển trả, rồi bấm “Đã hoàn tiền”.
+        Tiền đã về cho đơn người dùng đã huỷ, tài khoản đã xoá hoặc đơn đã trả bằng giao dịch khác —
+        hệ thống KHÔNG cấp gói. Tra sao kê theo mã tham chiếu để biết tài khoản nguồn, chuyển trả,
+        rồi bấm “Đã hoàn tiền”.
       </p>
       {needed.length > 0 && (
         <ul className="space-y-2">
@@ -179,6 +186,21 @@ export default function AdminRefundQueue() {
             <RefundItem key={r.id} row={r} onMarked={() => void load()} />
           ))}
         </ul>
+      )}
+      {review.length > 0 && (
+        <div data-refund-review className="space-y-2">
+          <h5 className="text-sm font-semibold text-content">Cần đối chiếu ({review.length})</h5>
+          <p className="text-xs text-content">
+            Đơn đã được admin khớp tay nên chưa rõ khoản này là khoản đầu hay khách chuyển trùng.
+            Đối chiếu sao kê trước. Chỉ khi là khoản thừa và đã chuyển trả thì mới bấm “Đã hoàn
+            tiền”; nếu là khoản đầu thì không hoàn, cứ để nguyên dòng này.
+          </p>
+          <ul className="space-y-2">
+            {review.map((r) => (
+              <RefundItem key={r.id} row={r} onMarked={() => void load()} />
+            ))}
+          </ul>
+        </div>
       )}
       {done.length > 0 && (
         <details>

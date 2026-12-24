@@ -1,6 +1,7 @@
 // packages/core-billing/paymentRefunds.ts — Hàng chờ HOÀN TIỀN THỦ CÔNG cho tiền SePay về đơn đã
-// huỷ hoặc đã ẩn danh (tài khoản đã xoá). Đặc tả: docs/specs/2026-10-09-huy-don-cho-de-xoa-tai-khoan.md
-// (changelog 0546). Bảng `public.payment_refunds` (migration 0090).
+// huỷ, đã ẩn danh (tài khoản đã xoá) hoặc ĐÃ TRẢ bằng giao dịch khác (khách chuyển hai lần).
+// Đặc tả: docs/specs/2026-10-09-huy-don-cho-de-xoa-tai-khoan.md (changelog 0546, bổ sung ⑦ 0773).
+// Bảng `public.payment_refunds` (migration 0090, lý do mới ở 0099).
 //
 // Nguyên tắc:
 //   - Webhook KHÔNG cấp gói cho các đơn này (người dùng đã từ chối / không còn tài khoản) nhưng
@@ -13,7 +14,23 @@
 
 import type { Pool, PoolClient } from 'pg'
 
-export type RefundReason = 'cancelled_by_user' | 'account_deleted'
+export type RefundReason =
+  | 'cancelled_by_user'
+  | 'account_deleted'
+  /** Đơn đã trả bằng một giao dịch SePay KHÁC ⇒ khoản này là khoản thừa. */
+  | 'duplicate_payment'
+  /**
+   * Đơn admin khớp tay: không lưu mã giao dịch ngân hàng nên KHÔNG biết đây là khoản đầu hay khoản
+   * thừa ⇒ cần đối chiếu sao kê, chưa khẳng định phải hoàn.
+   */
+  | 'manual_match_review'
+
+const MANUAL_TXN_PREFIX = 'MANUAL_'
+
+/** Mã thay cho mã giao dịch ngân hàng khi admin khớp tay (`/api/admin-payments` manual-match). */
+export function manualMatchTxnId(paymentId: string): string {
+  return `${MANUAL_TXN_PREFIX}${paymentId}`
+}
 
 /** Trường lấy từ payload SePay — null khi payload không có. */
 export interface SepayRefundEvidence {
@@ -31,15 +48,24 @@ export interface RecordRefundInput extends SepayRefundEvidence {
 }
 
 /**
- * Đơn ở trạng thái này mà tiền vẫn về ⇒ cần hoàn tiền (không cấp gói). Trả null nếu KHÔNG phải ca
- * hoàn tiền. Ưu tiên `cancelled` (người dùng chủ động từ chối) trước "tài khoản đã xoá": một đơn đã
- * huỷ rồi chủ tài khoản xoá luôn vẫn là "người dùng huỷ".
+ * Đơn ở trạng thái này mà giao dịch `incomingTxnId` vẫn về ⇒ phải để lại một dòng ở hàng chờ (không
+ * cấp gói). Trả null nếu KHÔNG phải ca đó. Ưu tiên `cancelled` (người dùng chủ động từ chối) trước
+ * "tài khoản đã xoá": một đơn đã huỷ rồi chủ tài khoản xoá luôn vẫn là "người dùng huỷ".
+ *
+ * Đơn `paid` thì so mã giao dịch: trùng mã đã lưu = SePay gửi lặp (null); khác mã = khoản thừa; đơn
+ * khớp tay (mã `MANUAL_…` hoặc trống) = chưa rõ, cần đối chiếu. Tài khoản đã xoá sau khi trả không
+ * đổi kết quả: ẩn danh hoá giữ nguyên `provider_txn_id`.
  */
-export function refundReasonFor(payment: {
-  status: string
-  user_id: string | null
-}): RefundReason | null {
-  if (payment.status === 'paid') return null
+export function refundReasonFor(
+  payment: { status: string; user_id: string | null; provider_txn_id: string | null },
+  incomingTxnId: string,
+): RefundReason | null {
+  if (payment.status === 'paid') {
+    const paidTxnId = payment.provider_txn_id
+    if (paidTxnId === incomingTxnId) return null
+    if (!paidTxnId || paidTxnId.startsWith(MANUAL_TXN_PREFIX)) return 'manual_match_review'
+    return 'duplicate_payment'
+  }
   if (payment.status === 'cancelled') return 'cancelled_by_user'
   if (payment.user_id === null) return 'account_deleted'
   return null

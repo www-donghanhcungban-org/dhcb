@@ -148,14 +148,17 @@ describe('/api/payment-webhook', () => {
     expect(granted.calls).toHaveLength(1)
   })
 
-  it('đơn ĐÃ paid (webhook lặp) → success:true, không cấp gói lần 2', async () => {
-    query.mockResolvedValueOnce({ rows: [{ ...PENDING_PAYMENT, status: 'paid' }] })
+  it('đơn ĐÃ paid, CÙNG mã giao dịch (webhook lặp) → success:true, không cấp gói lần 2, không ghi gì', async () => {
+    query.mockResolvedValueOnce({
+      rows: [{ ...PENDING_PAYMENT, status: 'paid', provider_txn_id: '1' }],
+    })
     const resp = await handler(
       makeRequest({ id: 1, transferType: 'in', transferAmount: 40_000, content: 'ENVI7K2M9QRT' }),
     )
     expect(resp.status).toBe(200)
     expect(granted.calls).toEqual([])
     expect(query).toHaveBeenCalledTimes(1)
+    expect(vi.mocked(logSecurityEvent)).not.toHaveBeenCalled()
   })
 
   it('đơn của tài khoản ĐÃ XOÁ (user_id null, changelog 0533) → ghi hàng chờ hoàn tiền (0546), log ORPHANED, không cấp gói, không update', async () => {
@@ -211,7 +214,10 @@ describe('/api/payment-webhook', () => {
     query
       .mockResolvedValueOnce({ rows: [PENDING_PAYMENT] })
       .mockResolvedValueOnce({ rowCount: 0, rows: [] }) // request khác đã thắng UPDATE trước
-      .mockResolvedValueOnce({ rows: [{ user_id: 'user-1' }] }) // đọc lại: đơn vẫn còn chủ
+      .mockResolvedValueOnce({
+        // đọc lại: chính giao dịch này đã được ghi nhận bởi lần gửi song song
+        rows: [{ user_id: 'user-1', status: 'paid', provider_txn_id: '999' }],
+      })
     const resp = await handler(
       makeRequest({ id: 999, transferType: 'in', transferAmount: 40_000, content: 'ENVI7K2M9QRT' }),
     )
@@ -245,7 +251,7 @@ describe('/api/payment-webhook', () => {
       stage: 'update',
     })
     const [recheckSql] = query.mock.calls[2] as [string]
-    expect(recheckSql).toContain('select user_id, status from public.payments')
+    expect(recheckSql).toContain('select user_id, status, provider_txn_id from public.payments')
     // Ghi hàng chờ qua CLIENT của transaction (không phải pool) — commit cùng lúc.
     const clientSqls = client.query.mock.calls.map(([sql]) => String(sql))
     expect(clientSqls.some((sql) => sql.includes('insert into public.payment_refunds'))).toBe(true)
@@ -459,7 +465,15 @@ describe('/api/payment-webhook', () => {
     let paid = false
     query.mockImplementation(async (sql: string) => {
       if (sql.startsWith('select'))
-        return { rows: [{ ...PENDING_PAYMENT, status: paid ? 'paid' : 'pending' }] }
+        return {
+          rows: [
+            {
+              ...PENDING_PAYMENT,
+              status: paid ? 'paid' : 'pending',
+              provider_txn_id: paid ? '999' : null,
+            },
+          ],
+        }
       if (sql.startsWith('update public.payments') && !paid) {
         paid = true
         return { rows: [PENDING_PAYMENT], rowCount: 1 }
@@ -576,6 +590,183 @@ describe('/api/payment-webhook', () => {
     )
     expect(resp.status).toBe(200)
     expect(granted.calls).toEqual([{ userId: 'user-1', plan: 'pro', days: 30 }])
+  })
+})
+
+// Changelog 0773: khách chuyển khoản HAI LẦN cho cùng đơn — khoản thứ hai phải để lại dấu vết.
+describe('/api/payment-webhook — tiền về cho đơn đã trả (0773)', () => {
+  const ORDER_ID = 'payment-1'
+  type Row = {
+    status: string
+    user_id: string | null
+    provider_txn_id: string | null
+  }
+
+  /**
+   * CSDL giả có trạng thái: UPDATE có điều kiện + UNIQUE của hàng chờ như Postgres. `holdSelects`
+   * giữ các SELECT đầu tới khi đủ số request ⇒ mọi request đều thấy đơn `pending` rồi mới đua UPDATE.
+   */
+  function fakeDb(initial: Partial<Row> = {}, holdSelects = 0) {
+    const row: Row = { status: 'pending', user_id: 'user-1', provider_txn_id: null, ...initial }
+    const refunds = new Map<string, { paymentId: string; amount: number; reason: string }>()
+    let waiting: (() => void)[] = []
+    let held = 0
+    query.mockImplementation(async (sql: string, params: unknown[]) => {
+      if (sql.startsWith('select id,')) {
+        const snapshot = { ...PENDING_PAYMENT, ...row }
+        if (held < holdSelects) {
+          held += 1
+          if (held < holdSelects) await new Promise<void>((resolve) => waiting.push(resolve))
+          else {
+            waiting.forEach((resolve) => resolve())
+            waiting = []
+          }
+        }
+        return { rows: [snapshot] }
+      }
+      if (sql.startsWith('select user_id,')) return { rows: [{ ...row }] }
+      if (sql.startsWith('update public.payments')) {
+        if (row.status !== 'pending' || row.user_id === null) return { rows: [], rowCount: 0 }
+        row.status = 'paid'
+        row.provider_txn_id = String(params[1])
+        return { rows: [PENDING_PAYMENT], rowCount: 1 }
+      }
+      if (sql.includes('insert into public.payment_refunds')) {
+        const [paymentId, txnId, amount, reason] = params as [string, string, number, string]
+        if (refunds.has(txnId)) return { rows: [], rowCount: 0 }
+        refunds.set(txnId, { paymentId, amount, reason })
+        return { rows: [{ id: `refund-${txnId}` }], rowCount: 1 }
+      }
+      throw new Error(`SQL ngoài kịch bản: ${sql}`)
+    })
+    return { row, refunds }
+  }
+
+  const pay = (id: number | string, transferAmount = 40_000) =>
+    handler(makeRequest({ id, transferType: 'in', transferAmount, content: 'ENVI7K2M9QRT' }))
+
+  it('mã KHÁC với giao dịch đã trả → đúng MỘT dòng duplicate_payment (kể cả gửi lại), log cảnh báo, không cấp thêm gói', async () => {
+    const db = fakeDb()
+    expect((await pay(100)).status).toBe(200)
+    expect((await pay(200)).status).toBe(200)
+    expect((await pay(200)).status).toBe(200) // SePay gửi lại khoản thứ hai
+    expect((await pay(100)).status).toBe(200) // SePay gửi lại khoản đầu
+    expect([...db.refunds]).toEqual([
+      ['200', { paymentId: ORDER_ID, amount: 40_000, reason: 'duplicate_payment' }],
+    ])
+    expect(db.row.provider_txn_id).toBe('100') // chứng từ của khoản đầu giữ nguyên
+    expect(granted.calls).toHaveLength(1)
+    const dup = vi
+      .mocked(logSecurityEvent)
+      .mock.calls.filter(([type]) => type === 'SEPAY_PAYMENT_DUPLICATE')
+    expect(dup.map(([, , details]) => details)).toEqual([
+      {
+        paymentId: ORDER_ID,
+        txnId: '200',
+        transferAmount: 40_000,
+        refundQueued: true,
+        duplicate: false,
+        stage: 'select',
+      },
+      expect.objectContaining({ txnId: '200', duplicate: true }),
+    ])
+  })
+
+  it('ba khoản khác mã → mỗi khoản thừa một dòng, đúng số tiền thực về (kể cả khác giá đơn)', async () => {
+    const db = fakeDb({ status: 'paid', provider_txn_id: '100' })
+    await pay(200, 40_000)
+    await pay('300', 15_000)
+    expect([...db.refunds.values()].map((r) => [r.reason, r.amount])).toEqual([
+      ['duplicate_payment', 40_000],
+      ['duplicate_payment', 15_000],
+    ])
+    expect(granted.calls).toEqual([])
+  })
+
+  it('SePay gửi id dạng số hay chuỗi đều là cùng một mã → không ghi nhầm khoản trùng', async () => {
+    const db = fakeDb()
+    await pay(100)
+    await pay('100')
+    expect(db.refunds.size).toBe(0)
+  })
+
+  it('đơn đã trả rồi chủ XOÁ tài khoản: gửi lại cùng mã không ghi; mã khác vẫn là duplicate_payment', async () => {
+    const db = fakeDb({ status: 'paid', user_id: null, provider_txn_id: '100' })
+    await pay(100)
+    expect(db.refunds.size).toBe(0)
+    await pay(200)
+    expect([...db.refunds.values()].map((r) => r.reason)).toEqual(['duplicate_payment'])
+    expect(granted.calls).toEqual([])
+  })
+
+  it.each([
+    { label: 'mã trống', provider_txn_id: null },
+    { label: 'mã MANUAL_ do khớp tay ghi', provider_txn_id: `MANUAL_${ORDER_ID}` },
+  ])(
+    'đơn admin duyệt tay ($label) → ghi một dòng CẦN ĐỐI CHIẾU, không gọi là khoản trùng, không cấp gói',
+    async ({ provider_txn_id }) => {
+      const db = fakeDb({ status: 'paid', provider_txn_id })
+      expect((await pay(200)).status).toBe(200)
+      expect((await pay(200)).status).toBe(200)
+      expect([...db.refunds]).toEqual([
+        ['200', { paymentId: ORDER_ID, amount: 40_000, reason: 'manual_match_review' }],
+      ])
+      expect(db.row.provider_txn_id).toBe(provider_txn_id)
+      expect(granted.calls).toEqual([])
+      const types = vi.mocked(logSecurityEvent).mock.calls.map(([type]) => type)
+      expect(types).toEqual([
+        'SEPAY_PAYMENT_AFTER_MANUAL_MATCH',
+        'SEPAY_PAYMENT_AFTER_MANUAL_MATCH',
+      ])
+    },
+  )
+
+  it('lỗi CSDL khi ghi khoản trùng → ném (500) để SePay gửi lại; lần sau ghi được', async () => {
+    const paidRow = { ...PENDING_PAYMENT, status: 'paid', provider_txn_id: '100' }
+    query.mockResolvedValueOnce({ rows: [paidRow] }).mockRejectedValueOnce(new Error('db down'))
+    await expect(pay(200)).rejects.toThrow('db down')
+    const db = fakeDb({ status: 'paid', provider_txn_id: '100' })
+    expect((await pay(200)).status).toBe(200)
+    expect(db.refunds.size).toBe(1)
+  })
+
+  it('ĐUA hai webhook KHÁC mã cùng thấy pending → một cái cấp gói, cái kia vào hàng chờ trong transaction', async () => {
+    const db = fakeDb({}, 2)
+    const res = await Promise.all([pay(100), pay(200)])
+    expect(res.map((r) => r.status)).toEqual([200, 200])
+    expect(granted.calls).toHaveLength(1)
+    const loser = db.row.provider_txn_id === '100' ? '200' : '100'
+    expect([...db.refunds]).toEqual([
+      [loser, { paymentId: ORDER_ID, amount: 40_000, reason: 'duplicate_payment' }],
+    ])
+    const clientSqls = client.query.mock.calls.map(([sql]) => String(sql))
+    expect(clientSqls.some((sql) => sql.includes('insert into public.payment_refunds'))).toBe(true)
+    expect(vi.mocked(logSecurityEvent)).toHaveBeenCalledWith(
+      'SEPAY_PAYMENT_DUPLICATE',
+      'sepay',
+      expect.objectContaining({ txnId: loser, stage: 'update', duplicate: false }),
+    )
+  })
+
+  it('ĐUA hai webhook CÙNG mã cùng thấy pending → cấp một lần, KHÔNG vào hàng chờ', async () => {
+    const db = fakeDb({}, 2)
+    const res = await Promise.all([pay(100), pay(100)])
+    expect(res.map((r) => r.status)).toEqual([200, 200])
+    expect(granted.calls).toHaveLength(1)
+    expect(db.refunds.size).toBe(0)
+  })
+
+  it('ĐUA: lỗi CSDL khi bên thua ghi hàng chờ → rollback và ném, không trả success giả', async () => {
+    query
+      .mockResolvedValueOnce({ rows: [PENDING_PAYMENT] })
+      .mockResolvedValueOnce({ rowCount: 0, rows: [] })
+      .mockResolvedValueOnce({
+        rows: [{ user_id: 'user-1', status: 'paid', provider_txn_id: '100' }],
+      })
+      .mockRejectedValueOnce(new Error('db down'))
+    await expect(pay(200)).rejects.toThrow('db down')
+    expect(client.query.mock.calls.map(([sql]) => sql)).toContain('rollback')
+    expect(granted.calls).toEqual([])
   })
 })
 

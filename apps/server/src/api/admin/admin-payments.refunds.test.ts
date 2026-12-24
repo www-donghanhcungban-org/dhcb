@@ -1,5 +1,7 @@
 // Test /api/admin-payments phần hàng chờ hoàn tiền + đơn người dùng tự huỷ (changelog 0546).
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { RefundReasonSchema } from '@dhcb/core-contracts/paymentCancel'
 import handler from './admin-payments.js'
 
 vi.mock('@dhcb/core-db/pgPool', () => {
@@ -94,6 +96,15 @@ describe('GET ?view=refunds', () => {
     const res = await handler(new Request('http://localhost/api/admin-payments?view=refunds'))
     expect(res.status).toBe(403)
     expect(queryMock).not.toHaveBeenCalled()
+  })
+})
+
+describe('lý do hoàn tiền — CSDL và hợp đồng khớp nhau', () => {
+  it('CHECK ở migration 0099 liệt kê đúng các lý do của RefundReasonSchema', () => {
+    const sql = readFileSync('postgres/migrations/0099_payment_refunds_duplicate.sql', 'utf8')
+    const list = /^\s*check \(reason in \(([^)]*)\)\)/m.exec(sql)?.[1] ?? ''
+    const inDb = [...list.matchAll(/'([a-z_]+)'/g)].map((m) => m[1])
+    expect(inDb.sort()).toEqual([...RefundReasonSchema.options].sort())
   })
 })
 

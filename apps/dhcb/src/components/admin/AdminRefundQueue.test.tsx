@@ -85,6 +85,35 @@ describe('AdminRefundQueue', () => {
     expect(text).toContain('Đã CK hoàn FT1')
   })
 
+  it('khoản chuyển trùng nằm ở "Cần hoàn tiền"; đơn khớp tay nằm riêng ở "Cần đối chiếu", không khẳng định phải hoàn', async () => {
+    fetchMock.mockReturnValueOnce(
+      respond({
+        refunds: [
+          { ...NEEDED, reason: 'duplicate_payment', providerTxnId: 'TRUNG-1' },
+          { ...NEEDED, id: DONE.id, reason: 'manual_match_review', providerTxnId: 'TAY-1' },
+        ],
+      }),
+    )
+    await render()
+    expect(container.querySelector('h4')?.textContent).toBe('Cần hoàn tiền (1)')
+    const review = container.querySelector('[data-refund-review]')!
+    expect(review.querySelector('h5')?.textContent).toBe('Cần đối chiếu (1)')
+    expect(review.textContent).toContain('TAY-1')
+    expect(review.textContent).toContain('chưa rõ')
+    expect(review.textContent).not.toContain('TRUNG-1')
+    expect(container.textContent).toContain('Khách chuyển trùng')
+  })
+
+  it('chỉ có khoản cần đối chiếu ⇒ vẫn hiện nổi bật, số cần hoàn là 0', async () => {
+    fetchMock.mockReturnValueOnce(
+      respond({ refunds: [{ ...NEEDED, reason: 'manual_match_review' }] }),
+    )
+    await render()
+    expect(container.querySelector('h4')?.textContent).toBe('Cần hoàn tiền (0)')
+    expect(container.querySelector('section')?.className).toContain('border-warm-500')
+    expect(container.querySelector('h5')?.textContent).toBe('Cần đối chiếu (1)')
+  })
+
   it('"Đã hoàn tiền" khoá tới khi có ghi chú; gửi đúng body rồi tải lại danh sách', async () => {
     fetchMock
       .mockReturnValueOnce(respond({ refunds: [NEEDED] }))

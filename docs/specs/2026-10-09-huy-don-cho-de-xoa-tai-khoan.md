@@ -232,3 +232,26 @@ npx playwright test e2e/account-pending-payment.spec.ts e2e/account-data.spec.ts
   khoản xoá luôn vẫn ghi là "người dùng huỷ".
 - **`refunded_by` không có khoá ngoại:** bản ghi kiểm toán phải còn sau khi xoá tài khoản admin.
   Admin lấy từ cấu hình `ADMIN_USER_IDS`.
+
+## ⑦ Bổ sung 2026-12-25: tiền về cho đơn ĐÃ TRẢ (changelog 0773)
+
+Webhook so mã giao dịch SePay gửi tới với `payments.provider_txn_id`:
+
+| Đơn `paid`, mã đã lưu là…       | Giao dịch tới | Hành vi                                                                               |
+| ------------------------------- | ------------- | ------------------------------------------------------------------------------------- |
+| mã SePay                        | cùng mã       | 200, không ghi gì (gửi lặp)                                                           |
+| mã SePay                        | khác mã       | một dòng `duplicate_payment`, log `SEPAY_PAYMENT_DUPLICATE`, không cấp gói            |
+| `MANUAL_…` (khớp tay) hoặc null | bất kỳ        | một dòng `manual_match_review`, log `SEPAY_PAYMENT_AFTER_MANUAL_MATCH`, không cấp gói |
+
+- Thua đua ở UPDATE: đọc lại cả `provider_txn_id` rồi áp đúng bảng trên trong cùng transaction.
+- Tài khoản đã xoá sau khi trả: kết quả như bảng (ẩn danh hoá giữ `provider_txn_id`).
+- Lỗi CSDL khi ghi: ném (500) để SePay gửi lại. Gửi lại khoản đã ghi: không thêm dòng.
+- **Vì sao đơn khớp tay có lý do riêng:** khớp tay không lưu mã giao dịch ngân hàng, nên khoản về sau
+  có thể là chính khoản đã đối chiếu (webhook tới muộn) hoặc khoản thứ hai. Bỏ qua thì có thể mất dấu
+  tiền của khách; ghi "chuyển trùng" thì có thể hoàn nhầm. Vì vậy ghi vào sổ và để admin đối chiếu.
+- **/admin:** `duplicate_payment` nằm trong "Cần hoàn tiền"; `manual_match_review` nằm ở nhóm riêng
+  "Cần đối chiếu", không tính vào số cần hoàn.
+- **Giới hạn đã biết:** sổ chỉ có `needed → refunded`, chưa có cách đóng dòng đối chiếu xong mà
+  KHÔNG phải hoàn; dòng đó được để nguyên.
+- Test: `payment-webhook.test.ts`, `paymentRefunds.test.ts`, `AdminRefundQueue.test.tsx`,
+  `payment-cancel.integration.test.ts` (Postgres thật).

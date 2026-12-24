@@ -17,7 +17,7 @@ import {
 } from '@dhcb/core-auth/security'
 import { isAdminUser } from '@dhcb/core-auth/adminAuth'
 import { grantPlanDays } from '@dhcb/core-billing/planGrant'
-import { listRefunds, markRefunded } from '@dhcb/core-billing/paymentRefunds'
+import { listRefunds, manualMatchTxnId, markRefunded } from '@dhcb/core-billing/paymentRefunds'
 import { REFUND_NOTE_MAX } from '@dhcb/core-contracts/paymentCancel'
 import { readJsonBody, validateBody } from '@dhcb/core-http/validation'
 import { jsonResponse, getClientIp } from '@dhcb/core-http/http'
@@ -208,7 +208,7 @@ export default async function handler(req: Request): Promise<Response> {
          set status = 'paid', paid_at = now(), provider_txn_id = $1
          where id = $2 and status not in ('paid', 'cancelled') and user_id is not null
            and anonymized_at is null`,
-        [`MANUAL_${paymentId}`, paymentId],
+        [manualMatchTxnId(paymentId), paymentId],
       )
       if (updated.rowCount !== 1) {
         return {
