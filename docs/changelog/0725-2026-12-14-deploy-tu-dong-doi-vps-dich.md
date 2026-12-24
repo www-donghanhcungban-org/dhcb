@@ -1,7 +1,7 @@
 # 0725 · Deploy tự động: đổi VPS đích không cần sửa workflow
 
 Deploy tự động lỗi `dial tcp ***:22: i/o timeout` từ 2026-12-13 (runner không tới được cổng 22
-của `VPS_HOST`), đúng lúc chuyển server sang máy Oracle mới (`129.221.254.229`, Oracle Linux 9, ARM64, user `opc`).
+của `VPS_HOST`), đúng lúc chuyển server sang máy Oracle mới (Oracle Linux 9, ARM64, user `opc`).
 
 - `deploy.yml`: cổng SSH và thư mục ứng dụng đọc từ repo variables `VPS_PORT` và `VPS_APP_DIR`,
   mặc định 22 và `/var/www/dhcb` nên hành vi cũ không đổi. Host, user, khoá và fingerprint vẫn

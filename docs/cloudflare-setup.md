@@ -32,7 +32,7 @@ dưới đây bạn tự thao tác trên trình duyệt.
 ### Bước 2 — Bật Proxy (đám mây cam) cho bản ghi `en-vi` và domain chính
 
 Trong danh sách DNS record, tìm các dòng `@`, `www`, `en-vi` (loại A, trỏ vào IP VPS
-`103.118.29.58`) → bấm vào biểu tượng đám mây để chuyển từ **DNS only** (xám)
+`<ip-may-chu>`) → bấm vào biểu tượng đám mây để chuyển từ **DNS only** (xám)
 sang **Proxied** (🟠 cam).
 
 ### Bước 3 — Đổi Nameserver ở nơi mua domain
@@ -115,7 +115,7 @@ mới nhất) + `nginx/en-vi.conf` đã thêm dòng `include` — chỉ cần de
 
 ```bash
 # SSH vào VPS
-ssh root@103.118.29.58
+ssh <user>@<ip-may-chu>
 cd /var/www/dhcb
 
 # Kéo code mới nhất (đã có script + nginx config cập nhật)
