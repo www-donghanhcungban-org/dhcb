@@ -17,15 +17,24 @@
 // database: email người dùng, mật khẩu đã băm, session token. Để public = lộ sạch dữ liệu.
 // Dùng BUCKET RIÊNG (`R2_BACKUP_BUCKET`), KHÔNG dùng chung bucket với audio.
 //
+// MÃ HOÁ: có ENV_BACKUP_PASSPHRASE (dùng CHUNG với backup:env/backup:system) thì chỉ đưa lên
+// `<tên>.sql.gz.enc` (scripts/lib/backupCrypto.ts), không bao giờ đưa bản rõ. Thiếu passphrase thì
+// vẫn đưa bản rõ như trước KÈM CẢNH BÁO, không dừng: cron đang chạy trên máy chủ có thể chưa truyền
+// passphrase, dừng ngay ở lần triển khai này sẽ âm thầm làm mất sao lưu hằng đêm. Cron đã cấu hình
+// xong thì thêm --require-encryption: từ đó thiếu passphrase là lỗi (thoát mã 1), không lùi về bản rõ.
+// Mất passphrase là mất mọi bản sao đã mã hoá: cất nó NGOÀI máy chủ.
+//
 // Cách chạy:
-//   npm run backup:r2                    # upload các file trong BACKUP_DIR còn thiếu trên R2
-//   npm run backup:r2 -- --dry-run       # xem trước, không upload/xoá gì
+//   npm run backup:r2                          # upload các file trong BACKUP_DIR còn thiếu trên R2
+//   npm run backup:r2 -- --require-encryption  # như trên, thiếu passphrase thì thoát mã 1
+//   npm run backup:r2 -- --dry-run             # xem trước, không upload/xoá gì
 //
 // Biến môi trường (xem .env.example):
 //   R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY  — dùng chung với audio
 //   R2_BACKUP_BUCKET   — BẮT BUỘC, bucket RIÊNG cho backup (private!)
 //   BACKUP_DIR         — thư mục chứa .sql.gz (mặc định /var/backups)
 //   BACKUP_KEEP_DAYS   — số ngày giữ backup trên R2 (mặc định 30; 0 = không tự xoá)
+//   ENV_BACKUP_PASSPHRASE — truyền lúc chạy lệnh, KHÔNG đặt trong .env (xem backup-env-to-r2.ts)
 
 import * as dotenv from 'dotenv'
 import * as fs from 'node:fs'
@@ -39,6 +48,7 @@ import {
   ListObjectsV2Command,
   DeleteObjectsCommand,
 } from '@aws-sdk/client-s3'
+import { createEncryptedStream, encryptedSize, ENCRYPTED_SUFFIX } from './lib/backupCrypto'
 
 dotenv.config()
 
@@ -66,12 +76,36 @@ export interface LocalFile {
  * Lọc ra những file cần upload: chưa có trên R2, HOẶC đã có nhưng kích thước khác (dấu hiệu lần
  * trước upload dở dang → phải đẩy lại, nếu không sẽ tưởng đã backup xong mà file trên R2 hỏng).
  */
-export function filesNeedingUpload(
-  local: LocalFile[],
+export function filesNeedingUpload<T extends LocalFile>(
+  local: T[],
   remote: Map<string, number>,
   keyPrefix: string,
-): LocalFile[] {
+): T[] {
   return local.filter((f) => remote.get(`${keyPrefix}${f.name}`) !== f.size)
+}
+
+/** Một object dự kiến có trên R2: `name`/`size` là của object, `source` là file dump cục bộ. */
+export interface UploadItem extends LocalFile {
+  source: LocalFile
+  encrypted: boolean
+}
+
+/**
+ * Mỗi dump cục bộ ứng với đúng một object: bản mã hoá hoặc bản rõ. Chạy thiếu passphrase mà R2 đã
+ * có bản mã hoá của dump đó thì tính là đã sao lưu — không đẩy thêm bản rõ của dữ liệu đã được bảo vệ.
+ */
+export function planUploads(
+  local: LocalFile[],
+  remote: Map<string, number>,
+  encrypt: boolean,
+): UploadItem[] {
+  return local.map((source) => {
+    const name = `${source.name}${ENCRYPTED_SUFFIX}`
+    const size = encryptedSize(source.size)
+    return encrypt || remote.get(`${KEY_PREFIX}${name}`) === size
+      ? { name, size, source, encrypted: true }
+      : { ...source, source, encrypted: false }
+  })
 }
 
 /**
@@ -85,7 +119,7 @@ export function keysToPrune(
 ): string[] {
   if (!Number.isFinite(keepDays) || keepDays <= 0) return []
   const cutoff = now - keepDays * 24 * 60 * 60 * 1000
-  const dumps = objects.filter((o) => /^pg-backups\/[^/]+\.sql\.gz$/.test(o.key))
+  const dumps = objects.filter((o) => /^pg-backups\/[^/]+\.sql\.gz(\.enc)?$/.test(o.key))
   // Nếu tất cả đều quá hạn, giữ nguyên toàn bộ cho đến khi có bản mới.
   if (!dumps.some((o) => o.lastModified.getTime() >= cutoff && o.lastModified.getTime() <= now))
     return []
@@ -129,20 +163,40 @@ async function uploadOne(
   client: S3Client,
   bucket: string,
   filePath: string,
-  key: string,
-  size: number,
+  item: UploadItem,
+  passphrase: string | undefined,
 ): Promise<void> {
+  if (item.encrypted && !passphrase) throw new Error('Thiếu passphrase để mã hoá bản sao.')
   // Dùng stream + ContentLength thay vì đọc cả file vào RAM: backup có thể lên hàng trăm MB khi
   // dữ liệu lớn dần, đọc hết vào Buffer sẽ ăn RAM vô ích trên máy DB đang phục vụ production.
-  await client.send(
-    new PutObjectCommand({
-      Bucket: bucket,
-      Key: key,
-      Body: fs.createReadStream(filePath),
-      ContentLength: size,
-      ContentType: 'application/gzip',
-    }),
-  )
+  const body =
+    item.encrypted && passphrase
+      ? createEncryptedStream(filePath, item.source.size, passphrase)
+      : fs.createReadStream(filePath)
+  // SDK chỉ nối ống body vào request: nguồn hỏng giữa chừng thì request chờ mãi số byte còn thiếu.
+  // Tự huỷ request và ném lại lỗi gốc để cron thoát mã khác 0 thay vì treo.
+  const abort = new AbortController()
+  let sourceError: Error | undefined
+  body.once('error', (err: Error) => {
+    sourceError = err
+    abort.abort()
+  })
+  try {
+    await client.send(
+      new PutObjectCommand({
+        Bucket: bucket,
+        Key: `${KEY_PREFIX}${item.name}`,
+        Body: body,
+        ContentLength: item.size,
+        ContentType: item.encrypted ? 'application/octet-stream' : 'application/gzip',
+      }),
+      { abortSignal: abort.signal },
+    )
+  } catch (err) {
+    throw sourceError ?? err
+  } finally {
+    body.destroy()
+  }
 }
 
 // Xoá backup cũ hơn KEEP_DAYS trên R2 (quyết định bằng keysToPrune() — hàm thuần, có test).
@@ -167,8 +221,12 @@ export async function pruneRemote(
   client: S3Client,
   bucket: string,
   verified: Map<string, number>,
+  { keepDays, dryRun }: { keepDays: number; dryRun: boolean } = {
+    keepDays: KEEP_DAYS,
+    dryRun: DRY_RUN,
+  },
 ): Promise<number> {
-  if (KEEP_DAYS === 0) return 0
+  if (keepDays === 0) return 0
   const objects: Array<{ key: string; lastModified: Date; size: number | undefined }> = []
 
   let token: string | undefined
@@ -184,7 +242,7 @@ export async function pruneRemote(
   } while (token)
 
   const now = Date.now()
-  const cutoff = now - KEEP_DAYS * 86400000
+  const cutoff = now - keepDays * 86400000
   if (
     !objects.some(
       (o) =>
@@ -197,10 +255,10 @@ export async function pruneRemote(
     console.warn('[backup:r2] Bỏ qua dọn dẹp vì chưa đối chiếu được bản mới trên R2.')
     return 0
   }
-  const stale = keysToPrune(objects, KEEP_DAYS, now)
+  const stale = keysToPrune(objects, keepDays, now)
   if (stale.length === 0) return 0
-  if (DRY_RUN) {
-    console.log(`[backup:r2] (dry-run) sẽ xoá ${stale.length} backup cũ hơn ${KEEP_DAYS} ngày`)
+  if (dryRun) {
+    console.log(`[backup:r2] (dry-run) sẽ xoá ${stale.length} backup cũ hơn ${keepDays} ngày`)
     return stale.length
   }
 
@@ -219,6 +277,81 @@ export async function pruneRemote(
   return stale.length
 }
 
+function listDumps(dir: string): string[] {
+  return fs
+    .readdirSync(dir)
+    .filter((f) => f.endsWith('.sql.gz'))
+    .sort()
+}
+
+export interface BackupOptions {
+  bucket: string
+  backupDir: string
+  keepDays: number
+  dryRun: boolean
+  passphrase: string | undefined
+}
+
+/** Một lượt sao lưu trọn vẹn: kiểm gzip → đưa lên phần còn thiếu → dọn bản hết hạn. */
+export async function runBackup(client: S3Client, options: BackupOptions): Promise<void> {
+  const { bucket, backupDir, keepDays, dryRun, passphrase } = options
+  console.log(`[backup:r2] Bucket: ${bucket} · Thư mục: ${backupDir} · Giữ ${keepDays} ngày`)
+  if (dryRun) console.log('[backup:r2] CHẾ ĐỘ DRY-RUN — không upload/xoá gì.')
+  if (!passphrase) {
+    console.warn(
+      '[backup:r2] ⚠️  CẢNH BÁO: thiếu ENV_BACKUP_PASSPHRASE — bản sao cơ sở dữ liệu lên R2 KHÔNG ' +
+        'ĐƯỢC MÃ HOÁ. Truyền passphrase cho cron rồi thêm --require-encryption ' +
+        '(docs/setup-postgresql-vps.md mục 7.2).',
+    )
+  }
+
+  const remote = await listRemote(client, bucket)
+  const local: LocalFile[] = listDumps(backupDir).map((name) => ({
+    name,
+    size: fs.statSync(path.join(backupDir, name)).size,
+  }))
+  const items = planUploads(local, remote, passphrase !== undefined)
+  const toUpload = filesNeedingUpload(items, remote, KEY_PREFIX)
+  const skipped = items.length - toUpload.length
+
+  const verified = new Map<string, number>()
+  const cutoff = Date.now() - keepDays * 86400000
+  const pending = new Set(toUpload)
+  // Kiểm tra mọi bản sắp tải lên và tối đa một bản gần đây đã có trên R2.
+  // Không giải nén lại cả tuần sao lưu chỉ để dọn bản hết hạn.
+  for (const item of [...items].reverse()) {
+    const file = path.join(backupDir, item.source.name)
+    const before = fs.statSync(file)
+    const recent = keepDays > 0 && before.mtimeMs >= cutoff && before.mtimeMs <= Date.now()
+    if (!pending.has(item) && (!recent || verified.size > 0)) continue
+    await verifyDumpFile(file)
+    const after = fs.statSync(file)
+    if (after.size !== item.source.size || after.mtimeMs !== before.mtimeMs)
+      throw new Error('Bản sao thay đổi khi đang kiểm tra')
+    if (recent) verified.set(KEY_PREFIX + item.name, item.size)
+  }
+  let uploaded = 0
+  for (const item of toUpload) {
+    const label = `${item.name} (${(item.size / 1e6).toFixed(1)} MB)`
+    if (dryRun) {
+      console.log(`[backup:r2] (dry-run) sẽ upload ${label}`)
+      uploaded++
+      continue
+    }
+
+    process.stdout.write(`[backup:r2] Upload ${label}... `)
+    await uploadOne(client, bucket, path.join(backupDir, item.source.name), item, passphrase)
+    console.log('xong.')
+    uploaded++
+  }
+
+  const pruned = await pruneRemote(client, bucket, verified, { keepDays, dryRun })
+
+  console.log(
+    `[backup:r2] ✅ Hoàn tất — upload ${uploaded}, bỏ qua ${skipped} (đã có), xoá cũ ${pruned}.`,
+  )
+}
+
 async function main(): Promise<void> {
   const bucket = process.env.R2_BACKUP_BUCKET
   if (!bucket) {
@@ -234,16 +367,21 @@ async function main(): Promise<void> {
     )
   }
 
+  const passphrase = process.env.ENV_BACKUP_PASSPHRASE || undefined
+  if (!passphrase && process.argv.includes('--require-encryption')) {
+    fail(
+      'Có --require-encryption nhưng thiếu ENV_BACKUP_PASSPHRASE — KHÔNG đưa bản nào lên R2. ' +
+        'Kiểm tra file biến của cron (biến phải được export, xem docs/deploy-vps-ubuntu.md Bước 2b).',
+    )
+  }
+
   if (!fs.existsSync(BACKUP_DIR)) {
     fail(
       `Không thấy thư mục backup "${BACKUP_DIR}" — đặt lại BACKUP_DIR hoặc kiểm tra cron pg_dump.`,
     )
   }
 
-  const localFiles = fs
-    .readdirSync(BACKUP_DIR)
-    .filter((f) => f.endsWith('.sql.gz'))
-    .sort()
+  const localFiles = listDumps(BACKUP_DIR)
 
   if (localFiles.length === 0) {
     fail(
@@ -252,56 +390,13 @@ async function main(): Promise<void> {
     )
   }
 
-  const client = getClient()
-  console.log(`[backup:r2] Bucket: ${bucket} · Thư mục: ${BACKUP_DIR} · Giữ ${KEEP_DAYS} ngày`)
-  if (DRY_RUN) console.log('[backup:r2] CHẾ ĐỘ DRY-RUN — không upload/xoá gì.')
-
-  const remote = await listRemote(client, bucket)
-  const localWithSize: LocalFile[] = localFiles.map((name) => ({
-    name,
-    size: fs.statSync(path.join(BACKUP_DIR, name)).size,
-  }))
-  const toUpload = filesNeedingUpload(localWithSize, remote, KEY_PREFIX)
-  const skipped = localWithSize.length - toUpload.length
-
-  const verified = new Map<string, number>()
-  const cutoff = Date.now() - KEEP_DAYS * 86400000
-  const pending = new Set(toUpload.map((f) => f.name))
-  // Kiểm tra mọi bản sắp tải lên và tối đa một bản gần đây đã có trên R2.
-  // Không giải nén lại cả tuần sao lưu chỉ để dọn bản hết hạn.
-  for (const { name, size } of [...localWithSize].reverse()) {
-    const file = path.join(BACKUP_DIR, name)
-    const before = fs.statSync(file)
-    const recent = KEEP_DAYS > 0 && before.mtimeMs >= cutoff && before.mtimeMs <= Date.now()
-    if (!pending.has(name) && (!recent || verified.size > 0)) continue
-    await verifyDumpFile(file)
-    const after = fs.statSync(file)
-    if (after.size !== size || after.mtimeMs !== before.mtimeMs)
-      throw new Error('Bản sao thay đổi khi đang kiểm tra')
-    if (recent) verified.set(KEY_PREFIX + name, size)
-  }
-  let uploaded = 0
-  for (const { name, size } of toUpload) {
-    const filePath = path.join(BACKUP_DIR, name)
-    const key = `${KEY_PREFIX}${name}`
-
-    if (DRY_RUN) {
-      console.log(`[backup:r2] (dry-run) sẽ upload ${name} (${(size / 1e6).toFixed(1)} MB)`)
-      uploaded++
-      continue
-    }
-
-    process.stdout.write(`[backup:r2] Upload ${name} (${(size / 1e6).toFixed(1)} MB)... `)
-    await uploadOne(client, bucket, filePath, key, size)
-    console.log('xong.')
-    uploaded++
-  }
-
-  const pruned = await pruneRemote(client, bucket, verified)
-
-  console.log(
-    `[backup:r2] ✅ Hoàn tất — upload ${uploaded}, bỏ qua ${skipped} (đã có), xoá cũ ${pruned}.`,
-  )
+  await runBackup(getClient(), {
+    bucket,
+    backupDir: BACKUP_DIR,
+    keepDays: KEEP_DAYS,
+    dryRun: DRY_RUN,
+    passphrase,
+  })
 }
 
 // Chỉ tự chạy main() khi file này được CHẠY TRỰC TIẾP (npm run backup:r2) — KHÔNG chạy khi bị

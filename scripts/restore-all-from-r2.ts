@@ -9,8 +9,8 @@
 //
 // Cách dùng:
 //   ENV_BACKUP_PASSPHRASE="..." npm run restore:all
-//     Tải về: .env.restored, system-restored.tar.gz, và bản Postgres mới nhất (file .sql.gz vào
-//     thư mục hiện tại) — KHÔNG ghi đè gì, tự kiểm tra rồi khôi phục từng phần theo nhu cầu thật.
+//     Tải về: .env.restored, system-restored.tar.gz, và bản Postgres mới nhất (.sql.gz đã giải
+//     mã, vào thư mục hiện tại) — KHÔNG ghi đè gì, tự kiểm tra rồi khôi phục từng phần theo nhu cầu thật.
 //
 //   ENV_BACKUP_PASSPHRASE="..." npm run restore:all -- --restore-into dhcb --yes
 //     Giống trên, NHƯNG THÊM bước DROP + TẠO LẠI + khôi phục thật database Postgres đích (cần
