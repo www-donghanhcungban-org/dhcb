@@ -28,7 +28,8 @@ token và cột đếm lượt. Đúng nguyên tắc CLAUDE.md §4 mục 2: logi
 - **Yêu cầu bị từ chối (400) vẫn đi qua tầng từ khoá của lớp an toàn**, không gọi AI. Có dấu hiệu thì phản hồi kèm
   thẻ hỗ trợ và số gọi nằm ngay trong câu báo, vì bản ứng dụng cũ chỉ hiện câu chữ. Câu chỉ chỗ gọi giúp lấy nguyên
   văn từ câu cố định đã duyệt.
-- **Nhắc chạy eval theo vị trí mới của prompt:** `/gate`, luật OpenCodeReview và quy trình audit còn trỏ thư mục cũ.
+- **Nhắc chạy eval theo vị trí mới của prompt:** `/gate`, luật OpenCodeReview, quy trình audit và `AUDIT.md` còn trỏ
+  thư mục cũ. Sửa luôn các ghi chú trong mã còn tả cách gọi cũ; xoá `isGradingSchemaName` vì không còn nơi gọi.
 - Lớp an toàn 0774 đơn giản hơn: chữ người học luôn nằm trong `messages`, không phải tách từ chỉ dẫn nữa.
 
 ## Câu chữ prompt
@@ -58,7 +59,7 @@ giữ (pm2-logrotate, 7 bản) không còn dòng `agent_prompt_legacy` thì xoá
   từ khoá, không có bộ phân loại, nên câu nói vòng không được nhận ra. Màn Phỏng vấn ngược của bản cũ chỉ hiện câu
   báo lỗi chung.
 - Có sẵn từ trước, chưa sửa: màn Thử thách vỡ khi AI trả JSON thiếu `corrections` (nhà cung cấp dự phòng không bị ép
-  khuôn).
+  khuôn). Hai màn đóng vai cũng vỡ nếu JSON thiếu `scores`.
 - Lịch sử hội thoại vẫn do ứng dụng giữ và gửi lại mỗi lượt; chuyển phiên về máy chủ là việc riêng.
 - Có sẵn từ trước, chưa sửa: Luyện viết cho nhập 10.000 ký tự nhưng AI chỉ nhận 2.000 ký tự đầu của tin (gồm cả
   đề). `pronunciationScoringPrompt` không có nơi gọi.
@@ -73,6 +74,7 @@ Hoàn tác PR; không đổi dữ liệu. Ứng dụng đã tải bản mới m�
 
 - `agentPrompts.test.ts` (so với bản chụp, lọc chữ tự do, ứng dụng cũ), `agent.test.ts` (nối các lớp thật, hai yêu
   cầu đồng thời, nhật ký không chứa nội dung), `ai.test.ts`, `ai.safety.test.ts`.
-- `safetyNotice.mounted.test.tsx` mount Chat, Luyện nói, Luyện viết, Thử thách và kiểm nguyên `prompt` gửi đi.
+- `safetyNotice.mounted.test.tsx` mount Chat, Luyện nói, Luyện viết, Thử thách, bài kiểm chặng và hai màn đóng vai, kiểm
+  nguyên `prompt` gửi đi. Lượt chấm kiểm ở cả hai chiều học: 9 lỗi cố ý (nhầm chế độ, đảo chiều, sai mã chặng) đều đỏ.
 - 8 lỗi cố ý (cho `system` đi qua, bỏ lọc từ, bỏ kiểm khuôn…) đều làm test đỏ; thêm 15 lỗi cố ý ở đợt sửa
   sau lượt rà (trần từng chế độ, tham số từng màn, vai, thẻ ở lượt bị từ chối), cũng đều đỏ.

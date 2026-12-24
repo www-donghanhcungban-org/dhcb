@@ -12,6 +12,10 @@ import Speaking from './pages/subjects/english/Speaking'
 import Writing from './pages/subjects/english/Writing'
 import { ReverseInterview } from './pages/learning/practice/ReverseInterview'
 import PathStageQuiz from './components/PathStageQuiz'
+import { DialogueView } from './components/CefrLessonViews'
+import { LessonView } from './pages/subjects/english/lessons/LessonView'
+import { COLORS } from './pages/subjects/english/lessons/shared'
+import { ACCENT } from './lib/cefrAccent'
 import { getChallenge, saveEntry, startChallenge } from './lib/challenge'
 import { ACHIEVEMENTS } from './data/achievements'
 import { haptics } from './lib/haptics'
@@ -45,6 +49,7 @@ vi.mock('@core/authHeader', async (original) => ({
 vi.mock('./lib/tts', async (original) => ({
   ...(await original<typeof import('./lib/tts')>()),
   speakBilingual: edge.speakBilingual,
+  speak: vi.fn(async () => 0), // vai AI đọc ở màn đóng vai
   stopSpeaking: vi.fn(),
   isTTSSupported: () => true,
 }))
@@ -562,6 +567,8 @@ describe('Giải thích lại sau bài kiểm', () => {
     expect(box.querySelector('a[href="tel:111"]')).not.toBeNull()
     expect(getSafetyNotice()).toBeNull()
     expect(scrolled.at(-1)).toEqual(CARD_TOP)
+    const prompts = agent.mock.calls.map(([body]) => (body as { prompt: unknown }).prompt)
+    expect(prompts).toEqual(Array(2).fill({ id: 'path_check', stageId: 'ai-s1' }))
   })
 
   it('thu gọn bài kiểm trong lúc chờ → thẻ vào hộp chung, không mất', async () => {
@@ -651,6 +658,83 @@ describe('`prompt` mỗi màn gửi lên máy chủ', () => {
       ageGroup: 'nhi_dong',
     }
     expect(sent()).toEqual([prompt, prompt])
+  })
+
+  // Mỗi chiều một lượt: đảo A/B hay nhầm chế độ là máy chủ dựng sai khuôn chấm.
+  describe.each(['A', 'B'] as const)('lượt chấm, chiều %s', (dir) => {
+    beforeEach(() => localStorage.setItem('et_direction', dir))
+
+    it.each([
+      ['chat_eval', <Chat key="c" />, /^(Bắt đầu hội thoại|Start)/, '#message-input'],
+      [
+        'speaking_eval',
+        <Speaking key="s" />,
+        /^(Bắt đầu luyện nói|Start)/,
+        'main input[inputmode="text"]',
+      ],
+    ])('%s cuối phiên', async (id, page, start, input) => {
+      await mount(page)
+      await clickButton(start)
+      for (let i = 0; i < 3; i++) {
+        await waitThrottle()
+        await typeAndSend(input, 'Hello', /^(Gửi|Send)/)
+      }
+      await waitThrottle()
+      agent.mockClear()
+      await clickButton(/^(Kết thúc & chấm điểm|End & grade)/)
+      expect(sent()).toEqual([{ id, dir }])
+    })
+
+    const lines = [
+      { who: 'A' as const, en: 'Hi Tom', vi: 'Chào Tom' },
+      { who: 'B' as const, en: 'Hi Lan', vi: 'Chào Lan' },
+    ]
+    const lesson = {
+      id: 1,
+      title: 'Bài thử',
+      situation: 's',
+      speakerAName: { vi: 'Lan', en: 'Lan' },
+      speakerBName: { vi: 'Tom', en: 'Tom' },
+      turns: lines.map(({ who, ...line }) => ({ speaker: who, ...line })),
+    }
+    const learner = { isA: dir === 'A', plan: 'vip' as const, userId: 'u1' }
+    const speakers = {
+      speakerA: { vi: 'Lan', en: 'Lan' },
+      speakerB: { vi: 'Tom', en: 'Tom' },
+    }
+    it.each([
+      [
+        'hội thoại theo cấp',
+        <DialogueView
+          key="d"
+          {...learner}
+          dialogue={{ titleVi: 'Thử', titleEn: 'Try', ...speakers, lines }}
+          accent={ACCENT.sky}
+          onBack={() => {}}
+        />,
+      ],
+      ['bài hội thoại mẫu', <LessonView key="l" {...learner} lesson={lesson} color={COLORS[0]!} />],
+    ])('đóng vai ở %s', async (_name, page) => {
+      agent.mockResolvedValue(text(SCORES))
+      await mount(page)
+      await clickButton(/^(Đóng vai|Role-play)/)
+      await clickButton(/^Tom/)
+      await waitThrottle() // vai AI đọc xong thì tới lượt người học
+      await clickButton(/^(Bỏ qua|Skip)/)
+      await waitThrottle()
+      await clickButton(/^(Kết thúc & chấm điểm|Finish & grade)/)
+      expect(agent.mock.calls).toEqual([
+        [
+          {
+            prompt: { id: 'speaking_eval', dir },
+            messages: [
+              { role: 'assistant', content: dir === 'A' ? 'Hi Tom' : 'Chào Tom' },
+              { role: 'user', content: '' },
+            ],
+          },
+        ],
+      ])
+    })
   })
 
   it('Luyện viết gửi nhóm tuổi', async () => {

@@ -8,7 +8,6 @@ import { describe, it, expect } from 'vitest'
 import {
   GRADING_SCHEMA_NAMES,
   getGradingSchema,
-  isGradingSchemaName,
   type GradingSchemaName,
 } from '@dhcb/core-ai/gradingSchemas'
 import { schemaKeys, schemaViolations } from '@dhcb/core-ai/jsonSchema'
@@ -58,13 +57,6 @@ describe('schema chấm điểm ↔ prompt', () => {
     }
     const speaking = getGradingSchema('speaking_eval')
     expect(speaking.type === 'object' && 'scores' in speaking.properties).toBe(true)
-  })
-
-  it('chỉ nhận tên trong danh sách cho phép', () => {
-    expect(isGradingSchemaName('writing_eval')).toBe(true)
-    expect(isGradingSchemaName('__proto__')).toBe(false)
-    expect(isGradingSchemaName({ type: 'object' })).toBe(false)
-    expect(isGradingSchemaName(undefined)).toBe(false)
   })
 
   it('getGradingSchema trả bản sao — sửa bản trả về không đổi bản gốc', () => {
