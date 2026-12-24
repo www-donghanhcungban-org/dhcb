@@ -18,7 +18,7 @@ import { CHALLENGE_TOPICS } from '@dhcb/subject-english/challengeTopics'
 import { pathCheckSystemPrompt } from '@dhcb/subject-programming/pathCheckPrompt'
 import { resolveStage } from '@dhcb/subject-programming/learningPaths/pathStages'
 import { stageHasQuiz } from '@dhcb/subject-programming/learningPaths/stageQuizzes'
-import { recognizeLegacyRequest } from './agentLegacyPrompts.js'
+import { legacyTranscript, recognizeLegacyRequest } from './agentLegacyPrompts.js'
 
 const MAX_MESSAGE_CHARS = 2000
 // Bản ghi thử thách là một tin duy nhất; giữ chỗ cho bài gõ tay dài như trước khi nó rời chỉ dẫn.
@@ -111,7 +111,13 @@ export function resolveAgentPrompt(body: Record<string, unknown>): AgentPromptRe
   // Bản ứng dụng cũ còn mở: chữ trong `system` chỉ dùng để NHẬN RA chế độ, không bao giờ tới AI.
   const known = recognizeLegacyRequest(body.system, (p) => buildAgentPrompt(p)?.system ?? null)
   const prompt = known ? buildAgentPrompt(known.prompt) : null
-  if (!known || !prompt) return { kind: 'unknown_legacy' }
+  if (!known || !prompt) {
+    const said = legacyTranscript(body.system)
+    return {
+      kind: 'unknown_legacy',
+      ...(said === null ? {} : { messages: [{ role: 'user', content: said }] }),
+    }
+  }
   return {
     kind: 'ok',
     prompt,

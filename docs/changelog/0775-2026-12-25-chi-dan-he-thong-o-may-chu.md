@@ -24,6 +24,11 @@ token và cột đếm lượt. Đúng nguyên tắc CLAUDE.md §4 mục 2: logi
   thách sang `packages/subject-english/challengeTopics.ts`, prompt kiểm hiểu sang
   `packages/subject-programming/pathCheckPrompt.ts`. Handler dùng chung vẫn ở `packages/core-ai/ai.ts`, nhận nơi
   giữ chỉ dẫn qua tham số vì gói lõi không phụ thuộc gói môn học.
+- **Hội thoại chỉ có hai vai** ở mọi nhà cung cấp AI, kể cả dự phòng: tin không phải của gia sư là lời người học.
+- **Yêu cầu bị từ chối (400) vẫn đi qua tầng từ khoá của lớp an toàn**, không gọi AI. Có dấu hiệu thì phản hồi kèm
+  thẻ hỗ trợ và số gọi nằm ngay trong câu báo, vì bản ứng dụng cũ chỉ hiện câu chữ. Câu chỉ chỗ gọi giúp lấy nguyên
+  văn từ câu cố định đã duyệt.
+- **Nhắc chạy eval theo vị trí mới của prompt:** `/gate`, luật OpenCodeReview và quy trình audit còn trỏ thư mục cũ.
 - Lớp an toàn 0774 đơn giản hơn: chữ người học luôn nằm trong `messages`, không phải tách từ chỉ dẫn nữa.
 
 ## Câu chữ prompt
@@ -41,14 +46,19 @@ Tab đang mở và bản đã cài vẫn gửi `system` cho tới khi tải lạ
    dẫn của chính máy chủ và tách chữ tự do ra thành dữ liệu; không khớp thì 400 kèm lời mời tải lại trang, không
    trừ lượt. Chữ trong `system` không bao giờ được chuyển tới AI.
 
-Bộ đếm `agent_prompt_legacy`, `agent_prompt_unknown_legacy`, `agent_prompt_invalid` chỉ ghi số lần. Khi
-`agent_prompt_legacy` về 0 trong 30 ngày thì xoá `agentLegacyPrompts.ts` (đã ghi `DEBT`).
+Nhật ký máy chủ có dòng `agent_prompt_legacy`, `agent_prompt_unknown_legacy` hoặc `agent_prompt_invalid`, chỉ ghi loại,
+không ghi nội dung. Bộ đếm trong bộ nhớ không ai đọc được ở production nên không dùng làm điều kiện. Khi nhật ký còn
+giữ (pm2-logrotate, 7 bản) không còn dòng `agent_prompt_legacy` thì xoá `agentLegacyPrompts.ts` (đã ghi `DEBT`).
 
 ## Còn treo
 
 - **Chưa chạy `eval:tutor`** (cần khoá trả phí). Hai đoạn prompt ở trên có đổi chữ; bộ eval hiện tại không có ca nào
   dùng từ mục tiêu hay thử thách, nên cần nghe thử hai luồng này bằng AI thật.
-- Sửa câu chữ prompt về sau làm ứng dụng cũ đang mở phải tải lại trang; lượt bị từ chối đó không tới lớp an toàn.
+- Sửa câu chữ prompt về sau làm ứng dụng cũ đang mở phải tải lại trang; lượt bị từ chối đó chỉ có tầng
+  từ khoá, không có bộ phân loại, nên câu nói vòng không được nhận ra. Màn Phỏng vấn ngược của bản cũ chỉ hiện câu
+  báo lỗi chung.
+- Có sẵn từ trước, chưa sửa: màn Thử thách vỡ khi AI trả JSON thiếu `corrections` (nhà cung cấp dự phòng không bị ép
+  khuôn).
 - Lịch sử hội thoại vẫn do ứng dụng giữ và gửi lại mỗi lượt; chuyển phiên về máy chủ là việc riêng.
 - Có sẵn từ trước, chưa sửa: Luyện viết cho nhập 10.000 ký tự nhưng AI chỉ nhận 2.000 ký tự đầu của tin (gồm cả
   đề). `pronunciationScoringPrompt` không có nơi gọi.
@@ -63,4 +73,6 @@ Hoàn tác PR; không đổi dữ liệu. Ứng dụng đã tải bản mới m�
 
 - `agentPrompts.test.ts` (so với bản chụp, lọc chữ tự do, ứng dụng cũ), `agent.test.ts` (nối các lớp thật, hai yêu
   cầu đồng thời, nhật ký không chứa nội dung), `ai.test.ts`, `ai.safety.test.ts`.
-- 8 lỗi cố ý (cho `system` đi qua, bỏ lọc từ, bỏ kiểm khuôn…) đều làm test đỏ.
+- `safetyNotice.mounted.test.tsx` mount Chat, Luyện nói, Luyện viết, Thử thách và kiểm nguyên `prompt` gửi đi.
+- 8 lỗi cố ý (cho `system` đi qua, bỏ lọc từ, bỏ kiểm khuôn…) đều làm test đỏ; thêm 15 lỗi cố ý ở đợt sửa
+  sau lượt rà (trần từng chế độ, tham số từng màn, vai, thẻ ở lượt bị từ chối), cũng đều đỏ.

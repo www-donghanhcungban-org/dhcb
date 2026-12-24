@@ -32,6 +32,10 @@ export type AgentPromptResolution =
   /** Có `prompt` nhưng sai khuôn. */
   | { kind: 'invalid' }
   /** Không có `prompt`, và `system` không khớp chỉ dẫn nào máy chủ biết. */
-  | { kind: 'unknown_legacy' }
+  | {
+      kind: 'unknown_legacy'
+      /** Lời người học bản cũ nhét trong `system`, chỉ để lớp an toàn đọc. */
+      messages?: unknown[]
+    }
 
 export type ResolveAgentPrompt = (body: Record<string, unknown>) => AgentPromptResolution

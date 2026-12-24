@@ -26,7 +26,8 @@ vi.mock('./geminiApi.js', () => ({ callGemini: vi.fn() }))
 vi.mock('./anthropicClient.js', () => ({ callAnthropicText: vi.fn() }))
 // Lớp nhận biết khủng hoảng cũng gọi callAnthropicText; ở đây coi mọi câu là bình thường để đếm
 // đúng lượt gọi gia sư. Chỗ nối với lớp thật do ai.safety.test.ts canh.
-vi.mock('./safetyGuard.js', () => ({
+vi.mock('./safetyGuard.js', async (original) => ({
+  ...(await original<typeof import('./safetyGuard.js')>()),
   assessSafety: async () => ({ level: 'none', category: 'none', source: 'none' }),
 }))
 

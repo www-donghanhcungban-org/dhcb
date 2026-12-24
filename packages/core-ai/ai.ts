@@ -41,8 +41,8 @@ import {
   SYSTEM_GUARDRAIL,
   getAnthropicRoute,
 } from './aiConfig.js'
-import { assessSafety } from './safetyGuard.js'
-import { IMMINENT_SAFETY_REPLY } from './safetyReply.js'
+import { assessSafety, prefilterCrisis } from './safetyGuard.js'
+import { CALL_FOR_HELP, IMMINENT_SAFETY_REPLY } from './safetyReply.js'
 import { agentSafetyGuidance, extractLearnerText } from './agentSafety.js'
 import { buildSafetyNotice } from '@dhcb/core-contracts/companionSafety'
 import type { ResolveAgentPrompt } from './agentPrompt.js'
@@ -56,17 +56,23 @@ const MAX_MESSAGES = 30 // số tin cuối giữ lại từ lịch sử client g
 const MAX_TOTAL_CONTENT = 40000 // tổng nội dung messages không quá 40000 ký tự
 
 // Giữ các tin có `content` là chữ (cắt bớt nếu dài), bỏ qua phần tử khác: giao diện chỉ gửi chữ,
-// và mọi nhà cung cấp AI phải nhận đúng những tin mà lớp an toàn đã đọc. Handler này CỐ TÌNH
+// và mọi nhà cung cấp AI phải nhận đúng những tin mà lớp an toàn đã đọc. Hội thoại chỉ có hai vai:
+// khác `assistant` là lời người học, cùng quy ước với `extractLearnerText`. Handler này CỐ TÌNH
 // lenient (không từ chối input lạ, chỉ coi như rỗng/cắt bớt).
 function toTextMessages(
   messages: unknown[],
   maxChars: number,
-): Array<{ role: unknown; content: string }> {
+): Array<{ role: 'user' | 'assistant'; content: string }> {
   return messages.flatMap((msg) => {
     if (typeof msg !== 'object' || msg === null) return []
     const { role, content } = msg as { role?: unknown; content?: unknown }
     if (typeof content !== 'string') return []
-    return [{ role, content: content.trim().slice(0, maxChars) }]
+    return [
+      {
+        role: role === 'assistant' ? 'assistant' : 'user',
+        content: content.trim().slice(0, maxChars),
+      },
+    ]
   })
 }
 
@@ -197,14 +203,34 @@ export async function handleAgentRequest(
   }
 
   // ── Chế độ → chỉ dẫn hệ thống ────────────────────────────────────────────────
-  // Chưa trừ lượt ở đây nên từ chối không cần hoàn. Bộ đếm chỉ ghi SỐ LẦN, không ghi nội dung.
+  // Chưa trừ lượt ở đây nên từ chối không cần hoàn. Nhật ký chỉ ghi LOẠI, không ghi nội dung.
   const resolved = resolvePrompt(parsedBody.data)
   if (resolved.kind !== 'ok') {
     incrementCounter(`agent_prompt_${resolved.kind}`)
+    log.warn(`agent_prompt_${resolved.kind}`)
     const message = resolved.kind === 'invalid' ? MSG_INVALID_PROMPT : MSG_OUTDATED_APP
-    return jsonResponse({ error: { message } }, 400, allHeaders)
+    // Yêu cầu hỏng không được làm người đang gặp khó khăn mất số gọi. Chỉ chạy tầng từ khoá: không
+    // tốn lượt gọi AI cho yêu cầu bị từ chối. Chưa biết chế độ nên đọc mọi tin của người học.
+    const said = extractLearnerText({
+      messages: ('messages' in resolved && resolved.messages) || parsedBody.data.messages,
+      task: 'grade',
+    })
+    const category = prefilterCrisis(said.message)
+    if (!category) return jsonResponse({ error: { message } }, 400, allHeaders)
+    // Bản ứng dụng cũ không có thẻ hỗ trợ, chỉ hiện `message`, nên số gọi nằm cả trong lời.
+    return jsonResponse(
+      {
+        error: { message: `${CALL_FOR_HELP.replaceAll('**', '')}\n\n${message}` },
+        safety: buildSafetyNotice('concern', category),
+      },
+      400,
+      allHeaders,
+    )
   }
-  if (resolved.legacy) incrementCounter('agent_prompt_legacy')
+  if (resolved.legacy) {
+    incrementCounter('agent_prompt_legacy')
+    log.info('agent_prompt_legacy')
+  }
   const { mode, task, outputSchema: outputSchemaName, maxTokens, dataTurn } = resolved.prompt
 
   // Bản client gửi, trước khi cắt độ dài: lớp an toàn bên dưới đọc bản này.

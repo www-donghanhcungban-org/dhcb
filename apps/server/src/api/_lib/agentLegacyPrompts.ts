@@ -6,8 +6,8 @@
 // liệu trước khi so. Chữ client gửi trong `system` không bao giờ được chuyển tiếp tới AI.
 //
 // DEBT: nhận dạng chỉ dẫn của client cũ | trần: đúng bản chỉ dẫn hiện hành; sửa chữ trong prompt là
-// client cũ được mời tải lại trang | xem lại khi: bộ đếm `agent_prompt_legacy` về 0 trong 30 ngày
-// thì xoá cả file này.
+// client cũ được mời tải lại trang | xem lại khi: nhật ký máy chủ còn giữ (pm2-logrotate, 7 bản)
+// không còn dòng `agent_prompt_legacy` thì xoá cả file này; ai còn mở bản cũ sẽ được mời tải lại.
 import { createHash } from 'node:crypto'
 import {
   TUTOR_SITUATIONS,
@@ -111,6 +111,11 @@ function requestIndex(buildSystem: BuildSystem): Map<string, TutorPrompt> {
     if (system) index.set(digest(system), prompt)
   }
   return index
+}
+
+/** Bản ghi thử thách trong chỉ dẫn cũ, kể cả khi phần còn lại không khớp bản nào. */
+export function legacyTranscript(system: unknown): string | null {
+  return typeof system === 'string' ? (takeOut(system, TRANSCRIPT_SLOTS)?.text ?? null) : null
 }
 
 export function recognizeLegacyRequest(

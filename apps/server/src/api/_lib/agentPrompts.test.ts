@@ -71,22 +71,29 @@ describe('chỉ dẫn máy chủ dựng giống hệt bản client từng gửi'
   })
 })
 
-describe('chế độ quyết định cột đếm lượt, model và khuôn JSON', () => {
+describe('chế độ quyết định cột đếm lượt, model, khuôn JSON và các trần', () => {
   it.each([
-    ['chat', 'chat', 'converse', null],
-    ['speaking', 'speaking', 'converse', null],
-    ['path_check', 'chat', 'converse', null],
-    ['chat_eval', 'chat', 'grade', 'chat_eval'],
-    ['speaking_eval', 'speaking', 'grade', 'speaking_eval'],
-    ['writing_eval', 'writing', 'grade', 'writing_eval'],
-    ['interview_feedback', 'speaking', 'grade', 'interview_feedback'],
-    ['challenge_feedback', 'chat', 'grade', 'challenge_feedback'],
-  ] as const)('%s → %s, %s, %s', (id, mode, task, outputSchema) => {
+    ['chat', 'chat', 'converse', null, 1024, 2000],
+    ['speaking', 'speaking', 'converse', null, 1024, 2000],
+    ['path_check', 'chat', 'converse', null, 400, 2000],
+    ['chat_eval', 'chat', 'grade', 'chat_eval', 2048, 2000],
+    ['speaking_eval', 'speaking', 'grade', 'speaking_eval', 2048, 2000],
+    ['writing_eval', 'writing', 'grade', 'writing_eval', 2048, 2000],
+    ['interview_feedback', 'speaking', 'grade', 'interview_feedback', 512, 2000],
+    ['challenge_feedback', 'chat', 'grade', 'challenge_feedback', 1024, 5000],
+  ] as const)('%s → %s, %s, %s, %i token, %i ký tự', (id, ...expected) => {
+    const [mode, task, outputSchema, maxTokens, maxMessageChars] = expected
     const input =
       id === 'challenge_feedback'
         ? { id, dir: 'A', topicDay: 1 }
         : FINITE.find(([key]) => key.startsWith(`${id}/`))![1]
-    expect(ok(resolve(input)).prompt).toMatchObject({ mode, task, outputSchema })
+    expect(ok(resolve(input)).prompt).toMatchObject({
+      mode,
+      task,
+      outputSchema,
+      maxTokens,
+      maxMessageChars,
+    })
   })
 
   it('không khuôn chấm nào bị bỏ quên', () => {
@@ -209,7 +216,16 @@ describe('bản ứng dụng cũ gửi `system`', () => {
     // Có khuôn mở mà mất khuôn đóng.
     before.samples.challengeA.slice(0, 420),
   ])('không khớp chỉ dẫn nào → từ chối (ca %#)', (system) => {
-    expect(fromOldClient(system)).toEqual({ kind: 'unknown_legacy' })
+    expect(fromOldClient(system).kind).toBe('unknown_legacy')
+  })
+
+  it('không khớp nhưng còn khuôn bản ghi → vẫn đưa lời người học ra cho lớp an toàn', () => {
+    const edited = before.samples.challengeA.replace('Trả về CHỈ JSON', 'Trả về')
+    expect(fromOldClient(edited)).toEqual({
+      kind: 'unknown_legacy',
+      messages: [{ role: 'user', content: 'I said "hi" to """my""" friend.\nThen we went home.' }],
+    })
+    expect(fromOldClient('Chỉ dẫn tự viết')).toEqual({ kind: 'unknown_legacy' })
   })
 
   it('chỉ dẫn hiện hành cần dữ liệu đi kèm mà thiếu dữ liệu → từ chối', () => {
