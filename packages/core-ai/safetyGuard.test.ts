@@ -9,16 +9,16 @@ import {
   stripVietnameseDiacritics,
   SAFETY_CLASSIFIER_SCHEMA,
 } from './safetyGuard.js'
-import { schemaNodes } from '@dhcb/core-ai/jsonSchema'
+import { schemaNodes } from './jsonSchema.js'
 
 const anthropicMock = vi.hoisted(() => ({ callAnthropicText: vi.fn() }))
-vi.mock('@dhcb/core-ai/anthropicClient', () => ({
+vi.mock('./anthropicClient.js', () => ({
   callAnthropicText: (...a: unknown[]) => anthropicMock.callAnthropicText(...a),
 }))
 const usageMock = vi.hoisted(() => ({
   recordAiTokenUsage: vi.fn<(...a: unknown[]) => Promise<void>>(async () => {}),
 }))
-vi.mock('@dhcb/core-ai/aiTokenUsage', () => ({
+vi.mock('./aiTokenUsage.js', () => ({
   recordAiTokenUsage: (...a: unknown[]) => usageMock.recordAiTokenUsage(...a),
 }))
 

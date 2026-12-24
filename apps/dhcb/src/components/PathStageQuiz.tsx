@@ -5,6 +5,8 @@
 //
 // Sau khi ĐẠT, mở nút tuỳ chọn "Giải thích lại cho Bạn Đồng Hành" — MỘT lượt hội thoại qua
 // /api/agent (mode 'chat', đếm lượt Free/Pro hiện hành, KHÔNG lưu lại nội dung hội thoại).
+import type { CompanionSafetyNotice } from '@dhcb/core-contracts/companionSafety'
+import CrisisSupportCard from './CompanionStudios/CrisisSupportCard'
 import { thongDiepLoiThanThien } from '../lib/friendlyError'
 import { useState } from 'react'
 import { CheckCircle2, ClipboardCheck, XCircle, MessageCircle, Loader2 } from 'lucide-react'
@@ -222,6 +224,7 @@ function CompanionCheckIn({ stageName, topics }: { stageName: string; topics: st
   const [question, setQuestion] = useState<string | null>(null)
   const [answer, setAnswer] = useState('')
   const [reply, setReply] = useState<string | null>(null)
+  const [support, setSupport] = useState<CompanionSafetyNotice | null>(null)
   const [loading, setLoading] = useState(false)
   const [err, setErr] = useState<string | null>(null)
 
@@ -259,6 +262,9 @@ function CompanionCheckIn({ stageName, topics }: { stageName: string; topics: st
         system,
         400,
         'chat',
+        undefined,
+        undefined,
+        { onSafety: setSupport },
       )
       setReply(text)
     } catch (e) {
@@ -307,6 +313,7 @@ function CompanionCheckIn({ stageName, topics }: { stageName: string; topics: st
           {reply}
         </p>
       )}
+      {support && <CrisisSupportCard notice={support} />}
       {err && <p className="text-xs text-rose-400 theme-light:text-rose-900">{err}</p>}
     </div>
   )

@@ -1,3 +1,6 @@
+import type { CompanionSafetyNotice } from '@dhcb/core-contracts/companionSafety'
+import CrisisSupportCard from '../../../components/CompanionStudios/CrisisSupportCard'
+import { publishSafetyNotice } from '../../../lib/safetyNotice'
 import { holdLessonAudio } from '../../../lib/lessonAudioOwnership'
 import { assistantSpeech } from '../../../lib/assistantSpeech'
 import { voiceMetrics } from '../../../lib/voiceMetricsLocal'
@@ -5,7 +8,7 @@ import type { TurnHandle } from '../../../lib/voiceMetrics'
 import type { Reason, Status, TurnOptions } from '@dhcb/core-contracts/voiceMetrics'
 import { buttonClass } from '@core/buttonStyles'
 import { getStoredToken } from '@core/authHeader'
-import { useState, useRef, useEffect, useMemo, useLayoutEffect, useCallback } from 'react'
+import { Fragment, useState, useRef, useEffect, useMemo, useLayoutEffect, useCallback } from 'react'
 import { thongDiepLoiThanThien } from '../../../lib/friendlyError'
 import { duongDanMonTiengAnh } from '../../../lib/subjectsHost'
 import { useSearchParams } from 'react-router-dom'
@@ -630,6 +633,12 @@ export default function Speaking() {
   const sttLang = isA ? ('en' as const) : ('vi' as const)
 
   const [session, setSession] = useState<SpeakingSession | null>(null)
+  // Thẻ số hỗ trợ của phiên này: chỉ ở bộ nhớ, không lưu vào lịch sử.
+  const [support, setSupport] = useState<{
+    sessionId: string
+    afterId: string
+    notice: CompanionSafetyNotice
+  } | null>(null)
   const [recording, setRecording] = useState(false)
   const [transcript, setTranscript] = useState('')
   const [loading, setLoading] = useState(false)
@@ -1231,10 +1240,17 @@ export default function Speaking() {
       session.targetWords,
       onboarding?.ageGroup,
     )
+    const flagged: { notice?: CompanionSafetyNotice } = {}
     try {
       const raw = await callClaude(history, sys, 1024, 'speaking', undefined, undefined, {
         isCurrent: () => isCurrent(owner),
         metrics: owner.metrics,
+        onSafety: (n) => {
+          flagged.notice = n
+          // Đã rời trang hoặc lượt bị thay → hiện ở hộp chung thay vì mất thẻ.
+          if (!isCurrent(owner)) publishSafetyNotice(n)
+          else setSupport({ sessionId: updated.id, afterId: userMsg.id, notice: n })
+        },
       })
       const ai = parseJson<AIResponse>(raw) ?? {
         speech: raw,
@@ -1251,7 +1267,12 @@ export default function Speaking() {
       const final = { ...updated, messages: [...updated.messages, aiMsg] }
       saveSpeakingSession(final, { syncToCloud: getStoredToken() === owner.scope.sessionMarker })
       // Nếu AI có sửa lỗi → thu vào SỔ LỖI CÁ NHÂN (câu sai = câu học viên vừa nói).
-      if (!isSuggestionRequest && (ai.corrected?.trim() || ai.feedback?.trim())) {
+      // Lời tâm sự lúc khó khăn không phải câu sai để ôn lại.
+      if (
+        !isSuggestionRequest &&
+        !flagged.notice &&
+        (ai.corrected?.trim() || ai.feedback?.trim())
+      ) {
         addMistake(owner.scope.userId, {
           wrong: text,
           corrected: ai.corrected ?? '',
@@ -1263,14 +1284,17 @@ export default function Speaking() {
           sessionMarker: owner.scope.sessionMarker,
         })
       }
-      incrementUsage(owner.scope.userId, 'speakingCount')
+      // Lượt trả câu cố định được server hoàn lại nên không đếm ở máy.
+      if (flagged.notice?.level !== 'imminent') incrementUsage(owner.scope.userId, 'speakingCount')
       // Đã rời trang trong lúc chờ AI trả lời — vẫn lưu phiên/lượt dùng ở trên, chỉ
       // bỏ qua các setState (component không còn mount để nhận cập nhật).
       if (discardStaleTurn(owner)) return
       setSession(final)
       setLastIdx(final.messages.length - 1)
       throttle() // Rate limit sau lần gọi thành công
-      if (!mutedRef.current && isTTSSupported()) await playOwnedMessage(aiMsg, owner)
+      // Có thẻ hỗ trợ thì không tự đọc to, như Bạn Đồng Hành: người bên cạnh có thể nghe thấy.
+      if (!flagged.notice && !mutedRef.current && isTTSSupported())
+        await playOwnedMessage(aiMsg, owner)
     } catch (e) {
       if (discardStaleTurn(owner)) return
       owner.metrics.end('error', 'unknown')
@@ -1369,6 +1393,10 @@ export default function Speaking() {
   }
 
   const userTurns = session?.messages.filter((m) => m.role === 'user').length ?? 0
+  // Lời đáp đứng ngay sau câu của người học; AI hỏng (chưa có lời đáp) thì thẻ nằm dưới câu đó.
+  const flaggedIdx = session?.messages.findIndex((m) => m.id === support?.afterId) ?? -1
+  const supportIdx =
+    flaggedIdx < 0 ? -1 : Math.min(flaggedIdx + 1, (session?.messages.length ?? 0) - 1)
 
   return (
     // Bàn phím ảo mở → dùng chiều cao vùng nhìn thấy thật thay cho `100dvh`.
@@ -1428,21 +1456,26 @@ export default function Speaking() {
             <div className="flex-1 min-h-0 flex flex-col lg:flex-row lg:gap-4 max-w-3xl lg:max-w-5xl mx-auto w-full lg:px-4 lg:pt-3 overflow-hidden">
               <div className="flex-1 min-h-0 px-4 py-4 lg:p-0 space-y-3 overflow-y-auto">
                 {session.messages.map((m, i) => (
-                  <SpeakBubble
-                    key={m.id}
-                    msg={m}
-                    isNew={i >= lastIdx}
-                    onPlay={m.role === 'assistant' ? () => playMsg(m) : undefined}
-                    wordSync={speaking ? wordSync : null}
-                    dir={dir}
-                    userId={user.id}
-                    isDesktop={isDesktop}
-                    userInput={
-                      session.messages[i - 1]?.role === 'user'
-                        ? session.messages[i - 1]!.content
-                        : ''
-                    }
-                  />
+                  <Fragment key={m.id}>
+                    <SpeakBubble
+                      msg={m}
+                      isNew={i >= lastIdx}
+                      onPlay={m.role === 'assistant' ? () => playMsg(m) : undefined}
+                      wordSync={speaking ? wordSync : null}
+                      dir={dir}
+                      userId={user.id}
+                      isDesktop={isDesktop}
+                      userInput={
+                        session.messages[i - 1]?.role === 'user'
+                          ? session.messages[i - 1]!.content
+                          : ''
+                      }
+                    />
+                    {/* Ngay dưới lời đáp cho câu có dấu hiệu khó khăn. */}
+                    {support?.sessionId === session.id && i === supportIdx && (
+                      <CrisisSupportCard notice={support.notice} />
+                    )}
+                  </Fragment>
                 ))}
                 {loading && <TypingDots />}
                 {transcript && (

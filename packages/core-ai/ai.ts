@@ -45,6 +45,10 @@ import {
   getAnthropicRoute,
   isClientAiTask,
 } from './aiConfig.js'
+import { assessSafety } from './safetyGuard.js'
+import { IMMINENT_SAFETY_REPLY } from './safetyReply.js'
+import { agentSafetyGuidance, extractLearnerText } from './agentSafety.js'
+import { buildSafetyNotice } from '@dhcb/core-contracts/companionSafety'
 import { getGradingSchema, isGradingSchemaName, type GradingSchemaName } from './gradingSchemas.js'
 
 // Thời gian chờ tối đa cho 1 lần gọi AI (ms) — tránh treo vô hạn khi nhà cung cấp chậm.
@@ -54,6 +58,7 @@ const AI_TIMEOUT_MS = 30_000
 // (aiConfig.ts) vì phần "suy nghĩ" của Claude đời mới cũng tính vào max_tokens.
 const MAX_TOKENS_LIMIT = 2048 // tối đa cho phép (writing cần 2048, chat 1024)
 const MAX_BODY_BYTES = 64 * 1024 // 64KB — đủ cho 1 cuộc hội thoại dài
+const MAX_MESSAGES = 30 // số tin cuối giữ lại từ lịch sử client gửi
 const MAX_MSG_CONTENT = 2000 // mỗi tin nhắn không quá 2000 ký tự
 const MAX_TOTAL_CONTENT = 40000 // tổng nội dung messages không quá 40000 ký tự
 
@@ -101,7 +106,7 @@ const AiBodySchema = z
     messages: z
       .array(z.unknown())
       .catch([])
-      .transform((arr) => arr.slice(-30).map(sanitizeMessage)),
+      .transform((arr) => arr.slice(-MAX_MESSAGES).map(sanitizeMessage)),
     max_tokens: z
       .number()
       .catch(1024)
@@ -259,8 +264,6 @@ export default async function handler(req: Request): Promise<Response> {
   }
   const sanitizedMessages = parsedBody.data.messages
   const maxTokens = parsedBody.data.max_tokens
-  // Prompt nền của client (đã cắt độ dài trong schema) + guardrail cố định phía server prepend vào đầu.
-  const system = SYSTEM_GUARDRAIL + parsedBody.data.system
 
   // ── Giới hạn lượt dùng ở SERVER (theo gói Free/Pro) ──────────────────────────
   // mode do client gửi: 'chat' | 'writing' | 'speaking' (mặc định 'chat').
@@ -279,6 +282,42 @@ export default async function handler(req: Request): Promise<Response> {
       allHeaders,
     )
   }
+
+  // ── Lớp nhận biết khủng hoảng (safetyGuard.ts, chung với Bạn Đồng Hành) ───────
+  // Chạy trước mọi nhà cung cấp AI, trên chữ của người học. Bộ phân loại hỏng thì còn tầng từ khoá.
+  const clientMessages = (rawBody as { messages?: unknown }).messages
+  const learner = extractLearnerText({
+    messages: Array.isArray(clientMessages) ? clientMessages.slice(-MAX_MESSAGES) : [],
+    system: parsedBody.data.system,
+    task,
+    outputSchema: outputSchemaName,
+  })
+  const safety = learner.message
+    ? await assessSafety({ ...learner, ...(anthropicKey ? { anthropicApiKey: anthropicKey } : {}) })
+    : null
+  const notice =
+    safety && safety.level !== 'none' ? buildSafetyNotice(safety.level, safety.category) : null
+  // Mọi phản hồi từ đây trở đi, kể cả báo lỗi, đều kèm thẻ số hỗ trợ khi có dấu hiệu.
+  const reply = (body: Record<string, unknown>, status: number) =>
+    jsonResponse(notice ? { ...body, safety: notice } : body, status, allHeaders)
+
+  if (notice?.level === 'imminent') {
+    // Không gọi AI sinh lời nên không tính lượt, như /api/companion. Các màn này hiện chữ thường.
+    await refundActorUsage(actor, mode, gate.day, clientIp)
+    const text = IMMINENT_SAFETY_REPLY.replaceAll('**', '')
+    // Màn chấm điểm chờ JSON có điểm số: không dựng điểm giả, đi đường báo lỗi vì đó là chỗ duy
+    // nhất mọi màn chấm (cả bản client cũ) hiện nguyên văn lời của server.
+    return task === 'grade'
+      ? reply({ error: { message: text } }, 422)
+      : reply({ content: [{ type: 'text', text }] }, 200)
+  }
+
+  // Guardrail cố định phía server + prompt nền của client (đã cắt độ dài trong schema). Có dấu
+  // hiệu khủng hoảng thì lượt trò chuyện thêm lời dặn; lượt chấm vẫn chấm, thẻ hỗ trợ đi kèm.
+  const system =
+    SYSTEM_GUARDRAIL +
+    parsedBody.data.system +
+    (notice && task === 'converse' ? agentSafetyGuidance(notice.category) : '')
 
   // ── Nhánh Anthropic (AI chính — model theo nhiệm vụ, xem aiConfig.ts) ─────────
   if (anthropicKey) {
@@ -320,21 +359,16 @@ export default async function handler(req: Request): Promise<Response> {
     if (anthropicResult.kind === 'success') {
       log.debug(`Anthropic xong sau ${anthropicResult.latencyMs}ms`)
       // Đúng format frontend (apps/dhcb/src/lib/ai.ts) đang đọc: data.content[0].text
-      return jsonResponse(
-        { content: [{ type: 'text', text: anthropicResult.text }] },
-        200,
-        allHeaders,
-      )
+      return reply({ content: [{ type: 'text', text: anthropicResult.text }] }, 200)
     }
 
     log.warn(`Anthropic ${describeAnthropicFailure(anthropicResult)}`)
     if (!canFallback) {
       await refundActorUsage(actor, mode, gate.day, clientIp)
       const refused = anthropicResult.kind === 'unusable' && anthropicResult.reason === 'refusal'
-      return jsonResponse(
+      return reply(
         { error: { message: refused ? MSG_AI_REFUSED : MSG_AI_BUSY } },
         anthropicFailureStatus(anthropicResult),
-        allHeaders,
       )
     }
     log.warn('Anthropic lỗi — chuyển sang provider dự phòng (Groq/Gemini)')
@@ -358,24 +392,19 @@ export default async function handler(req: Request): Promise<Response> {
       log.warn(`Groq lỗi mạng: ${groqResult.message}`)
       if (!canFallback) {
         await refundActorUsage(actor, mode, gate.day, clientIp)
-        return jsonResponse(
-          { error: { message: `Groq lỗi: ${groqResult.message.slice(0, 200)}` } },
-          504,
-          allHeaders,
-        )
+        return reply({ error: { message: `Groq lỗi: ${groqResult.message.slice(0, 200)}` } }, 504)
       }
       log.warn('Groq lỗi — chuyển sang provider dự phòng (Gemini)')
     } else if (groqResult.kind === 'http_error') {
       if (!canFallback) {
         await refundActorUsage(actor, mode, gate.day, clientIp)
-        return jsonResponse(
+        return reply(
           {
             error: {
               message: `Groq lỗi (${groqResult.status}): ${groqResult.bodyText.slice(0, 200)}`,
             },
           },
           groqResult.status,
-          allHeaders,
         )
       }
       log.warn('Groq lỗi — chuyển sang provider dự phòng (Gemini)')
@@ -384,7 +413,7 @@ export default async function handler(req: Request): Promise<Response> {
       // được câu trả lời → phải hoàn lượt giống các nhánh lỗi khác.
       if (!canFallback) {
         await refundActorUsage(actor, mode, gate.day, clientIp)
-        return jsonResponse({ error: { message: groqResult.message } }, 500, allHeaders)
+        return reply({ error: { message: groqResult.message } }, 500)
       }
       log.warn(
         `Groq trả body hỏng (${groqResult.message}) — chuyển sang provider dự phòng (Gemini)`,
@@ -400,7 +429,7 @@ export default async function handler(req: Request): Promise<Response> {
       })
       // Chuẩn hoá về đúng format Anthropic mà frontend (apps/dhcb/src/lib/ai.ts) đang đọc:
       // data.content[0].text
-      return jsonResponse({ content: [{ type: 'text', text: groqResult.text }] }, 200, allHeaders)
+      return reply({ content: [{ type: 'text', text: groqResult.text }] }, 200)
     }
   }
 
@@ -432,7 +461,7 @@ export default async function handler(req: Request): Promise<Response> {
     recordLatency('ai_gemini_ms', Date.now() - geminiStartedAt)
     incrementCounter('ai_gemini_success')
     log.debug(`Gemini xong sau ${Date.now() - geminiStartedAt}ms`)
-    return jsonResponse({ content: [{ type: 'text', text: geminiText }] }, 200, allHeaders)
+    return reply({ content: [{ type: 'text', text: geminiText }] }, 200)
   } catch (err) {
     const errMsg = err instanceof Error ? err.message : String(err)
     // Gemini vẫn TÍNH TIỀN token khi đã trả body (vd body hợp lệ nhưng text rỗng → callGemini
@@ -450,10 +479,9 @@ export default async function handler(req: Request): Promise<Response> {
     await refundActorUsage(actor, mode, gate.day, clientIp)
     // Lỗi timeout (AbortController) → 504, còn lại 502 (lỗi từ nhà cung cấp), không phải 500 của ta.
     const isTimeout = /Hết thời gian chờ/.test(errMsg)
-    return jsonResponse(
+    return reply(
       { error: { message: `Gemini lỗi: ${errMsg.slice(0, 200)}` } },
       isTimeout ? 504 : 502,
-      allHeaders,
     )
   }
 }

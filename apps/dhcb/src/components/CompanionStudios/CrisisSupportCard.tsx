@@ -8,7 +8,7 @@ interface CrisisSupportCardProps {
 
 /**
  * Thẻ hỗ trợ khủng hoảng — hiện NGAY DƯỚI tin nhắn của Bạn Đồng Hành khi lớp an toàn ở server
- * (`packages/core-personal/safetyGuard.ts`) kết luận lượt thoại có dấu hiệu tự hại / bị bạo
+ * (`packages/core-ai/safetyGuard.ts`) kết luận lượt thoại có dấu hiệu tự hại / bị bạo
  * hành, xâm hại. Số điện thoại là số THẬT từ `VIETNAM_SAFETY_RESOURCES` (server gửi xuống),
  * bấm được trên điện thoại (`tel:`). Thẻ do server quyết định, client KHÔNG tự suy luận.
  *

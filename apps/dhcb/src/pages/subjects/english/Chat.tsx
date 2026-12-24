@@ -1,6 +1,9 @@
+import type { CompanionSafetyNotice } from '@dhcb/core-contracts/companionSafety'
+import CrisisSupportCard from '../../../components/CompanionStudios/CrisisSupportCard'
+import { publishSafetyNotice } from '../../../lib/safetyNotice'
 import { assistantSpeech } from '../../../lib/assistantSpeech'
 import { buttonClass, buttonVariantClass } from '@core/buttonStyles'
-import { useState, useRef, useEffect, useMemo } from 'react'
+import { Fragment, useState, useRef, useEffect, useMemo } from 'react'
 import { thongDiepLoiThanThien } from '../../../lib/friendlyError'
 import { duongDanMonTiengAnh } from '../../../lib/subjectsHost'
 import { useSearchParams } from 'react-router-dom'
@@ -504,6 +507,12 @@ export default function Chat() {
   )
 
   const [session, setSession] = useState<ChatSession | null>(null)
+  // Thẻ số hỗ trợ của phiên này: chỉ ở bộ nhớ, không lưu vào lịch sử.
+  const [support, setSupport] = useState<{
+    sessionId: string
+    afterId: string
+    notice: CompanionSafetyNotice
+  } | null>(null)
   const [input, setInput] = useState('')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
@@ -652,14 +661,23 @@ export default function Chat() {
       current.targetWords,
       onboarding?.ageGroup,
     )
+    const flagged: { notice?: CompanionSafetyNotice } = {}
     try {
-      const reply = await callClaude(history, sys)
+      const reply = await callClaude(history, sys, undefined, undefined, undefined, undefined, {
+        onSafety: (n) => {
+          flagged.notice = n
+          // Đã rời trang → hiện ở hộp chung thay vì mất thẻ.
+          if (!mountedRef.current) publishSafetyNotice(n)
+          else setSupport({ sessionId: updated.id, afterId: userMsg.id, notice: n })
+        },
+      })
       const assistantMsg: Message = newMessage('assistant', reply)
       const final = { ...updated, messages: [...updated.messages, assistantMsg] }
       saveChatSession(final)
       // Nếu gia sư có phần "✅ Nhận xét" → thu vào SỔ LỖI CÁ NHÂN. Chat không tách riêng
       // "câu đúng" nên chỉ lưu câu học viên (wrong) + giải thích; câu đúng để rỗng.
-      if (!isSuggestionRequest) {
+      // Lời tâm sự lúc khó khăn không phải câu sai để ôn lại.
+      if (!isSuggestionRequest && !flagged.notice) {
         const { feedback } = parseAssistantReply(reply)
         if (feedback) {
           addMistake(user.id, {
@@ -672,7 +690,8 @@ export default function Chat() {
           scheduleMistakeSync(user.id)
         }
       }
-      incrementUsage(user.id, 'chatCount')
+      // Lượt trả câu cố định được server hoàn lại nên không đếm ở máy.
+      if (flagged.notice?.level !== 'imminent') incrementUsage(user.id, 'chatCount')
       // Đã rời trang trong lúc chờ AI trả lời — vẫn lưu phiên/lượt dùng ở trên, chỉ
       // bỏ qua các setState (component không còn mount để nhận cập nhật).
       if (!mountedRef.current) return
@@ -777,6 +796,10 @@ export default function Chat() {
   }
 
   const userTurns = session?.messages.filter((m) => m.role === 'user').length ?? 0
+  // Lời đáp đứng ngay sau câu của người học; AI hỏng (chưa có lời đáp) thì thẻ nằm dưới câu đó.
+  const flaggedIdx = session?.messages.findIndex((m) => m.id === support?.afterId) ?? -1
+  const supportIdx =
+    flaggedIdx < 0 ? -1 : Math.min(flaggedIdx + 1, (session?.messages.length ?? 0) - 1)
   const prevSessions = getChatSessions(user.id).slice(0, 3)
 
   return (
@@ -866,19 +889,24 @@ export default function Chat() {
             <div className="flex-1 min-h-0 flex flex-col lg:flex-row lg:gap-4 max-w-3xl lg:max-w-5xl mx-auto w-full lg:px-4 lg:pt-3 overflow-hidden">
               <div className="flex-1 min-h-0 px-4 py-4 lg:p-0 space-y-3 overflow-y-auto">
                 {session.messages.map((m, i) => (
-                  <Bubble
-                    key={m.id}
-                    msg={m}
-                    isNew={i >= lastIdx}
-                    dir={dir}
-                    userId={user.id}
-                    isDesktop={isDesktop}
-                    userInput={
-                      session.messages[i - 1]?.role === 'user'
-                        ? session.messages[i - 1]!.content
-                        : ''
-                    }
-                  />
+                  <Fragment key={m.id}>
+                    <Bubble
+                      msg={m}
+                      isNew={i >= lastIdx}
+                      dir={dir}
+                      userId={user.id}
+                      isDesktop={isDesktop}
+                      userInput={
+                        session.messages[i - 1]?.role === 'user'
+                          ? session.messages[i - 1]!.content
+                          : ''
+                      }
+                    />
+                    {/* Ngay dưới lời đáp cho câu có dấu hiệu khó khăn. */}
+                    {support?.sessionId === session.id && i === supportIdx && (
+                      <CrisisSupportCard notice={support.notice} />
+                    )}
+                  </Fragment>
                 ))}
                 {loading && <TypingDots />}
                 {/* Lỗi gọi AI: hiện bảng lỗi kèm nút "Thử lại" thay vì một dòng chữ chết —

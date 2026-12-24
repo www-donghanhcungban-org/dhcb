@@ -45,6 +45,7 @@ hệ thống dừng bài học, đưa số 111/115 thật và không "lưu ký �
 - Không đổi bảng từ khoá ý định, không thêm capability/công cụ — GĐ3.
 - Không đụng `proactiveAgentService` — GĐ4.
 - Không gọi bộ phân loại Haiku ở `/api/agent` (gia sư tiếng Anh) — chỉ Companion.
+  **Thay từ 2026-12-25:** `/api/agent` dùng chung lớp này, xem mục ⑦.
 - Không chạm `apps/dhcb/src/prompts/*` (eval:tutor không liên quan); `aiConfig.ts` chỉ THÊM
   route `safety`, không đổi route/model nào đang có.
 
@@ -60,8 +61,8 @@ hệ thống dừng bài học, đưa số 111/115 thật và không "lưu ký �
 | Thêm | `packages/core-personal/companionPrompt.ts`                            | prompt mới + `wrapContextBlocks`                            |
 | Thêm | `packages/core-personal/companionPrompt.test.ts`                       | golden snapshot + luật                                      |
 | Thêm | `packages/core-contracts/companionSafety.ts`                           | hợp đồng thẻ + `VIETNAM_SAFETY_RESOURCES`                   |
-| Thêm | `packages/core-personal/safetyGuard.ts`                                | 2 tầng, fail-safe                                           |
-| Thêm | `packages/core-personal/safetyGuard.test.ts`                           | 29 ca                                                       |
+| Thêm | `packages/core-ai/safetyGuard.ts`                                      | 2 tầng, fail-safe                                           |
+| Thêm | `packages/core-ai/safetyGuard.test.ts`                                 | 29 ca                                                       |
 | Sửa  | `packages/core-personal/companionRuntime.ts`                           | prepare/synthesize/finalize, `QuestionFenceGuard`, hàng đợi |
 | Sửa  | `packages/core-personal/companionRuntime.test.ts`                      | stream thật, an toàn, nhóm tuổi                             |
 | Sửa  | `packages/core-personal/companionStream.test.ts`                       | mock lớp an toàn                                            |
@@ -134,7 +135,7 @@ npm run check:specs
 | Không giao câu trả lời AI ⇒ không mất lượt                  | `apps/server/src/api/personal/companion.test.ts`        |
 | JSON khối câu hỏi không bao giờ hiện ra chữ thô             | `packages/core-personal/companionRuntime.test.ts`       |
 | Lịch sử chỉ qua Context Engine (consent/policy/sensitivity) | `packages/core-personal/contextEngine.test.ts`          |
-| Lớp an toàn không "mở" khi AI hỏng                          | `packages/core-personal/safetyGuard.test.ts`            |
+| Lớp an toàn không "mở" khi AI hỏng                          | `packages/core-ai/safetyGuard.test.ts`                  |
 | Lượt khủng hoảng không đề xuất tác vụ ghi dữ liệu           | `packages/core-personal/companionRuntime.test.ts`       |
 | Prompt không bị sửa không chủ đích                          | `packages/core-personal/companionPrompt.test.ts`        |
 | Route AI đang có (converse/grade/…) không đổi model/effort  | `packages/core-ai/anthropicClient.test.ts` (FAST/SMART) |
@@ -147,6 +148,30 @@ npm run check:specs
 - Chữ nội dung AAA, điều khiển AA; vùng chạm ≥ 44 px (`min-h-11` trên link gọi).
 - Đổi prompt Companion ⇒ cập nhật snapshot có chủ đích; `eval:tutor` KHÔNG liên quan (prompt môn
   Anh không đổi).
+
+## ⑦ Bổ sung 2026-12-25 — `/api/agent` dùng chung lớp an toàn
+
+**Trạng thái:** đề xuất, chờ chủ dự án duyệt cùng PR (đổi phạm vi đã chốt ở mục ①).
+
+Chữ của người học ở mọi chế độ của `/api/agent` đi qua `assessSafety` trước khi gọi AI. Lớp này nay nằm ở
+`packages/core-ai/safetyGuard.ts`; `packages/core-personal/safetyGuard.ts` xuất lại.
+
+| Mức        | Trò chuyện (chat, luyện nói)                                     | Chấm bài                                             |
+| ---------- | ---------------------------------------------------------------- | ---------------------------------------------------- |
+| `none`     | không đổi                                                        | không đổi                                            |
+| `concern`  | 200, lời AI theo lời dặn an toàn + `safety`; tính lượt           | 200, kết quả chấm như thường + `safety`; tính lượt   |
+| `imminent` | 200, `IMMINENT_SAFETY_REPLY` + `safety`; không gọi AI; hoàn lượt | 422, `error.message` là câu đó + `safety`; hoàn lượt |
+
+- Chữ được kiểm (`packages/core-ai/agentSafety.ts`): trò chuyện là câu chưa được trả lời, cộng tối đa 3 câu
+  trước làm bối cảnh; chấm bài là mọi câu của người học; thử thách 1 phút là bản ghi trong prompt.
+- `safety` cùng khuôn với Companion (`packages/core-contracts/companionSafety.ts`), có cả trong phản hồi lỗi.
+  `/api/agent` không có chế độ stream.
+- Lượt có `safety` không vào Sổ lỗi cá nhân, không tự đọc to.
+- Không ghi nội dung hay kết luận mức rủi ro vào nhật ký.
+- Ngưỡng và từ khoá giữ nguyên. Số câu bài học bị báo nhầm được ghi trong `packages/core-ai/agentSafety.test.ts`.
+
+Bất biến: AI hỏng thì lớp này không "mở"; câu cố định không bao giờ mất lượt; thẻ không mất vì màn hình quên xử
+lý. Canh bởi `packages/core-ai/ai.safety.test.ts` và `apps/dhcb/src/safetyNotice.mounted.test.tsx`.
 
 ---
 

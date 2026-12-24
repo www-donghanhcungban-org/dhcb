@@ -6,7 +6,9 @@ import type { TurnHandle } from './voiceMetrics'
 
 import type { GradingSchemaName } from '@dhcb/core-ai/gradingSchemas'
 import { getAuthHeader } from '@core/authHeader'
+import type { CompanionSafetyNotice } from '@dhcb/core-contracts/companionSafety'
 import { captureException } from './errorTracking'
+import { publishSafetyNotice, readSafetyNotice } from './safetyNotice'
 
 interface ClaudeMessage {
   role: 'user' | 'assistant'
@@ -48,7 +50,12 @@ export async function callClaude(
   mode: CallMode = 'chat',
   task?: CallTask,
   outputSchema?: GradingSchemaName,
-  options?: { readonly isCurrent?: () => boolean; readonly metrics?: TurnHandle },
+  options?: {
+    readonly isCurrent?: () => boolean
+    readonly metrics?: TurnHandle
+    /** Màn tự hiện thẻ số hỗ trợ. Không truyền → thẻ hiện ở `SafetyNoticeHost`. */
+    readonly onSafety?: (notice: CompanionSafetyNotice) => void
+  },
 ): Promise<string> {
   // /api/agent: lúc "npm run dev" được vite.config.ts proxy thẳng tới Anthropic (key đọc từ .env phía server);
   // lúc deploy lên Vercel, route này do api/claude.ts (serverless function) xử lý.
@@ -85,10 +92,17 @@ export async function callClaude(
     return reportAndThrow(FRIENDLY_NETWORK_ERROR, e)
   }
 
+  // Server gắn thẻ vào cả phản hồi lỗi (AI hỏng, bài không chấm được) → đọc ở cả hai nhánh.
+  const deliverSafety = (body: unknown) => {
+    const notice = readSafetyNotice(body)
+    if (notice) (options?.onSafety ?? publishSafetyNotice)(notice)
+  }
+
   request?.headers()
   if (!resp.ok) {
     request?.end('error', 'http')
     const err = await resp.json().catch(() => ({}))
+    deliverSafety(err)
     // Server (api/ai.ts) đã trả message song ngữ/thân thiện cho các lỗi thường gặp (hết lượt,
     // quá tải, chưa đăng nhập...) — giữ nguyên nếu có; chỉ dùng thông điệp chung khi server
     // không trả được message nào (vd lỗi hạ tầng ngoài dự kiến).
@@ -104,6 +118,7 @@ export async function callClaude(
     request?.end('error', 'invalid_response')
     throw error
   }
+  deliverSafety(data)
   if (!data || typeof data !== 'object' || !('content' in data)) {
     request?.end('error', 'invalid_response')
     return reportAndThrow(FRIENDLY_INVALID_RESPONSE, { reason: 'missing content', data })
