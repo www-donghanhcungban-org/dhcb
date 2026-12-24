@@ -135,35 +135,75 @@ describe('ToastProvider — hẹn giờ', () => {
 
 describe('ToastProvider — nhường chỗ cho thẻ hỗ trợ', () => {
   const rect = (top: number, bottom: number) => new DOMRect(0, top, 300, bottom - top)
+  const place = (el: Element, top: number, bottom: number) =>
+    vi.spyOn(el, 'getBoundingClientRect').mockReturnValue(rect(top, bottom))
+  let pane: HTMLElement
   let card: HTMLElement
-  const area = () => alertRegion()!.parentElement!
+  const items = () => [...alertRegion()!.children] as HTMLElement[]
   const frame = () => act(async () => vi.advanceTimersByTime(50))
+  const hidden = () => items().map((item) => item.className.includes('opacity-0'))
+  /** Hiện các thông báo lỗi, mỗi cái cao 60px, xếp từ y=60. */
+  async function show(...messages: string[]) {
+    await act(async () => messages.forEach((m) => api.error(m)))
+    items().forEach((item, i) => place(item, 60 + i * 70, 120 + i * 70))
+    await frame()
+  }
 
   beforeEach(() => {
+    pane = document.createElement('div')
     card = document.createElement('section')
     card.setAttribute('data-support-card', '')
-    document.body.appendChild(card)
-    vi.spyOn(area(), 'getBoundingClientRect').mockReturnValue(rect(56, 140))
+    pane.appendChild(card)
+    document.body.appendChild(pane)
   })
-  afterEach(() => card.remove())
+  afterEach(() => pane.remove())
 
   it('chồng lên thẻ thì ẩn và không chặn bấm, trình đọc màn hình vẫn đọc được', async () => {
-    vi.spyOn(card, 'getBoundingClientRect').mockReturnValue(rect(100, 500))
-    await act(async () => api.error('Mất mạng'))
-    await frame()
-    expect(area().className).toContain('opacity-0')
-    expect(alertRegion()!.firstElementChild!.className).toContain('pointer-events-none')
+    place(card, 100, 500)
+    await show('Mất mạng')
+    expect(hidden()).toEqual([true])
+    expect(items()[0]!.className).toContain('pointer-events-none')
     expect(alertRegion()!.querySelector('button')!.tabIndex).toBe(-1)
     expect(alertRegion()!.textContent).toContain('Mất mạng')
   })
 
   it('thẻ cuộn đi chỗ khác thì thông báo hiện lại', async () => {
-    const at = vi.spyOn(card, 'getBoundingClientRect').mockReturnValue(rect(100, 500))
-    await act(async () => api.error('Mất mạng'))
+    place(card, 100, 500)
+    await show('Mất mạng')
+    place(card, 300, 700)
     await frame()
-    at.mockReturnValue(rect(300, 700))
+    expect(hidden()).toEqual([false])
+    expect(items()[0]!.className).toContain('pointer-events-auto')
+  })
+
+  it('chỉ thông báo chồng lên thẻ mới ẩn, thông báo khác vẫn thấy', async () => {
+    place(card, 140, 500)
+    await show('Hết lượt', 'Mất mạng')
+    expect(hidden()).toEqual([false, true])
+  })
+
+  it.each([
+    ['khuất hẳn trên mép khung', [-300, 90], false],
+    ['còn thấy một phần dưới thông báo', [-300, 250], false],
+    ['khung nằm ngay dưới thông báo', [80, 400], true],
+  ] as const)('thẻ trong khung cuộn, %s', async (_label, [top, bottom], covered) => {
+    pane.style.overflow = 'auto'
+    place(pane, covered ? 80 : 200, 600)
+    place(card, top, bottom)
+    await show('Hết lượt')
+    expect(hidden()).toEqual([covered])
+  })
+
+  it('lúc bị ẩn không tính vào thời gian đọc', async () => {
+    place(card, 100, 500)
+    await show('Hết lượt')
+    await act(async () => vi.advanceTimersByTime(60_000))
+    expect(items()).toHaveLength(1)
+    place(card, 300, 700)
     await frame()
-    expect(area().className).not.toContain('opacity-0')
-    expect(alertRegion()!.firstElementChild!.className).toContain('pointer-events-auto')
+    await act(async () => vi.advanceTimersByTime(9_000))
+    expect(items()).toHaveLength(1)
+    await act(async () => vi.advanceTimersByTime(1_500))
+    expect(items()).toHaveLength(0)
   })
 })

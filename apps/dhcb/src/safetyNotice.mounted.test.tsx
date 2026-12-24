@@ -29,6 +29,7 @@ const edge = vi.hoisted(() => ({
   user: { id: 'u1', name: 'Fixture', plan: 'free' },
   speakBilingual: vi.fn(async () => 1),
   toast: { error: vi.fn(), success: vi.fn(), info: vi.fn() },
+  limitReached: false, // hết lượt theo bộ đếm ở máy (gói trả phí)
   stt: false, // có micro thì Luyện nói ẩn ô gõ
 }))
 vi.mock('./components/Layout', () => ({ default: () => null }))
@@ -39,6 +40,10 @@ vi.mock('@core/ToastProvider', () => ({
 vi.mock('@core/authHeader', async (original) => ({
   ...(await original<typeof import('@core/authHeader')>()),
   getAuthHeader: () => ({}),
+}))
+vi.mock('./lib/appSettings', async (original) => ({
+  ...(await original<typeof import('./lib/appSettings')>()),
+  hasReachedDailyLimit: () => edge.limitReached,
 }))
 vi.mock('./lib/tts', async (original) => ({
   ...(await original<typeof import('./lib/tts')>()),
@@ -137,6 +142,8 @@ beforeEach(() => {
   window.history.replaceState(null, '', '/') // màn kết phiên giữ `?xong=1` trong URL
   vi.clearAllMocks()
   agent.mockReset()
+  edge.user.plan = 'free'
+  edge.limitReached = false
   vi.stubGlobal('fetch', (url: string) =>
     url === '/api/agent' ? agent() : Promise.resolve(Response.json({})),
   )
@@ -163,7 +170,7 @@ afterEach(() => {
 })
 
 describe('callClaude + SafetyNoticeHost', () => {
-  const dialog = () => document.body.querySelector('[role="dialog"]')
+  const dialog = () => document.body.querySelector('dialog[open]')
 
   it('màn không tự hiện thẻ → hộp chung hiện số gọi được, đóng được', async () => {
     await mount(<SafetyNoticeHost />)
@@ -196,6 +203,48 @@ describe('callClaude + SafetyNoticeHost', () => {
     await ask()
     expect(onSafety).toHaveBeenCalledTimes(1)
     expect(getSafetyNotice()).toBeNull()
+  })
+
+  it('mở ở lớp trên cùng của trình duyệt, Escape đóng được, tiêu điểm về chỗ cũ', async () => {
+    const showModal = vi.spyOn(HTMLDialogElement.prototype, 'showModal')
+    await mount(
+      <>
+        <button>chỗ cũ</button>
+        <SafetyNoticeHost />
+      </>,
+    )
+    const before = box.querySelector('button')!
+    before.focus()
+    agent.mockResolvedValue(text('a', CONCERN))
+    await act(async () => void (await callClaude([], 's')))
+    expect(showModal).toHaveBeenCalledTimes(1)
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Đóng')
+    // Một vai trò hộp thoại, tên lấy từ tiêu đề.
+    expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(0)
+    expect(document.getElementById(dialog()!.getAttribute('aria-labelledby')!)?.textContent).toBe(
+      'Hỗ trợ khẩn cấp',
+    )
+    const cancel = new Event('cancel', { cancelable: true })
+    act(() => void dialog()!.dispatchEvent(cancel))
+    expect(cancel.defaultPrevented).toBe(true)
+    expect(getSafetyNotice()).toBeNull()
+    expect(dialog()).toBeNull()
+    expect(document.activeElement).toBe(before)
+  })
+
+  it('màn tự hiện thẻ nhưng đang bị hộp thoại khác che → hiện cả ở hộp chung', async () => {
+    const other = document.createElement('dialog')
+    document.body.appendChild(other)
+    const onSafety = vi.fn()
+    agent.mockImplementation(async () => text('a', CONCERN))
+    const ask = () => callClaude([], 's', undefined, undefined, undefined, undefined, { onSafety })
+    await ask()
+    expect(getSafetyNotice()).toBeNull() // hộp có sẵn trong trang nhưng đang đóng
+    other.showModal()
+    await ask()
+    other.remove()
+    expect(onSafety).toHaveBeenCalledTimes(2)
+    expect(getSafetyNotice()?.level).toBe('concern')
   })
 
   it.each([
@@ -306,6 +355,53 @@ describe('Chat', () => {
     expect(edge.toast.error).not.toHaveBeenCalled()
   })
 
+  describe('Thử lại sau lượt có thẻ mà AI hỏng', () => {
+    const cards = () => box.querySelectorAll('[data-support-card]').length
+    const failed = () =>
+      Response.json({ error: { message: 'AI đang bận' }, ...CONCERN }, { status: 502 })
+
+    it('thẻ còn trong lúc chờ và cả khi mất mạng; câu không nhân đôi, không báo nổi', async () => {
+      await openAndSay(failed())
+      await waitThrottle()
+      let drop!: (e: Error) => void
+      agent.mockImplementationOnce(() => new Promise((_, reject) => (drop = reject)))
+      await clickButton(/^Thử lại/)
+      expect(cards()).toBe(1)
+      drop(new TypeError('Failed to fetch'))
+      await settle()
+      expect(cards()).toBe(1)
+      expect(box.querySelector('a[href="tel:111"]')).not.toBeNull()
+      expect(box.textContent!.split('câu của em')).toHaveLength(2)
+      expect(getChatSessions('u1')[0]!.messages).toHaveLength(2)
+      expect(edge.toast.error).not.toHaveBeenCalled()
+    })
+
+    it('lần sau thành công mà không kèm thẻ: thẻ cũ ở dưới lời đáp, câu không vào sổ lỗi', async () => {
+      await openAndSay(failed())
+      await waitThrottle()
+      agent.mockResolvedValueOnce(text('Mình nghe đây.\n✅ Nhận xét: thiếu mạo từ'))
+      await clickButton(/^Thử lại/)
+      const html = box.textContent!
+      expect(cards()).toBe(1)
+      expect(html.indexOf('Bạn không đơn độc')).toBeGreaterThan(html.indexOf('Mình nghe đây.'))
+      expect(addMistake).not.toHaveBeenCalled()
+      expect(getUsage('u1').chatCount).toBe(2)
+    })
+
+    it('đã hết lượt trong ngày: câu và thẻ đều còn', async () => {
+      await openAndSay(failed())
+      await waitThrottle()
+      edge.user.plan = 'vip'
+      edge.limitReached = true
+      await mount(<Chat />)
+      agent.mockClear()
+      await clickButton(/^Thử lại/)
+      expect(agent).not.toHaveBeenCalled()
+      expect(cards()).toBe(1)
+      expect(box.textContent).toContain('câu của em')
+    })
+  })
+
   async function openToGrade() {
     await open()
     for (let i = 0; i < 3; i++) {
@@ -406,6 +502,15 @@ describe('Speaking', () => {
     expect(getUsage('u1').speakingCount).toBe(1)
   })
 
+  it('lượt có thẻ mà AI hỏng: thẻ và lỗi nằm trong trang, không có thông báo nổi', async () => {
+    await openAndSay(
+      Response.json({ error: { message: 'AI đang bận' }, ...CONCERN }, { status: 502 }),
+    )
+    expect(box.querySelector('a[href="tel:111"]')).not.toBeNull()
+    expect(box.textContent).toContain('AI đang bận')
+    expect(edge.toast.error).not.toHaveBeenCalled()
+  })
+
   it('concern: dù AI có sửa lỗi, câu cũng không vào sổ lỗi', async () => {
     await openAndSay(text('{"speech":"Mình nghe đây.","feedback":"x","corrected":"y"}', CONCERN))
     expect(box.textContent).toContain('Bạn không đơn độc')
@@ -466,7 +571,7 @@ describe('Luyện viết', () => {
   it('concern: vẫn có điểm, thẻ ở hộp chung, câu không vào sổ lỗi và không đồng bộ', async () => {
     await submitEssay(text(RESULT, CONCERN))
     expect(box.textContent).toContain('my sentence')
-    expect(document.body.querySelector('[role="dialog"] a[href="tel:111"]')).not.toBeNull()
+    expect(document.body.querySelector('dialog[open] a[href="tel:111"]')).not.toBeNull()
     expect(addMistakes).not.toHaveBeenCalled()
     expect(scheduleMistakeSync).not.toHaveBeenCalled()
     expect(edge.toast.success).not.toHaveBeenCalled()
@@ -492,7 +597,7 @@ describe('Thử thách 1 phút', () => {
   const FEEDBACK = JSON.stringify({ praise: 'Bạn kể rất rõ.', corrections: [], upgrade: 'x' })
   const saved = () => Object.values(getChallenge('u1')!.entries)
   const dialogs = () =>
-    [...document.body.querySelectorAll('[role="dialog"]')].map(
+    [...document.body.querySelectorAll('dialog[open], [role="dialog"]')].map(
       (d) => document.getElementById(d.getAttribute('aria-labelledby')!)?.textContent,
     )
   async function submitTyped(reply: Response) {

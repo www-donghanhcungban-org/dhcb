@@ -6,6 +6,7 @@ import type { TurnHandle } from './voiceMetrics'
 
 import type { GradingSchemaName } from '@dhcb/core-ai/gradingSchemas'
 import { getAuthHeader } from '@core/authHeader'
+import { hasOpenModal } from '@core/useQuizKeyboard'
 import type { CompanionSafetyNotice } from '@dhcb/core-contracts/companionSafety'
 import { captureException } from './errorTracking'
 import { publishSafetyNotice, readSafetyNotice } from './safetyNotice'
@@ -95,7 +96,10 @@ export async function callClaude(
   // Server gắn thẻ vào cả phản hồi lỗi (AI hỏng, bài không chấm được) → đọc ở cả hai nhánh.
   const deliverSafety = (body: unknown) => {
     const notice = readSafetyNotice(body)
-    if (notice) (options?.onSafety ?? publishSafetyNotice)(notice)
+    if (!notice) return
+    options?.onSafety?.(notice)
+    // Thẻ trong trang nằm dưới hộp thoại đang mở thì không thấy, không bấm được → hiện cả ở hộp chung.
+    if (!options?.onSafety || hasOpenModal()) publishSafetyNotice(notice)
   }
 
   request?.headers()

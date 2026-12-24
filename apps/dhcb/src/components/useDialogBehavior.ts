@@ -58,12 +58,14 @@ export function useDialogBehavior(onClose: () => void, open = true): UseDialogBe
   useEffect(() => {
     if (!open) return
 
-    openerRef.current =
-      document.activeElement instanceof HTMLElement ? document.activeElement : null
+    const panel = panelRef.current
+    // Tiêu điểm đã ở trong hộp (StrictMode chạy effect hai lần) thì giữ nút mở đã nhớ lần trước.
+    if (!panel?.contains(document.activeElement))
+      openerRef.current =
+        document.activeElement instanceof HTMLElement ? document.activeElement : null
 
     // Đưa tiêu điểm vào phần tử focus được đầu tiên; không có thì focus chính khung
     // hộp thoại (nó có tabIndex={-1}) để trình đọc màn hình đọc tiêu đề.
-    const panel = panelRef.current
     const first = panel?.querySelector<HTMLElement>(FOCUSABLE)
     // `preventScroll`: hộp thoại vừa mở đã ở đúng đầu nội dung, nhưng trình duyệt vẫn "cuộn
     // phần tử vừa nhận tiêu điểm vào tầm nhìn" — với hộp thoại có HEADER DÍNH thì cú cuộn đó
@@ -106,6 +108,8 @@ export function useDialogBehavior(onClose: () => void, open = true): UseDialogBe
   const onKeyDown = useCallback((e: React.KeyboardEvent<HTMLDivElement>) => {
     if (e.key === 'Escape') {
       e.stopPropagation()
+      // Hộp này đóng xong thì trình duyệt không được dùng tiếp phím đó để đóng <dialog> nằm dưới.
+      e.preventDefault()
       onCloseRef.current()
       return
     }
