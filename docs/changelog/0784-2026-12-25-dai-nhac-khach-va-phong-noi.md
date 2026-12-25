@@ -28,7 +28,10 @@ Ngày 25/12/2026 · tiếp theo 0779 và 0780
   - Luyện nói: phòng vẫn đóng như cũ vì lượt ghi âm và lưu lịch sử gắn với một tài khoản. Đúng cả khi đang chờ AI, đang nghe hay đang đếm
     ngược trước khi gửi.
   - Tài khoản mới bị đưa ngay sang trang chào hỏi: trước đây cả ba màn đều mất thẻ.
-  - Khách tự rời trang hoặc mở phòng mới, tài khoản đăng xuất hoặc bị thay thì thẻ mất như trước.
+  - Khách tự rời trang hoặc mở phòng mới thì thẻ đóng theo, không bật ra ở hộp chung, kể cả khi máy chủ đang lỗi nên chưa hỏi được là ai.
+    Tài khoản đăng xuất hoặc bị thay thì thẻ mất.
+  - Chỉ hiện một thẻ: trang đã có thẻ mới thì thẻ cũ không sang hộp chung. Hộp chung giữ thẻ nặng hơn: thẻ nguy cấp chưa đóng thì thẻ
+    nhẹ hơn không thay được (`apps/dhcb/src/lib/safetyNotice.ts`), ở mọi màn.
 - **Máy chủ lỗi lúc hỏi lại phiên thì ứng dụng tự hỏi lại** (`apps/dhcb/src/lib/sessionRetry.ts`). Trước đây ứng dụng giữ người đang dùng
   mà không hỏi nữa cho tới sự kiện kế tiếp.
   - Hỏi lại sau 5 giây, rồi giãn gấp đôi, trần 5 phút: tối đa 3 lần trong phút đầu sau lần hỏng. `/api/auth` nhận 10 lượt mỗi phút cho
@@ -45,6 +48,8 @@ Ngày 25/12/2026 · tiếp theo 0779 và 0780
 
 ## Còn treo
 
+- Mở trang lúc máy chủ lỗi (chạy như khách dù còn dấu phiên), có thẻ, rồi máy chủ trả lời đó là tài khoản chưa qua trang chào hỏi: thẻ mất khi
+  chuyển trang, vì không phân biệt được với tự rời trang.
 - Biểu tượng (không phải chữ) `text-zinc-950` trên nền dải màu vẫn gần trắng ở giao diện sáng: nút Đồng Hành ở thanh dưới, hai ô lớn ở trang
   Tiếng Anh. Có nhãn chữ đi kèm nên giữ; đổi màu là đổi diện mạo thanh điều hướng.
 - Phép quét mã nguồn không đo chữ trên nền dải màu, hoặc nền nằm ở thẻ cha.
