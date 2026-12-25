@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { it, expect } from 'vitest'
 import { collection } from './characters'
 import { loadBinary } from './renderer.mjs'
-import { bodyProfile, fitArm, fitBody } from './body.mjs'
+import { bodyProfile, fitArm, fitBody, mirrors } from './body.mjs'
 import { armJoints, point, upperLength, foreLength } from './skeleton'
 import { makeGestures } from './gestures'
 
@@ -31,6 +31,15 @@ it.each(collection)(
       for (let i = 0; i < position.length / 3; i++) {
         const x = cx + position[i * 3] * 3200 * pixel
         const y = top + (465 - position[i * 3 + 1] * 3200) * pixel
+        // Vùng hông bị bàn tay che trong ảnh lấy hoa văn đối xứng từ bên kia.
+        const side = Math.sign(x - cx)
+        const mirrored = mirrors[profile.id]
+        const hidden =
+          mirrored && side === mirrored[0] && y > mirrored[1] - 0.01 && y < mirrored[2] + 0.01
+        if (hidden && name !== 'Face') {
+          expect(Math.abs(uv[2 * i] * w - cx)).toBeLessThan(170)
+          continue
+        }
         error = Math.max(error, Math.abs(x - uv[2 * i] * w), Math.abs(y - uv[2 * i + 1] * h))
       }
       expect(error, name).toBeLessThan(0.01)

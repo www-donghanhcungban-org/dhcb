@@ -192,3 +192,27 @@ test('Giữ tỷ lệ toàn thân, đổi khung khi thử giọng và quay lại
   await expect(panel.getByText('Hãy nghe câu đầu.')).toBeVisible()
   await expect(canvas).toHaveAttribute('data-view', 'full')
 })
+
+test('Mất ngữ cảnh đồ hoạ không được trả lại thì chuyển sang Robot kèm báo', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await mockLogin(page)
+  await page.route('**/api/companion**', (r) => r.fulfill({ json: { messages: [] } }))
+  await page.goto('/ban-dong-hanh')
+  const button = (name: string) => page.getByRole('button', { name, exact: true })
+  await button('Nhân vật 3D').press('Enter')
+  await button('Samurai').press('Enter')
+  const canvas = page.getByRole('img', { name: 'Bạn đồng hành Samurai' })
+  await expect(button('Thử giọng')).toBeVisible({ timeout: 15000 })
+  await canvas.evaluate((el: HTMLCanvasElement) =>
+    el.getContext('webgl2')!.getExtension('WEBGL_lose_context')!.loseContext(),
+  )
+  await expect(page.getByText('Chưa tải được Samurai. Đang dùng Robot.')).toBeVisible({
+    timeout: 10000,
+  })
+  await expect(canvas).toHaveCount(0)
+  await expect(page.locator('canvas').first()).toBeVisible()
+  // Chọn nhân vật khác vẫn dựng được bằng ngữ cảnh mới.
+  await button('Lục Diệp').press('Enter')
+  await expect(page.getByRole('img', { name: 'Bạn đồng hành Lục Diệp' })).toBeVisible()
+  await expect(button('Thử giọng')).toBeVisible({ timeout: 15000 })
+})
