@@ -412,7 +412,7 @@ tài liệu khác (`docs/deploy-vps-ubuntu.md`) vẫn ghi IP cũ tới khi có n
 
    ```bash
    (
-     read -rsp 'Passphrase: ' ENV_BACKUP_PASSPHRASE; echo; export ENV_BACKUP_PASSPHRASE
+     IFS= read -rsp 'Passphrase: ' ENV_BACKUP_PASSPHRASE; echo; export ENV_BACKUP_PASSPHRASE
      RESTORE_PSQL_URL='postgresql://postgres:MẬT-KHẨU-SUPERUSER@localhost:5432/postgres' \
        npm run restore:r2 -- --restore-into dhcb --yes
    )

@@ -312,7 +312,7 @@ khối dưới, **kể cả cặp ngoặc** (nó giữ passphrase khỏi lọt v
 ```bash
 # Khôi phục thật — backup tự tạo lại toàn bộ schema, KHÔNG cần migrate:pg trước
 (
-  read -rsp 'Passphrase: ' ENV_BACKUP_PASSPHRASE; echo; export ENV_BACKUP_PASSPHRASE
+  IFS= read -rsp 'Passphrase: ' ENV_BACKUP_PASSPHRASE; echo; export ENV_BACKUP_PASSPHRASE
   RESTORE_PSQL_URL=postgresql://postgres:MAT_KHAU_SUPERUSER@localhost:5432/postgres \
     npm run restore:r2 -- --restore-into dhcb --yes
 )
@@ -329,7 +329,7 @@ npm run migrate:pg
 ```
 
 ⚠️ **"Mới nhất" là bản đưa lên R2 sau cùng**, không phải ngày trong tên. Xem `--list` trước. Nếu
-bản khác mang ngày mới hơn trong tên, lệnh dừng khi database còn nguyên và in sẵn `--key <tên>` để
+bản khác mang ngày mới hơn trong tên (hoặc bản sau cùng không có ngày trong tên), lệnh dừng khi database còn nguyên và in sẵn `--key <tên>` để
 chọn rõ. Dump `truoc-deploy` làm tay cùng ngày thì không bị chặn: muốn bản khác thì tự truyền `--key`.
 
 ⚠️ **Reset lại mật khẩu role `tutor_app` — BẮT BUỘC, hay bị bỏ sót:** dump/restore theo database
@@ -462,7 +462,7 @@ curl -I --http2 https://en-vi.donghanhcungban.com
 ## 13. Thiết lập lại cron backup (máy mới KHÔNG tự có — phải tạo lại)
 
 ```bash
-sudo mkdir -p /var/backups && sudo chown postgres:postgres /var/backups
+sudo mkdir -p /var/backups && sudo chown postgres:postgres /var/backups && sudo chmod 750 /var/backups
 sudo -u postgres crontab -e
 ```
 
@@ -476,8 +476,8 @@ Crontab của `postgres`:
 Crontab của **root** (`sudo crontab -e`) — chỉ root đọc được file passphrase:
 
 ```cron
-5 3 * * * set -a; . /root/.dhcb-cron-env; set +a; cd /var/www/dhcb && npm run backup:r2 -- --require-encryption >> /var/log/pg-backup-r2.log 2>&1
-10 3 * * * set -a; . /root/.dhcb-cron-env; set +a; cd /var/www/dhcb && npm run backup:env >> /var/log/env-backup-r2.log 2>&1
+5 3 * * * { set -a; . /root/.dhcb-cron-env; set +a; cd /var/www/dhcb && npm run backup:r2 -- --require-encryption; } >> /var/log/pg-backup-r2.log 2>&1
+10 3 * * * { set -a; . /root/.dhcb-cron-env; set +a; cd /var/www/dhcb && npm run backup:env; } >> /var/log/env-backup-r2.log 2>&1
 ```
 
 > **`/root/.dhcb-cron-env` là gì:** file `chmod 600` chứa `ENV_BACKUP_PASSPHRASE` (và
@@ -486,9 +486,17 @@ Crontab của **root** (`sudo crontab -e`) — chỉ root đọc được file p
 > nên bí mật sẽ lộ trong những tình huống hoàn toàn bình thường (dán output đi hỏi, chụp
 > màn hình). Passphrase này giải mã được **toàn bộ `.env`** và **cơ sở dữ liệu** từ bản backup trên R2.
 
-Chạy tay dòng `pg_dump` một lần (lệnh ở `docs/setup-postgresql-vps.md` mục 7) tới khi thấy `Dump xong: …`.
-Rồi chạy tay phần lệnh hai dòng của root trong một cặp ngoặc `( … )`, xem mỗi log có dòng `✅`, và kiểm
-passphrase **lấy từ nơi cất ngoài máy chủ** mở được bản
+Chạy tay dòng `pg_dump` một lần (khối ở `docs/setup-postgresql-vps.md` mục 7) tới khi thấy `Dump xong: …`.
+Rồi trong shell root (`sudo -i`) chạy tay phần của root, mỗi lệnh phải in `✅`:
+
+```bash
+(
+  set -a; . /root/.dhcb-cron-env; set +a
+  cd /var/www/dhcb && npm run backup:r2 -- --require-encryption && npm run backup:env
+)
+```
+
+Sau đó kiểm passphrase **lấy từ nơi cất ngoài máy chủ** mở được bản
 vừa tạo (lệnh ở cuối **Bước 2b** của `docs/deploy-vps-ubuntu.md`). Log báo thành công không chứng minh
 điều đó: shell có thể đã đọc sai passphrase trong file.
 

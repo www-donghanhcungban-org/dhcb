@@ -166,9 +166,9 @@ FEATURE_STATUS_CRON_KEY='<khoa-that-khop-.env>'
 Rồi trong crontab, nạp file đó thay vì viết giá trị ra:
 
 ```cron
-5 3 * * * set -a; . /root/.dhcb-cron-env; set +a; cd /var/www/dhcb && npm run backup:r2 -- --require-encryption >> /var/log/pg-backup-r2.log 2>&1
-10 3 * * * set -a; . /root/.dhcb-cron-env; set +a; cd /var/www/dhcb && npm run backup:env >> /var/log/env-backup-r2.log 2>&1
-15 3 * * * set -a; . /root/.dhcb-cron-env; set +a; cd /var/www/dhcb && npm run backup:system >> /var/log/system-backup-r2.log 2>&1
+5 3 * * * { set -a; . /root/.dhcb-cron-env; set +a; cd /var/www/dhcb && npm run backup:r2 -- --require-encryption; } >> /var/log/pg-backup-r2.log 2>&1
+10 3 * * * { set -a; . /root/.dhcb-cron-env; set +a; cd /var/www/dhcb && npm run backup:env; } >> /var/log/env-backup-r2.log 2>&1
+15 3 * * * { set -a; . /root/.dhcb-cron-env; set +a; cd /var/www/dhcb && npm run backup:system; } >> /var/log/system-backup-r2.log 2>&1
 0 0,12 * * * . /root/.dhcb-cron-env && curl -s -X POST -H "x-cron-key: $FEATURE_STATUS_CRON_KEY" https://en-vi.donghanhcungban.org/api/admin-feature-status >/dev/null 2>&1
 ```
 
@@ -177,20 +177,26 @@ Rồi trong crontab, nạp file đó thay vì viết giá trị ra:
 > biến nạp sau đó được export, `set +a` tắt lại. (Dòng `curl` không cần vì chính shell thay biến.)
 > Cron cũ còn viết `. /root/.dhcb-cron-env && cd …` thì sửa theo mẫu này.
 >
+> Giữ cặp `{ …; }` bọc cả dòng: thiếu nó thì lỗi đọc file secret (mất file, sai quyền) không vào log,
+> và lượt sao lưu dừng mà không để lại dấu vết.
+>
 > `backup:r2` đọc dump từ `/var/backups`, đúng nơi cron `pg_dump` ghi ra. Chỉ đặt `BACKUP_DIR` khi cron
 > `pg_dump` của bạn thật sự ghi chỗ khác.
 >
 > Các dòng này nằm trong crontab của **root** (`sudo crontab -e`): user khác không đọc được file.
 
-**Sửa cron xong thì chạy tay một lần**, đừng chờ tới đêm: lỗi của cron chỉ nằm trong tệp log.
+**Sửa cron xong thì chạy tay một lần**, đừng chờ tới đêm: lỗi của cron chỉ nằm trong tệp log. Khối này cần
+shell **root** (`sudo -i` trước, rồi mới dán):
 
 ```bash
 (
   set -a; . /root/.dhcb-cron-env; set +a
-  cd /var/www/dhcb && npm run backup:r2 -- --require-encryption >> /var/log/pg-backup-r2.log 2>&1
+  cd /var/www/dhcb && npm run backup:r2 -- --require-encryption
 )
-tail -n 5 /var/log/pg-backup-r2.log   # phải có dòng "✅ Hoàn tất"
 ```
+
+Kết quả hiện ngay trên màn hình. Đạt là có dòng `✅ Hoàn tất` và `echo $?` gõ liền sau đó in `0`. Đừng xem
+`/var/log/pg-backup-r2.log` để kết luận cho lượt này: dòng `✅` trong đó có thể là của đêm trước.
 
 Kiểm quyền file (phải là `-rw-------`):
 
@@ -199,15 +205,15 @@ sudo ls -l /root/.dhcb-cron-env
 ```
 
 **Kiểm passphrase đã cất** (làm sau lượt `backup:r2` đầu tiên và mỗi lần đổi passphrase). Dùng chuỗi
-lấy từ nơi cất **ngoài máy chủ**, không nạp từ file trên. Dán cả khối kể cả cặp ngoặc; khi hiện
+lấy từ nơi cất **ngoài máy chủ**, không nạp từ file trên. Trong shell root, dán cả khối kể cả cặp ngoặc; khi hiện
 `Passphrase:` thì gõ hoặc dán passphrase rồi Enter, màn hình không hiện chữ:
 
 ```bash
 (
-  cd /var/www/dhcb || exit 1
-  read -rsp 'Passphrase: ' ENV_BACKUP_PASSPHRASE; echo; export ENV_BACKUP_PASSPHRASE
-  npm run restore:r2 -- --download --out /root/thu-giai-ma.sql.gz   # phải thấy "Đã giải mã và xác thực"
-  rm -f /root/thu-giai-ma.sql.gz
+  cd /var/www/dhcb && thu=$(mktemp -d /root/thu-giai-ma.XXXXXX) || exit 1
+  trap 'rm -rf "$thu"' EXIT   # dọn cả khi gõ sai: bản tải về nằm lại nếu không giải mã được
+  IFS= read -rsp 'Passphrase: ' ENV_BACKUP_PASSPHRASE; echo; export ENV_BACKUP_PASSPHRASE
+  npm run restore:r2 -- --download --out "$thu/thu.sql.gz"   # phải thấy "Đã giải mã và xác thực"
 )
 ```
 

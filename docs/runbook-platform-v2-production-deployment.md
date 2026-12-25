@@ -61,7 +61,7 @@ graph TD
 Trước khi chạy bất kỳ thay đổi nào, thực hiện snapshot toàn bộ cơ sở dữ liệu lên Cloudflare R2:
 
 ```bash
-# Trên VPS (root) — backup:r2 chỉ đưa lên dump đã có, nên tạo dump mới trước:
+# Trong shell root (`sudo -i`) — backup:r2 chỉ đưa lên dump đã có, nên tạo dump mới trước:
 # (ghi ra .part, kiểm xong mới đổi tên: pg_dump lỗi thì không để lại dump rỗng trong thư mục sao lưu)
 (
   set -o pipefail
@@ -81,7 +81,9 @@ Thấy dòng `Dump xong: …` mới làm tiếp. Không thấy thì sửa lỗi 
 )
 ```
 
-_Xác nhận log có dòng `Upload dhcb_truoc-deploy-….sql.gz.enc … xong.` và `✅ Hoàn tất`._
+_Xác nhận màn hình có dòng `Upload dhcb_truoc-deploy-….sql.gz.enc … xong.` và `✅ Hoàn tất`._ Xong thì
+`exit` khỏi shell root: Phase 2 chạy bằng user sở hữu thư mục app và PM2 (máy Oracle hiện tại: kiểm bằng
+Bước 0 ở `docs/setup-postgresql-vps.md` mục 7.2).
 
 ---
 
@@ -132,9 +134,15 @@ Nếu phát hiện lỗi nghiêm trọng sau khi triển khai:
 
 ### 1. Rollback Code & PM2
 
-⚠️ **Lùi về commit trước changelog 0776** (kiểm: `git show <commit-id>:scripts/lib/backupCrypto.ts` báo không
-có tệp) thì `restore:r2` của commit đó không đọc được bản `.enc` và báo nhầm là file hỏng. Nếu có thể phải
-khôi phục cơ sở dữ liệu, tải và giải mã **trước khi** `git checkout`:
+⚠️ **Lùi về commit trước changelog 0776 thì tắt `backup:r2` trước.** Mã cũ không biết cờ
+`--require-encryption`: nó bỏ qua cờ và đưa bản **rõ** lên R2 mỗi đêm mà vẫn báo `✅`. Thêm `#` vào đầu dòng
+`backup:r2` trong crontab của root (hoặc trong `/root/backup-all.sh`) trước khi `git checkout`, hay trước khi
+merge bản revert (merge vào `main` là triển khai). Trong lúc tắt chỉ còn dump trên máy, nên bật lại ngay khi đã
+quay về mã mới.
+
+Kiểm commit có trước 0776 không: `git show <commit-id>:scripts/lib/backupCrypto.ts` báo không có tệp. Với
+commit đó, `restore:r2` cũng không đọc được bản `.enc` và báo nhầm là file hỏng. Nếu có thể phải khôi phục cơ
+sở dữ liệu, tải và giải mã **trước khi** `git checkout` (trong shell root, ở thư mục app):
 
 ```bash
 (
@@ -155,17 +163,39 @@ pm2 reload ecosystem.config.cjs
 
 ### 2. Khôi phục Cơ Sở Dữ Liệu từ Snapshot R2 (nếu có lỗi schema/dữ liệu)
 
-```bash
-# Liệt kê các bản backup gần nhất
-npm run restore:r2 -- --list
+Chọn bản cần dùng trước, khi app còn chạy (ở thư mục app):
 
-# Khôi phục đúng bản đã chọn — XOÁ và tạo lại database `dhcb`. Bản .enc cần ENV_BACKUP_PASSPHRASE;
-# cần RESTORE_PSQL_URL (chi tiết: docs/ke-hoach-khoi-phuc-su-co-server.md mục 3.9).
+```bash
+npm run restore:r2 -- --list
+```
+
+Dừng app **trước** khi khôi phục: app còn ghi thì dữ liệu mới bị mất, và kết nối đang mở làm lệnh xoá database thất
+bại. Lệnh `pm2` chạy bằng user sở hữu PM2, không phải root nếu PM2 chạy bằng user khác:
+
+```bash
+pm2 stop dhcb
+```
+
+Trong shell root (`sudo -i`), khôi phục đúng bản đã chọn. Lệnh này **XOÁ và tạo lại** database `dhcb`; bản `.enc` cần
+`ENV_BACKUP_PASSPHRASE`; cần `RESTORE_PSQL_URL` (chi tiết: `docs/ke-hoach-khoi-phuc-su-co-server.md` mục 3.9):
+
+```bash
 (
   set -a; . /root/.dhcb-cron-env; set +a
-  npm run restore:r2 -- --restore-into dhcb --key <tên-file> --yes
+  cd /var/www/dhcb && npm run restore:r2 -- --restore-into dhcb --key <tên-file> --yes
 )
 ```
+
+Thấy `✅ Khôi phục xong` thì `exit` khỏi shell root và mở lại app:
+
+```bash
+pm2 start dhcb
+curl -s http://localhost:3001/api/health   # phải là {"status":"ok", ...}
+```
+
+Lệnh khôi phục báo lỗi **trước** dòng `Xoá + tạo lại database` thì database còn nguyên: mở lại app được ngay. Lỗi
+**sau** dòng đó thì coi như database trống hoặc nạp dở: giữ app dừng, sửa nguyên nhân rồi chạy lại khối khôi phục
+(`is being accessed by other users` là còn tiến trình đang nối vào database, chưa xoá gì).
 
 ---
 

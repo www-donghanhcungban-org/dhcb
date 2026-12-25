@@ -18,8 +18,12 @@ rõ. Lớp bảo vệ duy nhất của bản sao chứa dữ liệu người dù
 - Dump được kiểm rồi đưa lên từng tệp, theo giờ tạo. Một dump hỏng không còn chặn dump lành; cuối lượt vẫn
   thoát mã 1, nêu tên tệp hỏng và không dọn hạn. Mục không đọc được thông tin (liên kết hỏng, tệp vừa bị
   dọn) được xử lý như dump hỏng. R2 lỗi thì dừng cả lượt để giữ thứ tự mới/cũ.
-- `restore:r2` không có `--key`: khi tên bản khác mang ngày mới hơn bản đưa lên sau cùng thì
-  `--restore-into` từ chối, `--download` cảnh báo. `restore:all` nhận thêm `--key`.
+- `pg_dump` hỏng mỗi đêm không còn bị che: dump cục bộ mới nhất quá 36 giờ (`BACKUP_MAX_AGE_HOURS`) thì
+  `backup:r2` vẫn đưa hết dump lành lên, rồi thoát mã 1, nêu tên và tuổi, không dọn hạn. Trước đây nó báo
+  `✅` mãi cho tới khi thư mục hết sạch dump.
+- `restore:r2` không có `--key`: khi tên bản khác mang ngày mới hơn bản đưa lên sau cùng, hoặc bản sau cùng
+  không có ngày trong tên mà bản khác có, thì `--restore-into` từ chối, `--download` cảnh báo.
+  `restore:all` nhận thêm `--key`.
 - `gunzip -t` chạy bất đồng bộ: tín hiệu dừng trong lúc kiểm nay có tác dụng trước bước `DROP`.
 - `--download --out <thư mục có sẵn>` lưu vào trong thư mục đó thay vì lỗi sau khi đã tải xong.
 - Tài liệu vận hành: dòng cron mới, cách chuyển đổi, cách xoá bản rõ cũ, cảnh báo mất/đổi passphrase.
@@ -28,6 +32,9 @@ rõ. Lớp bảo vệ duy nhất của bản sao chứa dữ liệu người dù
   biến này trước lệnh `pm2` đầu tiên (PM2 chép môi trường của shell vào app và `~/.pm2/dump.pm2`).
 - Mẫu cron `pg_dump` hằng đêm (ba tài liệu): `pipefail`, ghi `.part`, `gzip -t`, đổi tên rồi mới dọn. Mẫu cũ
   nuốt lỗi của `pg_dump`, để lại dump rỗng và vẫn xoá bản cũ. Bỏ `BACKUP_DIR` sai trong mẫu cron `backup:r2`.
+- Mẫu cron của root bọc cả dòng trong `{ …; }` để lỗi đọc file passphrase vào log. Khối chạy tay in kết quả
+  của chính lượt đó thay vì `tail` log chung. `/var/backups` để quyền 750.
+- Phase 4 của runbook v2 dừng app trước khi khôi phục và mở lại sau khi thành công.
 
 ## Quyết định
 
@@ -40,27 +47,30 @@ rõ. Lớp bảo vệ duy nhất của bản sao chứa dữ liệu người dù
 
 ## Việc của chủ dự án trên máy chủ
 
-⚠️ **Trước khi triển khai:** máy chủ đã `export` passphrase thì mã hoá bật ngay đêm đầu tiên. Kiểm trước rằng
-bản cất ngoài máy chủ đúng là chuỗi máy chủ đang dùng: chạy khối dưới với chuỗi đó, lệnh phải giải mã được
-(xong thì xoá `.env.restored`). Passphrase có ký tự `$` mà không bọc nháy đơn thì shell đã cắt mất một phần.
+⚠️ **Merge vào `main` là triển khai.** Các khối lệnh nằm ở `docs/setup-postgresql-vps.md` mục 7.2, phần _Chuyển từ
+bản rõ sang bản mã hoá_. Production nay là máy Oracle (`opc`, không SSH bằng root): khối đụng `/root/` hay crontab
+của user khác cần `sudo -i` trước. Tài liệu cũ mô tả VPS trước đó, nên phải kiểm kê chứ không chép thẳng.
 
-```bash
-(
-  read -rsp 'Passphrase: ' ENV_BACKUP_PASSPHRASE; echo; export ENV_BACKUP_PASSPHRASE
-  npm run restore:env
-)
-```
+**Trước khi merge**
 
-1. Cất passphrase **ngoài máy chủ**: mất nó là mất mọi bản sao đã mã hoá. Bản cũ cần passphrase cũ.
-2. Thay dòng `pg_dump` trong crontab của `postgres` theo `docs/setup-postgresql-vps.md` mục 7, chạy tay một lần
-   tới khi thấy `Dump xong: …`.
-3. Sửa cron của `root` theo mục 7.2, chạy tay một lần, xem log có `✅ Hoàn tất`. **Mẫu cron cũ trong tài liệu
-   không export biến**, nên `npm` không nhận được passphrase; mẫu mới dùng `set -a`. Máy dùng script gộp
-   `/root/backup-all.sh` thì sửa ba chỗ nêu ở mục 7.6.
-4. Khôi phục thử một bản `.enc` vào database tạm rồi mới xoá bản rõ cũ.
+1. Bước 0: kiểm kê crontab, timer, nơi ghi dump, thư mục app, user chạy PM2.
+2. Kiểm passphrase cất **ngoài máy chủ** giải mã được bản `.env` mới nhất. Máy chủ đã `export` passphrase cho
+   `backup:r2` thì mã hoá bật ngay lượt đầu; mất passphrase là mất mọi bản sao đã mã hoá.
+3. Có script gộp dùng `set -e` thì thay bằng `|| loi=1` (mục 7.6).
+4. Dump mới nhất phải dưới 36 giờ tuổi; cũ hơn thì sửa `pg_dump` trước.
 
-_Lùi:_ revert mã này thì `restore:r2` không còn đọc được `.enc`. **Trước khi** checkout bản cũ, giải mã các bản
-cần giữ bằng `restore:r2 -- --download` (`docs/runbook-platform-v2-production-deployment.md` Phase 4).
+**Sau khi triển khai**
+
+5. Quyền 750 cho `/var/backups`; thay dòng `pg_dump` theo đầu mục 7, chạy tay tới khi thấy `Dump xong: …`.
+6. Chạy tay `backup:r2`, rồi khôi phục thử một bản `.enc` vào database tạm.
+7. Sửa cron của `root` (hoặc script gộp), thêm `--require-encryption`. **Mẫu cron cũ trong tài liệu không export
+   biến**, nên `npm` không nhận được passphrase; mẫu mới dùng `set -a`.
+8. Bản rõ cũ trên R2: **để tự hết hạn**. Chỉ dump còn trên máy (khoảng 7 ngày) mới có bản `.enc`, nên xoá sớm là
+   mất hẳn các điểm khôi phục cũ hơn.
+
+_Lùi:_ mã cũ không đọc được `.enc`, và **bỏ qua** cờ `--require-encryption`: cron sẽ đưa bản rõ lên R2 mà vẫn báo
+`✅`. **Trước khi** checkout bản cũ, tắt dòng cron `backup:r2` và giải mã các bản cần giữ bằng
+`restore:r2 -- --download` (`docs/runbook-platform-v2-production-deployment.md` Phase 4).
 
 ## Bằng chứng
 
@@ -70,6 +80,9 @@ cần giữ bằng `restore:r2 -- --download` (`docs/runbook-platform-v2-product
 - Chạy đúng dòng cron `pg_dump` trong tài liệu bằng `sh` với `pg_dump` giả lành và giả lỗi; chạy
   `pm2-reload.sh` thật với `pm2` giả ở cả ba nhánh. Cả hai thành test, đỏ trên bản cũ. Dán từng khối hỏi
   passphrase vào bash tương tác: không dòng lệnh nào bị nuốt làm passphrase. **Chưa chạy** daemon PM2 thật.
+- Khối chạy tay, dòng cron của root (`sh` và `bash --posix`), khối kiểm passphrase và khối kiểm kê được test chạy
+  nguyên văn với công cụ giả, gồm cả ca lỗi. Khối kiểm kê được thử với 13 cách viết bí mật, không lọt giá trị
+  nào. **Chưa chạy** trên máy Oracle thật.
 - Phá thử 15 chỗ cốt lõi (đẩy bản rõ, bỏ AAD, bỏ dọn tệp tạm, vô hiệu cờ…): lượt nào test cũng đỏ.
 - PostgreSQL 17.10 cô lập: sao lưu → mã hoá → khôi phục, dấu vân tay ba bảng (60.502 hàng) khớp; sai passphrase
   thì database đích còn nguyên. Máy thử không có `psql`/`pg_dump` nên hai công cụ này được thay bằng script gọi

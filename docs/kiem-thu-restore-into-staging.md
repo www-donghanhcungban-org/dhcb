@@ -57,7 +57,7 @@ hoặc dán passphrase rồi Enter, màn hình không hiện chữ:
 
 ```bash
 (
-  read -rsp 'Passphrase: ' ENV_BACKUP_PASSPHRASE; echo; export ENV_BACKUP_PASSPHRASE
+  IFS= read -rsp 'Passphrase: ' ENV_BACKUP_PASSPHRASE; echo; export ENV_BACKUP_PASSPHRASE
   npm run restore:r2 -- --restore-into dhcb_restore_test --yes
 )
 ```
