@@ -108,6 +108,8 @@ describe('/api/admin-payments', () => {
     })
     // 3) Update trạng thái đơn
     queryMock.mockResolvedValueOnce({ rows: [], rowCount: 1 })
+    // 4) Đếm khoản chưa đóng của đơn trong sổ hoàn tiền
+    queryMock.mockResolvedValueOnce({ rows: [{ open: 0, refunded: 0 }] })
 
     const req = new Request('http://localhost/api/admin-payments', {
       method: 'POST',
@@ -123,6 +125,12 @@ describe('/api/admin-payments', () => {
     const json = await res.json()
     expect(json.ok).toBe(true)
     expect(json.message).toContain('VIP')
+
+    // Webhook dựa vào tiền tố MANUAL_ để xếp khoản về sau vào "cần đối chiếu", không phải "chuyển trùng".
+    const update = queryMock.mock.calls.find(([sql]) =>
+      String(sql).includes('provider_txn_id = $1'),
+    )
+    expect(update?.[1]?.[0]).toBe('MANUAL_a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11')
   })
 
   it('POST manual-match: email không tồn tại → 404', async () => {

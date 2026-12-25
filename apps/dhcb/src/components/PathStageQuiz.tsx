@@ -5,8 +5,10 @@
 //
 // Sau khi ĐẠT, mở nút tuỳ chọn "Giải thích lại cho Bạn Đồng Hành" — MỘT lượt hội thoại qua
 // /api/agent (mode 'chat', đếm lượt Free/Pro hiện hành, KHÔNG lưu lại nội dung hội thoại).
+import type { CompanionSafetyNotice } from '@dhcb/core-contracts/companionSafety'
+import CrisisSupportCard from './CompanionStudios/CrisisSupportCard'
 import { thongDiepLoiThanThien } from '../lib/friendlyError'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { CheckCircle2, ClipboardCheck, XCircle, MessageCircle, Loader2 } from 'lucide-react'
 import { buttonClass } from '@core/buttonStyles'
 import {
@@ -15,6 +17,9 @@ import {
 } from '@dhcb/subject-programming/learningPaths/stageQuizzes'
 import { submitPathQuiz } from '../lib/programmingPathQuiz'
 import { callClaude } from '../lib/ai'
+import { revealSupportCard } from '../lib/revealSupportCard'
+import { publishSafetyNotice } from '../lib/safetyNotice'
+import { useMountedRef } from '../lib/useMountedRef'
 import { pathCheckSystemPrompt } from '../prompts/pathCheckPrompt'
 
 interface Props {
@@ -222,8 +227,15 @@ function CompanionCheckIn({ stageName, topics }: { stageName: string; topics: st
   const [question, setQuestion] = useState<string | null>(null)
   const [answer, setAnswer] = useState('')
   const [reply, setReply] = useState<string | null>(null)
+  const [support, setSupport] = useState<CompanionSafetyNotice | null>(null)
   const [loading, setLoading] = useState(false)
   const [err, setErr] = useState<string | null>(null)
+  const mountedRef = useMountedRef()
+  const supportRef = useRef<HTMLDivElement>(null)
+  // Thẻ mọc ra dưới lời đáp, dễ nằm dưới mép màn hình điện thoại.
+  useEffect(() => {
+    if (support) revealSupportCard(supportRef.current)
+  }, [support, reply, err])
 
   async function ask() {
     setStarted(true)
@@ -259,6 +271,12 @@ function CompanionCheckIn({ stageName, topics }: { stageName: string; topics: st
         system,
         400,
         'chat',
+        undefined,
+        undefined,
+        {
+          // Đã thu gọn bài kiểm hoặc rời trang → hiện ở hộp chung thay vì mất thẻ.
+          onSafety: (n) => (mountedRef.current ? setSupport(n) : publishSafetyNotice(n)),
+        },
       )
       setReply(text)
     } catch (e) {
@@ -307,7 +325,14 @@ function CompanionCheckIn({ stageName, topics }: { stageName: string; topics: st
           {reply}
         </p>
       )}
-      {err && <p className="text-xs text-rose-400 theme-light:text-rose-900">{err}</p>}
+      {/* Lỗi đứng TRÊN thẻ, cùng một khối được cuộn tới: thẻ dài hơn nửa màn điện thoại, lỗi ở dưới
+          thì không ai thấy. Chừa chỗ cho thanh đầu trang dính ở mép trên. */}
+      {(err || support) && (
+        <div ref={supportRef} className="scroll-mt-16">
+          {err && <p className="text-xs text-rose-400 theme-light:text-rose-900">{err}</p>}
+          {support && <CrisisSupportCard notice={support} />}
+        </div>
+      )}
     </div>
   )
 }

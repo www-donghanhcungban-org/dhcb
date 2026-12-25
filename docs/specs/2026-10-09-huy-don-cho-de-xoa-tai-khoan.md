@@ -74,7 +74,7 @@ không cấp gói mà đưa khoản đó vào hàng chờ "Cần hoàn tiền" �
     trong `<details>`.
   - Thao tác "Đã hoàn tiền" bắt buộc có ghi chú (1–500 ký tự):
     `POST /api/admin-payments {action:'mark-refunded', refundId, note}`.
-  - Đánh dấu là chuyển MỘT CHIỀU `needed → refunded`. Trigger CSDL cấm mọi sửa khác, cấm xoá và
+  - Đánh dấu là chuyển MỘT CHIỀU `needed → refunded` (cách đóng thứ hai: mục ⑦). Trigger CSDL cấm mọi sửa khác, cấm xoá và
     truncate, nên dòng đã hoàn chính là bản ghi kiểm toán (ai, khi nào, ghi chú). Kèm log
     `PAYMENT_REFUND_MARKED`.
   - Bấm lại thì idempotent và KHÔNG ghi đè.
@@ -94,7 +94,7 @@ không cấp gói mà đưa khoản đó vào hàng chờ "Cần hoàn tiền" �
   khi đơn đã `cancelled`.
 - Không đòi xác minh lại danh tính khi huỷ đơn (xem ⑥).
 - Không đụng: `ACCOUNT_TABLES` (bảng mới không có khoá ngoại hoặc cột người dùng; cổng 0533 vẫn
-  xanh), luồng cấp gói của đơn `pending` bình thường, nhánh LATE/INSUFFICIENT của đơn `pending`.
+  xanh), luồng cấp gói của đơn `pending` bình thường, nhánh LATE/INSUFFICIENT của đơn `pending` (đã đổi ở mục ⑧).
 
 ## ② Điểm chạm
 
@@ -232,3 +232,78 @@ npx playwright test e2e/account-pending-payment.spec.ts e2e/account-data.spec.ts
   khoản xoá luôn vẫn ghi là "người dùng huỷ".
 - **`refunded_by` không có khoá ngoại:** bản ghi kiểm toán phải còn sau khi xoá tài khoản admin.
   Admin lấy từ cấu hình `ADMIN_USER_IDS`.
+
+## ⑦ Bổ sung 2026-12-25: tiền về cho đơn ĐÃ TRẢ (changelog 0773)
+
+Webhook so mã giao dịch SePay gửi tới với `payments.provider_txn_id`:
+
+| Đơn `paid`, mã đã lưu là…       | Giao dịch tới | Hành vi                                                                               |
+| ------------------------------- | ------------- | ------------------------------------------------------------------------------------- |
+| mã SePay                        | cùng mã       | 200, không ghi gì (gửi lặp)                                                           |
+| mã SePay                        | khác mã       | một dòng `duplicate_payment`, log `SEPAY_PAYMENT_DUPLICATE`, không cấp gói            |
+| `MANUAL_…` (khớp tay) hoặc null | bất kỳ        | một dòng `manual_match_review`, log `SEPAY_PAYMENT_AFTER_MANUAL_MATCH`, không cấp gói |
+
+- Thua đua ở UPDATE: đọc lại cả `provider_txn_id` rồi áp đúng bảng trên trong cùng transaction.
+- Tài khoản đã xoá sau khi trả: kết quả như bảng (ẩn danh hoá giữ `provider_txn_id`).
+- Lỗi CSDL khi ghi: ném (500) để SePay gửi lại. Gửi lại khoản đã ghi: không thêm dòng.
+- **Vì sao đơn khớp tay có lý do riêng:** khớp tay không lưu mã giao dịch ngân hàng, nên khoản về sau
+  có thể là chính khoản đã đối chiếu (webhook tới muộn) hoặc khoản thứ hai. Bỏ qua thì có thể mất dấu
+  tiền của khách; ghi "chuyển trùng" thì có thể hoàn nhầm. Vì vậy ghi vào sổ và để admin đối chiếu.
+- **Mã giao dịch là chứng từ của đơn khác** (đang là `provider_txn_id` của một đơn khác): không ghi hai lý
+  do trong bảng, trả 200 và log `SEPAY_PAYMENT_TXN_OF_OTHER_ORDER`. Kiểm và ghi nằm trong cùng một câu
+  INSERT (`not exists`). Lý do `cancelled_by_user` và `account_deleted` không áp điều kiện này.
+- **/admin:** `duplicate_payment` nằm trong "Cần hoàn tiền"; `manual_match_review` nằm ở nhóm riêng
+  "Cần đối chiếu", không tính vào số cần hoàn.
+- **Đóng khoản đã đối chiếu, không phải hoàn:** trạng thái `not_needed`, một chiều từ `needed`, chỉ cho
+  `manual_match_review`. `POST /api/admin-payments {action: 'mark-not-needed', refundId, note}` (ghi chú
+  1–500 ký tự), cùng kiểm quyền và giới hạn tần suất với `mark-refunded`, log `PAYMENT_REFUND_NOT_NEEDED`.
+  - Ba cột `refunded_at`, `refunded_by`, `refund_note` giữ thời điểm, người và ghi chú của lần đóng, dùng
+    chung cho hai cách đóng. Tính tiền đã hoàn thì lọc `status = 'refunded'`.
+  - Gọi lại: 200 `alreadyClosed`, giữ bản ghi cũ. Khoản chắc chắn phải hoàn, hoặc khoản đã đóng bằng cách
+    kia: 409. Không có khoản: 404. Hai admin đóng hai kiểu cùng lúc: đúng một bên ghi được.
+  - Giao diện: ở nhóm "Cần đối chiếu", nút "Không phải hoàn" và "Đã hoàn tiền" đều có bước xác nhận. Enter
+    trong ô ghi chú không tự chọn cách đóng.
+- **Thứ tự danh sách:** khoản chưa xử lý trước; trong đó khoản chắc chắn phải hoàn đứng trước khoản cần
+  đối chiếu, để giới hạn 100 dòng không che khoản phải hoàn.
+- Test: `payment-webhook.test.ts`, `paymentRefunds.test.ts`, `AdminRefundQueue.test.tsx`,
+  `admin-payments.refunds.test.ts`, `e2e/account-pending-payment.spec.ts`,
+  `payment-cancel.integration.test.ts` (Postgres thật, chạy ở job CI `sql-prepare`).
+
+## ⑧ Bổ sung 2026-12-25: tiền chuyển THIẾU và chuyển MUỘN (changelog 0777)
+
+**Trạng thái mục này:** bổ sung, chờ chủ dự án duyệt khi merge. Mục này thay câu "Không đụng … nhánh
+LATE/INSUFFICIENT của đơn `pending`" ở ①.
+
+| Đơn chưa trả, khoản về…                       | Dòng trong sổ      | Log (giữ tên cũ)             |
+| --------------------------------------------- | ------------------ | ---------------------------- |
+| ít hơn số tiền đơn, còn hạn hoặc trong ân hạn | `underpaid_review` | `SEPAY_PAYMENT_INSUFFICIENT` |
+| sau hạn trả + ân hạn 24 giờ                   | `late_review`      | `SEPAY_PAYMENT_LATE`         |
+| vừa muộn vừa thiếu                            | `late_review`      | `SEPAY_PAYMENT_LATE`         |
+
+- KHÔNG cấp gói, KHÔNG đổi đơn (giữ `pending`), KHÔNG cộng dồn các khoản thiếu. Khách chuyển đủ sau đó, khi
+  đơn còn trong hạn + ân hạn, vẫn được cấp gói như trước; dòng của khoản thiếu còn mở để admin xử lý.
+- Mỗi giao dịch SePay một dòng. Gửi lặp: 200, không thêm dòng. Lỗi CSDL: 500 để SePay gửi lại.
+- **Đua:** trong một transaction, khoá dòng đơn, đọc lại trạng thái rồi mới chọn lý do. Đơn vừa bị huỷ:
+  `cancelled_by_user`. Vừa ẩn danh: `account_deleted`. Vừa được trả: theo bảng ở ⑦. Khoá là
+  `for no key update` và chỉ khoá một dòng đơn, nên không khoá chéo với cấp gói, huỷ đơn, khớp tay, xoá
+  tài khoản hay lần ghi sổ song song.
+- Mã giao dịch là chứng từ của đơn khác: không ghi, log `SEPAY_PAYMENT_TXN_OF_OTHER_ORDER` (như ⑦).
+- **Cần đối chiếu:** `manual_match_review`, `underpaid_review`, `late_review` cùng một nhóm, đóng được bằng
+  `refunded` hoặc `not_needed`. Danh sách nằm ở một hằng dùng chung (`REFUND_REVIEW_REASONS`); CHECK ở
+  migration `0100` khớp hằng đó. Khoản chắc chắn phải hoàn vẫn đứng trước mọi khoản trong nhóm này.
+- **`GET /api/admin-payments?view=refunds`** trả thêm `orderAmountVnd` và `orderStatus` (đọc lúc liệt kê).
+- **/admin:** mỗi khoản cần đối chiếu có nhãn lý do riêng, số tiền đơn kèm phần thiếu hoặc thừa, và trạng
+  thái đơn. Đơn đã được trả thì có cảnh báo "Đơn này đã có một khoản được xác nhận" tại dòng và trong bước
+  xác nhận. Tiêu chí hoàn là khoản này đã được TÍNH cho đơn chưa: khách chuyển thiếu rồi bù, admin khớp tay
+  từ cả hai khoản, thì cả hai đều không phải hoàn. Bước "Không phải hoàn" còn nhắc khi khách chưa được cấp
+  gói (đơn chờ trả) hoặc không thể cấp nữa (đơn đã huỷ, tài khoản đã xoá).
+- **Khớp tay** không tự đóng dòng nào, vì khoản trong sổ có thể không phải khoản admin vừa khớp. Phản hồi
+  thêm `openRefunds` (số khoản của đơn chưa đóng) và `refundedRefunds` (số khoản đã hoàn cho khách), thông
+  báo nhắc admin cả hai, danh sách tự tải lại.
+
+**Ngoài phạm vi:**
+
+- Khoản thiếu/muộn về TRƯỚC đợt này không được bổ sung tự động; muốn tìm lại phải đối chiếu sao kê hoặc log.
+- Tiền về KHÔNG có mã đơn hoặc sai mã vẫn chỉ có trong log (`SEPAY_WEBHOOK_UNMATCHED`).
+
+Test: như ⑦; ca thiếu/muộn, đua và khoá chéo ở `payment-cancel.integration.test.ts`.

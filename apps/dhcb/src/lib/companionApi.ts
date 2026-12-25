@@ -5,6 +5,7 @@ import type { ContextPackage } from '@dhcb/core-contracts/contextPackage'
 import type { ProposedAction } from '@dhcb/core-contracts/proposedAction'
 import type { InteractiveQuestion } from '@dhcb/core-contracts/interactiveQuestion'
 import type { CompanionSafetyNotice } from '@dhcb/core-contracts/companionSafety'
+import { readSafetyNotice } from './safetyNotice'
 
 export interface CompanionExecutionSummary {
   plannedSteps: number
@@ -137,6 +138,9 @@ export async function sendCompanionMessageStream(
   if (!res.ok) {
     request?.end('error', 'http')
     const errorBody = await res.json().catch(() => ({ error: `HTTP error ${res.status}` }))
+    // Lượt bị từ chối (hết lượt) vẫn có thể kèm thẻ số hỗ trợ.
+    const safety = readSafetyNotice(errorBody)
+    if (safety) callbacks.onSafety?.(safety)
     const err = new Error(errorBody.error || `HTTP error ${res.status}`)
     callbacks.onError?.(err)
     throw err

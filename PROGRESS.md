@@ -54,7 +54,7 @@ Nhật ký: `docs/changelog/` (`npm run changelog`); nợ đã đóng: `docs/leg
 - **[2026-10-09] Đặt `ERASED_BENEFIT_LEDGER_KEY` trên VPS** trước deploy, kiểm log khởi động (`0545`). L601
 - **[2026-10-08] ElevenLabs** — điền key, nghe tone-sample, `--check`, seed theo hạn mức (`0517`). L609
 - **[2026-09-30] Kiểm production** — hub trong `ALLOWED_ORIGINS`, câu Free cũ trong bullets, chạy `cwv:prod` (`0466`). L618
-- **[2026-09-27] VPS sau audit bảo mật 2** — xoay khoá VAPID đã lộ, áp `nginx/en-vi.conf` mới, ufw chỉ cho Cloudflare (`0465`). L632
+- **[2026-09-27] VPS sau audit bảo mật 2** — ~~xoay khoá VAPID~~ (chủ xác nhận xong 2026-12-24), áp `nginx/en-vi.conf` mới, ufw chỉ cho Cloudflare (`0465`). L632
 - **[2026-09-27] Sales-Hunter** — bật lối vào chỉ sau khi Sales nghiệm thu (`0460`). L646
 - **[2026-08-27] `npm run swift:conformance`** trên máy có Swift — gỡ chặn PR-M4–M6. L677
 - **Scale 50k** — mua VPS, `verify-pg-backup`, chạy k6 (`docs/research/kien-truc-va-ha-tang.md (mục [4])`). L693
@@ -74,7 +74,7 @@ Nhật ký: `docs/changelog/` (`npm run changelog`); nợ đã đóng: `docs/leg
 
 ## Nợ kỹ thuật còn mở
 
-- 🟠 **[2026-12-05] Audit: AUD-SEC-005, HAR-003, DOC-003 còn mở** — chủ dự án đối soát thu hồi VAPID/Supabase (`docs/ops/AUDIT-STATUS.md`). L944
+- 🟠 **[2026-12-05] Audit: HAR-003 còn mở** — AUD-SEC-005 đóng 2026-12-24 theo xác nhận của chủ dự án (`docs/ops/AUDIT-STATUS.md`). L944
 - 🟡 **[2026-10-12] Red-team AI: còn eval injection với key thật** (`0622`). L970
 - 🟡 **[2026-10-09] Hội thoại CEFR: đáp án tra được từ `dialogues.json` công khai** — đoán mò đã chặn (`0559`); CẦN CHỦ DỰ ÁN QUYẾT. L986
 - 🟡 **[2026-10-08] Xuất/xoá dữ liệu cá nhân: mã xong** — chỉ còn việc tay `ERASED_BENEFIT_LEDGER_KEY` (`0527`). L996

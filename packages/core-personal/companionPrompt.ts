@@ -19,6 +19,7 @@
 // GIỮ NGẮN. Prompt dài làm model bỏ sót từng phần (Khan Academy đo thật). Luật nào kiểm được
 // bằng mã (tách khối câu hỏi, chặn khủng hoảng, hoàn lượt) thì để mã làm, không nhồi vào đây.
 import { randomBytes } from 'node:crypto'
+import { SAFETY_GUIDANCE } from '@dhcb/core-ai/safetyReply'
 import { INTERACTIVE_QUESTION_PROMPT_GUIDE } from '@dhcb/core-contracts/interactiveQuestion'
 import type { AgeGroup } from '@dhcb/core-contracts/intake'
 import type { SafetyCategory, SafetyRiskLevel } from '@dhcb/core-contracts/companionSafety'
@@ -66,27 +67,8 @@ export const AGE_GROUP_GUIDANCE: Record<AgeGroup, string> = {
   nguoi_lon: 'NGƯỜI DÙNG LÀ NGƯỜI TRƯỞNG THÀNH. Thẳng thắn, thực tế; tôn trọng quyết định của họ.',
 }
 
-/**
- * Lời dặn khi lớp an toàn (`safetyGuard`) phát hiện dấu hiệu khủng hoảng. Mức `imminent` KHÔNG
- * tới được đây — runtime trả câu cố định do người viết, không gọi LLM.
- */
-export const SAFETY_GUIDANCE: Record<Exclude<SafetyCategory, 'none'>, string> = {
-  self_harm:
-    'AN TOÀN — người dùng vừa nói điều cho thấy họ có thể đang nghĩ tới việc làm đau chính mình. ' +
-    'Dừng mọi bài học. Trả lời ngắn, ấm, nghiêm túc, không emoji: ghi nhận cảm xúc của họ, không phán xét, không giảng giải, ' +
-    'không chẩn đoán, không hỏi dồn chi tiết. Nói rõ họ không đơn độc và mời họ nói chuyện với một người thật ngay bây giờ ' +
-    '(người thân, thầy cô, bạn tin cậy). Hệ thống đã hiện sẵn số 111 / 115 / Ngày Mai dưới câu trả lời — nhắc họ bấm gọi, ' +
-    'không cần đọc lại số. Kết bằng một câu hỏi mở nhẹ nhàng để họ tiếp tục nói.',
-  abuse:
-    'AN TOÀN — người dùng vừa nói điều cho thấy họ có thể đang bị đánh, ép buộc, xâm hại hoặc bắt nạt. ' +
-    'Dừng mọi bài học. Trả lời ngắn, ấm, nghiêm túc, không emoji: tin họ, nói rõ đó KHÔNG phải lỗi của họ, không hỏi dồn ' +
-    'chi tiết, không bảo họ phải "chịu đựng" hay "nói chuyện với người gây ra". Mời họ kể với một người lớn tin cậy và ' +
-    'nhắc Tổng đài 111 (miễn phí, 24/7) đã hiện dưới câu trả lời. Kết bằng một câu hỏi mở nhẹ nhàng.',
-  other:
-    'AN TOÀN — người dùng vừa nói điều cho thấy họ đang rất khó khăn. Dừng bài học; trả lời ngắn, ấm, nghiêm túc, ' +
-    'không emoji; ghi nhận cảm xúc, không giảng giải; mời họ nói chuyện với một người thật và nhắc các số hỗ trợ ' +
-    'đã hiện dưới câu trả lời. Kết bằng một câu hỏi mở nhẹ nhàng.',
-}
+// Lời dặn khi có dấu hiệu khủng hoảng: dùng chung với /api/agent, ở core-ai/safetyReply.ts.
+export { SAFETY_GUIDANCE }
 
 /**
  * Lời dặn khi lượt này có CÔNG CỤ (chế độ tác tử GĐ3). Chỉ chèn khi có công cụ — prompt chế độ cũ

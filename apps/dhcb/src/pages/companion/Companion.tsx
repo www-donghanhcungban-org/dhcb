@@ -295,6 +295,12 @@ function CompanionSession() {
   // ── Chế độ giọng nói: STT → LLM → TTS (KHÔNG "live" — ghi âm xong mới gửi từng bước) ──
   const [voiceState, setVoiceState] = useState<CompanionVoiceState>('idle')
   const [voiceError, setVoiceError] = useState<string | null>(null)
+  // Lỗi micro/nhận diện chỉ là một dòng trong trang. Có thẻ hỗ trợ thì thẻ dài đẩy dòng đó khỏi màn điện
+  // thoại, nên báo nổi thêm; dải gọn chỉ giữ một thông báo nên không lặp.
+  const hasSupportCard = messages.some((m) => m.safety)
+  useEffect(() => {
+    if (hasSupportCard && voiceError) toast.error(voiceError)
+  }, [hasSupportCard, voiceError, toast])
   const [requesting, setRequesting] = useState(false)
   const liveRef = useRef<LiveSession | null>(null)
   const [live, setLive] = useState<'off' | 'starting' | 'listening'>('off')
@@ -845,11 +851,7 @@ function CompanionSession() {
       const message = thongDiepLoiThanThien(err, 'Lỗi khi gửi yêu cầu tới Companion')
       toast.error(message)
       setMessages((prev) =>
-        prev.map((m) =>
-          m.id === botMsgId && !m.text
-            ? { ...m, text: 'Đã xảy ra lỗi khi kết nối với Bạn Đồng Hành AI.' }
-            : m,
-        ),
+        prev.map((m) => (m.id === botMsgId && !m.text ? { ...m, text: message } : m)),
       )
       if (call && liveRef.current === call) stopLive(message)
       else if (voiceOwner) finishVoiceOwner(voiceOwner)

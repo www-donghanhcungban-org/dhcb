@@ -1,6 +1,10 @@
+import type { CompanionSafetyNotice } from '@dhcb/core-contracts/companionSafety'
+import CrisisSupportCard from '../../../components/CompanionStudios/CrisisSupportCard'
+import { scrollToLatest } from '../../../lib/revealSupportCard'
+import { publishSafetyNotice } from '../../../lib/safetyNotice'
 import { assistantSpeech } from '../../../lib/assistantSpeech'
 import { buttonClass, buttonVariantClass } from '@core/buttonStyles'
-import { useState, useRef, useEffect, useMemo } from 'react'
+import { Fragment, useState, useRef, useEffect, useLayoutEffect, useMemo } from 'react'
 import { thongDiepLoiThanThien } from '../../../lib/friendlyError'
 import { duongDanMonTiengAnh } from '../../../lib/subjectsHost'
 import { useSearchParams } from 'react-router-dom'
@@ -504,6 +508,12 @@ export default function Chat() {
   )
 
   const [session, setSession] = useState<ChatSession | null>(null)
+  // Thẻ số hỗ trợ của phiên này: chỉ ở bộ nhớ, không lưu vào lịch sử.
+  const [support, setSupport] = useState<{
+    chatId: string
+    afterId: string
+    notice: CompanionSafetyNotice
+  } | null>(null)
   const [input, setInput] = useState('')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
@@ -513,9 +523,16 @@ export default function Chat() {
   const [evaluation, setEvaluation] = useState<EvaluationResult | null>(null)
   const [evaluating, setEvaluating] = useState(false)
   const bottomRef = useRef<HTMLDivElement>(null)
+  const supportRef = useRef<HTMLElement>(null) // chỉ gắn khi lượt MỚI NHẤT có thẻ
   const inputRef = useRef<HTMLInputElement>(null)
   // Chặn setState sau khi rời trang giữa lúc đang chờ AI trả lời (callClaude có thể mất vài giây)
   const mountedRef = useMountedRef()
+  // Phiên đang mở trên màn: người học có thể bấm "Hội thoại mới" trong lúc chờ AI.
+  const openChatRef = useRef<string | null>(null)
+  const openChatId = session?.id ?? null
+  useLayoutEffect(() => {
+    openChatRef.current = openChatId
+  }, [openChatId])
 
   // Rate limit chặn double-click/bão request — giới hạn lượt/ngày đã cap riêng
   // qua daily_usage nên throttle chỉ cần mức nhẹ (mặc định 3s của hook).
@@ -526,16 +543,23 @@ export default function Chat() {
   // Dừng audio khi thoát trang chat
   useEffect(() => () => stopSpeaking(), [])
 
+  // Lời đáp đứng ngay sau câu của người học. AI hỏng thì câu đó không có lời đáp: thẻ nằm ngay dưới nó,
+  // không trôi xuống dưới câu gõ tiếp theo, nếu không lỗi của câu sau bị đẩy khỏi màn.
+  const messageCount = session?.messages.length ?? 0
+  const flaggedIdx = session?.messages.findIndex((m) => m.id === support?.afterId) ?? -1
+  const answered = session?.messages[flaggedIdx + 1]?.role === 'assistant'
+  const supportIdx = flaggedIdx >= 0 && answered ? flaggedIdx + 1 : flaggedIdx
+  const supportIsLatest = supportIdx >= 0 && supportIdx === messageCount - 1
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
-  }, [session?.messages.length, loading])
+    scrollToLatest(supportRef.current, bottomRef.current, !!error)
+  }, [messageCount, loading, supportIsLatest, error])
 
   // Bàn phím ảo iOS KHÔNG làm `100dvh` co lại → ô nhập bị che. Đo vùng nhìn thấy thật.
   const { height: viewportHeight, keyboardOpen } = useVisualViewportHeight()
 
   // Khi bàn phím vừa mở/đóng, khung vừa đổi chiều cao → kéo tin nhắn cuối vào tầm nhìn.
   useEffect(() => {
-    if (keyboardOpen) bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
+    if (keyboardOpen) scrollToLatest(supportRef.current, bottomRef.current)
   }, [keyboardOpen])
 
   async function startSession(situation: string, level: Level) {
@@ -608,33 +632,27 @@ export default function Chat() {
   // ghi vào Sổ lỗi cá nhân vì đây là câu nhắc hệ thống, không phải học viên tự viết.
   async function sendMessage(
     overrideText?: string,
-    opts?: { isRetry?: boolean; base?: ChatSession },
+    opts?: { retryOf: Message; base: ChatSession },
   ) {
     const text = overrideText ?? input.trim()
     // Gửi lại sau lỗi mạng vẫn là câu của HỌC VIÊN → vẫn phải vào Sổ lỗi cá nhân;
     // chỉ câu nhắc hệ thống ("AI phản hồi") mới bị loại.
-    const isSuggestionRequest = overrideText !== undefined && !opts?.isRetry
+    const isSuggestionRequest = overrideText !== undefined && !opts
     // `base`: phiên đã được cắt bỏ tin nhắn lỗi (nút "Thử lại"). Không đọc từ state vì
     // setSession chưa kịp áp dụng trong cùng một lượt render.
     const current = opts?.base ?? session
-    if (!text || !current || loading) return
+    // Đang chấm cả phiên thì chờ: bảng điểm sắp thay chỗ khung chat, thẻ của câu gửi thêm sẽ khuất.
+    if (!text || !current || loading || evaluating) return
     if (isThrottled) {
       toast.error(
         isA ? `Chờ ${throttleCountdown}s để tiếp tục...` : `Wait ${throttleCountdown}s...`,
       )
       return
     }
-    const usage = getUsage(user.id)
-    // Hạn mức là TỔNG lượt AI/ngày (GĐ1) — chặn sớm theo tổng bộ đếm local. Gói Free giữ
-    // nguyên cách cũ: để server tự chặn (cổng thật luôn ở packages/core-billing/usage.ts).
-    if (
-      effectivePlan(user.plan) !== 'free' &&
-      hasReachedDailyLimit(usage, effectivePlan(user.plan))
-    ) {
-      setLimitHit(true)
-      return
-    }
-    const userMsg: Message = newMessage('user', text)
+    // Không chặn theo bộ đếm ở máy: hết lượt thì câu vẫn phải tới server, nơi đọc dấu hiệu khủng hoảng
+    // và trả số hỗ trợ kèm báo hết lượt.
+    // Gửi lại đúng tin cũ, cùng mã: thẻ hỗ trợ gắn theo mã tin nên ở nguyên dưới câu đó.
+    const userMsg: Message = opts?.retryOf ?? newMessage('user', text)
     const updated = { ...current, messages: [...current.messages, userMsg] }
     setSession(updated)
     saveChatSession(updated)
@@ -652,14 +670,27 @@ export default function Chat() {
       current.targetWords,
       onboarding?.ageGroup,
     )
+    const flagged: { notice?: CompanionSafetyNotice; card: boolean } = {
+      card: !!opts && support?.afterId === userMsg.id, // thẻ của lần gửi trước
+    }
     try {
-      const reply = await callClaude(history, sys)
+      const reply = await callClaude(history, sys, undefined, undefined, undefined, undefined, {
+        onSafety: (n) => {
+          flagged.notice = n
+          flagged.card = true
+          // Đã rời trang hoặc rời phiên này → hiện ở hộp chung thay vì mất thẻ.
+          const stillHere = mountedRef.current && openChatRef.current === updated.id
+          if (stillHere) setSupport({ chatId: updated.id, afterId: userMsg.id, notice: n })
+          else publishSafetyNotice(n)
+        },
+      })
       const assistantMsg: Message = newMessage('assistant', reply)
       const final = { ...updated, messages: [...updated.messages, assistantMsg] }
       saveChatSession(final)
       // Nếu gia sư có phần "✅ Nhận xét" → thu vào SỔ LỖI CÁ NHÂN. Chat không tách riêng
       // "câu đúng" nên chỉ lưu câu học viên (wrong) + giải thích; câu đúng để rỗng.
-      if (!isSuggestionRequest) {
+      // Lời tâm sự lúc khó khăn không phải câu sai để ôn lại.
+      if (!isSuggestionRequest && !flagged.card) {
         const { feedback } = parseAssistantReply(reply)
         if (feedback) {
           addMistake(user.id, {
@@ -672,7 +703,8 @@ export default function Chat() {
           scheduleMistakeSync(user.id)
         }
       }
-      incrementUsage(user.id, 'chatCount')
+      // Lượt trả câu cố định được server hoàn lại nên không đếm ở máy.
+      if (flagged.notice?.level !== 'imminent') incrementUsage(user.id, 'chatCount')
       // Đã rời trang trong lúc chờ AI trả lời — vẫn lưu phiên/lượt dùng ở trên, chỉ
       // bỏ qua các setState (component không còn mount để nhận cập nhật).
       if (!mountedRef.current) return
@@ -691,13 +723,14 @@ export default function Chat() {
     }
     if (!mountedRef.current) return
     setLoading(false)
-    setTimeout(() => inputRef.current?.focus(), 50)
+    // Có thẻ hỗ trợ thì không tự mở bàn phím: ô nhập nhận tiêu điểm là trang cuộn khỏi thẻ.
+    if (!flagged.card) setTimeout(() => inputRef.current?.focus(), 50)
   }
 
   // Nút "AI phản hồi" — nhờ AI chủ động gợi ý câu hỏi/chủ đề tiếp theo dựa trên
   // câu trả lời gần nhất của nó, không cần học viên tự gõ.
   function requestAiFollowUp() {
-    if (!session || loading || isThrottled) return
+    if (!session || loading || evaluating || isThrottled) return
     void sendMessage(
       isA
         ? 'Hãy chủ động gợi ý một câu hỏi hoặc chủ đề tiếp theo để mình tiếp tục hội thoại, dựa trên nội dung bạn vừa trả lời.'
@@ -705,35 +738,25 @@ export default function Chat() {
     )
   }
 
-  // Thử lại sau lỗi (mạng/AI 500). Câu người dùng đã nằm trong phiên nên phải GỠ nó ra
-  // trước khi gửi lại, nếu không bong bóng sẽ bị nhân đôi.
+  // Thử lại sau lỗi (mạng/AI 500). Câu người dùng đã nằm trong phiên nên phải cắt phiên tới
+  // trước câu đó rồi gửi lại, nếu không bong bóng sẽ bị nhân đôi.
   function retryLastSend() {
-    if (!session || loading || isThrottled) return
+    if (!session || loading || evaluating || isThrottled) return
     const msgs = session.messages
     const idx = msgs.map((m) => m.role).lastIndexOf('user')
     if (idx === -1) return
-    const lastText = msgs[idx]!.content
-    const trimmed = { ...session, messages: msgs.slice(0, idx) }
-    setSession(trimmed)
-    saveChatSession(trimmed)
+    const retryOf = msgs[idx]!
     setError('')
-    void sendMessage(lastText, { isRetry: true, base: trimmed })
+    void sendMessage(retryOf.content, {
+      retryOf,
+      base: { ...session, messages: msgs.slice(0, idx) },
+    })
   }
 
   // Kết thúc & chấm điểm cả phiên — gọi AI 1 lần thêm với prompt chấm điểm, tính
   // là 1 lượt chat (không thêm cột giới hạn riêng). Kết quả chỉ hiện tạm, không lưu Supabase.
   async function endAndGrade() {
     if (!session || loading || evaluating) return
-    const usage = getUsage(user.id)
-    // Hạn mức là TỔNG lượt AI/ngày (GĐ1) — chặn sớm theo tổng bộ đếm local. Gói Free giữ
-    // nguyên cách cũ: để server tự chặn (cổng thật luôn ở packages/core-billing/usage.ts).
-    if (
-      effectivePlan(user.plan) !== 'free' &&
-      hasReachedDailyLimit(usage, effectivePlan(user.plan))
-    ) {
-      setLimitHit(true)
-      return
-    }
     if (isThrottled) {
       toast.error(
         isA ? `Chờ ${throttleCountdown}s để tiếp tục...` : `Wait ${throttleCountdown}s...`,
@@ -744,8 +767,16 @@ export default function Chat() {
     setError('')
     const sys = chatFullEvaluationPrompt(dir)
     const history = session.messages.map((m) => ({ role: m.role, content: m.content }))
+    // Rời trang hoặc mở hội thoại khác trong lúc chờ → bỏ điểm và lỗi của phiên cũ.
+    const stillHere = () => mountedRef.current && openChatRef.current === session.id
+    let flagged = false
     try {
-      const raw = await callClaude(history, sys, 2048, 'chat', 'grade', 'chat_eval')
+      const raw = await callClaude(history, sys, 2048, 'chat', 'grade', 'chat_eval', {
+        onSafety: (n) => {
+          flagged = true
+          publishSafetyNotice(n)
+        },
+      })
       const data = parseJson<EvaluationResult>(raw)
       if (
         !data ||
@@ -760,20 +791,21 @@ export default function Chat() {
             : 'AI returned invalid format. Please try again.',
         )
       incrementUsage(user.id, 'chatCount')
-      if (!mountedRef.current) return
+      if (!stillHere()) return
       setEvaluation(data)
       throttle()
     } catch (e) {
-      if (!mountedRef.current) return
+      if (!stillHere()) return
       const msg = thongDiepLoiThanThien(
         e,
         isA ? 'Lỗi không xác định' : 'Unknown error',
         isA ? 'vi' : 'en',
       )
       setError(msg)
-      toast.error(msg)
+      // Thẻ mở ở hộp chung, che cả thông báo nổi: lỗi nằm trong trang, đóng hộp là thấy.
+      if (!flagged) toast.error(msg)
     }
-    if (mountedRef.current) setEvaluating(false)
+    if (stillHere()) setEvaluating(false)
   }
 
   const userTurns = session?.messages.filter((m) => m.role === 'user').length ?? 0
@@ -866,19 +898,27 @@ export default function Chat() {
             <div className="flex-1 min-h-0 flex flex-col lg:flex-row lg:gap-4 max-w-3xl lg:max-w-5xl mx-auto w-full lg:px-4 lg:pt-3 overflow-hidden">
               <div className="flex-1 min-h-0 px-4 py-4 lg:p-0 space-y-3 overflow-y-auto">
                 {session.messages.map((m, i) => (
-                  <Bubble
-                    key={m.id}
-                    msg={m}
-                    isNew={i >= lastIdx}
-                    dir={dir}
-                    userId={user.id}
-                    isDesktop={isDesktop}
-                    userInput={
-                      session.messages[i - 1]?.role === 'user'
-                        ? session.messages[i - 1]!.content
-                        : ''
-                    }
-                  />
+                  <Fragment key={m.id}>
+                    <Bubble
+                      msg={m}
+                      isNew={i >= lastIdx}
+                      dir={dir}
+                      userId={user.id}
+                      isDesktop={isDesktop}
+                      userInput={
+                        session.messages[i - 1]?.role === 'user'
+                          ? session.messages[i - 1]!.content
+                          : ''
+                      }
+                    />
+                    {/* Ngay dưới lời đáp cho câu có dấu hiệu khó khăn. */}
+                    {support?.chatId === session.id && i === supportIdx && (
+                      <CrisisSupportCard
+                        ref={supportIsLatest ? supportRef : null}
+                        notice={support.notice}
+                      />
+                    )}
+                  </Fragment>
                 ))}
                 {loading && <TypingDots />}
                 {/* Lỗi gọi AI: hiện bảng lỗi kèm nút "Thử lại" thay vì một dòng chữ chết —
@@ -908,6 +948,7 @@ export default function Chat() {
                 <button
                   onClick={() => {
                     setSession(null)
+                    setEvaluating(false)
                     setError('')
                     setLimitHit(false)
                   }}
@@ -947,7 +988,7 @@ export default function Chat() {
                     // GIỮ vá tạm này: `visualViewport.resize` chỉ bắn SAU khi bàn phím
                     // trượt lên xong (~300ms trên iOS), nên lần mở đầu tiên vẫn cần cuộn
                     // chủ động; hook useVisualViewportHeight lo phần co khung sau đó.
-                    setTimeout(() => bottomRef.current?.scrollIntoView({ behavior: 'smooth' }), 300)
+                    setTimeout(() => scrollToLatest(supportRef.current, bottomRef.current), 300)
                   }}
                   onKeyDown={(e) => {
                     const isMobile = window.matchMedia('(pointer: coarse)').matches
@@ -957,14 +998,14 @@ export default function Chat() {
                     }
                   }}
                   placeholder={isA ? 'Nhập tiếng Anh...' : 'Type in Vietnamese...'}
-                  disabled={loading || limitHit || isThrottled}
+                  disabled={loading || evaluating || limitHit || isThrottled}
                   inputMode="text"
                   className="flex-1 min-w-0 bg-zinc-900/80 border border-zinc-800/80 rounded-xl px-4 py-2.5 text-base sm:text-sm text-white placeholder:text-zinc-400 outline-none focus:border-accent-500/60 focus:bg-zinc-900 transition disabled:opacity-50"
                 />
 
                 <button
                   onClick={() => sendMessage()}
-                  disabled={!input.trim() || loading || limitHit || isThrottled}
+                  disabled={!input.trim() || loading || evaluating || limitHit || isThrottled}
                   className={`${buttonVariantClass('primary')} tap-44 flex items-center justify-center p-2.5 rounded-xl shrink-0 relative disabled:opacity-40`}
                   aria-label={`${isA ? 'Gửi tin nhắn' : 'Send message'}${
                     isThrottled && throttleCountdown > 0 ? ` — ${throttleCountdown}s` : ''
@@ -980,7 +1021,7 @@ export default function Chat() {
 
                 <button
                   onClick={requestAiFollowUp}
-                  disabled={loading || limitHit || isThrottled}
+                  disabled={loading || evaluating || limitHit || isThrottled}
                   className="tap-44 flex items-center justify-center p-2.5 text-zinc-400 hover:text-amber-400 border border-zinc-800/80 hover:border-amber-500/50 rounded-xl transition shrink-0 hover:bg-zinc-800/50 disabled:opacity-40"
                   title={isA ? 'AI phản hồi (gợi ý tiếp)' : 'AI follow-up suggestion'}
                   aria-label={isA ? 'AI phản hồi (gợi ý tiếp)' : 'AI follow-up suggestion'}

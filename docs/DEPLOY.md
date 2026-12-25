@@ -10,7 +10,8 @@
 
 - **Domain chính**: `www.donghanhcungban.org`, `donghanhcungban.org`
 - **Domain song hành / phụ**: `www.donghanhcungban.com`, `donghanhcungban.com`, `en-vi.donghanhcungban.org`, `en-vi.donghanhcungban.com`
-- **Server IP**: `103.118.29.58` (Port Express: `3001`)
+- **Server IP**: `<ip-may-chu>` (Port Express: `3001`) — không ghi IP thật vào repo công khai; lấy ở console nhà
+  cung cấp. Máy hiện tại dùng user `opc`, không đăng nhập `root` (`docs/ops/MIGRATION-ORACLE-2026-12.md`)
 - **Thư mục ứng dụng**: `/var/www/dhcb`
 - **PM2 Process Name**: `dhcb` (`instances: max`, `exec_mode: cluster`)
 
@@ -77,7 +78,7 @@ Kiểm tra trước khi tin: chạy workflow **VPS readiness** (`workflow_dispat
 Khi cần deploy khẩn cấp hoặc kiểm tra trực tiếp:
 
 ```bash
-ssh root@103.118.29.58
+ssh <user>@<ip-may-chu>
 cd /var/www/dhcb
 bash scripts/deploy.sh
 ```

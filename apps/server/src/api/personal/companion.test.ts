@@ -308,6 +308,68 @@ describe('POST /api/companion — câu mẫu dự phòng (mọi nhà cung cấp 
   })
 })
 
+describe('POST /api/companion — hỏng trước khi AI đọc câu có dấu hiệu khủng hoảng', () => {
+  const HURT = 'em muốn chết'
+  const LIMITED = { ok: false, message: 'Bạn đã dùng hết lượt hôm nay.' }
+  const post = async (message: string, extra: object = {}) => {
+    const res = await handler(req('POST', { message, ...extra }))
+    return { status: res.status, body: await res.text() }
+  }
+
+  it.each([{}, { stream: true }])('hết lượt %j: 429 kèm thẻ, không gọi AI', async (extra) => {
+    usageMock.beginCompanionUsage.mockResolvedValue(LIMITED)
+    const { status, body } = await post(HURT, extra)
+    expect(status).toBe(429)
+    expect(JSON.parse(body)).toMatchObject({
+      error: LIMITED.message,
+      safety: { level: 'concern', category: 'self_harm' },
+    })
+    expect(body).toContain('"111"')
+    expect(runtime.executeCompanionTurn).not.toHaveBeenCalled()
+    expect(runtime.streamCompanionTurn).not.toHaveBeenCalled()
+    expect(usageMock.finishCompanionUsage).not.toHaveBeenCalled()
+  })
+
+  it('hết lượt với câu thường: 429 y như cũ, không thẻ', async () => {
+    usageMock.beginCompanionUsage.mockResolvedValue(LIMITED)
+    expect(JSON.parse((await post('Chào bạn')).body)).toEqual({ error: LIMITED.message })
+  })
+
+  it('chặn tần suất và chưa đăng nhập: giữ nguyên, không đọc nội dung câu', async () => {
+    rateLimitOk = false
+    expect((await post(HURT)).body).not.toContain('safety')
+    rateLimitOk = true
+    authState.user = null
+    const { status, body } = await post(HURT)
+    expect(status).toBe(401)
+    expect(body).not.toContain('safety')
+  })
+
+  it('cơ sở dữ liệu lỗi: 500 không lộ chi tiết, thẻ vẫn tới, hoàn lượt', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    getOrCreatePerson.mockRejectedValue(new Error('pg nội bộ'))
+    const { status, body } = await post(HURT)
+    expect(status).toBe(500)
+    expect(body).not.toContain('pg nội bộ')
+    expect(JSON.parse(body).safety.level).toBe('concern')
+    expect(usageMock.finishCompanionUsage).toHaveBeenCalledWith('user-1', 'turn-a', 'refund')
+  })
+
+  it.each([
+    ['chưa gửi thẻ', false],
+    ['đã gửi thẻ', true],
+  ])('stream đứt khi %s: người học nhận đúng một thẻ, trước báo lỗi', async (_label, sent) => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    runtime.streamCompanionTurn.mockImplementation(async function* () {
+      if (sent) yield { type: 'safety', data: { safety: { level: 'imminent' } } }
+      throw new Error('đứt')
+    })
+    const { body } = await post(HURT, { stream: true })
+    expect(body.split('event: safety')).toHaveLength(2)
+    expect(body.indexOf('event: safety')).toBeLessThan(body.indexOf('event: error'))
+  })
+})
+
 describe('GET /api/companion — lịch sử hội thoại', () => {
   it('trả về các tin nhắn đã lưu', async () => {
     messageService.listRecentCompanionMessages.mockResolvedValue([

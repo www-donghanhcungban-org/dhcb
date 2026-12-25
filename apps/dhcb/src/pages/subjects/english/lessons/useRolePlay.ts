@@ -11,7 +11,7 @@
 import { thongDiepLoiThanThien } from '../../../../lib/friendlyError'
 import { useState, useRef, useEffect } from 'react'
 import type { MutableRefObject } from 'react'
-import { getUsage, incrementUsage } from '../../../../lib/storage'
+import { incrementUsage } from '../../../../lib/storage'
 import { speak, stopSpeaking, unlockAudio, type Voice } from '../../../../lib/tts'
 import { type Lesson } from '../../../../data/lessons/loader'
 import type { Plan, EvaluationResult } from '../../../../types'
@@ -20,7 +20,6 @@ import { callClaude, parseJson } from '../../../../lib/ai'
 import { speakingFullEvaluationPrompt } from '../../../../prompts'
 import { effectivePlan } from '../../../../lib/promo'
 import { isFeatureEnabled } from '../../../../lib/planFeatures'
-import { hasReachedDailyLimit } from '../../../../lib/appSettings'
 import { useApiThrottle } from '../../../../lib/useApiThrottle'
 import type { Speed, WordSync } from './shared'
 
@@ -260,16 +259,8 @@ export function useRolePlay({
 
   async function gradeRolePlay() {
     if (rpEvaluating || !rolePlay) return
-    const usage = getUsage(userId)
-    const planForLimit = effectivePlan(plan)
-    if (planForLimit !== 'free' && hasReachedDailyLimit(usage, planForLimit)) {
-      setRpError(
-        isA
-          ? 'Bạn đã dùng hết lượt chấm điểm hôm nay. Thử lại vào ngày mai nhé.'
-          : "You've used all your grading turns today. Try again tomorrow.",
-      )
-      return
-    }
+    // Không chặn theo bộ đếm ở máy: hết lượt thì lời thoại vẫn phải tới server, nơi đọc dấu hiệu khủng
+    // hoảng và trả số hỗ trợ kèm báo hết lượt.
     if (rpThrottled) return
     const the = theHeRef.current
     setRpEvaluating(true)
