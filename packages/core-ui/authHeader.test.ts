@@ -5,7 +5,9 @@ import {
   clearStoredToken,
   getAccessToken,
   getAuthHeader,
+  SESSION_MARKER_KEY,
 } from './authHeader.js'
+import { sessionEpoch } from './sessionEpoch.js'
 
 beforeEach(() => {
   localStorage.clear()
@@ -117,4 +119,28 @@ it('cờ đổi theo mỗi lần đăng nhập để bỏ callback của tài kh
   const previous = getStoredToken()
   setStoredToken()
   expect(getStoredToken()).not.toBe(previous)
+})
+
+describe('số hiệu phiên: chỉ tăng khi một tài khoản rời đi hoặc bị thay', () => {
+  const steps = (run: () => void) => {
+    const before = sessionEpoch()
+    run()
+    return sessionEpoch() - before
+  }
+  const otherTab = (key: string | null, oldValue: string | null, newValue: string | null) => () =>
+    window.dispatchEvent(new StorageEvent('storage', { key, oldValue, newValue }))
+
+  it('thẻ này: khách đăng nhập thì giữ, đăng nhập đè hoặc đăng xuất thì tăng', () => {
+    expect(steps(() => setStoredToken())).toBe(0)
+    expect(steps(() => setStoredToken())).toBe(1)
+    expect(steps(() => clearStoredToken())).toBe(1)
+  })
+
+  it('thẻ khác: khách đăng nhập thì giữ, đổi tài khoản, đăng xuất hoặc xoá sạch thì tăng', () => {
+    expect(steps(otherTab(SESSION_MARKER_KEY, null, 'session:a'))).toBe(0)
+    expect(steps(otherTab(SESSION_MARKER_KEY, 'session:a', 'session:b'))).toBe(1)
+    expect(steps(otherTab(SESSION_MARKER_KEY, 'session:b', null))).toBe(1)
+    expect(steps(otherTab(null, null, null))).toBe(1)
+    expect(steps(otherTab('khoa-khac', 'a', 'b'))).toBe(0)
+  })
 })

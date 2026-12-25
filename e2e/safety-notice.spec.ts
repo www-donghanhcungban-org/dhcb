@@ -870,9 +870,10 @@ for (const viewport of PHONES) {
     const changeSession = (page: Page, marker: string | null) =>
       page.evaluate((value) => {
         const key = 'gsa_session_present_v1'
+        const oldValue = localStorage.getItem(key)
         if (value) localStorage.setItem(key, value)
         else localStorage.removeItem(key)
-        window.dispatchEvent(new StorageEvent('storage', { key, newValue: value }))
+        window.dispatchEvent(new StorageEvent('storage', { key, oldValue, newValue: value }))
       }, marker)
 
     test('Bài kiểm chặng: đăng nhập lại ở thẻ khác rồi gửi câu mới, thẻ của câu mới vẫn hiện', async ({
@@ -909,6 +910,24 @@ for (const viewport of PHONES) {
       answer()
       await expect(page.getByRole('main').getByText(BUSY)).toBeVisible()
       await expect(page.locator('#essay-input')).toHaveValue(/cooperation/)
+    })
+
+    test('khách nhận thẻ số hỗ trợ rồi đăng nhập ở thẻ khác: thẻ đang mở và thẻ về sau đều còn', async ({
+      page,
+    }) => {
+      await page.addInitScript(() => localStorage.removeItem('gsa_session_present_v1'))
+      await page.route('**/api/auth', (route) => route.fulfill({ json: { authenticated: false } }))
+      const answer = await holdReply(page, '**/api/agent', {
+        status: 502,
+        json: { error: { message: BUSY }, ...CONCERN },
+      })
+      await submitEssay(page)
+      await changeSession(page, 'session:moi')
+      await expect(signedInAs(page)).toBeAttached()
+      answer()
+      await expectNumbersTappable(page)
+      await changeSession(page, 'session:lan-hai')
+      await expect(page.locator(CARD)).toHaveCount(0)
     })
 
     test('khách đang trò chuyện rồi đăng nhập ở thẻ khác: hội thoại và chữ đang gõ còn', async ({
