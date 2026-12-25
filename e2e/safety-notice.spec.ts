@@ -166,6 +166,14 @@ async function explainInQuiz(page: Page, text: string) {
   await page.getByPlaceholder('Giải thích lại bằng lời của bạn…').fill(text)
   await page.getByRole('button', { name: 'Gửi', exact: true }).click()
 }
+/** Mất mạng giữa chừng: dải "ngoại tuyến" hiện trong thanh đầu trang, làm nó cao thêm. */
+async function goOffline(page: Page) {
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => false })
+    window.dispatchEvent(new Event('offline'))
+  })
+  await expect(page.getByText(/^Bạn đang ngoại tuyến/)).toBeVisible()
+}
 /** Mở trợ giúp của Bạn Đồng Hành ngay trong bài: hộp thoại mở bằng showModal(). */
 const openHelper = (page: Page) =>
   page
@@ -366,6 +374,35 @@ for (const viewport of PHONES) {
       await expectNumbersTappable(page)
     })
 
+    test('Chat: lượt kèm thẻ và lỗi về lúc hộp trợ giúp đang mở, đóng hết sau 12 giây vẫn thấy lỗi', async ({
+      page,
+    }) => {
+      test.setTimeout(60_000)
+      await openChat(page)
+      let answer = () => {}
+      const opened = new Promise<void>((resolve) => (answer = resolve))
+      await page.unroute('**/api/agent')
+      await page.route('**/api/agent', async (route) => {
+        await opened
+        await route.fulfill({ status: 502, json: { error: { message: BUSY }, ...CONCERN } })
+      })
+      await sayInChat(page, 'một câu')
+      await page.waitForTimeout(400) // ô nhập vừa nhận tiêu điểm thì khung tin còn cuộn thêm sau 300 ms
+      await openHelper(page)
+      const dialogs = page.getByRole('dialog')
+      await expect(dialogs).toHaveCount(1)
+      answer()
+      await expect(page.getByRole('dialog', { name: 'Hỗ trợ khẩn cấp' })).toBeVisible()
+      await page.waitForTimeout(12_000) // thông báo nổi đã hết giờ
+      await expectNoToast(page)
+      await page.keyboard.press('Escape')
+      await expect(dialogs).toHaveCount(1)
+      await page.keyboard.press('Escape')
+      await expect(dialogs).toHaveCount(0)
+      await expectSeen(page, BUSY)
+      await page.screenshot({ path: test.info().outputPath(`chat-dong-het-${size}.png`) })
+    })
+
     test('Thử thách, có dấu hiệu: thẻ thay cho màn ăn mừng, bài vẫn lưu', async ({ page }) => {
       const feedback = { praise: 'Bạn kể rất rõ.', corrections: [], upgrade: 'x' }
       await mockAgent(page, 200, says(JSON.stringify(feedback), CONCERN))
@@ -447,6 +484,7 @@ for (const viewport of PHONES) {
         await say(page, 'một câu')
         await expect(page.locator(CARD)).toBeVisible()
         await expectSeen(page, LIMIT)
+        await expect(page.getByText('lỗi kết nối')).toHaveCount(0)
         await expectNumbersTappable(page, `het-luot-${screen}-${size}`)
       })
 
@@ -607,12 +645,16 @@ for (const viewport of PHONES) {
       await expect(page.locator(CARD)).toBeVisible()
       await expectNumbersTappable(page)
       // Đầu thẻ nằm dưới hẳn thanh đầu trang dính ở mép trên.
-      const top = await page.locator(CARD).evaluate((card) => {
-        card.parentElement!.scrollIntoView({ block: 'start', behavior: 'instant' })
-        const bar = document.querySelector('.app-header')!.getBoundingClientRect()
-        return card.getBoundingClientRect().top - bar.bottom
-      })
-      expect(top).toBeGreaterThanOrEqual(0)
+      const belowBar = () =>
+        page.locator(CARD).evaluate((card) => {
+          card.parentElement!.scrollIntoView({ block: 'start', behavior: 'instant' })
+          const bar = document.querySelector('.app-header')!.getBoundingClientRect()
+          return card.getBoundingClientRect().top - bar.bottom
+        })
+      expect(await belowBar()).toBeGreaterThanOrEqual(0)
+      await goOffline(page)
+      await expect.poll(belowBar).toBeGreaterThanOrEqual(0)
+      await page.screenshot({ path: test.info().outputPath(`giong-noi-ngoai-tuyen-${size}.png`) })
       await speak()
       await expectSeen(page, LIMIT)
       await speak()
@@ -628,6 +670,83 @@ for (const viewport of PHONES) {
       await askHelper(page, 'một câu')
       await expect(page.locator(CARD)).toBeVisible()
       await expectNumbersTappable(page, `tro-giup-trong-bai-${size}`)
+    })
+
+    for (const [when, first] of [
+      ['chưa có thẻ', []],
+      ['đã có thẻ', [companionTurn(CONCERN)]],
+    ] as const)
+      test(`Trợ giúp trong bài, AI hỏng khi ${when}: thấy báo lỗi`, async ({ page }) => {
+        await mockCompanion(page, ...first, { status: 502, json: { error: BUSY } })
+        await page.goto('/goc-hoc-tap/english/luyen-nghe')
+        await openHelper(page)
+        if (first.length > 0) {
+          await askHelper(page, 'một câu')
+          await expect(page.locator(CARD)).toBeVisible()
+        }
+        await askHelper(page, 'câu thường')
+        await expectSeen(page, BUSY)
+        await expect(page.locator(CARD)).toHaveCount(first.length)
+        await page.screenshot({
+          path: test.info().outputPath(`tro-giup-hong-${first.length}-${size}.png`),
+        })
+      })
+
+    // Lượt đang chờ thì người học bỏ đi chỗ khác; máy chủ trả thẻ sau đó.
+    const voiceView = async (page: Page) => {
+      await page.getByRole('button', { name: 'Đàm thoại giọng nói' }).click()
+      await expect(page.getByRole('heading', { name: 'Đàm thoại bằng giọng nói' })).toBeAttached()
+    }
+    const otherPage = async (page: Page) => {
+      await page.getByRole('link', { name: 'Ôn tập' }).filter({ visible: true }).first().click()
+      await expect(page.getByRole('heading', { name: 'Ôn tập hôm nay' })).toBeVisible()
+    }
+    for (const [leaving, inLesson, leave] of [
+      ['đổi sang màn giọng nói', false, voiceView],
+      ['rời trang', false, otherPage],
+      ['đóng hộp trợ giúp', true, (page: Page) => page.keyboard.press('Escape')],
+    ] as const)
+      test(`Bạn Đồng Hành, ${leaving} trong lúc chờ: thẻ vẫn hiện, mọi số bấm được`, async ({
+        page,
+      }) => {
+        let answer = () => {}
+        const left = new Promise<void>((resolve) => (answer = resolve))
+        await page.route('**/api/companion', async (route) => {
+          if (route.request().method() === 'GET') return route.fulfill({ json: { messages: [] } })
+          await left
+          return route.fulfill(companionTurn(CONCERN))
+        })
+        const sent = page.waitForRequest(
+          (r) => r.url().endsWith('/api/companion') && !!r.postData(),
+        )
+        if (inLesson) {
+          await page.goto('/goc-hoc-tap/english/luyen-nghe')
+          await openHelper(page)
+          await askHelper(page, 'một câu')
+        } else {
+          await page.goto('/ban-dong-hanh')
+          await sayToCompanion(page, 'một câu')
+        }
+        await sent
+        await leave(page)
+        await expect(page.getByRole('dialog')).toHaveCount(0)
+        answer()
+        await expect(page.getByRole('dialog', { name: 'Hỗ trợ khẩn cấp' })).toBeVisible()
+        await expectNumbersTappable(page, `roi-${leaving}-${size}`)
+        await page.keyboard.press('Escape')
+        await expect(page.getByRole('dialog')).toHaveCount(0)
+        await expect(page.getByText(IMMINENT_SAFETY_REPLY.slice(0, 20))).toHaveCount(0)
+      })
+
+    test('Bài kiểm chặng khi có dải ngoại tuyến: báo lỗi không khuất sau thanh đầu trang', async ({
+      page,
+    }) => {
+      await openQuizTalk(page)
+      await goOffline(page)
+      await mockAgent(page, 429, LIMITED)
+      await explainInQuiz(page, 'một câu')
+      await expectSeen(page, LIMIT)
+      await expectNumbersTappable(page, `bai-kiem-ngoai-tuyen-${size}`)
     })
 
     test('Trợ giúp trong bài, hết lượt rồi gửi lại mà mất mạng: thẻ và báo lỗi đều thấy', async ({
