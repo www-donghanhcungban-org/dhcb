@@ -47,7 +47,21 @@ export type PaymentCancelErrorCode = (typeof PAYMENT_CANCEL_ERROR_CODES)[number]
 
 // ── Admin: hàng chờ hoàn tiền ──────────────────────────────────────────────────
 
-export const RefundReasonSchema = z.enum(['cancelled_by_user', 'account_deleted'])
+/** Phải khớp CHECK `payment_refunds.reason` (migration 0099) và `RefundReason` ở core-billing. */
+export const RefundReasonSchema = z.enum([
+  'cancelled_by_user',
+  'account_deleted',
+  'duplicate_payment', // đơn đã trả bằng giao dịch khác: khoản thừa, phải hoàn
+  'manual_match_review', // đơn admin khớp tay: chưa rõ khoản đầu hay khoản thừa, phải đối chiếu
+])
+
+/** Phải khớp CHECK `payment_refunds.status` (migration 0099). `not_needed` chỉ cho `manual_match_review`. */
+export const RefundStatusSchema = z.enum([
+  'needed',
+  'refunded',
+  'not_needed', // đã đối chiếu, không phải hoàn
+])
+export type RefundStatus = z.infer<typeof RefundStatusSchema>
 
 export const AdminRefundRowSchema = z.object({
   id: z.string(),
@@ -62,7 +76,8 @@ export const AdminRefundRowSchema = z.object({
   receivingAccount: z.string().nullable(),
   transactionDate: z.string().nullable(),
   receivedAt: z.string(),
-  status: z.enum(['needed', 'refunded']),
+  status: RefundStatusSchema,
+  // Ba trường dưới: thời điểm, người và ghi chú ĐÓNG dòng, dùng chung cho `refunded` và `not_needed`.
   refundedAt: z.string().nullable(),
   refundedBy: z.string().nullable(),
   refundNote: z.string().nullable(),
@@ -71,5 +86,5 @@ export type AdminRefundRow = z.infer<typeof AdminRefundRowSchema>
 
 export const AdminRefundListSchema = z.object({ refunds: z.array(AdminRefundRowSchema) })
 
-/** Ghi chú khi đánh dấu đã hoàn — bắt buộc (vd mã giao dịch hoàn tiền) để kiểm toán có nội dung. */
+/** Ghi chú khi đóng một khoản — bắt buộc (vd mã giao dịch hoàn tiền) để kiểm toán có nội dung. */
 export const REFUND_NOTE_MAX = 500
