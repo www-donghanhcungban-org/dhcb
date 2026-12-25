@@ -700,6 +700,110 @@ describe('Speaking', () => {
     expect(getSafetyNotice()?.level).toBe('imminent')
   })
 
+  describe('phiên đổi khi thẻ đang ở trong phòng nói', () => {
+    const cards = () => document.querySelectorAll('[data-support-card]').length
+    const render = () =>
+      mount(
+        <>
+          <Speaking />
+          <SafetyNoticeHost />
+        </>,
+      )
+    /** Phòng nói có một thẻ; `user` là người đang dùng. */
+    async function roomWithCard(user: typeof edge.user) {
+      edge.user = user
+      await render()
+      agent.mockResolvedValueOnce(text('{"speech":"Hi there","feedback":"","corrected":""}'))
+      await clickButton(/Bắt đầu luyện nói/)
+      await waitThrottle()
+      agent.mockResolvedValueOnce(text('{"speech":"Mình nghe đây"}', CONCERN))
+      await typeAndSend('input[inputmode="text"]', 'câu của em', /Gửi tin nhắn/)
+      expect(cards()).toBe(1)
+      expect(getSafetyNotice()).toBeNull()
+    }
+    const GUEST = { id: 'guest_1', name: 'Khách', plan: 'free', isGuest: true }
+    const AN = { id: 'u1', name: 'An', plan: 'free' }
+    const BINH = { id: 'u2', name: 'Bình', plan: 'free' }
+    /** Đăng nhập ở thẻ trình duyệt khác: dấu phiên đổi trước, người dùng đổi sau. */
+    async function signInElsewhere(user: typeof edge.user) {
+      const oldValue = localStorage.getItem(SESSION_MARKER_KEY)
+      const newValue = `session:${user.id}`
+      localStorage.setItem(SESSION_MARKER_KEY, newValue)
+      act(
+        () =>
+          void window.dispatchEvent(
+            new StorageEvent('storage', { key: SESSION_MARKER_KEY, oldValue, newValue }),
+          ),
+      )
+      await render()
+      edge.user = user
+      await render()
+    }
+    afterEach(() => {
+      edge.user = { id: 'u1', name: 'Fixture', plan: 'free' }
+    })
+
+    it('khách đăng nhập: vẫn là người đó, thẻ chuyển sang hộp chung', async () => {
+      await roomWithCard(GUEST)
+      await signInElsewhere(AN)
+      expect(cards()).toBe(1)
+      expect(document.querySelector('dialog [data-support-card]')).not.toBeNull()
+      // Đóng rồi thì không bật lại.
+      act(() => dismissSafetyNotice())
+      await render()
+      expect(cards()).toBe(0)
+    })
+
+    it('khách đăng nhập, rồi tài khoản đó rời đi: thẻ mất', async () => {
+      await roomWithCard(GUEST)
+      await signInElsewhere(AN)
+      await signInElsewhere(BINH)
+      expect(cards()).toBe(0)
+      expect(getSafetyNotice()).toBeNull()
+    })
+
+    it('khách đăng nhập rồi bị thay ngay trước khi màn kịp vẽ: người sau không thấy thẻ', async () => {
+      await roomWithCard(GUEST)
+      setStoredToken()
+      setStoredToken()
+      edge.user = BINH
+      await render()
+      expect(cards()).toBe(0)
+    })
+
+    it.each([
+      ['đăng xuất', GUEST],
+      ['bị thay', BINH],
+    ])('tài khoản %s: phòng và thẻ đều mất', async (how, next) => {
+      localStorage.setItem(SESSION_MARKER_KEY, 'session:u1')
+      await roomWithCard(AN)
+      if (how === 'bị thay') await signInElsewhere(next)
+      else act(() => clearStoredToken())
+      edge.user = next
+      await render()
+      expect(cards()).toBe(0)
+      expect(getSafetyNotice()).toBeNull()
+      expect(box.textContent).not.toContain('Mình nghe đây')
+    })
+
+    it('người khác vào mà dấu phiên không đổi (cookie của tên miền con khác): thẻ mất', async () => {
+      localStorage.setItem(SESSION_MARKER_KEY, 'session:u1')
+      await roomWithCard(AN)
+      edge.user = BINH
+      await render()
+      expect(cards()).toBe(0)
+      expect(getSafetyNotice()).toBeNull()
+    })
+
+    it('khách đã sang phòng mới rồi mới đăng nhập: thẻ của phòng cũ không bật lại', async () => {
+      await roomWithCard(GUEST)
+      await clickButton(/Phòng mới/)
+      expect(cards()).toBe(0)
+      await signInElsewhere(AN)
+      expect(cards()).toBe(0)
+    })
+  })
+
   it('imminent là chữ thường, không phải JSON: hiện nguyên văn + thẻ, không tự đọc to', async () => {
     await openAndSay(text('Mình đang ở đây với bạn.', IMMINENT))
     expect(box.textContent).toContain('Mình đang ở đây với bạn.')

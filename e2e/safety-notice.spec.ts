@@ -930,6 +930,23 @@ for (const viewport of PHONES) {
       await expect(page.locator(CARD)).toHaveCount(0)
     })
 
+    test('khách đang luyện nói có thẻ rồi đăng nhập ở thẻ khác: thẻ còn; tài khoản bị thay thì mất', async ({
+      page,
+    }) => {
+      await page.addInitScript(() => localStorage.removeItem('gsa_session_present_v1'))
+      await page.route('**/api/auth', (route) => route.fulfill({ json: { authenticated: false } }))
+      await openSpeaking(page)
+      await mockAgent(page, 200, says(IMMINENT_SAFETY_REPLY, IMMINENT))
+      await sayInSpeaking(page, 'một câu')
+      await expectNumbersTappable(page)
+      await expect(signedInAs(page)).toHaveCount(0)
+      await changeSession(page, 'session:moi')
+      await expect(signedInAs(page)).toBeAttached()
+      await expectNumbersTappable(page, `luyen-noi-dang-nhap-${size}`)
+      await changeSession(page, 'session:lan-hai')
+      await expect(page.locator(CARD)).toHaveCount(0)
+    })
+
     test('khách đang trò chuyện rồi đăng nhập ở thẻ khác: hội thoại và chữ đang gõ còn', async ({
       page,
     }) => {
