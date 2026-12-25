@@ -677,6 +677,7 @@ for (const viewport of PHONES) {
       ['đã có thẻ', [companionTurn(CONCERN)]],
     ] as const)
       test(`Trợ giúp trong bài, AI hỏng khi ${when}: thấy báo lỗi`, async ({ page }) => {
+        await page.emulateMedia({ reducedMotion: 'reduce' }) // cuộn thẳng tới đích
         await mockCompanion(page, ...first, { status: 502, json: { error: BUSY } })
         await page.goto('/goc-hoc-tap/english/luyen-nghe')
         await openHelper(page)
@@ -741,6 +742,7 @@ for (const viewport of PHONES) {
     test('Bài kiểm chặng khi có dải ngoại tuyến: báo lỗi không khuất sau thanh đầu trang', async ({
       page,
     }) => {
+      await page.emulateMedia({ reducedMotion: 'reduce' }) // cuộn thẳng tới đích, không thấy nhờ đang trượt qua
       await openQuizTalk(page)
       await goOffline(page)
       await mockAgent(page, 429, LIMITED)
