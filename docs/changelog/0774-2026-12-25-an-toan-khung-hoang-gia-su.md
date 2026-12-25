@@ -31,7 +31,7 @@ Trước đây chỉ Bạn Đồng Hành (`/api/companion`) nhận ra câu nói 
     số bấm được ngay, Escape chỉ đóng thẻ, tiêu điểm về đúng chỗ cũ. Thẻ của Chat, Luyện nói hay bài kiểm về đúng lúc
     một hộp thoại đang che trang thì hiện thêm ở hộp chung.
   - Còn thẻ trên trang thì thông báo nổi nằm **gọn trong dải đầu trang**, chừa nút Back, thay vì đè lên nội dung
-    (`useCompactToasts` trong `packages/core-ui/ToastProvider.tsx`, thẻ tự gọi). Thông báo không bao giờ bị ẩn nên không
+    (`packages/core-ui/compactToasts.ts`, thẻ tự gọi). Thông báo không bao giờ bị ẩn nên không
     cần đo chồng lấn; màn mới không phải tự nhớ.
 - **Lượt nào hỏng cũng thấy báo lỗi của đúng lượt đó**, kể cả khi thẻ cũ còn trên màn:
   - dải đầu trang chỉ giữ một thông báo, ưu tiên lỗi mới nhất. Lỗi bị thay thì bỏ hẳn, không bật lại muộn;

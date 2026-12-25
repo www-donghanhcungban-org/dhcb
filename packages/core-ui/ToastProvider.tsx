@@ -3,13 +3,13 @@ import {
   useCallback,
   useContext,
   useEffect,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
   type ReactNode,
 } from 'react'
 import { CheckCircle2, AlertCircle, Info, X } from 'lucide-react'
+import { CompactToastContext } from './compactToasts'
 
 // ── Hệ thống thông báo nổi (toast) dùng chung cho toàn app ───────────────────
 // Thay cho việc mỗi trang tự render khối lỗi riêng. Gọi: const toast = useToast();
@@ -30,8 +30,6 @@ interface ToastApi {
 }
 
 const ToastContext = createContext<ToastApi | null>(null)
-/** Xin chế độ gọn; trả hàm thôi giữ. Ngoài ToastProvider thì không có gì để thu gọn. */
-const CompactContext = createContext<(() => () => void) | null>(null)
 
 // Cấu hình màu + icon theo loại toast
 // Sắc độ -300 đọc tốt trên nền TỐI nhưng rớt AA hẳn trên nền SÁNG (đo được 1,38–1,52 so với
@@ -94,7 +92,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 
   return (
     <ToastContext.Provider value={api}>
-      <CompactContext.Provider value={holdCompact}>{children}</CompactContext.Provider>
+      <CompactToastContext.Provider value={holdCompact}>{children}</CompactToastContext.Provider>
 
       {/* Khu vực hiển thị toast — nằm NGAY DƯỚI header (header cao h-14 = 3.5rem, xem
           Layout.tsx). Trước đây `top-0` nên toast phủ lên header và che nút Back suốt 4
@@ -210,15 +208,4 @@ export function useToast(): ToastApi {
   const ctx = useContext(ToastContext)
   if (!ctx) throw new Error('useToast phải dùng bên trong <ToastProvider>')
   return ctx
-}
-
-/**
- * Gọi ở phần tử không bao giờ được để thông báo nổi che (thẻ số hỗ trợ). Còn phần tử đó trên trang thì
- * thông báo nằm gọn trong dải header (cao 3.5rem, trang không đặt nội dung ở đó), nên không phải đo đạc
- * hay ẩn thông báo: số gọi luôn bấm được mà lỗi vẫn luôn thấy được.
- */
-// eslint-disable-next-line react-refresh/only-export-components
-export function useCompactToasts(): void {
-  const hold = useContext(CompactContext)
-  useLayoutEffect(() => hold?.(), [hold])
 }

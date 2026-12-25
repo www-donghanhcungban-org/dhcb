@@ -36,7 +36,6 @@ vi.mock('./components/Layout', () => ({ default: () => null }))
 vi.mock('./context/useAuth', () => ({ useAuth: () => ({ user: edge.user }) }))
 vi.mock('@core/ToastProvider', () => ({
   useToast: () => edge.toast,
-  useCompactToasts: () => {},
 }))
 vi.mock('@core/authHeader', async (original) => ({
   ...(await original<typeof import('@core/authHeader')>()),
