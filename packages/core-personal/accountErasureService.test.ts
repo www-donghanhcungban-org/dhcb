@@ -127,6 +127,12 @@ describe('ACCOUNT_TABLES', () => {
     for (const child of ['location.positions', 'location.consent_log', 'location.session_members'])
       expect(idx(child)).toBeLessThan(idx('location.sessions'))
   })
+
+  it('thứ tự: dòng chờ lượt Companion trước bộ đếm ngày (cùng thứ tự khoá với finish_companion_usage)', () => {
+    const idx = (t: string) => ACCOUNT_TABLES.findIndex((s) => s.table === t)
+    expect(idx('public.companion_pending_usage')).toBeGreaterThanOrEqual(0)
+    expect(idx('public.companion_pending_usage')).toBeLessThan(idx('public.daily_usage'))
+  })
 })
 
 describe('accountSubjectHash', () => {

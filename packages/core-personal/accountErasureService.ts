@@ -524,6 +524,18 @@ export const ACCOUNT_TABLES = [
     orderBy: 'created_at, id',
   },
   {
+    // Lượt chat Bạn Đồng Hành chưa kết thúc (0098): chỉ mã lượt/ngày/môn, không có nội dung.
+    // PHẢI đứng TRƯỚC `daily_usage`: `finish_companion_usage` xoá dòng chờ rồi mới sửa bộ đếm,
+    // khoá theo thứ tự ngược lại thì hai bên deadlock.
+    table: 'public.companion_pending_usage',
+    userColumn: 'user_id',
+    match: 'user_id',
+    erase: DELETE,
+    exportKey: 'companionPendingUsage',
+    columns: ['turn_id', 'day', 'subject', 'created_at'],
+    orderBy: 'created_at, turn_id',
+  },
+  {
     table: 'public.daily_plan_completions',
     userColumn: 'user_id',
     match: 'user_id',
