@@ -9,6 +9,7 @@ import { voiceMetrics } from '../../lib/voiceMetricsLocal'
 import ChatProse from '../CompanionStudios/ChatProse'
 import CrisisSupportCard from '../CompanionStudios/CrisisSupportCard'
 import { revealSupportCard } from '../../lib/revealSupportCard'
+import { publishSafetyNotice } from '../../lib/safetyNotice'
 import { thongDiepLoiThanThien } from '../../lib/friendlyError'
 
 export default function LearningCompanionPanel({
@@ -123,7 +124,8 @@ export default function LearningCompanionPanel({
             setSupport(safety)
           },
         },
-        { signal: controller.signal, isCurrent },
+        // Đóng hộp trợ giúp trong lúc chờ: thẻ về muộn hiện ở hộp chung.
+        { signal: controller.signal, isCurrent, onLateSafety: publishSafetyNotice },
       )
       if (!isCurrent()) return
       setReply({ reply: result.reply, ...(result.safety ? { safety: result.safety } : {}) })

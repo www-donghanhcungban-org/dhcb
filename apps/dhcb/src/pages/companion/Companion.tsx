@@ -23,6 +23,7 @@ import { speak, stopSpeaking } from '../../lib/tts'
 import { useAuth } from '../../context/useAuth'
 import { useToast } from '@core/ToastProvider'
 import { getStoredToken } from '@core/authHeader'
+import { publishSafetyNotice } from '../../lib/safetyNotice'
 import {
   sendCompanionMessageStream,
   confirmProposedAction,
@@ -830,6 +831,8 @@ function CompanionSession() {
           signal: owner.controller.signal,
           metrics: owner.metrics,
           isCurrent: () => isSendCurrent(owner) && (!voiceOwner || isVoiceCurrent(voiceOwner)),
+          // Đổi màn hay rời trang trong lúc chờ: thẻ về muộn hiện ở hộp chung.
+          onLateSafety: publishSafetyNotice,
         },
       )
       // Gửi trót lọt thì nháp hết vai trò. `clearDraft(id)` tự bỏ qua nếu trong lúc chờ đã có

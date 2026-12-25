@@ -1,6 +1,6 @@
 import type { TurnHandle } from './voiceMetrics'
 // apps/dhcb/src/lib/companionApi.ts — Client API wrapper for Companion Runtime and Proposed Actions
-import { getAuthHeader } from '@core/authHeader'
+import { getAuthHeader, getStoredToken } from '@core/authHeader'
 import type { ContextPackage } from '@dhcb/core-contracts/contextPackage'
 import type { ProposedAction } from '@dhcb/core-contracts/proposedAction'
 import type { InteractiveQuestion } from '@dhcb/core-contracts/interactiveQuestion'
@@ -89,20 +89,102 @@ export async function sendCompanionMessage(
   return res.json()
 }
 
+export interface CompanionStreamOptions {
+  // [S10-1] Lượt gửi phải HUỶ ĐƯỢC: rời trang giữa lúc AI đang trả lời thì vòng đọc SSE phải
+  // dừng ngay, không chạy tiếp tới `done` (nếu chạy tiếp, `onDone` của trang cũ sẽ gọi TTS và
+  // AI cất tiếng ở trang kế — lỗi L1/AC-1 của đặc tả S10).
+  readonly signal?: AbortSignal
+  readonly isCurrent?: () => boolean
+  readonly metrics?: TurnHandle
+  /**
+   * Nhận thẻ số hỗ trợ về SAU khi `signal` đã huỷ (đổi màn, rời trang, đóng hộp trợ giúp). Có hàm này
+   * thì huỷ không ngắt kết nối ngay mà chờ thêm tối đa LATE_SAFETY_MS, và chỉ nghe đúng thẻ đó.
+   */
+  readonly onLateSafety?: (safety: CompanionSafetyNotice) => void
+}
+
+/** Bộ phân loại ở máy chủ chờ tối đa 8 giây; phần còn lại là cho mạng yếu. */
+export const LATE_SAFETY_MS = 30_000
+
 /**
  * Sends a message turn to the Multi-Domain Companion Runtime with real-time SSE streaming.
  */
 export async function sendCompanionMessageStream(
   params: SendCompanionMessageParams,
   callbacks: CompanionStreamCallbacks,
-  // [S10-1] Lượt gửi phải HUỶ ĐƯỢC: rời trang giữa lúc AI đang trả lời thì vòng đọc SSE phải
-  // dừng ngay, không chạy tiếp tới `done` (nếu chạy tiếp, `onDone` của trang cũ sẽ gọi TTS và
-  // AI cất tiếng ở trang kế — lỗi L1/AC-1 của đặc tả S10).
-  options?: {
-    readonly signal?: AbortSignal
-    readonly isCurrent?: () => boolean
-    readonly metrics?: TurnHandle
-  },
+  options?: CompanionStreamOptions,
+): Promise<CompanionResponse> {
+  const { signal, onLateSafety, isCurrent } = options ?? {}
+  if (!signal || !onLateSafety) return streamCompanionTurn(params, callbacks, options)
+
+  const connection = new AbortController()
+  // Đăng xuất hay đổi tài khoản thì thẻ của người trước không được hiện. Không đọc được cờ phiên cũng
+  // coi như đã đổi.
+  const session = getStoredToken()
+  const sameSession = () => session !== null && getStoredToken() === session
+  let deadline: ReturnType<typeof setTimeout> | undefined
+  const onLeave = () => {
+    if (sameSession()) deadline = setTimeout(() => connection.abort(), LATE_SAFETY_MS)
+    else connection.abort()
+  }
+  signal.addEventListener('abort', onLeave, { once: true })
+
+  const lateSafety = (raw: unknown) => {
+    if (connection.signal.aborted) return // đã nhận thẻ rồi
+    const safety = readSafetyNotice(raw)
+    if (!safety) return
+    if (sameSession()) onLateSafety(safety)
+    connection.abort()
+  }
+  // Máy chủ luôn gửi thẻ trước lời đáp: đã rời đi mà lời đáp bắt đầu về thì không còn gì để chờ.
+  const whileHere =
+    <Args extends unknown[]>(callback?: (...args: Args) => void) =>
+    (...args: Args) => {
+      if (signal.aborted) connection.abort()
+      else callback?.(...args)
+    }
+  try {
+    const response = await streamCompanionTurn(
+      params,
+      {
+        onMeta: (meta) => {
+          if (!signal.aborted) callbacks.onMeta?.(meta)
+        },
+        onSafety: (safety) => {
+          if (signal.aborted) lateSafety({ safety })
+          else callbacks.onSafety?.(safety)
+        },
+        onDone: (response) => {
+          if (signal.aborted) lateSafety(response)
+          whileHere(callbacks.onDone)(response)
+        },
+        onTool: whileHere(callbacks.onTool),
+        onChunk: whileHere(callbacks.onChunk),
+        onActions: whileHere(callbacks.onActions),
+        onQuestions: whileHere(callbacks.onQuestions),
+        onError: whileHere(callbacks.onError),
+      },
+      {
+        ...options,
+        signal: connection.signal,
+        // Chỉ được hỏi trước khi gửi: rời đi lúc đó thì không gửi nữa.
+        isCurrent: () => !signal.aborted && (isCurrent?.() ?? true),
+      },
+    )
+    if (signal.aborted) throw loiHuy()
+    return response
+  } catch (error) {
+    throw signal.aborted ? loiHuy() : error
+  } finally {
+    clearTimeout(deadline)
+    signal.removeEventListener('abort', onLeave)
+  }
+}
+
+async function streamCompanionTurn(
+  params: SendCompanionMessageParams,
+  callbacks: CompanionStreamCallbacks,
+  options?: CompanionStreamOptions,
 ): Promise<CompanionResponse> {
   const signal = options?.signal
   const assertRequestCurrent = () => {
