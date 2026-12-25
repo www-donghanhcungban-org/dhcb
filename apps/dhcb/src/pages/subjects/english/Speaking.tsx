@@ -2,7 +2,7 @@ import type { CompanionSafetyNotice } from '@dhcb/core-contracts/companionSafety
 import CrisisSupportCard from '../../../components/CompanionStudios/CrisisSupportCard'
 import { scrollToLatest } from '../../../lib/revealSupportCard'
 import { publishSafetyNotice } from '../../../lib/safetyNotice'
-import { sessionEpoch } from '@core/sessionEpoch'
+import { useGuestSafetyHandover } from '../../../lib/useGuestSafetyHandover'
 import { holdLessonAudio } from '../../../lib/lessonAudioOwnership'
 import { assistantSpeech } from '../../../lib/assistantSpeech'
 import { voiceMetrics } from '../../../lib/voiceMetricsLocal'
@@ -640,10 +640,7 @@ export default function Speaking() {
     sessionId: string
     afterId: string
     notice: CompanionSafetyNotice
-    epoch: number
   } | null>(null)
-  // Thẻ của phòng vừa đóng vì khách đăng nhập: chuyển sang hộp chung ở effect bên dưới.
-  const [leftover, setLeftover] = useState<typeof support>(null)
   const [recording, setRecording] = useState(false)
   const [transcript, setTranscript] = useState('')
   const [loading, setLoading] = useState(false)
@@ -682,12 +679,9 @@ export default function Speaking() {
   const mutedRef = useRef(muted)
   const sessionMarker = getStoredToken()
   const scopeKey = JSON.stringify([user.id, dir, sessionMarker])
-  const [observedScope, setObservedScope] = useState({ key: scopeKey, isGuest: user.isGuest })
-  if (observedScope.key !== scopeKey) {
-    setObservedScope({ key: scopeKey, isGuest: user.isGuest })
-    // Khách đăng nhập thì vẫn là người đang ngồi đó. Tài khoản rời đi hoặc bị thay thì bỏ thẻ.
-    setLeftover(observedScope.isGuest && support?.sessionId === session?.id ? support : null)
-    setSupport(null)
+  const [observedScope, setObservedScope] = useState(scopeKey)
+  if (observedScope !== scopeKey) {
+    setObservedScope(scopeKey)
     setSession(null)
     setRecording(false)
     setProcessing(false)
@@ -703,9 +697,7 @@ export default function Speaking() {
     setTypedInput('')
     setLastIdx(-1)
   }
-  useEffect(() => {
-    if (leftover?.epoch === sessionEpoch()) publishSafetyNotice(leftover.notice)
-  }, [leftover])
+  useGuestSafetyHandover(session && support?.sessionId === session.id ? support.notice : null)
   const MAX_REC_MS = 60_000 // tự dừng ghi âm server sau 60s (tránh micro mở vô tận)
   const PENDING_CONFIRM_S = 2 // số giây chờ xác nhận trước khi tự gửi câu vừa ghi âm
   // Ưu tiên ghi âm gửi server (chính xác, đa trình duyệt); Web Speech chỉ là dự phòng.
@@ -1263,13 +1255,7 @@ export default function Speaking() {
           flagged.notice = n
           // Đã rời trang hoặc lượt bị thay → hiện ở hộp chung thay vì mất thẻ.
           if (!isCurrent(owner)) publishSafetyNotice(n)
-          else
-            setSupport({
-              sessionId: updated.id,
-              afterId: userMsg.id,
-              notice: n,
-              epoch: sessionEpoch(),
-            })
+          else setSupport({ sessionId: updated.id, afterId: userMsg.id, notice: n })
         },
       })
       const ai = parseJson<AIResponse>(raw) ?? {
