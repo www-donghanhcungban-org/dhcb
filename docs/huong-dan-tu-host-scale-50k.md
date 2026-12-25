@@ -179,7 +179,7 @@ Máy DB mới cần cron `pg_dump` riêng (chưa tự động chuyển từ máy
 sudo mkdir -p /var/backups && sudo chown postgres:postgres /var/backups && sudo chmod 750 /var/backups
 sudo -u postgres crontab -e
 # Thêm dòng (3h sáng mỗi ngày):
-0 3 * * * bash -c 'set -o pipefail; f=/var/backups/dhcb_$(date +\%Y\%m\%d).sql.gz; if pg_dump dhcb | gzip > "$f.part" && gzip -t "$f.part" && mv "$f.part" "$f"; then echo "Dump xong: $f"; find /var/backups -name "dhcb_*.sql.gz" -mtime +7 -delete; else echo "Dump LỖI: $f"; rm -f "$f.part"; exit 1; fi' >> /var/backups/pg-dump.log 2>&1
+0 3 * * * bash -c 'set -o pipefail; f=/var/backups/dhcb_$(date +\%Y\%m\%d).sql.gz; if pg_dump dhcb | gzip > "$f.part" && gzip -t "$f.part" && mv -f "$f.part" "$f"; then echo "Dump xong: $f"; find /var/backups -name "dhcb_*.sql.gz" -mtime +7 -delete; else echo "Dump LỖI: $f"; rm -f "$f.part"; exit 1; fi' >> /var/backups/pg-dump.log 2>&1
 ```
 
 Cách chạy thử dòng này ngay và vì sao viết như vậy: `docs/setup-postgresql-vps.md` mục 7.

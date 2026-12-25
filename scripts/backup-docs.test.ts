@@ -74,6 +74,25 @@ describe.each(CRON_DOCS)('cron pg_dump trong %s', (doc) => {
   })
 })
 
+it('mọi mẫu pg_dump đổi tên bằng `mv -f`: chạy tay mà đích chỉ đọc thì `mv` trần dừng lại hỏi', () => {
+  const docs = [...new Set([...CRON_DOCS, ...PASSPHRASE_DOCS])]
+  const moves = docs.flatMap(readLines).filter((line) => /\bmv .*\.part"/.test(line))
+  expect(moves).toHaveLength(5)
+  expect(moves.filter((line) => !line.includes('mv -f "$f.part" "$f"'))).toEqual([])
+})
+
+it('lịch root lúc chuyển đổi chạy sau lượt dump 03:05, và upload 0 không được coi là đạt', () => {
+  const text = fs.readFileSync('docs/setup-postgresql-vps.md', 'utf8')
+  const step = text.slice(
+    text.indexOf('\n7. Đặt lịch `backup:r2`'),
+    text.indexOf('\n8. Sau khi bước 7'),
+  )
+  expect(step.match(/^ *\d+ 3 \* \* \* .*backup:r2.*$/gm)).toEqual([
+    expect.stringMatching(/^ *35 3 .*--require-encryption/),
+  ])
+  expect(step).toMatch(/`upload 0` là \*\*chưa đạt\*\*/)
+})
+
 describe.each(PASSPHRASE_DOCS)('nạp passphrase trong %s', (doc) => {
   it('chỉ nạp trong cặp ngoặc, để lệnh pm2 chạy sau đó không nhận được', () => {
     let depth = 0
@@ -142,6 +161,7 @@ const ROOT_CRON_DOCS = [
 ]
 describe.each(ROOT_CRON_DOCS)('cron sao lưu của root trong %s', (doc) => {
   const commands = readLines(doc)
+    .map((line) => line.trim())
     .filter((line) => /^\d+ 3 \* \* \* .*npm run backup:/.test(line))
     .map((line) => line.replace(/^(\S+ ){5}/, ''))
 
@@ -237,6 +257,13 @@ describe('khối kiểm kê máy chủ trước khi merge', () => {
     `# ${CRON}curl -u ten:LO1 https://a.b`,
     'Environment=ENV_BACKUP_PASSPHRASE=LO1',
     'X_KEY="chưa đóng LO1',
+    'User=LO1',
+    'User = LO1 opc',
+    'EnvironmentFile=/etc/LO1.env',
+    '. /root/.LO1',
+    'source LO1 LO1',
+    'export LO1',
+    'ENV_BACKUP_PASSPHRASE=LO1;export ENV_BACKUP_PASSPHRASE',
     'LO1 dòng kế của chuỗi nhiều dòng"',
     '12345 6 7 8 9 LO1',
     ...[
@@ -319,6 +346,11 @@ describe('khối kiểm kê máy chủ trước khi merge', () => {
       'etc/cron.d/sao-luu': '5 3 * * * opc DB_PASSWORD=LO1 /opt/sao-luu.sh\n',
       'opt/sao-luu.sh':
         'set -euo pipefail\npg_dump dhcb | gzip > x\nnode backup-pg-to-r2.ts\npm2 save\n',
+      'opt/hai.sh':
+        'source /etc/x\nexport ENV_BACKUP_PASSPHRASE=LO1\nexport PATH\nset -o allexport\nnpm run backup:r2\n',
+      'etc/systemd/system/a.service':
+        '[Service]\nUser=opc\nEnvironmentFile=/etc/LO1\nExecStart=npm run backup:r2\n',
+      'etc/systemd/system/b.service': 'User=LO1\nExecStart=pg_dump LO1\n',
       'var/backups/dhcb_20261225.sql.gz': 'x',
       'home/opc/dhcb/ecosystem.config.cjs': '',
     })
@@ -326,13 +358,17 @@ describe('khối kiểm kê máy chủ trước khi merge', () => {
     for (const shown of [
       '== crontab của root\n  có gán biến ENV_BACKUP_PASSPHRASE ở đây: không\n',
       '== crontab của opc\n' +
-        '  dòng 3: 5 3 * * * backup:r2 .dhcb-cron-env --require-encryption cd:/var/www/dhcb /var/log/r2.log\n' +
+        '  dòng 3: 5 3 * * * backup:r2 .dhcb-cron-env --require-encryption [set -a] [nạp tệp] cd:/var/www/dhcb /var/log/r2.log\n' +
         '  dòng 4: */10 3-5 1,15 * mon-fri backup:r2 backup:env [nối && sau backup] cd:/srv/app\n' +
         '  dòng 5: @daily /root/backup-all.sh /var/log/tat-ca.log\n' +
         '  dòng 6: 0 0 * * * (lệnh khác)\n' +
         '  có gán biến ENV_BACKUP_PASSPHRASE ở đây: có\n',
       '-- /etc/cron.d/sao-luu\n  dòng 1: 5 3 * * * user=opc /opt/sao-luu.sh\n',
       '-- /opt/sao-luu.sh\n  dòng 1: [set -e]\n  dòng 2: pg_dump\n  dòng 3: backup-pg-to-r2\n  dòng 4: pm2-save\n',
+      '-- /opt/hai.sh\n  dòng 1: [nạp tệp]\n  dòng 2: [export ENV_BACKUP_PASSPHRASE]\n  dòng 3: [export]\n' +
+        '  dòng 4: [set -a]\n  dòng 5: backup:r2\n',
+      'a.service\n  dòng 2: user=opc\n  dòng 3: [nạp tệp]\n  dòng 4: backup:r2\n',
+      'b.service\n  dòng 1: user=(khác)\n  dòng 2: pg_dump\n',
       'sao-luu.timer',
       '/var/backups/dhcb_20261225.sql.gz',
       '/home/opc/dhcb\n',
@@ -340,5 +376,21 @@ describe('khối kiểm kê máy chủ trước khi merge', () => {
     ])
       expect(out).toContain(shown)
     expect(out).toMatch(/^npm: (\/\S+|KHÔNG CÓ)$/m)
+  })
+
+  it('tìm dump và app bỏ qua ổ mạng', () => {
+    const text = block('docs/setup-postgresql-vps.md', 'trich() {')
+    const search = text.slice(text.indexOf('  tim() {'), text.indexOf('  echo "== Giờ máy'))
+    for (const type of ['nfs', 'nfs4', 'cifs', 'fuse.rclone', 'fuse.s3fs', 'fuse.sshfs'])
+      expect(search).toContain(`-fstype ${type} `)
+    expect(text.match(/\bfind \//g)).toHaveLength(1) // mọi lượt tìm đều đi qua hàm này
+
+    // Không gắn được ổ mạng thật: coi chính loại hệ tệp của thư mục thử là "nfs" để chứng minh có bỏ qua.
+    fs.mkdirSync(path.join(dir, 'var'))
+    fs.writeFileSync(path.join(dir, 'var/a.dump'), '')
+    const type = spawnSync('find', [dir, '-maxdepth', '0', '-printf', '%F'], { encoding: 'utf8' })
+    const run = (source: string) => runDoc(`${source}  tim -name '*.dump' -print\n`, {}).out
+    expect(run(search)).toBe(`${dir}/var/a.dump\n`)
+    expect(run(search.replace('-fstype nfs ', `-fstype ${type.stdout} `))).toBe('')
   })
 })

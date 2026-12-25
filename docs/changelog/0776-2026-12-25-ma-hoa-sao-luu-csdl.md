@@ -65,7 +65,8 @@ của user khác cần `sudo -i` trước. Tài liệu cũ mô tả VPS trước
 5. Trong shell root chạy tay `backup:r2`, rồi khôi phục thử một bản `.enc` vào database tạm.
 6. Đặt lịch `backup:r2` ở crontab của `root` (hoặc sửa script gộp), thêm `--require-encryption`. **Mẫu cron cũ trong
    tài liệu không export biến**, nên `npm` không nhận được passphrase; mẫu mới dùng `set -a`.
-7. Lịch root đã chạy đạt thì mới đặt quyền 750 cho `/var/backups` và thêm cron `pg_dump` của `postgres`. Dòng
+   Trong lúc chuyển đặt 03:35, sau lượt dump 03:05 đang có.
+7. Lịch root đã chạy đạt (log có `Upload <dump đêm đó>.sql.gz.enc … xong.`; `upload 0` là chưa đạt) thì mới đặt quyền 750 cho `/var/backups` và thêm cron `pg_dump` của `postgres`. Dòng
    `pg_dump` cũ giữ lại tới khi dòng mới chạy đạt theo lịch, để không đêm nào thiếu dump.
 8. Bản rõ cũ trên R2: **để tự hết hạn**. Chỉ dump còn trên máy (khoảng 7 ngày) mới có bản `.enc`, nên xoá sớm là
    mất hẳn các điểm khôi phục cũ hơn.

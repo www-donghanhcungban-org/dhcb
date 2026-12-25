@@ -66,7 +66,7 @@ Trước khi chạy bất kỳ thay đổi nào, thực hiện snapshot toàn b�
 (
   set -o pipefail
   f=/var/backups/dhcb_truoc-deploy-$(date +%Y%m%d-%H%M).sql.gz
-  sudo -u postgres pg_dump dhcb | gzip > "$f.part" && gzip -t "$f.part" && mv "$f.part" "$f" \
+  sudo -u postgres pg_dump dhcb | gzip > "$f.part" && gzip -t "$f.part" && mv -f "$f.part" "$f" \
     && echo "Dump xong: $f"
 )
 ```
