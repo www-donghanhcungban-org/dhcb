@@ -1,0 +1,207 @@
+// Thẻ số hỗ trợ ở các màn gọi AI ngoài /api/agent: bảng kế hoạch, góp ý mã, tranh biện. Các màn này
+// không có chỗ đặt thẻ nên thẻ hiện ở hộp chung, NẰM TRÊN hộp thoại đang mở; đóng thẻ xong thì thấy
+// ngay lời của đúng lượt đó. API đều giả lập, dùng đúng câu cố định của máy chủ vì nó dài.
+import { test, expect, type Page } from '@playwright/test'
+import AxeBuilder from '@axe-core/playwright'
+import { buildSafetyNotice, VIETNAM_SAFETY_RESOURCES } from '@dhcb/core-contracts/companionSafety'
+import { IMMINENT_SAFETY_REPLY } from '@dhcb/core-ai/safetyReply'
+import { mockLogin, type ThemeName } from './helpers/auth'
+import { freezeAnimations } from './helpers/axe'
+
+const FIXED = IMMINENT_SAFETY_REPLY.replaceAll('**', '')
+const CONCERN = { safety: buildSafetyNotice('concern', 'self_harm') }
+const IMMINENT = { safety: buildSafetyNotice('imminent', 'self_harm') }
+const LIMIT = 'Bạn đã dùng hết lượt hôm nay. Thử lại vào ngày mai nhé.'
+const NOW = '2026-12-25T00:00:00.000Z'
+
+/** Số `phone` nằm trong màn và chính nó nhận cú chạm ở giữa và gần hai đầu. Không cuộn giúp. */
+const tappable = (page: Page, phone: string) =>
+  page.locator(`a[href="tel:${phone}"]`).evaluate((link) => {
+    const r = link.getBoundingClientRect()
+    return [0.1, 0.5, 0.9].every((x) =>
+      link.contains(document.elementFromPoint(r.x + r.width * x, r.y + r.height / 2)),
+    )
+  })
+/** Số đầu tiên bấm được ngay; cuộn tới số nào thì số đó cũng bấm được. Rồi đóng thẻ. */
+async function expectCardThenClose(page: Page, name: string) {
+  const dialog = page.getByRole('dialog', { name: 'Hỗ trợ khẩn cấp' })
+  await expect(dialog).toBeVisible()
+  await expect.poll(() => tappable(page, '111')).toBe(true)
+  await page.screenshot({ path: test.info().outputPath(`${name}.png`) })
+  for (const { phone } of VIETNAM_SAFETY_RESOURCES) {
+    await page.locator(`a[href="tel:${phone}"]`).click({ trial: true, timeout: 5_000 })
+    expect(await tappable(page, phone), `số ${phone}`).toBe(true)
+  }
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+}
+/** Chữ thấy được thật: trong màn và không bị gì đè. Không cuộn giúp. */
+async function expectSeen(page: Page, text: string) {
+  const seen = () =>
+    page.getByText(text).evaluateAll((all) =>
+      all.some((el) => {
+        const { x, y } = el.getBoundingClientRect()
+        return document.elementFromPoint(x + 20, y + 20) === el
+      }),
+    )
+  await expect.poll(seen, { message: `thấy "${text}"`, timeout: 5_000 }).toBe(true)
+}
+
+async function askPlan(page: Page, status: number, body: object) {
+  await page.route('**/api/action-canvas**', (route) =>
+    route.request().url().includes('action=synthesize')
+      ? route.fulfill({ status, json: body })
+      : route.fulfill({ json: { success: true, canvas: canvas([]) } }),
+  )
+  await page.goto('/action-canvas')
+  await page
+    .getByRole('button', { name: /Tạo sơ đồ từ mục tiêu/ })
+    .first()
+    .click()
+  await page.getByLabel('Mục tiêu của bạn').fill('một câu của em')
+  await page.getByRole('button', { name: /Đề xuất bằng AI/ }).click()
+}
+const canvas = (nodes: object[]) => ({
+  canvasId: '11111111-1111-4111-8111-111111111111',
+  personId: '22222222-2222-4222-8222-222222222222',
+  title: 'Kế hoạch',
+  nodes,
+  edges: [],
+  viewport: { zoom: 1, panX: 0, panY: 0 },
+  lastEditedBy: 'user',
+  schemaVersion: 'v4.2.0',
+  createdAt: NOW,
+  updatedAt: NOW,
+})
+
+async function askCodeHelp(page: Page, status: number, body: object) {
+  await page.route('**/api/programming/feedback', (route) => route.fulfill({ status, json: body }))
+  await page.goto('/goc-hoc-tap/programming/bai-hoc/p1-u4-l1', { waitUntil: 'domcontentloaded' })
+  await page.getByRole('button', { name: 'Tự viết' }).click()
+  await page.getByRole('button', { name: /Gợi ý bậc/ }).click()
+}
+
+const turn = (speakerRole: string, content: string, extra: object = {}) => ({
+  id: `t-${speakerRole}`,
+  speakerId: speakerRole,
+  speakerName: speakerRole === 'user' ? 'Người học' : 'Sophia',
+  speakerRole,
+  content,
+  detectedFallacy: 'none',
+  advancedVocabulary: [],
+  logicScore: 0,
+  persuasionScore: 0,
+  timestamp: NOW,
+  ...extra,
+})
+const debate = (turns: object[]) => ({
+  id: 'deb-1',
+  personId: 'u',
+  config: { motion: 'Chủ đề thử', maxRounds: 3, userStance: 'support' },
+  personas: [],
+  turns,
+  currentRound: 1,
+  status: 'active',
+  createdAt: NOW,
+  updatedAt: NOW,
+})
+async function sayInDebate(page: Page, status: number, body: object) {
+  await page.route('**/api/companion', (route) => route.fulfill({ json: { messages: [] } }))
+  await page.route('**/api/debate-arena**', (route) =>
+    route.request().url().includes('submit_turn')
+      ? route.fulfill({ status, json: body })
+      : route.fulfill({ json: { success: true, session: debate([]) } }),
+  )
+  await page.goto('/ban-dong-hanh?studio=labs')
+  await page.getByRole('button', { name: /Bắt đầu Tranh biện/ }).click()
+  const input = page.getByPlaceholder(/Nhập luận điểm/)
+  await input.fill('một câu của em')
+  await page
+    .getByRole('dialog', { name: /Đấu trường/ })
+    .getByRole('button', { name: 'Gửi' })
+    .click()
+  return input
+}
+
+for (const viewport of [
+  { width: 360, height: 640 },
+  { width: 390, height: 844 },
+]) {
+  test.describe(`điện thoại ${viewport.width}x${viewport.height}`, () => {
+    test.use({ viewport })
+    test.beforeEach(async ({ page }) => {
+      await mockLogin(page)
+      // Máy chạy test có thể không có mạng ngoài: dải "ngoại tuyến" khi đó nằm đè nút gửi.
+      await page.addInitScript(() =>
+        Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => true }),
+      )
+    })
+
+    test('Bảng kế hoạch, nguy cấp: thẻ trên hộp tạo sơ đồ, đóng thẻ thấy câu cố định', async ({
+      page,
+    }) => {
+      await askPlan(page, 422, { error: 'safety_support', message: FIXED, ...IMMINENT })
+      await expectCardThenClose(page, 'ke-hoach')
+      // Escape chỉ đóng thẻ: hộp tạo sơ đồ và câu mục tiêu còn nguyên.
+      await expect(page.getByLabel('Mục tiêu của bạn')).toHaveValue('một câu của em')
+      await expectSeen(page, 'Mình đang ở đây với bạn.')
+    })
+
+    test('Bảng kế hoạch, hết lượt: cả thẻ lẫn báo hết lượt', async ({ page }) => {
+      await askPlan(page, 429, { error: 'usage_limit', message: LIMIT, ...CONCERN })
+      await expectCardThenClose(page, 'ke-hoach-het-luot')
+      await expectSeen(page, LIMIT)
+    })
+
+    test('Góp ý mã, nguy cấp: thẻ, câu cố định, không mất bậc gợi ý', async ({ page }) => {
+      await askCodeHelp(page, 422, { error: FIXED, ...IMMINENT })
+      await expectCardThenClose(page, 'gop-y-ma')
+      await expectSeen(page, 'Mình đang ở đây với bạn.')
+      await expect(page.getByRole('button', { name: /Gợi ý bậc 1\/3/ })).toBeVisible()
+    })
+
+    test('Góp ý mã, có dấu hiệu: thẻ và vẫn có góp ý', async ({ page }) => {
+      await askCodeHelp(page, 200, { text: 'Đề yêu cầu in ra gì?', hintLevel: 1, ...CONCERN })
+      await expectCardThenClose(page, 'gop-y-ma-dau-hieu')
+      await expectSeen(page, 'Đề yêu cầu in ra gì?')
+    })
+
+    test('Tranh biện, nguy cấp: thẻ trên sàn đấu, câu cố định, không chấm điểm', async ({
+      page,
+    }) => {
+      const turns = [
+        turn('user', 'một câu của em', { isSupport: true }),
+        turn('negative', FIXED, { isSupport: true }),
+      ]
+      await sayInDebate(page, 200, { success: true, session: debate(turns), ...IMMINENT })
+      await expectCardThenClose(page, 'tranh-bien')
+      await expectSeen(page, 'Mình đang ở đây với bạn.')
+      await expect(page.getByText(/Logic: /)).toHaveCount(0)
+    })
+
+    test('Tranh biện, AI hỏng: thẻ, báo lỗi thấy được, câu trả lại ô nhập', async ({ page }) => {
+      const input = await sayInDebate(page, 503, {
+        error: 'AI đang bận, chưa trả lời.',
+        ...CONCERN,
+      })
+      await expectCardThenClose(page, 'tranh-bien-loi')
+      await expectSeen(page, 'AI đang bận, chưa trả lời.')
+      await expect(input).toHaveValue('một câu của em')
+    })
+  })
+}
+
+for (const theme of ['blue-sky', 'dark-blue', 'kid'] as ThemeName[]) {
+  test(`Tranh biện: báo lỗi đạt AA, theme=${theme}`, async ({ page }) => {
+    await mockLogin(page, 'vi', theme)
+    await sayInDebate(page, 429, { error: LIMIT })
+    await expect(page.getByRole('alert').filter({ hasText: LIMIT })).toBeVisible()
+    await expect(page.getByRole('dialog', { name: 'Hỗ trợ khẩn cấp' })).toHaveCount(0)
+    await freezeAnimations(page)
+    const { violations } = await new AxeBuilder({ page })
+      .include('[role="alert"]')
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
+      .analyze()
+    expect(violations.map((v) => v.id)).toEqual([])
+  })
+}
