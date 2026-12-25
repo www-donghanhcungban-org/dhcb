@@ -4,6 +4,7 @@
 // GET  /api/admin-payments?view=refunds   → hàng chờ hoàn tiền thủ công (changelog 0546)
 // POST /api/admin-payments  body { action: 'manual-match', paymentId: string, email: string }
 // POST /api/admin-payments  body { action: 'mark-refunded', refundId: string, note: string }
+// POST /api/admin-payments  body { action: 'mark-not-needed', refundId: string, note: string }
 
 import { z } from 'zod'
 import { getPgPool } from '@dhcb/core-db/pgPool'
@@ -17,7 +18,12 @@ import {
 } from '@dhcb/core-auth/security'
 import { isAdminUser } from '@dhcb/core-auth/adminAuth'
 import { grantPlanDays } from '@dhcb/core-billing/planGrant'
-import { listRefunds, markRefunded } from '@dhcb/core-billing/paymentRefunds'
+import {
+  listRefunds,
+  manualMatchTxnId,
+  markNotNeeded,
+  markRefunded,
+} from '@dhcb/core-billing/paymentRefunds'
 import { REFUND_NOTE_MAX } from '@dhcb/core-contracts/paymentCancel'
 import { readJsonBody, validateBody } from '@dhcb/core-http/validation'
 import { jsonResponse, getClientIp } from '@dhcb/core-http/http'
@@ -35,6 +41,12 @@ const ActionSchema = z.discriminatedUnion('action', [
   // nội dung của bản ghi kiểm toán, không được để trống.
   z.object({
     action: z.literal('mark-refunded'),
+    refundId: z.string().uuid(),
+    note: z.string().trim().min(1).max(REFUND_NOTE_MAX),
+  }),
+  // Admin đã đối chiếu sao kê, kết luận KHÔNG phải hoàn (0773) — chỉ khoản `manual_match_review`.
+  z.object({
+    action: z.literal('mark-not-needed'),
     refundId: z.string().uuid(),
     note: z.string().trim().min(1).max(REFUND_NOTE_MAX),
   }),
@@ -129,6 +141,16 @@ export default async function handler(req: Request): Promise<Response> {
       if (outcome.kind === 'not_found') {
         return jsonResponse({ error: 'Không tìm thấy khoản cần hoàn' }, 404, allHeaders)
       }
+      if (outcome.kind === 'already_not_needed') {
+        return jsonResponse(
+          {
+            error:
+              'Khoản này đã được đóng là "không phải hoàn" từ trước — tải lại trang để xem ghi chú',
+          },
+          409,
+          allHeaders,
+        )
+      }
       if (outcome.kind === 'marked') {
         // Dấu vết thứ hai ngoài dòng CSDL (đã có ai/khi nào/ghi chú). Chỉ id kỹ thuật.
         logSecurityEvent('PAYMENT_REFUND_MARKED', clientIp, { refundId, admin: auth.userId })
@@ -142,6 +164,48 @@ export default async function handler(req: Request): Promise<Response> {
             outcome.kind === 'marked'
               ? 'Đã ghi nhận hoàn tiền'
               : 'Khoản này đã được đánh dấu hoàn tiền từ trước — giữ nguyên bản ghi cũ',
+        },
+        200,
+        allHeaders,
+      )
+    }
+
+    if (val.data.action === 'mark-not-needed') {
+      const { refundId, note } = val.data
+      const outcome = await markNotNeeded(pool, refundId, auth.userId, note)
+      switch (outcome.kind) {
+        case 'not_found':
+          return jsonResponse({ error: 'Không tìm thấy khoản cần đối chiếu' }, 404, allHeaders)
+        case 'already_refunded':
+          return jsonResponse(
+            {
+              error: 'Khoản này đã được đánh dấu hoàn tiền từ trước — tải lại trang để xem ghi chú',
+            },
+            409,
+            allHeaders,
+          )
+        case 'reason_not_allowed':
+          return jsonResponse(
+            {
+              error:
+                'Khoản này chắc chắn phải hoàn — chỉ đóng được bằng "Đã hoàn tiền" sau khi chuyển trả',
+            },
+            409,
+            allHeaders,
+          )
+      }
+      if (outcome.kind === 'marked') {
+        logSecurityEvent('PAYMENT_REFUND_NOT_NEEDED', clientIp, { refundId, admin: auth.userId })
+      }
+      return jsonResponse(
+        {
+          ok: true,
+          alreadyClosed: outcome.kind === 'already_not_needed',
+          closedAt: outcome.closedAt,
+          message:
+            outcome.kind === 'marked'
+              ? 'Đã đóng: đã đối chiếu, không phải hoàn'
+              : 'Khoản này đã được đóng từ trước — giữ nguyên bản ghi cũ',
         },
         200,
         allHeaders,
@@ -208,7 +272,7 @@ export default async function handler(req: Request): Promise<Response> {
          set status = 'paid', paid_at = now(), provider_txn_id = $1
          where id = $2 and status not in ('paid', 'cancelled') and user_id is not null
            and anonymized_at is null`,
-        [`MANUAL_${paymentId}`, paymentId],
+        [manualMatchTxnId(paymentId), paymentId],
       )
       if (updated.rowCount !== 1) {
         return {

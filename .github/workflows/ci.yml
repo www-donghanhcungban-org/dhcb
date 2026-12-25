@@ -281,6 +281,12 @@ jobs:
           retention-days: 7
           if-no-files-found: error
 
+      # Đường tiền (changelog 0773): khoá dòng, CHECK, trigger một chiều và cột trong câu SELECT chỉ
+      # kiểm được trên Postgres thật; job `unit` không có CSDL nên bỏ qua tệp này. Đặt CUỐI job vì
+      # test để lại dòng trong sổ `payment_refunds` (sổ cấm xoá).
+      - name: Huỷ đơn, webhook SePay và sổ hoàn tiền trên Postgres thật
+        run: npx vitest run apps/server/src/api/billing/payment-cancel.integration.test.ts
+
   # ── Job TỔNG HỢP: đây là required status check `quality` ───────────────────
   quality:
     name: quality
