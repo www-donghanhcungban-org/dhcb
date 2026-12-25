@@ -53,18 +53,20 @@ của user khác cần `sudo -i` trước. Tài liệu cũ mô tả VPS trước
 
 **Trước khi merge**
 
-1. Bước 0: kiểm kê crontab, timer, nơi ghi dump, thư mục app, user chạy PM2.
-2. Kiểm passphrase cất **ngoài máy chủ** giải mã được bản `.env` mới nhất. Máy chủ đã `export` passphrase cho
-   `backup:r2` thì mã hoá bật ngay lượt đầu; mất passphrase là mất mọi bản sao đã mã hoá.
-3. Có script gộp dùng `set -e` thì thay bằng `|| loi=1` (mục 7.6).
+1. Bước 0: kiểm kê crontab, timer, nơi ghi dump, thư mục app, user chạy PM2. Khối này chỉ in các mảnh trong danh
+   sách biết trước, không in dòng gốc, vì crontab có thể chứa bí mật.
+2. Kiểm passphrase cất **ngoài máy chủ** giải mã được bản `.env` mới nhất, và ngày trong
+   tên tệp là của máy này. Máy chủ đã `export` passphrase cho `backup:r2` thì mã hoá bật ngay lượt đầu; mất passphrase là mất mọi bản sao đã mã hoá.
+3. Script gộp dùng `set -e`, hay cron nối `backup:r2 && backup:env`, thì sửa để một lệnh lỗi không bỏ lệnh sau.
 4. Dump mới nhất phải dưới 36 giờ tuổi; cũ hơn thì sửa `pg_dump` trước.
 
 **Sau khi triển khai**
 
-5. Quyền 750 cho `/var/backups`; thay dòng `pg_dump` theo đầu mục 7, chạy tay tới khi thấy `Dump xong: …`.
-6. Chạy tay `backup:r2`, rồi khôi phục thử một bản `.enc` vào database tạm.
-7. Sửa cron của `root` (hoặc script gộp), thêm `--require-encryption`. **Mẫu cron cũ trong tài liệu không export
-   biến**, nên `npm` không nhận được passphrase; mẫu mới dùng `set -a`.
+5. Trong shell root chạy tay `backup:r2`, rồi khôi phục thử một bản `.enc` vào database tạm.
+6. Đặt lịch `backup:r2` ở crontab của `root` (hoặc sửa script gộp), thêm `--require-encryption`. **Mẫu cron cũ trong
+   tài liệu không export biến**, nên `npm` không nhận được passphrase; mẫu mới dùng `set -a`.
+7. Lịch root đã chạy đạt thì mới đặt quyền 750 cho `/var/backups` và thêm cron `pg_dump` của `postgres`. Dòng
+   `pg_dump` cũ giữ lại tới khi dòng mới chạy đạt theo lịch, để không đêm nào thiếu dump.
 8. Bản rõ cũ trên R2: **để tự hết hạn**. Chỉ dump còn trên máy (khoảng 7 ngày) mới có bản `.enc`, nên xoá sớm là
    mất hẳn các điểm khôi phục cũ hơn.
 
@@ -81,8 +83,8 @@ _Lùi:_ mã cũ không đọc được `.enc`, và **bỏ qua** cờ `--require-
   `pm2-reload.sh` thật với `pm2` giả ở cả ba nhánh. Cả hai thành test, đỏ trên bản cũ. Dán từng khối hỏi
   passphrase vào bash tương tác: không dòng lệnh nào bị nuốt làm passphrase. **Chưa chạy** daemon PM2 thật.
 - Khối chạy tay, dòng cron của root (`sh` và `bash --posix`), khối kiểm passphrase và khối kiểm kê được test chạy
-  nguyên văn với công cụ giả, gồm cả ca lỗi. Khối kiểm kê được thử với 13 cách viết bí mật, không lọt giá trị
-  nào. **Chưa chạy** trên máy Oracle thật.
+  nguyên văn với công cụ giả, gồm cả ca lỗi. Khối kiểm kê được thử với hơn
+  50 cách viết bí mật trên `gawk` và `mawk`, không lọt giá trị nào. **Chưa chạy** trên máy Oracle thật.
 - Phá thử 15 chỗ cốt lõi (đẩy bản rõ, bỏ AAD, bỏ dọn tệp tạm, vô hiệu cờ…): lượt nào test cũng đỏ.
 - PostgreSQL 17.10 cô lập: sao lưu → mã hoá → khôi phục, dấu vân tay ba bảng (60.502 hàng) khớp; sai passphrase
   thì database đích còn nguyên. Máy thử không có `psql`/`pg_dump` nên hai công cụ này được thay bằng script gọi

@@ -217,53 +217,128 @@ describe('khối chạy tay một lần: in kết quả của chính lượt đ�
 })
 
 describe('khối kiểm kê máy chủ trước khi merge', () => {
-  it('in được lịch, script, dump và app; che giá trị bí mật ở mọi dạng viết', () => {
-    const file = (name: string, text: string) => {
+  // Khối chỉ được in mảnh trong danh sách biết trước, nên bí mật viết kiểu gì cũng không được hiện ra.
+  const CRON = '7 1 * * * '
+  const secretLines = [
+    'ENV_BACKUP_PASSPHRASE = LO1',
+    'ENV_BACKUP_PASSPHRASE= LO1',
+    'ENV_BACKUP_PASSPHRASE =LO1',
+    'ENV_BACKUP_PASSPHRASE = "LO1 LO1"',
+    `FEATURE_STATUS_CRON_KEY = 'LO1'`,
+    '"ENV_BACKUP_PASSPHRASE"="LO1"',
+    'MAT_KHAU=LO1',
+    'KHOÁ_BÍ_MẬT = LO1',
+    'DB_PW=LO1',
+    '  "passphrase": "LO1",',
+    'password: LO1',
+    'export A=1 R2_SECRET_ACCESS_KEY=LO1 B=2',
+    'A_KEY+=LO1',
+    '#ENV_BACKUP_PASSPHRASE=LO1 npm run backup:env',
+    `# ${CRON}curl -u ten:LO1 https://a.b`,
+    'Environment=ENV_BACKUP_PASSPHRASE=LO1',
+    'X_KEY="chưa đóng LO1',
+    'LO1 dòng kế của chuỗi nhiều dòng"',
+    '12345 6 7 8 9 LO1',
+    ...[
+      `A_KEY='LO1 LO1~' chay`,
+      `A_KEY="LO1 \\" LO1" chay`,
+      `A_KEY=$'LO1\\'LO1 LO1' chay`,
+      `A_PASS='LO1'"'"'LO1 LO1' chay`,
+      `A_KEY=LO1\\ LO1 B_KEY=LO1=LO1== chay`,
+      `A_KEY="/var/LO1.sh" pg_dump dhcb`,
+      `A_PASS=$(printf %s 'LO1') chay`,
+      `A_PASS=\`echo LO1\` chay`,
+      `echo LO1 | gpg --batch --passphrase-fd 0 -c x`,
+      `gpg --passphrase LO1 -c /var/backups/x`,
+      `cat <<< LO1`,
+      `bash -c "A_KEY='LO1 LO1' chay"`,
+      `curl -s -X POST -H "x-cron-key: LO1 LO1" https://a.b/c`,
+      `curl -s -H x-cron-key:LO1 https://a.b/c`,
+      `curl -H 'Authorization: Bearer LO1' https://a.b/c`,
+      `curl -u ten:LO1 https://a.b`,
+      `curl -su ten:LO1 https://a.b`,
+      `curl -sSfu "ten:LO1 LO1" https://a.b`,
+      `curl -d '{"token":"LO1"}' https://a.b`,
+      `curl "https://a.b/c?key=LO1&x=1"`,
+      `curl https://a.b/var/log/x.log?key=LO1`,
+      `curl https://api.telegram.org/bot12:LO1/sendMessage`,
+      `curl https://hooks.slack.com/services/T/B/LO1`,
+      `wget https://ten:LO1@a.b/opt/x.sh`,
+      `pg_dump postgresql://u:LO1@h/db`,
+      `pg_dump "postgresql://u:LO1@LO1@h/db?sslmode=x"`,
+      `pg_dump "host=h password=LO1"`,
+      `mysqldump -pLO1 db`,
+      `redis-cli -a LO1 bgsave`,
+      `sshpass -p LO1 scp a b`,
+      `openssl enc -aes-256-cbc -k LO1 -in a`,
+      `openssl enc -pass pass:LO1 -in a`,
+      `rclone copy /var/backups r2:x --s3-secret-access-key LO1`,
+      `/opt/gui.sh LO1 --ma LO1`,
+      `/opt/gui.sh?LO1 /opt/LO1@x.sh`,
+      `cd LO1 && cd /opt/a:LO1`,
+    ].map((command) => CRON + command),
+  ]
+
+  function inventory(crontab: string, awk: string, files: Record<string, string> = {}): string {
+    for (const [name, text] of Object.entries(files)) {
       fs.mkdirSync(path.dirname(path.join(dir, name)), { recursive: true })
       fs.writeFileSync(path.join(dir, name), text)
     }
-    const lines = [
-      `5 3 * * * ENV_BACKUP_PASSPHRASE=LO1 npm run backup:r2`,
-      `5 3 * * * export ENV_BACKUP_PASSPHRASE='LO2 LO2'; npm run backup:env`,
-      `5 3 * * * R2_SECRET_ACCESS_KEY="LO3 \\" LO3" PGPASSWORD=LO3\\ LO3 npm run backup:system`,
-      `0 0 * * * curl -H "x-cron-key: LO4 LO4" https://vi-du.test/a`,
-      `0 0 * * * curl -H 'Authorization: Bearer LO5' -u ten:LO5 https://vi-du.test/b`,
-      `0 1 * * * pg_dump postgres://ten:LO6@LO6@127.0.0.1/db | gzip`,
-      `0 2 * * * chay --password LO7 --api-key='LO7 LO7' --token "LO7 LO7"`,
-      `0 2 * * * curl -u "ten:LO8 LO8" https://vi-du.test/c`,
-      `0 2 * * * env 'DB_PASS=LO9 LO9' chay`,
-      `0 2 * * * env "MY_TOKEN=LO9 'LO9" chay`,
-      `0 2 * * * X_KEY=$'LO9\\'LO9 LO9' chay`,
-      `0 2 * * * X_KEY="chua dong LO9`,
-      `0 2 * * * MAT_PASS='LO10'"'"'LO10 LO10' chay`,
-    ]
-    file('tab', lines.join('\n') + '\n')
-    file('etc/cron.d/sao-luu', '# chú thích\n5 3 * * * opc DB_PASSWORD=LO11 /opt/sao-luu.sh\n')
-    file('opt/sao-luu.sh', "set -e\nexport ENV_BACKUP_PASSPHRASE='LO12'\nnpm run backup:r2\n")
-    file(
-      'etc/systemd/system/a.service',
-      'Environment="A_TOKEN=LO13 LO13"\nExecStart=pg_dump dhcb\n',
-    )
-    file('var/backups/dhcb_20261225.sql.gz', 'x')
-    file('home/opc/dhcb/ecosystem.config.cjs', '')
-    const { out } = runDoc(block('docs/setup-postgresql-vps.md', 'che() {'), {
+    fs.writeFileSync(path.join(dir, 'tab'), crontab)
+    return runDoc(block('docs/setup-postgresql-vps.md', 'trich() {'), {
       crontab: `test "$3" = opc && cat '${dir}/tab' || echo "no crontab for $3" >&2`,
       systemctl: 'echo "sao-luu.timer"',
-      ps: 'echo "opc PM2 v6: God Daemon (/home/opc/.pm2)"',
+      ps: 'echo "opc PM2 v6: God Daemon (LO1)"',
+      ...(awk === 'awk' ? {} : { awk: `exec ${awk} "$@"` }),
+    }).out.replaceAll(dir, '')
+  }
+  const awks = ['awk', 'gawk', 'mawk'].filter(
+    (name) => spawnSync(name, ['BEGIN { exit 0 }']).status === 0,
+  )
+
+  it.each(awks)('%s: không in bí mật viết theo bất kỳ dạng nào, vẫn hiện lịch', (awk) => {
+    const text = secretLines.join('\n') + '\n'
+    const out = inventory(text, awk, { 'opt/sao-luu.sh': `pg_dump\n${text}` })
+    expect(out).not.toContain('LO1')
+    expect(out).toContain('-- /opt/sao-luu.sh\n  dòng 1: pg_dump\n')
+    const scheduled = secretLines.filter((line) => line.startsWith(CRON)).length
+    expect(scheduled).toBeGreaterThan(30)
+    expect(out.match(/dòng \d+: 7 1 \* \* \*/g)).toHaveLength(2 * scheduled)
+  })
+
+  it.each(awks)('%s: hiện đủ lịch, lệnh, đường dẫn và dấu hiệu', (awk) => {
+    const tab = [
+      '# 9 9 * * * pg_dump cu',
+      'ENV_BACKUP_PASSPHRASE = LO1',
+      '5 3 * * * { set -a; . /root/.dhcb-cron-env; set +a; cd /var/www/dhcb && npm run backup:r2 -- --require-encryption; } >> /var/log/r2.log 2>&1',
+      '*/10 3-5 1,15 * mon-fri cd /srv/app && npm run backup:r2 && npm run backup:env',
+      "@daily bash -c '/root/backup-all.sh' >>/var/log/tat-ca.log",
+      '0 0 * * * curl https://a.b',
+    ]
+    const out = inventory(tab.join('\n') + '\n', awk, {
+      'etc/cron.d/sao-luu': '5 3 * * * opc DB_PASSWORD=LO1 /opt/sao-luu.sh\n',
+      'opt/sao-luu.sh':
+        'set -euo pipefail\npg_dump dhcb | gzip > x\nnode backup-pg-to-r2.ts\npm2 save\n',
+      'var/backups/dhcb_20261225.sql.gz': 'x',
+      'home/opc/dhcb/ecosystem.config.cjs': '',
     })
-    expect(out).not.toMatch(/LO\d/)
+    expect(out).not.toContain('LO1')
     for (const shown of [
-      '== crontab của root\nno crontab for root',
-      'ENV_BACKUP_PASSPHRASE=*** npm run backup:r2',
-      'ENV_BACKUP_PASSPHRASE=*** npm run backup:env',
-      'DB_PASSWORD=*** /opt/sao-luu.sh',
-      '1:set -e',
+      '== crontab của root\n  có gán biến ENV_BACKUP_PASSPHRASE ở đây: không\n',
+      '== crontab của opc\n' +
+        '  dòng 3: 5 3 * * * backup:r2 .dhcb-cron-env --require-encryption cd:/var/www/dhcb /var/log/r2.log\n' +
+        '  dòng 4: */10 3-5 1,15 * mon-fri backup:r2 backup:env [nối && sau backup] cd:/srv/app\n' +
+        '  dòng 5: @daily /root/backup-all.sh /var/log/tat-ca.log\n' +
+        '  dòng 6: 0 0 * * * (lệnh khác)\n' +
+        '  có gán biến ENV_BACKUP_PASSPHRASE ở đây: có\n',
+      '-- /etc/cron.d/sao-luu\n  dòng 1: 5 3 * * * user=opc /opt/sao-luu.sh\n',
+      '-- /opt/sao-luu.sh\n  dòng 1: [set -e]\n  dòng 2: pg_dump\n  dòng 3: backup-pg-to-r2\n  dòng 4: pm2-save\n',
       'sao-luu.timer',
-      'dhcb_20261225.sql.gz',
-      '/home/opc/dhcb',
-      'opc PM2 v6',
-      'pg_dump: ',
+      '/var/backups/dhcb_20261225.sql.gz',
+      '/home/opc/dhcb\n',
+      'PM2 chạy bằng opc\n',
     ])
       expect(out).toContain(shown)
+    expect(out).toMatch(/^npm: (\/\S+|KHÔNG CÓ)$/m)
   })
 })

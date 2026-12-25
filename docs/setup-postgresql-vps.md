@@ -121,8 +121,9 @@ sudo chmod 750 /var/backups
 - Siết ở **thư mục**, không đặt `umask 077` cho lệnh dump. Dump do root tạo (khối Phase 1 của
   `docs/runbook-platform-v2-production-deployment.md`) khi đó thành `0600` của root, và cron
   `verify-pg-backup.sh` chạy bằng `postgres` (mục 7.1) không đọc được bản mới nhất.
-- Máy đang chạy mà dump do user khác `postgres`/`root` ghi (xem Bước 0 ở mục 7.2) thì chuyển việc ghi dump
-  sang `postgres` trước, rồi mới đổi quyền; đổi trước là lượt dump sau bị từ chối ghi.
+- Máy đang chạy thì kiểm **trước khi đổi** (Bước 0 ở mục 7.2): user chạy `backup:r2` phải còn đọc được thư mục này.
+  Đơn giản nhất là chuyển lịch `backup:r2` sang root; để ở `opc` thì mỗi đêm nó lỗi vì không đọc được dump. Dump do
+  user khác `postgres`/`root` ghi cũng bị từ chối ghi. Thứ tự làm: bước 7 và 8 ở mục 7.2.
 - Sau khi đổi, user thường không liệt kê được thư mục: xem bằng `sudo ls -lt /var/backups`.
 
 ### 7.1 Kiểm thử phục hồi (BẮT BUỘC — GĐ5 kế hoạch scale, xem PROGRESS.md)
@@ -221,54 +222,70 @@ app ở đâu. Trong shell root, dán cả khối (chỉ đọc, không sửa g�
 
 ```bash
 (
-  # Che giá trị đi sau tên giống bí mật, và phần đăng nhập trong URL. Thà che thừa còn hơn sót.
-  che() {
-    local ten='[A-Za-z0-9_-]*(PASS|PWD|SECRET|TOKEN|KEY|CRED|AUTH)[A-Za-z0-9_-]*'
-    local gt='(\x27[^\x27]*\x27|"([^"\\]|\\.)*"|\\.|[^[:space:]\x27"\\])+([\x27"\\].*)?'
-    sed -E -e "s/([\"\\x27]$ten=|$ten=[\$]\\x27).*/\\1***/I" -e "s/($ten[\"\\x27]?[[:space:]]*:).*/\\1 ***/I" \
-      -e "s/($ten=|-$ten[[:space:]]+)(\"([^\"\\]|\\\\.)*|\\x27[^\\x27]*)\$/\\1***/I" \
-      -e "s/($ten=)$gt/\\1***/gI" -e "s/(-$ten[[:space:]]+)$gt/\\1***/gI" \
-      -e 's#://[^[:space:]]*@#://***@#g' -e 's/((-u|--user)[[:space:]=]*[^[:space:]:]*:).*/\1***/'
+  # Chỉ in các mảnh có trong danh sách dưới đây, KHÔNG BAO GIỜ in nguyên dòng: crontab và script có thể chứa bí mật.
+  trich() {
+    LC_ALL=C awk -v ds='pg_dump backup:r2 backup:env backup:system backup-pg-to-r2 backup-env-to-r2 backup-system-to-r2 rclone .dhcb-cron-env --require-encryption' '
+      /^[ \t]*#/ { next }
+      /ENV_BACKUP_PASSPHRASE["\047]?[ \t]*[+]?=/ { gan = 1 }
+      {
+        ra = ""; lich = ""
+        for (i = 1; i <= 5 && tolower($i) ~ /^([*]|[0-9][0-9]?|sun|mon|tue|wed|thu|fri|sat)([,\/-]([*]|[0-9][0-9]?|sun|mon|tue|wed|thu|fri|sat))*$/; i++) lich = lich " " $i
+        if (i == 6) ra = lich ($6 ~ /^(root|opc|postgres)$/ ? " user=" $6 : "")
+        if ($1 ~ /^@(reboot|hourly|daily|midnight|weekly|monthly|yearly|annually)$/) ra = " " $1
+        lich = ra
+        n = split(ds, ten, " ")
+        for (i = 1; i <= n; i++) if (index($0, ten[i])) ra = ra " " ten[i]
+        if (/pm2 +save/) ra = ra " pm2-save"
+        if (/(^|[ \t;])set +(-[a-z]*e|-o +errexit)/) ra = ra " [set -e]"
+        if (/backup[:-].*&&/) ra = ra " [nối && sau backup]"
+        for (i = 1; i <= NF; i++) {
+          t = $i; sub(/^[0-9&]*>+/, "", t); sub(/^["\047({]+/, "", t); sub(/["\047);}&|]+$/, "", t)
+          if (t ~ /^\/(etc|home|opt|root|srv|usr|var)\/[A-Za-z0-9_.\/-]+[.](sh|log)$/) ra = ra " " t
+          if ($(i - 1) == "cd" && t ~ /^(~|\/(home|opt|root|srv|usr|var))(\/[A-Za-z0-9_.-]+)*$/) ra = ra " cd:" t
+        }
+        if (ra != "") print "  dòng " NR ":" ra (ra == lich ? " (lệnh khác)" : "")
+      }
+      END { print "  có gán biến ENV_BACKUP_PASSPHRASE ở đây: " (gan ? "có" : "không") }'
   }
-  lenh='pg_dump|backup:(r2|env|system)|backup-(pg|env|system)-to-r2|rclone'
   echo "== Giờ máy (cron chạy theo múi giờ này): $(date '+%F %T %Z')"
-  for u in root opc postgres; do echo "== crontab của $u"; crontab -l -u "$u" 2>&1 | che; done
-  echo "== /etc/crontab và /etc/cron.d"
-  grep -rsvE '^[[:space:]]*(#|$)' /etc/crontab /etc/cron.d | che
+  for u in root opc postgres; do echo "== crontab của $u"; crontab -l -u "$u" 2>/dev/null | trich; done
+  echo "== Tệp cron hệ thống, script và unit có lệnh sao lưu"
+  { ls /etc/crontab /etc/cron.d/* 2>/dev/null
+    grep -rIlsE 'pg_dump|backup:(r2|env|system)|backup-(pg|env|system)-to-r2|rclone' /etc /usr/local /opt /root /home \
+      --exclude-dir={node_modules,.git,.xtemplates,docs} --exclude='*.ts' --exclude='.env*' --exclude='.*history'
+  } | sort -u | while IFS= read -r f; do echo "-- $f"; trich < "$f"; done
   echo "== systemd timer"
   systemctl list-timers --all --no-pager
-  echo "== Tệp có lệnh sao lưu"
-  grep -rIlsE "$lenh" /etc /usr/local /opt /root /home \
-    --exclude-dir={node_modules,.git,.xtemplates,docs} --exclude='*.ts' --exclude='.env*' --exclude='.*history' |
-    while IFS= read -r f; do
-      echo "-- $f"; grep -nE "$lenh|set -|export |exit|\|\|" "$f" | che
-    done
   echo "== Dump trên máy (mới nhất ở cuối): giờ sửa, byte, chủ, quyền, tệp"
   find / \( -path /proc -o -path /sys -o -path /run \) -prune -o -type f \( -name '*.sql.gz*' -o -name '*.dump' \) \
     -printf '%TY-%Tm-%Td %TH:%TM %s %u:%g %m %p\n' 2>/dev/null | sort | tail -n 15
   ls -ld /var/backups
-  echo "== Thư mục app và user chạy PM2"
+  echo "== Thư mục app (chủ, đường dẫn) và user chạy PM2"
   find / \( -path /proc -o -path /sys -o -name node_modules \) -prune -o -name ecosystem.config.cjs \
     -printf '%u %h\n' 2>/dev/null
-  ps -eo user:12,args | grep '[G]od Daemon'
-  echo "== Lệnh root gọi được"
-  for c in node npm pm2 psql pg_dump; do echo "$c: $(command -v "$c" || echo 'KHÔNG CÓ')"; done
+  ps -eo user:12,args | awk '/[G]od Daemon/ { print "PM2 chạy bằng " $1 }'
+  echo "== Lệnh mà cron gọi được (PATH của cron, không phải của shell này)"
+  for c in node npm pm2 pg_dump; do
+    echo "$c: $(env -i PATH=/usr/bin:/bin sh -c "command -v $c" || echo 'KHÔNG CÓ')"
+  done
 )
 ```
 
-Bộ che nhận bí mật theo **tên** (`…PASS…`, `…KEY…`, `…TOKEN…`), nên không bắt được bí mật đặt dưới tên lạ hay nằm
-ở dòng kế. Đọc lại output trước khi dán đi bất cứ đâu. Dùng kết quả để sửa các bước sau:
+Khối này không in dòng gốc nào: mỗi dòng crontab hay script chỉ hiện lịch, tên lệnh, đường dẫn `.sh`/`.log`, thư mục
+sau `cd` và vài dấu hiệu có/không. Đường dẫn và tên tệp thì in nguyên, nên vẫn đọc lướt trước khi gửi đi. Dòng ghi
+`(lệnh khác)` hay thiếu lịch là dạng khối không nhận ra: tự mở ra xem trên máy, đừng dán nguyên văn. Dùng kết quả để
+sửa các bước sau:
 
-| Kiểm kê thấy                                                       | Thì                                                                                                           |
-| ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------- |
-| Thư mục app khác `/var/www/dhcb`                                   | thay đường dẫn trong mọi khối                                                                                 |
-| Dump không nằm ở `/var/backups`                                    | thay đường dẫn, và đặt `BACKUP_DIR` cho `backup:r2`                                                           |
-| Một script gộp (kiểu `/root/backup-all.sh`)                        | sửa chính script đó theo mục 7.6, **không** thêm dòng cron của mục 7.2–7.4 kẻo chạy hai lần                   |
-| Lệnh sao lưu nằm trong crontab của `opc` hay systemd timer         | sửa ở đúng chỗ đó; file passphrase phải để user chạy lệnh đọc được                                            |
-| Không chỗ nào gọi `backup:r2`                                      | máy sao lưu bằng công cụ khác: thay đổi này **chưa** bảo vệ gì cho tới khi có lịch gọi `backup:r2`            |
-| Dòng lệnh đã `export` passphrase (hoặc `set -a`) trước `backup:r2` | mã hoá bật ngay lượt đầu sau khi merge: bước 1 dưới đây là bắt buộc                                           |
-| `npm` hay `node` là `KHÔNG CÓ` với root                            | thêm `PATH=…` có thư mục chứa `node` vào đầu crontab của root                                                 |
-| PM2 chạy bằng `opc`                                                | mọi lệnh `pm2` chạy bằng `opc`, ngoài shell root; `backup:system` cần `PM2_DUMP_PATH=/home/opc/.pm2/dump.pm2` |
+| Kiểm kê thấy                                                       | Thì                                                                                                            |
+| ------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------- |
+| Thư mục app khác `/var/www/dhcb`                                   | thay đường dẫn trong mọi khối                                                                                  |
+| Dump không nằm ở `/var/backups`                                    | thay đường dẫn, và đặt `BACKUP_DIR` cho `backup:r2`                                                            |
+| Một script gộp (kiểu `/root/backup-all.sh`)                        | sửa chính script đó theo mục 7.6, **không** thêm dòng cron của mục 7.2–7.4 kẻo chạy hai lần                    |
+| `backup:r2` nằm trong crontab của `opc` hay systemd timer          | sau khi triển khai, chuyển lịch sang crontab của root (bước 7); để nguyên thì bước 8 làm nó mất quyền đọc dump |
+| Không chỗ nào gọi `backup:r2`                                      | máy sao lưu bằng công cụ khác: thay đổi này **chưa** bảo vệ gì cho tới khi có lịch gọi `backup:r2`             |
+| Dòng lệnh đã `export` passphrase (hoặc `set -a`) trước `backup:r2` | mã hoá bật ngay lượt đầu sau khi merge: bước 1 dưới đây là bắt buộc                                            |
+| `npm` hay `node` là `KHÔNG CÓ`                                     | thêm `PATH=…` có thư mục chứa `node` vào đầu crontab của root (tìm bằng `command -v node` của user chạy app)   |
+| PM2 chạy bằng `opc`                                                | mọi lệnh `pm2` chạy bằng `opc`, ngoài shell root; `backup:system` cần `PM2_DUMP_PATH=/home/opc/.pm2/dump.pm2`  |
 
 **Bước 1 — Passphrase cất ngoài máy chủ phải đúng là chuỗi máy chủ đang dùng.** Passphrase có ký tự `$` mà không
 bọc nháy đơn thì shell đã cắt mất một phần. Trong shell root, dán khối dưới rồi gõ chuỗi lấy từ nơi cất **ngoài**
@@ -282,32 +299,48 @@ máy chủ; phải thấy `✅`:
 )
 ```
 
+Nhìn cả dòng `Tải "env-backups/env_<ngày>.enc"`: ngày (theo UTC) phải là hôm nay hoặc hôm qua, và từ 2026-12-14 trở
+đi. Ngày cũ hơn là bản của VPS trước, nên ✅ khi đó **không** chứng minh gì về máy này; `backup:env` ở đây cũng đang
+không chạy, tìm nguyên nhân trước.
+
 Báo `Giải mã thất bại` thì **chưa merge**: tìm lại chuỗi đúng, hoặc đổi passphrase theo **Bước 2b** của
 `docs/deploy-vps-ubuntu.md`. Mất nó là mất mọi bản sao đã mã hoá.
 
-**Bước 2 — Script gộp có `set -e` thì sửa ngay** thành `|| loi=1` (mục 7.6). `backup:r2` mới thoát mã 1 trong
-nhiều trường hợp hơn, và `set -e` sẽ bỏ luôn `backup:env` với `backup:system` của đêm đó.
+**Bước 2 — Để một lệnh lỗi không kéo theo lệnh sau.** `backup:r2` mới thoát mã 1 trong nhiều trường hợp hơn. Script gộp
+có `[set -e]` thì đổi sang `|| loi=1` (mục 7.6). Dòng có `[nối && sau backup]`, kiểu `backup:r2 && backup:env`, cũng vậy:
+tách mỗi lệnh một dòng cron, hoặc đổi `&&` giữa các lệnh sao lưu thành `;`. Để nguyên thì đêm nào `backup:r2` lỗi là
+mất luôn `backup:env` với `backup:system`. Dòng `pg_dump` đang có thì **giữ nguyên**, chưa đụng tới.
 
 **Bước 3 — Dump mới nhất phải dưới 36 giờ tuổi** (mục "Dump trên máy"). Cũ hơn thì `pg_dump` đang hỏng: sửa trước,
 nếu không `backup:r2` mới báo lỗi mỗi đêm.
 
 **Sau khi triển khai xong** (tab Actions xanh)
 
-4. Đặt quyền `/var/backups` và thay dòng `pg_dump` theo đầu mục 7, chạy tay tới khi thấy `Dump xong: …`.
-5. Tạo `/root/.dhcb-cron-env` nếu chưa có, rồi chạy tay `backup:r2` (hai khối ở **Bước 2b** của
+Làm đúng thứ tự: lịch cũ chỉ được gỡ khi lịch mới đã chạy đạt, để không đêm nào thiếu bản sao. Lịch mới của `backup:r2`
+là crontab của **root**, nên bước chạy tay cũng chạy trong shell root: chạy bằng user khác thì đạt cũng không chứng
+minh cron sẽ đạt.
+
+4. Tạo `/root/.dhcb-cron-env` nếu chưa có, rồi trong shell root chạy tay `backup:r2` (hai khối ở **Bước 2b** của
    `docs/deploy-vps-ubuntu.md`). Lần đầu script đưa lại mọi dump còn trong `BACKUP_DIR` dưới dạng `.enc`, dump cũ
    trước. Nếu lượt này đứt giữa chừng thì chạy lại cho xong: "bản mới nhất" tính theo giờ đưa lên R2, nên lúc đứt
    nó có thể là một bản cũ. `restore:r2` sẽ đòi `--key` khi thấy tên bản khác mang ngày mới hơn.
-6. `npm run restore:r2 -- --list` phải thấy `dhcb_<hôm nay>.sql.gz.enc`.
-7. **Khôi phục thử bản mã hoá** vào database tạm theo `docs/kiem-thu-restore-into-staging.md`, dùng
+5. `npm run restore:r2 -- --list` phải thấy bản `.sql.gz.enc` của dump mới nhất.
+6. **Khôi phục thử bản mã hoá** vào database tạm theo `docs/kiem-thu-restore-into-staging.md`, dùng
    passphrase lấy từ nơi cất ngoài máy chủ (để kiểm luôn rằng bản cất đó đúng).
-8. Sửa cron của root như trên (hoặc script gộp), có `--require-encryption`. **Không** thêm cờ này trước khi triển
-   khai: mã cũ bỏ qua cờ và vẫn đưa bản rõ lên. Hôm sau xem log: có `.enc`, không có `CẢNH BÁO`.
+7. Đặt lịch `backup:r2` trong crontab của root như trên (hoặc sửa script gộp), có `--require-encryption`. **Không** thêm
+   cờ này trước khi triển khai: mã cũ bỏ qua cờ và vẫn đưa bản rõ lên. Hôm sau log của **chính lịch này** phải có
+   `✅` và không có `CẢNH BÁO`; đạt rồi mới gỡ dòng `backup:r2` cũ ở `opc` hay systemd timer.
+8. Sau khi bước 7 đạt: đặt quyền `/var/backups` rồi thêm dòng cron `pg_dump` của `postgres` theo đầu mục 7, chạy tay
+   khối ở đó (nó chạy đúng bằng `postgres`) tới khi thấy `Dump xong: …`. Dòng `pg_dump` cũ (trong script gộp hay
+   crontab khác) thì **giữ lại**. Hôm sau `/var/backups/pg-dump.log` có `Dump xong` đúng giờ lịch và `backup:r2` đưa
+   được dump đó lên thì mới gỡ dòng cũ. Hai dòng cách nhau ít nhất 10 phút.
+   Dòng cũ do user khác `postgres`/`root` ghi thì nó hỏng ngay khi đổi quyền: chưa thấy `Dump xong` của `postgres`
+   thì trả lại chủ và quyền cũ (dòng `ls -ld` ở Bước 0).
 9. **Bản rõ cũ: để tự hết hạn.** Script giữ chúng tới khi quá `BACKUP_KEEP_DAYS` (30 ngày) rồi tự xoá.
 
 ⚠️ **Xoá bản rõ sớm là mất điểm khôi phục.** Script chỉ tạo bản `.enc` cho dump còn trong `BACKUP_DIR` (mẫu cron
 giữ khoảng 7 ngày). Bản rõ của những ngày cũ hơn là bản **duy nhất** của ngày đó: xoá là không quay lại được mốc
-ấy nữa. Chỉ xoá sớm khi có lý do rõ, ví dụ nghi bucket bị lộ, và **sau khi bước 7 thành công**. Trước khi xoá, so
+ấy nữa. Chỉ xoá sớm khi có lý do rõ, ví dụ nghi bucket bị lộ, và **sau khi bước 6 thành công**. Trước khi xoá, so
 `--list`: tải về (`--download --key …`) những ngày cần giữ mà chưa có `.enc`. Cách xoá: Cloudflare Dashboard → R2 →
 bucket sao lưu → thư mục `pg-backups/` → chọn các object kết thúc bằng `.sql.gz` (**không** chọn `.sql.gz.enc`) →
 Delete.
@@ -416,6 +449,8 @@ Script này `export` passphrase nên `backup:r2` tự mã hoá. File không nằ
 - **Trước khi merge**: thay `set -e` bằng `|| loi=1`, và thêm `env -u …` trước `pm2 save`. Với `set -e`, một dump
   hỏng hay quá cũ làm `backup:env` và `backup:system` bị bỏ luôn đêm đó.
 - **Sau khi triển khai**: thêm `--require-encryption`.
+- Script đang có dòng `pg_dump` (mẫu trên không có) thì **giữ dòng đó ở trước `backup:r2`**, thêm `|| loi=1`. Chỉ bỏ khi
+  dòng cron `pg_dump` của `postgres` đã chạy đạt theo lịch (bước 8 ở mục 7.2); bỏ sớm là mất dump của những đêm đó.
 - PM2 chạy bằng user khác root thì `pm2 save` của root lưu một danh sách rỗng: đổi thành
   `sudo -u opc -H pm2 save` (thay `opc` bằng user kiểm kê thấy).
 - Passphrase có ký tự `$` mà đang nằm trong nháy kép thì đổi sang nháy đơn cũng là **đổi passphrase**: làm theo

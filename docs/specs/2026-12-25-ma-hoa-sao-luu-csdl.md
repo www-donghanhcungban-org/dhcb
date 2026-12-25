@@ -1,6 +1,7 @@
 # Đặc tả: Mã hoá bản sao cơ sở dữ liệu trước khi đưa lên R2
 
-**Trạng thái:** Approved for implementation (chủ dự án duyệt ngày 2026-12-25).
+**Trạng thái:** Approved for implementation (chủ dự án duyệt quyết định 1–6 ngày 2026-12-25). Quyết định 7 và 8
+là bổ sung cùng ngày, **chờ chủ dự án duyệt khi merge**.
 
 ## Bối cảnh
 
@@ -16,9 +17,9 @@ chưa. Quyền riêng tư của bucket là lớp bảo vệ duy nhất của d�
 4. Khôi phục đọc được cả bản cũ lẫn bản mã hoá. Tệp phải giải mã và xác thực xong mới tới bước xoá database.
 5. Không tự xoá bản rõ còn hạn trên R2. Chủ dự án xoá tay sau khi khôi phục thử thành công.
 6. Mất passphrase là mất mọi bản sao đã mã hoá, nên phải cất một bản ngoài máy chủ.
-7. Dump cục bộ mới nhất (theo giờ sửa tệp) quá `BACKUP_MAX_AGE_HOURS`, mặc định 36 giờ: vẫn đưa hết dump
+7. _(Bổ sung, chờ duyệt.)_ Dump cục bộ mới nhất (theo giờ sửa tệp) quá `BACKUP_MAX_AGE_HOURS`, mặc định 36 giờ: vẫn đưa hết dump
    lành lên, rồi thoát mã 1, nêu tên và tuổi, không dọn bản hết hạn trên R2.
-8. `--restore-into` không tự chọn khi bản đưa lên sau cùng không có ngày trong tên mà bản khác có.
+8. _(Bổ sung, chờ duyệt.)_ `--restore-into` không tự chọn khi bản đưa lên sau cùng không có ngày trong tên mà bản khác có.
 
 ## ② Điểm chạm
 
