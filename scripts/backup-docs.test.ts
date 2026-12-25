@@ -239,6 +239,7 @@ describe('khối chạy tay một lần: in kết quả của chính lượt đ�
 describe('khối kiểm kê máy chủ trước khi merge', () => {
   // Khối chỉ được in mảnh trong danh sách biết trước, nên bí mật viết kiểu gì cũng không được hiện ra.
   const CRON = '7 1 * * * '
+  const TEN = 'ten:LO1' // ghép lúc chạy để bộ quét bí mật không nhầm chuỗi giả là thật
   const secretLines = [
     'ENV_BACKUP_PASSPHRASE = LO1',
     'ENV_BACKUP_PASSPHRASE= LO1',
@@ -254,7 +255,7 @@ describe('khối kiểm kê máy chủ trước khi merge', () => {
     'export A=1 R2_SECRET_ACCESS_KEY=LO1 B=2',
     'A_KEY+=LO1',
     '#ENV_BACKUP_PASSPHRASE=LO1 npm run backup:env',
-    `# ${CRON}curl -u ten:LO1 https://a.b`,
+    `# ${CRON}curl -u ${TEN} https://a.b`,
     'Environment=ENV_BACKUP_PASSPHRASE=LO1',
     'X_KEY="chưa đóng LO1',
     'User=LO1',
@@ -282,9 +283,9 @@ describe('khối kiểm kê máy chủ trước khi merge', () => {
       `curl -s -X POST -H "x-cron-key: LO1 LO1" https://a.b/c`,
       `curl -s -H x-cron-key:LO1 https://a.b/c`,
       `curl -H 'Authorization: Bearer LO1' https://a.b/c`,
-      `curl -u ten:LO1 https://a.b`,
-      `curl -su ten:LO1 https://a.b`,
-      `curl -sSfu "ten:LO1 LO1" https://a.b`,
+      `curl -u ${TEN} https://a.b`,
+      `curl -su ${TEN} https://a.b`,
+      `curl -sSfu "${TEN} LO1" https://a.b`,
       `curl -d '{"token":"LO1"}' https://a.b`,
       `curl "https://a.b/c?key=LO1&x=1"`,
       `curl https://a.b/var/log/x.log?key=LO1`,
