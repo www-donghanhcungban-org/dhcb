@@ -12,6 +12,7 @@ import { getPgPool } from '@dhcb/core-db/pgPool'
 import { vnDateStr } from '@dhcb/core-db/date'
 import {
   flushProviderOutcomes,
+  recordAnthropicOutcome,
   recordProviderOutcome,
   resetProviderOutcomes,
 } from '@dhcb/core-ai/providerHealth'
@@ -76,9 +77,12 @@ describe.skipIf(!DATABASE_URL)('cảnh báo sự cố (Postgres thật)', () => 
       `update platform.ops_alert_runner set next_run_at = next_run_at ${back},
          mail_retry_at = mail_retry_at ${back}`,
     )
+    // Dời hai bước: dời thẳng thì khung mới có thể trùng khoá chính với khung cũ chưa dời.
     await a.query(
-      `update platform.ai_call_outcomes set bucket = bucket ${back}, last_at = last_at ${back}`,
+      `update platform.ai_call_outcomes set bucket = bucket ${back} - interval '1000 years',
+         last_at = last_at ${back}`,
     )
+    await a.query(`update platform.ai_call_outcomes set bucket = bucket + interval '1000 years'`)
   }
   const subjects = () => sendMail.mock.calls.map((c) => (c[0] as { subject: string }).subject)
 
@@ -94,6 +98,11 @@ describe.skipIf(!DATABASE_URL)('cảnh báo sự cố (Postgres thật)', () => 
     expect((await runOpsAlertCheck(b, deps))?.mail).toBe('sent')
 
     deps.probeKey.mockResolvedValue(200)
+    await passTime(6)
+    await runOpsAlertCheck(a, deps)
+    expect((await getOpsAlertStatus(a)).open).toMatchObject([
+      { kind: 'primary_ai', settling: true },
+    ])
     await passTime(31)
     expect(await runOpsAlertCheck(a, deps)).toEqual({ open: [], mail: 'sent' })
     await passTime(6)
@@ -171,7 +180,7 @@ describe.skipIf(!DATABASE_URL)('cảnh báo sự cố (Postgres thật)', () => 
   it('hai tiến trình cộng số đếm cùng lúc không mất lượt; lượt thật bị từ chối mở sự cố', async () => {
     const flushes: Promise<void>[] = []
     for (let i = 0; i < 40; i++) {
-      recordProviderOutcome('anthropic', 'credit')
+      recordProviderOutcome('anthropic', 'credit', 'smart')
       recordProviderOutcome('groq', 'ok')
       flushes.push(flushProviderOutcomes(i % 2 ? a : b))
     }
@@ -192,8 +201,8 @@ describe.skipIf(!DATABASE_URL)('cảnh báo sự cố (Postgres thật)', () => 
 
   it('mọi AI hỏng: hai sự cố gộp trong một thư', async () => {
     for (let i = 0; i < 2; i++) {
-      recordProviderOutcome('anthropic', 'key')
-      recordProviderOutcome('groq', 'error')
+      recordProviderOutcome('anthropic', 'key', 'fast')
+      recordProviderOutcome('groq', 'credit')
     }
     deps.probeKey.mockResolvedValue(401)
     await flushProviderOutcomes(a)
@@ -211,6 +220,12 @@ describe.skipIf(!DATABASE_URL)('cảnh báo sự cố (Postgres thật)', () => 
       vi.stubEnv('AI_DAILY_BUDGET_USD', '1000')
       await passTime(6)
       expect((await runOpsAlertCheck(a, deps))?.open).toEqual(['ai_budget'])
+      // Bỏ ngưỡng khi sự cố đang mở: hết ngay, không nhắc nữa.
+      vi.stubEnv('AI_DAILY_BUDGET_USD', '')
+      await passTime(24 * 60)
+      expect(await runOpsAlertCheck(a, deps)).toEqual({ open: [], mail: 'none' })
+      expect((await getOpsAlertStatus(a)).open).toEqual([])
+      expect(sendMail).toHaveBeenCalledTimes(1)
     } finally {
       await a.query(`delete from platform.ai_token_usage_daily where model = 'it-0782'`)
     }
@@ -226,13 +241,115 @@ describe.skipIf(!DATABASE_URL)('cảnh báo sự cố (Postgres thật)', () => 
     expect((await runOpsAlertCheck(a, deps))?.open).toEqual(['backup'])
   })
 
+  it('R2 lỗi tạm thời sau lần đọc tốt gần đây thì chưa phải sự cố', async () => {
+    await runOpsAlertCheck(a, deps)
+    deps.probeBackup.mockResolvedValue({ kind: 'error' })
+    await passTime(60)
+    expect(await runOpsAlertCheck(a, deps)).toEqual({ open: [], mail: 'none' })
+    expect(deps.probeBackup).toHaveBeenCalledTimes(2)
+  })
+
+  it('model thông minh hỏng hẳn trong khi model nhanh chạy tốt: báo; chạy lại được: hết', async () => {
+    const NOT_FOUND = { kind: 'api_error', status: 404, message: '' } as const
+    for (let i = 0; i < 9; i++) {
+      recordAnthropicOutcome({ kind: 'success' }, 'fast')
+      recordAnthropicOutcome({ kind: 'success' }, 'fast')
+      recordAnthropicOutcome(NOT_FOUND, 'smart')
+      await flushProviderOutcomes(a)
+      await passTime(5)
+    }
+    expect((await runOpsAlertCheck(a, deps))?.open).toEqual(['primary_ai'])
+    await passTime(61) // các lượt lỗi ra khỏi khoảng tính tỉ lệ một giờ
+    recordAnthropicOutcome({ kind: 'success' }, 'smart')
+    await flushProviderOutcomes(a)
+    expect(await runOpsAlertCheck(a, deps)).toEqual({ open: [], mail: 'sent' })
+  })
+
+  it('tái phát ngay sau hồi phục: qua khởi động lại vẫn nhớ, lần sau phải yên lâu hơn mới đóng', async () => {
+    const step = async (status: number, minutes: number) => {
+      deps.probeKey.mockResolvedValue(status)
+      const run = await runOpsAlertCheck(a, deps)
+      await passTime(minutes)
+      return run
+    }
+    await step(401, 31)
+    expect(await step(200, 6)).toEqual({ open: [], mail: 'sent' })
+    expect(await step(401, 31)).toEqual({ open: ['primary_ai'], mail: 'sent' })
+    expect(await step(200, 90)).toEqual({ open: ['primary_ai'], mail: 'none' })
+    expect(await step(200, 6)).toEqual({ open: [], mail: 'sent' })
+  })
+
+  it('AI chính hỏng 100% mà mỗi 90 phút mới có một buổi ngắn: vẫn có thư', async () => {
+    for (let session = 0; session < 3; session++) {
+      for (let i = 0; i < 4; i++) recordProviderOutcome('anthropic', 'error', 'smart')
+      await flushProviderOutcomes(a)
+      await runOpsAlertCheck(a, deps)
+      await passTime(90)
+    }
+    expect(subjects()).toEqual(['[DHCB] SỰ CỐ: AI chính (Claude)'])
+  })
+
+  it('sự cố đã đóng nhờ kiểm khoá: lượt hỏng cũ không mở lại khi lần kiểm sau không gọi được', async () => {
+    recordProviderOutcome('anthropic', 'key', 'fast')
+    await flushProviderOutcomes(a)
+    deps.probeKey.mockResolvedValue(401)
+    await runOpsAlertCheck(a, deps)
+    deps.probeKey.mockResolvedValue(200)
+    await passTime(31)
+    expect((await runOpsAlertCheck(a, deps))?.open).toEqual([])
+    deps.probeKey.mockRejectedValue(new Error('x'))
+    await passTime(6)
+    expect((await runOpsAlertCheck(a, deps))?.open).toEqual([])
+  })
+
+  it('có Gemini chưa hỏng thì không báo toàn bộ AI hỏng', async () => {
+    vi.stubEnv('GEMINI_API_KEY', 'khoa-gia')
+    for (let i = 0; i < 2; i++) {
+      recordProviderOutcome('anthropic', 'credit', 'fast')
+      recordProviderOutcome('groq', 'key')
+    }
+    await flushProviderOutcomes(a)
+    expect((await runOpsAlertCheck(a, deps))?.open).toEqual(['primary_ai'])
+  })
+
+  it('lời gọi kiểm bị 403 và không có lượt thật → thiếu quyền', async () => {
+    deps.probeKey.mockResolvedValue(403)
+    expect((await runOpsAlertCheck(a, deps))?.open).toEqual(['primary_ai'])
+    expect((sendMail.mock.calls[0]![0] as { text: string }).text).toContain('không có quyền')
+  })
+
+  it('gửi được thì lần hỏng sau lại chờ từ 10 phút; chờ lâu nhất 320 phút', async () => {
+    const wait = async () =>
+      (
+        await a.query<{ m: number }>(
+          `select round(extract(epoch from mail_retry_at - now()) / 60)::int as m
+             from platform.ops_alert_runner`,
+        )
+      ).rows[0]!.m
+    deps.probeKey.mockResolvedValue(401)
+    sendMail.mockResolvedValue({ status: 'error' })
+    const waits: number[] = []
+    for (let i = 0; i < 8; i++) {
+      expect((await runOpsAlertCheck(a, deps))?.mail).toBe('failed')
+      waits.push(await wait())
+      await passTime(321)
+    }
+    expect(waits).toEqual([10, 20, 40, 80, 160, 320, 320, 320])
+    sendMail.mockResolvedValue({ status: 'sent' })
+    expect((await runOpsAlertCheck(a, deps))?.mail).toBe('sent')
+    sendMail.mockResolvedValue({ status: 'error' })
+    await passTime(24 * 60)
+    expect((await runOpsAlertCheck(a, deps))?.mail).toBe('failed')
+    expect(await wait()).toBe(10)
+  })
+
   it('chưa có người nhận: vẫn mở sự cố cho /admin, có người nhận thì gửi ngay lượt sau', async () => {
     vi.stubEnv('OPS_ALERT_EMAIL', '')
     vi.stubEnv('ADMIN_USER_IDS', '')
     deps.probeKey.mockResolvedValue(401)
     expect((await runOpsAlertCheck(a, deps))?.mail).toBe('no_recipient')
     const status = await getOpsAlertStatus(a)
-    expect(status.open.map((i) => i.kind)).toEqual(['primary_ai'])
+    expect(status.open).toMatchObject([{ kind: 'primary_ai', settling: false }])
     expect(status.recipientCount).toBe(0)
     expect(status.lastCheckedAt).toBeInstanceOf(Date)
     expect(status.checkStale).toBe(false)
@@ -262,7 +379,7 @@ describe.skipIf(!DATABASE_URL)('cảnh báo sự cố (Postgres thật)', () => 
   })
 
   it('số đếm cũ hơn 7 ngày được dọn', async () => {
-    recordProviderOutcome('groq', 'ok', Date.now() - 8 * 86_400_000)
+    recordProviderOutcome('groq', 'ok', '', Date.now() - 8 * 86_400_000)
     recordProviderOutcome('groq', 'ok')
     await flushProviderOutcomes(a)
     await runOpsAlertCheck(a, deps)

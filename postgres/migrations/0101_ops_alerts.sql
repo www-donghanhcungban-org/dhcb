@@ -2,7 +2,8 @@
 -- Đặc tả: docs/specs/2026-12-25-canh-bao-su-co-toi-chu-du-an.md
 --
 -- Ba bảng mới trong schema `platform`, KHÔNG chứa dữ liệu người dùng (chỉ số đếm, mã lý do, mốc giờ):
---   ai_call_outcomes : số lượt gọi AI theo khung 5 phút, nhà cung cấp và loại kết quả. Giữ 7 ngày.
+--   ai_call_outcomes : số lượt gọi AI theo khung 5 phút, nhà cung cấp, bậc model và loại kết quả.
+--                      Giữ 7 ngày.
 --   ops_alert_runner : MỘT dòng, vừa là lịch vừa là khoá: tiến trình nào giành được dòng thì kiểm lượt đó.
 --   ops_incidents    : trạng thái từng loại sự cố và mốc đã gửi thư, còn nguyên qua khởi động lại.
 --
@@ -18,10 +19,13 @@ create schema if not exists platform;
 create table if not exists platform.ai_call_outcomes (
   bucket   timestamptz not null,
   provider text not null check (provider in ('anthropic', 'groq', 'gemini')),
-  outcome  text not null check (outcome in ('ok', 'key', 'permission', 'credit', 'error')),
+  -- Bậc model Claude; '' = nhà cung cấp không chia bậc. Xét riêng từng bậc để bậc này không che bậc kia.
+  tier     text not null default '' check (tier in ('', 'fast', 'smart', 'offers')),
+  outcome  text not null
+           check (outcome in ('ok', 'key', 'permission', 'credit', 'transient', 'error')),
   calls    integer not null check (calls > 0),
   last_at  timestamptz not null,
-  primary key (bucket, provider, outcome)
+  primary key (bucket, provider, tier, outcome)
 );
 
 create table if not exists platform.ops_alert_runner (
@@ -44,7 +48,10 @@ create table if not exists platform.ops_incidents (
   last_checked_at      timestamptz not null,
   resolved_at          timestamptz,
   last_notified_at     timestamptz,
-  notified_reason      text,
+  -- Các lý do đã báo từ thư bắt đầu/nhắc gần nhất: mỗi lý do chỉ báo một lần.
+  notified_reasons     text[] not null default '{}',
   resolved_notified_at timestamptz,
+  -- Số lần tái phát liên tiếp trong 24 giờ sau hồi phục: càng nhiều thì càng phải yên lâu mới đóng.
+  repeats              smallint not null default 0,
   check (not is_open or (reason is not null and opened_at is not null))
 );

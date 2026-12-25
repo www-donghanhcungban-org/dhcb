@@ -17,7 +17,7 @@
 
 import Anthropic from '@anthropic-ai/sdk'
 import { traceModelCall, type ModelTrace } from './modelTrace.js'
-import type { AnthropicRoute } from './aiConfig.js'
+import type { AnthropicRoute, AnthropicTier } from './aiConfig.js'
 import type { JsonSchema } from './jsonSchema.js'
 import { parseAnthropicUsage, type AiTokenUsage } from './aiTokenUsage.js'
 import { recordAnthropicOutcome } from './providerHealth.js'
@@ -194,8 +194,23 @@ export async function callAnthropicText(params: {
     (observer) => callAnthropicTextObserved(params, observer),
     (r) => r.kind === 'success',
   )
-  recordAnthropicOutcome(result)
+  recordAnthropicOutcome(result, params.route.tier)
   return result
+}
+
+/** Cho nơi gọi thẳng SDK (mục Ưu đãi): ghi kết quả cho cảnh báo sự cố rồi trả/ném y nguyên. */
+export async function recordedAnthropicCall<T>(
+  tier: AnthropicTier,
+  call: () => Promise<T>,
+): Promise<T> {
+  try {
+    const response = await call()
+    recordAnthropicOutcome({ kind: 'success' }, tier)
+    return response
+  } catch (err) {
+    recordAnthropicOutcome(describeAnthropicError(err, 0), tier)
+    throw err
+  }
 }
 
 async function callAnthropicTextObserved(

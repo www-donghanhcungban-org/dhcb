@@ -6,6 +6,7 @@ import {
   getAnthropicClient,
   buildAnthropicRequest,
   extractText,
+  recordedAnthropicCall,
 } from '@dhcb/core-ai/anthropicClient'
 import { parseAnthropicUsage, recordAiTokenUsage } from '@dhcb/core-ai/aiTokenUsage'
 import { obj, str, strEnum, arr } from '@dhcb/core-ai/jsonSchema'
@@ -147,6 +148,7 @@ const answer = z.object({
 })
 export async function classify(pages: Map<Program, string>, apiKey: string, day: string) {
   const route = {
+    tier: 'offers' as const,
     model: 'claude-haiku-5-5',
     effort: 'low' as const,
     // 15 nguồn: phần suy nghĩ + 15 kết quả vượt 4096 token đầu ra (stop_reason ≠ end_turn → lượt quét
@@ -171,10 +173,12 @@ export async function classify(pages: Map<Program, string>, apiKey: string, day:
   )
   delete body.fallbacks
   delete body.betas
-  const res = await getAnthropicClient(apiKey).beta.messages.create(body, {
-    maxRetries: 0,
-    timeout: route.timeoutMs,
-  })
+  const res = await recordedAnthropicCall(route.tier, () =>
+    getAnthropicClient(apiKey).beta.messages.create(body, {
+      maxRetries: 0,
+      timeout: route.timeoutMs,
+    }),
+  )
   await recordAiTokenUsage({
     provider: 'anthropic',
     model: res.model,

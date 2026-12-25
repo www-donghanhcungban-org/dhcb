@@ -19,19 +19,24 @@ describe('OpsAlertSummary', () => {
     expect(html(FINE)).not.toContain('Chưa gửi được thư')
   })
 
+  const incident = {
+    kind: 'primary_ai',
+    title: 'AI chính (Claude)',
+    problem: 'Khoá bị từ chối.',
+    action: 'Thay khoá.',
+    openedAt: '2026-12-25T09:00:00Z',
+    settling: false,
+  }
+
+  it('sự cố đã tốt lại, đang chờ đủ yên: nói rõ để không tưởng là còn hỏng', () => {
+    expect(html({ ...FINE, open: [incident] })).not.toContain('Lần kiểm gần nhất đã tốt')
+    expect(html({ ...FINE, open: [{ ...incident, settling: true }] })).toContain(
+      'Lần kiểm gần nhất đã tốt',
+    )
+  })
+
   it('sự cố đang mở: hiện vấn đề và việc cần làm', () => {
-    const out = html({
-      ...FINE,
-      open: [
-        {
-          kind: 'primary_ai',
-          title: 'AI chính (Claude)',
-          problem: 'Khoá bị từ chối.',
-          action: 'Thay khoá.',
-          openedAt: '2026-12-25T09:00:00Z',
-        },
-      ],
-    })
+    const out = html({ ...FINE, open: [incident] })
     expect(out).toContain('Sự cố đang mở: AI chính (Claude)')
     expect(out).toContain('Thay khoá.')
     expect(out).not.toContain('Không có sự cố đang mở')

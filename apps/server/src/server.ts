@@ -68,7 +68,7 @@ import { purgeOldSyncReceipts } from './api/_lib/syncReceipt.js'
 import { purgeExpiredAuthRows, purgeOldAnalyticsEvents } from './api/_lib/retentionCleanup.js'
 import { startOffers } from './offers/job.js'
 import { startDailyJob } from './dailyJob.js'
-import { startOpsAlertJob } from './opsAlertJob.js'
+import { startOpsAlertJob, type OpsAlertJob } from './opsAlertJob.js'
 import { runOpsAlertCheck } from './api/_lib/opsAlerts.js'
 import { flushProviderOutcomes } from '@dhcb/core-ai/providerHealth'
 import { backfillMemoryEmbeddings, purgeExpiredMemories } from '@dhcb/core-personal/memoryService'
@@ -544,6 +544,7 @@ function startLocationPurgeScheduler() {
 
 // ── Khởi động ─────────────────────────────────────────────────────────────────
 const PORT = process.env.PORT || 3000
+let opsAlertJob: OpsAlertJob | undefined
 const server = app.listen(PORT, () => {
   console.log(`✅ Đồng Hành Cùng Bạn (DHCB) đang chạy tại http://localhost:${PORT}`)
   console.log(`   NODE_ENV : ${process.env.NODE_ENV || 'production'}`)
@@ -554,7 +555,7 @@ const server = app.listen(PORT, () => {
   // Cảnh báo sự cố (changelog 0782): MỌI instance chạy nhịp này vì mỗi instance giữ số đếm lượt gọi AI
   // riêng; khoá trong CSDL bảo đảm chỉ một instance kiểm và gửi thư. Chỉ bật khi NODE_ENV=production (ecosystem.config.cjs).
   if (process.env.NODE_ENV === 'production')
-    startOpsAlertJob({
+    opsAlertJob = startOpsAlertJob({
       flush: () => flushProviderOutcomes(getPgPool()),
       check: () => runOpsAlertCheck(getPgPool()),
     })
@@ -598,10 +599,16 @@ attachGeminiLiveWebSocketServer(server)
 // Tắt êm (graceful shutdown): PM2 gửi SIGINT khi stop/reload. Ngừng nhận kết nối mới,
 // đóng ngay kết nối keep-alive đang rảnh, chờ request đang chạy xong rồi thoát.
 // Quá 5s chưa xong thì thoát luôn (PM2 còn kill_timeout để SIGKILL nếu process kẹt).
+// Trước khi thoát, ghi nốt số đếm lượt gọi AI để cảnh báo sự cố không mất phút cuối mỗi lần triển khai.
 function shutdown() {
-  server.close(() => process.exit(0))
+  void opsAlertJob?.stop()
+  const exit = () => process.exit(0)
+  const finish = () => void (opsAlertJob?.stop() ?? Promise.resolve()).finally(exit)
+  server.close(finish)
   server.closeIdleConnections()
-  setTimeout(() => process.exit(0), 5000).unref()
+  // Kết nối WebSocket còn mở thì `server.close` không bao giờ xong: tới giây thứ 4 vẫn phải ghi nốt.
+  setTimeout(finish, 4000).unref()
+  setTimeout(exit, 5000).unref()
 }
 process.on('SIGINT', shutdown)
 process.on('SIGTERM', shutdown)

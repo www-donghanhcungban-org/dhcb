@@ -29,8 +29,10 @@ import {
   assessPrimaryAi,
   composeMail,
   dueNotice,
+  isSettling,
   markNotified,
   nextIncident,
+  withoutSettledFailures,
   type Assessment,
   type BackupProbe,
   type Incident,
@@ -169,12 +171,13 @@ async function assessAll(
   now: Date,
 ): Promise<Record<IncidentKind, Assessment | null>> {
   const { rows } = await pool.query<OutcomeRow>(
-    `select provider, outcome, bucket, calls, last_at as "lastAt"
+    `select provider, tier, outcome, bucket, calls, last_at as "lastAt"
        from platform.ai_call_outcomes where last_at >= $1`,
     [new Date(now.getTime() - OUTCOME_LOOKBACK_MS)],
   )
   const providers = configuredProviders()
   const primary = previous.get('primary_ai')
+  const all = previous.get('all_ai')
   const backup = previous.get('backup')
   const backupDue =
     !backup || now.getTime() - backup.lastCheckedAt.getTime() >= BACKUP_CHECK_INTERVAL_MS
@@ -186,12 +189,18 @@ async function assessAll(
   return {
     primary_ai: assessPrimaryAi({
       configured: providers.includes('anthropic'),
-      rows,
+      rows: withoutSettledFailures(rows, primary),
       probe,
       openReason: primary?.isOpen ? primary.reason : null,
       now,
     }),
-    all_ai: assessAllAi({ configured: providers, rows, now }),
+    all_ai: assessAllAi({
+      configured: providers,
+      rows: withoutSettledFailures(rows, all),
+      probe,
+      openReason: all?.isOpen ? all.reason : null,
+      now,
+    }),
     ai_budget: assessBudget(spent, getDailyBudgetUsd()),
     backup: backupProbe
       ? assessBackup({
@@ -211,7 +220,8 @@ async function readIncidents(pool: Pick<Pool, 'query'>): Promise<Incident[]> {
     `select kind, is_open as "isOpen", reason, opened_at as "openedAt", last_bad_at as "lastBadAt",
             last_good_at as "lastGoodAt", last_checked_at as "lastCheckedAt",
             resolved_at as "resolvedAt", last_notified_at as "lastNotifiedAt",
-            notified_reason as "notifiedReason", resolved_notified_at as "resolvedNotifiedAt"
+            notified_reasons as "notifiedReasons", resolved_notified_at as "resolvedNotifiedAt",
+            repeats
        from platform.ops_incidents order by kind`,
   )
   return rows
@@ -234,15 +244,16 @@ async function saveIncidents(pool: Pool, owner: string, incidents: Incident[]): 
       await client.query(
         `insert into platform.ops_incidents
            (kind, is_open, reason, opened_at, last_bad_at, last_good_at, last_checked_at,
-            resolved_at, last_notified_at, notified_reason, resolved_notified_at)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+            resolved_at, last_notified_at, notified_reasons, resolved_notified_at, repeats)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
          on conflict (kind) do update set
            is_open = excluded.is_open, reason = excluded.reason, opened_at = excluded.opened_at,
            last_bad_at = excluded.last_bad_at, last_good_at = excluded.last_good_at,
            last_checked_at = excluded.last_checked_at, resolved_at = excluded.resolved_at,
            last_notified_at = excluded.last_notified_at,
-           notified_reason = excluded.notified_reason,
-           resolved_notified_at = excluded.resolved_notified_at`,
+           notified_reasons = excluded.notified_reasons,
+           resolved_notified_at = excluded.resolved_notified_at,
+           repeats = excluded.repeats`,
         [
           i.kind,
           i.isOpen,
@@ -253,8 +264,9 @@ async function saveIncidents(pool: Pool, owner: string, incidents: Incident[]): 
           i.lastCheckedAt,
           i.resolvedAt,
           i.lastNotifiedAt,
-          i.notifiedReason,
+          i.notifiedReasons,
           i.resolvedNotifiedAt,
+          i.repeats,
         ],
       )
     await client.query('commit')
@@ -380,6 +392,8 @@ export interface OpsAlertStatus {
     problem: string
     action: string
     openedAt: Date | null
+    /** Đã chạy lại được, đang chờ đủ yên để đóng. */
+    settling: boolean
   }[]
 }
 
@@ -402,6 +416,7 @@ export async function getOpsAlertStatus(pool: Pick<Pool, 'query'>): Promise<OpsA
               title: INCIDENT_TITLES[i.kind],
               ...REASON_TEXT[i.reason],
               openedAt: i.openedAt,
+              settling: isSettling(i),
             },
           ]
         : [],

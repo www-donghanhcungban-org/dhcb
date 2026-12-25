@@ -164,6 +164,8 @@ describe('Xác minh ưu đãi', () => {
   })
   it('gửi đúng model, một lần, không chuyển model', async () => {
     const ai = await import('@dhcb/core-ai/anthropicClient')
+    const health = await import('@dhcb/core-ai/providerHealth')
+    const recorded = vi.spyOn(health, 'recordAnthropicOutcome')
     const create = vi.fn().mockResolvedValue({
       stop_reason: 'end_turn',
       model: 'claude-haiku-5-5',
@@ -177,6 +179,7 @@ describe('Xác minh ưu đãi', () => {
     expect(create.mock.calls[0]?.[0]).toMatchObject({ model: 'claude-haiku-5-5', max_tokens: 8192 })
     expect(create.mock.calls[0]?.[0]).not.toHaveProperty('fallbacks')
     expect(create.mock.calls[0]?.[1]).toMatchObject({ maxRetries: 0 })
+    expect(recorded.mock.calls).toEqual([[{ kind: 'success' }, 'offers']])
   })
 
   describe('bộ quét tìm được ưu đãi thật (sửa 2026-12-14: quét ra 0 dù nguồn có ưu đãi)', () => {

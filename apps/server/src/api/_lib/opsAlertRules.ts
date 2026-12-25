@@ -3,21 +3,30 @@
 // Phần chạy (khoá, đọc số liệu, gửi thư) ở opsAlerts.ts.
 // Đặc tả: docs/specs/2026-12-25-canh-bao-su-co-toi-chu-du-an.md
 
-import type { CallOutcome, HealthProvider } from '@dhcb/core-ai/providerHealth'
+import type { CallOutcome, HealthProvider, HealthTier } from '@dhcb/core-ai/providerHealth'
 
 const MINUTE = 60_000
 const HOUR = 60 * MINUTE
 
-/** Khoảng dữ liệu lượt gọi AI được đọc để xét. */
-export const OUTCOME_LOOKBACK_MS = 24 * HOUR
+/** Khoảng dữ liệu lượt gọi AI được đọc để xét: bằng thời gian giữ số đếm, để lưu lượng thưa vẫn thấy. */
+export const OUTCOME_LOOKBACK_MS = 7 * 24 * HOUR
 /** Tỉ lệ lỗi tính trên khoảng này. */
 export const ERROR_RATE_WINDOW_MS = HOUR
 const ERROR_RATE_MIN_CALLS = 5
 const ERROR_RATE_THRESHOLD = 0.5
 /** Lỗi phải trải ra ít nhất ngần này mới là "kéo dài", không phải một đợt chớp nhoáng. */
-const ERROR_RATE_MIN_SPAN_MS = 10 * MINUTE
-/** Phải yên ít nhất ngần này sau lần xấu gần nhất mới coi là hồi phục, tránh thư mở/đóng liên tục. */
-export const RECOVERY_HOLD_MS = 30 * MINUTE
+const SUSTAINED_MS = 10 * MINUTE
+/** Hỏng liền, không lượt nào được: đủ từng này lượt trải từng này phút là báo, dù cách nhau bao lâu. */
+const STREAK_MIN_CALLS = 5
+const STREAK_MIN_SPAN_MS = 30 * MINUTE
+/** Rớt mạng/quá tải coi như đã hết khi yên ngần này VÀ lời gọi kiểm miễn phí tới được AI chính. */
+const TRANSIENT_CLEAR_MS = 2 * HOUR
+/**
+ * Phải yên ít nhất ngần này sau lần xấu gần nhất mới coi là hồi phục. Tái phát trong 24 giờ thì lần sau
+ * phải yên lâu hơn một bậc, để nguồn chập chờn không sinh hàng chục thư mỗi ngày.
+ */
+const RECOVERY_HOLDS_MS = [30 * MINUTE, 2 * HOUR, 8 * HOUR, 24 * HOUR] as const
+const REPEAT_WINDOW_MS = 24 * HOUR
 export const REMINDER_INTERVAL_MS = 24 * HOUR
 /** Sự cố đang mở mà đổi sang lý do cần việc khác thì báo lại, cách thư trước ít nhất ngần này. */
 const REASON_CHANGE_MIN_GAP_MS = HOUR
@@ -41,12 +50,19 @@ export type IncidentReason =
   | 'uncheckable_config'
   | 'uncheckable_error'
 
-/** `unknown` = không có dữ liệu mới: giữ nguyên trạng thái, KHÔNG được coi là hồi phục. */
+/**
+ * `unknown` = không có dữ liệu mới: giữ nguyên trạng thái, KHÔNG được coi là hồi phục.
+ * `disabled` = chủ dự án đã tắt loại cảnh báo này: đóng ngay, không gửi thư.
+ */
 export type Assessment =
-  { state: 'bad'; reason: IncidentReason } | { state: 'ok' } | { state: 'unknown' }
+  | { state: 'bad'; reason: IncidentReason }
+  | { state: 'ok' }
+  | { state: 'unknown' }
+  | { state: 'disabled' }
 
 export interface OutcomeRow {
   provider: HealthProvider
+  tier: HealthTier
   outcome: CallOutcome
   bucket: Date
   calls: number
@@ -63,8 +79,11 @@ export interface Incident {
   lastCheckedAt: Date
   resolvedAt: Date | null
   lastNotifiedAt: Date | null
-  notifiedReason: IncidentReason | null
+  /** Lý do đã báo kể từ thư bắt đầu/nhắc gần nhất. */
+  notifiedReasons: IncidentReason[]
   resolvedNotifiedAt: Date | null
+  /** Số lần tái phát liên tiếp trong 24 giờ sau hồi phục. */
+  repeats: number
 }
 
 // ── Đánh giá ─────────────────────────────────────────────────────────────────
@@ -73,7 +92,72 @@ function lastAt(rows: OutcomeRow[], match: (row: OutcomeRow) => boolean): number
   return rows.reduce((max, r) => (match(r) ? Math.max(max, r.lastAt.getTime()) : max), 0)
 }
 
+/**
+ * Bỏ các lượt hỏng trước lần đóng sự cố gần nhất: đã kết luận xong, không được mở lại chỉ vì chúng. Nhưng
+ * sự cố đóng nhờ lời gọi kiểm mà nhóm đó lại hỏng tiếp thì chuỗi hỏng chưa hề đứt: tính cả lượt cũ.
+ */
+export function withoutSettledFailures(
+  rows: OutcomeRow[],
+  incident: Incident | undefined,
+): OutcomeRow[] {
+  const settled = incident?.resolvedAt?.getTime() ?? 0
+  const group = (r: OutcomeRow) => `${r.provider}|${r.tier}`
+  const isNew = (r: OutcomeRow) => r.lastAt.getTime() > settled
+  const failingAgain = new Set(rows.filter((r) => isFault(r.outcome) && isNew(r)).map(group))
+  return rows.filter(
+    (r) => r.outcome === 'ok' || isNew(r) || (isFault(r.outcome) && failingAgain.has(group(r))),
+  )
+}
+
+/** Các lượt hỏng SAU lượt chạy được gần nhất (`lastOk`) trong `rows`. */
+interface Streak {
+  calls: number
+  spanMs: number
+  lastAt: number
+  outcomes: Set<CallOutcome>
+}
+
+function failureStreak(rows: OutcomeRow[], lastOk: number): Streak {
+  const failures = rows.filter((r) => r.outcome !== 'ok' && r.lastAt.getTime() > lastOk)
+  const times = failures.map((r) => r.lastAt.getTime())
+  const last = Math.max(0, ...times)
+  return {
+    calls: failures.reduce((sum, r) => sum + r.calls, 0),
+    spanMs: last - Math.min(last, ...times),
+    lastAt: last,
+    outcomes: new Set(failures.map((r) => r.outcome)),
+  }
+}
+
 export type KeyProbe = 'valid' | 'key' | 'permission' | 'unknown'
+
+/** Chỉ toàn lỗi mạng/quá tải, đã yên đủ lâu, và lời gọi miễn phí vừa tới được AI chính. */
+function clearedByProbe(streak: Streak, probe: KeyProbe, now: Date): boolean {
+  return (
+    probe === 'valid' &&
+    streak.calls > 0 &&
+    [...streak.outcomes].every((o) => o === 'transient') &&
+    now.getTime() - streak.lastAt >= TRANSIENT_CLEAR_MS
+  )
+}
+
+/** Tỉ lệ lỗi cao trong một giờ qua, và không phải một đợt chớp nhoáng. */
+function highErrorRate(rows: OutcomeRow[], now: Date): boolean {
+  const since = now.getTime() - ERROR_RATE_WINDOW_MS
+  const recent = rows.filter((r) => r.lastAt.getTime() >= since)
+  const errors = recent.filter((r) => isFault(r.outcome))
+  const failed = errors.reduce((sum, r) => sum + r.calls, 0)
+  const ok = recent.reduce((sum, r) => (r.outcome === 'ok' ? sum + r.calls : sum), 0)
+  const buckets = errors.map((r) => r.bucket.getTime())
+  return (
+    failed + ok >= ERROR_RATE_MIN_CALLS &&
+    failed / (failed + ok) >= ERROR_RATE_THRESHOLD &&
+    Math.max(...buckets) - Math.min(...buckets) >= SUSTAINED_MS
+  )
+}
+
+const isFault = (outcome: CallOutcome) => outcome === 'error' || outcome === 'transient'
+const TIERS: readonly HealthTier[] = ['fast', 'smart', 'offers']
 
 export function assessPrimaryAi(input: {
   configured: boolean
@@ -82,56 +166,91 @@ export function assessPrimaryAi(input: {
   openReason: IncidentReason | null
   now: Date
 }): Assessment {
+  const { probe, openReason, now } = input
   if (!input.configured) return { state: 'bad', reason: 'missing_key' }
-  if (input.probe === 'key' || input.probe === 'permission')
-    return { state: 'bad', reason: input.probe }
+  if (probe === 'key') return { state: 'bad', reason: 'key' }
 
   const rows = input.rows.filter((r) => r.provider === 'anthropic')
   const lastOk = lastAt(rows, (r) => r.outcome === 'ok')
-  // Lời gọi miễn phí chỉ xác nhận được KHOÁ. Hết số dư hay thiếu quyền dùng model vẫn liệt kê được
-  // model, nên hai loại đó chỉ hết khi có lượt thật chạy được.
-  for (const reason of ['credit', 'permission', 'key'] as const) {
-    if (reason === 'key' && input.probe === 'valid') continue
-    if (lastAt(rows, (r) => r.outcome === reason) > lastOk) return { state: 'bad', reason }
-  }
+  const recentlyOk = lastOk >= now.getTime() - HOUR && lastOk > 0
+  // Một lần 403 lẻ ở lời gọi kiểm không nói lên gì khi lượt thật vừa chạy được.
+  if (probe === 'permission' && !recentlyOk) return { state: 'bad', reason: 'permission' }
 
-  const since = input.now.getTime() - ERROR_RATE_WINDOW_MS
-  const recent = rows.filter((r) => r.lastAt.getTime() >= since)
-  const errors = recent.filter((r) => r.outcome === 'error')
-  const failed = errors.reduce((sum, r) => sum + r.calls, 0)
-  const ok = recent.reduce((sum, r) => (r.outcome === 'ok' ? sum + r.calls : sum), 0)
-  const buckets = errors.map((r) => r.bucket.getTime())
-  if (
-    failed + ok >= ERROR_RATE_MIN_CALLS &&
-    failed / (failed + ok) >= ERROR_RATE_THRESHOLD &&
-    Math.max(...buckets) - Math.min(...buckets) >= ERROR_RATE_MIN_SPAN_MS
+  // Khoá và số dư là của cả tài khoản: lượt được ở bậc nào cũng chứng minh đã hết. Lời gọi miễn phí chỉ
+  // xác nhận được KHOÁ; hết số dư vẫn liệt kê được model, nên chỉ hết khi có lượt thật chạy được.
+  if (lastAt(rows, (r) => r.outcome === 'credit') > lastOk)
+    return { state: 'bad', reason: 'credit' }
+
+  // Quyền và tên model là của từng bậc: xét riêng, một bậc hỏng là đủ báo.
+  const tiers = TIERS.map((tier) => {
+    const own = rows.filter((r) => r.tier === tier)
+    const ownOk = lastAt(own, (r) => r.outcome === 'ok')
+    const faults = failureStreak(
+      own.filter((r) => r.outcome === 'ok' || isFault(r.outcome)),
+      ownOk,
+    )
+    return {
+      own,
+      faults,
+      denied: lastAt(own, (r) => r.outcome === 'permission') > ownOk,
+      cleared: clearedByProbe(faults, probe, now),
+    }
+  })
+  if (tiers.some((t) => t.denied)) return { state: 'bad', reason: 'permission' }
+  if (probe !== 'valid' && lastAt(rows, (r) => r.outcome === 'key') > lastOk)
+    return { state: 'bad', reason: 'key' }
+  const failing = tiers.some(
+    ({ own, faults, cleared }) =>
+      highErrorRate(own, now) ||
+      (!cleared && faults.calls >= STREAK_MIN_CALLS && faults.spanMs >= STREAK_MIN_SPAN_MS),
   )
-    return { state: 'bad', reason: 'high_error_rate' }
+  if (failing) return { state: 'bad', reason: 'high_error_rate' }
 
-  if (ok > 0) return { state: 'ok' }
-  const keyProblem = input.openReason === 'key' || input.openReason === 'missing_key'
-  return keyProblem && input.probe === 'valid' ? { state: 'ok' } : { state: 'unknown' }
+  if (openReason === 'high_error_rate') {
+    // Bậc đã hỏng chưa có lượt nào được thì bậc khác chạy tốt không phải là hồi phục.
+    if (tiers.some((t) => t.faults.calls > 0 && !t.cleared)) return { state: 'unknown' }
+    if (tiers.some((t) => t.cleared)) return { state: 'ok' }
+  }
+  if (recentlyOk) return { state: 'ok' }
+  const keyProblem = openReason === 'key' || openReason === 'missing_key'
+  return keyProblem && probe === 'valid' ? { state: 'ok' } : { state: 'unknown' }
 }
 
-/** Mọi nhà cung cấp đã cấu hình đều hỏng ≥ 2 lần kể từ lượt chạy được gần nhất của BẤT KỲ bên nào. */
+/**
+ * Mọi nhà cung cấp đã cấu hình đều hỏng ≥ 2 lần kể từ lượt chạy được gần nhất của BẤT KỲ bên nào, và mỗi
+ * bên hoặc bị từ chối vì khoá/quyền/số dư, hoặc lỗi kéo dài (vài lần bấm lại lúc rớt mạng thì không tính).
+ */
 export function assessAllAi(input: {
   configured: HealthProvider[]
   rows: OutcomeRow[]
+  probe: KeyProbe
+  openReason: IncidentReason | null
   now: Date
 }): Assessment {
-  if (input.configured.length === 0) return { state: 'bad', reason: 'no_provider' }
-  const lastOk = lastAt(input.rows, (r) => r.outcome === 'ok')
-  const failuresOf = (provider: HealthProvider) =>
-    input.rows
-      .filter((r) => r.provider === provider && r.outcome !== 'ok' && r.lastAt.getTime() > lastOk)
-      .reduce((sum, r) => sum + r.calls, 0)
-  if (input.configured.every((provider) => failuresOf(provider) >= 2))
+  const { configured, rows, probe, now } = input
+  if (configured.length === 0) return { state: 'bad', reason: 'no_provider' }
+  const lastOk = lastAt(rows, (r) => r.outcome === 'ok')
+  const streakOf = (provider: HealthProvider) =>
+    failureStreak(
+      rows.filter((r) => r.provider === provider),
+      lastOk,
+    )
+  // Lời gọi miễn phí chỉ kiểm AI chính, nhưng một bên trả lời được là đủ để không còn "mọi AI hỏng".
+  if (configured.includes('anthropic') && clearedByProbe(streakOf('anthropic'), probe, now))
+    return { state: 'ok' }
+  const down = (s: Streak) =>
+    s.calls >= 2 && ([...s.outcomes].some((o) => !isFault(o)) || s.spanMs >= SUSTAINED_MS)
+  if (configured.every((provider) => down(streakOf(provider))))
     return { state: 'bad', reason: 'all_failing' }
-  return lastOk >= input.now.getTime() - HOUR ? { state: 'ok' } : { state: 'unknown' }
+  if (lastOk >= now.getTime() - HOUR) return { state: 'ok' }
+  return input.openReason === 'no_provider' && probe === 'valid'
+    ? { state: 'ok' }
+    : { state: 'unknown' }
 }
 
+/** Không đặt ngưỡng nghĩa là không muốn cảnh báo chi phí, kể cả khi sự cố chi phí đang mở. */
 export function assessBudget(spentUsd: number, budgetUsd: number | null): Assessment {
-  if (budgetUsd === null) return { state: 'unknown' }
+  if (budgetUsd === null) return { state: 'disabled' }
   return spentUsd >= budgetUsd ? { state: 'bad', reason: 'over_budget' } : { state: 'ok' }
 }
 
@@ -174,15 +293,23 @@ export function nextIncident(
       lastGoodAt: null,
       resolvedAt: null,
       lastNotifiedAt: null,
-      notifiedReason: null,
+      notifiedReasons: [],
       resolvedNotifiedAt: null,
+      repeats: 0,
     }),
     lastCheckedAt: now,
   }
   if (assessment.state === 'unknown') return row
+  if (assessment.state === 'disabled') {
+    if (row.isOpen) row.resolvedAt = now
+    row.isOpen = false
+    if (row.resolvedAt) row.resolvedNotifiedAt ??= now
+    return row
+  }
   if (assessment.state === 'ok') {
     row.lastGoodAt = now
-    if (row.isOpen && now.getTime() - (row.lastBadAt?.getTime() ?? 0) >= RECOVERY_HOLD_MS) {
+    const hold = RECOVERY_HOLDS_MS[row.repeats] ?? RECOVERY_HOLDS_MS[0]
+    if (row.isOpen && now.getTime() - (row.lastBadAt?.getTime() ?? 0) >= hold) {
       row.isOpen = false
       row.resolvedAt = now
     }
@@ -192,6 +319,10 @@ export function nextIncident(
   row.reason = assessment.reason
   if (row.isOpen) return row
   row.isOpen = true
+  row.repeats =
+    row.resolvedAt && now.getTime() - row.resolvedAt.getTime() < REPEAT_WINDOW_MS
+      ? Math.min(row.repeats + 1, RECOVERY_HOLDS_MS.length - 1)
+      : 0
   // Thư hồi phục của lần trước chưa đi được thì người nhận vẫn tưởng sự cố đang mở: coi là một sự cố
   // nối tiếp, giữ mốc cũ. Ngược lại là sự cố mới, phải báo từ đầu.
   const previousStillOpenForOwner = row.resolvedAt && !row.resolvedNotifiedAt && row.lastNotifiedAt
@@ -200,7 +331,7 @@ export function nextIncident(
   if (previousStillOpenForOwner) return row
   row.openedAt = now
   row.lastNotifiedAt = null
-  row.notifiedReason = null
+  row.notifiedReasons = []
   return row
 }
 
@@ -215,6 +346,13 @@ export interface Notice {
 // Lý do đổi sang nhóm này thì chủ dự án phải làm việc KHÁC với thư trước, nên báo lại.
 const NEEDS_NEW_ACTION = new Set<IncidentReason>(['key', 'permission', 'credit', 'stale', 'none'])
 
+/** Lần kiểm gần nhất đã tốt, chỉ đang chờ đủ yên để đóng: nói "vẫn còn sự cố" là sai. */
+export function isSettling(incident: Incident): boolean {
+  return (
+    incident.isOpen && (incident.lastGoodAt?.getTime() ?? 0) > (incident.lastBadAt?.getTime() ?? 0)
+  )
+}
+
 export function dueNotice(incident: Incident, now: Date): Notice | null {
   if (!incident.isOpen)
     return incident.resolvedAt && !incident.resolvedNotifiedAt
@@ -222,18 +360,25 @@ export function dueNotice(incident: Incident, now: Date): Notice | null {
       : null
   if (!incident.lastNotifiedAt) return { type: 'start', incident }
   const sinceLast = now.getTime() - incident.lastNotifiedAt.getTime()
-  if (sinceLast >= REMINDER_INTERVAL_MS) return { type: 'reminder', incident }
+  if (sinceLast >= REMINDER_INTERVAL_MS && !isSettling(incident))
+    return { type: 'reminder', incident }
   const changed =
-    incident.reason !== incident.notifiedReason &&
     incident.reason !== null &&
+    !incident.notifiedReasons.includes(incident.reason) &&
     NEEDS_NEW_ACTION.has(incident.reason)
   return changed && sinceLast >= REASON_CHANGE_MIN_GAP_MS ? { type: 'start', incident } : null
 }
 
 export function markNotified(notice: Notice, now: Date): Incident {
-  return notice.type === 'resolved'
-    ? { ...notice.incident, resolvedNotifiedAt: now }
-    : { ...notice.incident, lastNotifiedAt: now, notifiedReason: notice.incident.reason }
+  const { type, incident } = notice
+  if (type === 'resolved') return { ...incident, resolvedNotifiedAt: now }
+  // Thư nhắc mở lại quyền báo cho mọi lý do; thư báo đổi lý do thì cộng thêm vào danh sách đã báo.
+  const already = type === 'reminder' ? [] : incident.notifiedReasons
+  return {
+    ...incident,
+    lastNotifiedAt: now,
+    notifiedReasons: incident.reason ? [...already, incident.reason] : already,
+  }
 }
 
 // ── Lời ──────────────────────────────────────────────────────────────────────
@@ -264,8 +409,10 @@ export const REASON_TEXT: Record<IncidentReason, { problem: string; action: stri
     action: 'Nạp thêm số dư hoặc nâng trần chi tiêu ở trang quản lý Anthropic.',
   },
   high_error_rate: {
-    problem: 'Ít nhất một nửa số lượt gọi AI chính bị lỗi trong một giờ qua.',
-    action: 'Xem trang trạng thái của Anthropic và nhật ký ứng dụng (pm2 logs dhcb).',
+    problem:
+      'AI chính lỗi kéo dài ở ít nhất một nhóm tính năng (trò chuyện, Bạn Đồng Hành và chấm bài, hoặc mục Ưu đãi). Nhóm đó đang dùng AI dự phòng hoặc không chạy.',
+    action:
+      'Xem trang trạng thái của Anthropic, tên model trong ANTHROPIC_FAST_MODEL và ANTHROPIC_SMART_MODEL (nếu có đặt), rồi nhật ký ứng dụng (pm2 logs dhcb).',
   },
   all_failing: {
     problem: 'AI chính và mọi AI dự phòng đều đang lỗi. Người dùng không nhận được câu trả lời.',

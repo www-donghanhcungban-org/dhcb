@@ -8,7 +8,14 @@ export interface OpsAlertStatus {
   checkStale: boolean
   mailConfigured: boolean
   recipientCount: number
-  open: { kind: string; title: string; problem: string; action: string; openedAt: string | null }[]
+  open: {
+    kind: string
+    title: string
+    problem: string
+    action: string
+    openedAt: string | null
+    settling?: boolean
+  }[]
 }
 
 const BOX = 'p-3 rounded-lg text-xs border'
@@ -35,6 +42,9 @@ export default function OpsAlertSummary({ status }: { status: OpsAlertStatus | n
           <p className="mt-1">{incident.problem}</p>
           <p className="mt-1">Việc cần làm: {incident.action}</p>
           <p className="mt-1">Phát hiện lúc {when(incident.openedAt)}</p>
+          {incident.settling && (
+            <p className="mt-1">Lần kiểm gần nhất đã tốt. Đang chờ yên đủ lâu mới đóng.</p>
+          )}
         </div>
       ))}
       {status.checkStale ? (

@@ -218,14 +218,14 @@ export async function runAnthropicToolLoop(params: RunToolLoopParams): Promise<T
       )
     } catch (err) {
       const failure = describeAnthropicError(err, Date.now() - startedAt)
-      recordAnthropicOutcome(failure)
+      recordAnthropicOutcome(failure, route.tier)
       return { ...failure, ...trace() }
     }
 
     const model = response.model || route.model
     calls.push({ model, usage: parseAnthropicUsage(response) })
     const unusable = (reason: AnthropicUnusableReason, detail: string): ToolLoopResult => {
-      recordAnthropicOutcome({ kind: 'unusable', reason })
+      recordAnthropicOutcome({ kind: 'unusable', reason }, route.tier)
       return { kind: 'unusable', reason, detail, model, ...trace() }
     }
 
@@ -247,11 +247,11 @@ export async function runAnthropicToolLoop(params: RunToolLoopParams): Promise<T
     if (response.stop_reason !== 'tool_use' || toolUses.length === 0) {
       const text = texts.join('\n\n').trim()
       if (!text) return unusable('empty', `stop_reason=${response.stop_reason ?? 'null'}`)
-      recordAnthropicOutcome({ kind: 'success' })
+      recordAnthropicOutcome({ kind: 'success' }, route.tier)
       return { kind: 'success', text, model, steps: toolSteps + 1, ...trace() }
     }
 
-    recordAnthropicOutcome({ kind: 'success' })
+    recordAnthropicOutcome({ kind: 'success' }, route.tier)
     toolSteps += 1
     conversation.push({
       role: 'assistant',
