@@ -23,6 +23,7 @@ sửa cả hai và các lỗi hiển thị còn lại của lượt rà cuối.
   trình duyệt khác thì chữ người trước đang gõ còn trong ô nhập của bài kiểm chặng, Luyện viết, Chạy thử mã, phỏng vấn
   ngược, Giải thích AI và Hồ sơ bằng chứng. Vẫn là người đó, vẫn là khách đó, hoặc khách
   đăng nhập ở thẻ khác thì không mất chữ nào, bài đang chờ chấm vẫn nhận kết quả.
+  Thẻ số hỗ trợ của khách cũng còn khi khách đăng nhập; chỉ mất khi một tài khoản rời đi hoặc bị thay.
 - **Máy chủ lỗi khi hỏi lại phiên thì giữ người đang dùng**, không biến họ thành khách. Chỉ đăng xuất hoặc 401 mới là hết phiên.
   Lỗi mạng lúc vừa mở trang thì vào như khách; trước đây kẹt ở màn tải.
 - **Thẻ về muộn vẫn hiện, ở hộp chung.** Rời lượt không ngắt kết nối ngay nữa mà nghe thêm, chỉ để nhận thẻ
