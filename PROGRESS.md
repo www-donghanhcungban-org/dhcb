@@ -11,6 +11,8 @@ Nhật ký: `docs/changelog/` (`npm run changelog`); nợ đã đóng: `docs/leg
 
 ## Tiếp theo
 
+- **[2026-12-26] SEO/GEO** — [0787](docs/changelog/0787-2026-12-26-seo-meta-theo-trang.md) sơ đồ trang đúng tên miền, tiêu đề/canonical theo trang. Việc tay sau deploy: gửi lại sơ đồ trong Search Console, rồi làm hằng tháng theo [hướng dẫn](docs/ops/seo-geo-hang-thang.md).
+
 - **[2026-12-25] Dải nhắc và phòng nói** — [0784](docs/changelog/0784-2026-12-25-dai-nhac-khach-va-phong-noi.md) chữ ở ba dải nhắc đọc được ở giao diện sáng, thẻ số hỗ trợ theo khách khi đăng nhập, tự hỏi lại phiên khi máy chủ lỗi. Chờ CI.
 
 - **[2026-12-23] X-gaming** — [0768](docs/changelog/0768-2026-12-23-x-gaming-giong-truyen.md) kết nối đọc theo vai. Xác minh sau phát hành theo [GOAL-2026-1222](docs/goals/GOAL-2026-1222.md).

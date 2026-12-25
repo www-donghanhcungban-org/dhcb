@@ -21,6 +21,7 @@ import { installProcessSafetyNet } from './processSafetyNet.js'
 import { registerApiRoutes, applyCommonSecurityHeaders } from './routes.js'
 import { parseHubHostnames, resolveDistDir } from './staticApps.js'
 import { registerAgentDiscovery } from './agentDiscovery.js'
+import { createPageRenderer } from './seoPages.js'
 import {
   createRunnerHostMiddleware,
   parseRunnerHostnames,
@@ -276,11 +277,24 @@ app.all('/.well-known/*splat', (_req, res) => {
 // Mọi route client SPA (Lập trình, Tiếng Anh, Lộ trình, Luyện nói, Đồng Hành, Simulators, v.v.) đều trả index.html đầy đủ
 // '/{*splat}' = khớp MỌI đường dẫn kể cả '/' (dấu {} làm phần splat thành tùy chọn). Viết
 // '/*splat' sẽ KHÔNG khớp trang gốc '/' — trang chủ trả 404, xem changelog đợt nâng Express 5.
+const renderAppPage = createPageRenderer(appDistDir)
+
 app.get('/{*splat}', (req, res) => {
   res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate')
   res.setHeader('Pragma', 'no-cache')
   res.setHeader('Expires', '0')
-  res.sendFile(path.join(distDirForHost(req.hostname), 'index.html'))
+  const distDir = distDirForHost(req.hostname)
+  // App chính: chèn tiêu đề/canonical theo từng trang (seoPages.ts). Hub giữ nguyên.
+  const page = distDir === appDistDir ? renderAppPage(req.path) : undefined
+  if (!page) {
+    res.sendFile(path.join(distDir, 'index.html'))
+    return
+  }
+  if (page.status === 301) {
+    res.redirect(301, page.location)
+    return
+  }
+  res.status(page.status).type('html').send(page.html)
 })
 
 // ── Bộ hẹn giờ nhắc học (web push) ───────────────────────────────────────────

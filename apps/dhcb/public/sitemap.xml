@@ -2,37 +2,37 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <!-- Trang chính — ưu tiên cao nhất, cập nhật thường xuyên -->
   <url>
-    <loc>https://en-vi.donghanhcungban.org/</loc>
+    <loc>https://www.donghanhcungban.org/</loc>
     <lastmod>2026-08-05</lastmod>
     <changefreq>daily</changefreq>
     <priority>1.0</priority>
   </url>
   <url>
-    <loc>https://en-vi.donghanhcungban.org/goc-hoc-tap/english</loc>
+    <loc>https://www.donghanhcungban.org/goc-hoc-tap/english</loc>
     <lastmod>2026-09-18</lastmod>
     <changefreq>daily</changefreq>
     <priority>0.9</priority>
   </url>
   <url>
-    <loc>https://en-vi.donghanhcungban.org/goc-hoc-tap/english/lo-trinh</loc>
+    <loc>https://www.donghanhcungban.org/goc-hoc-tap/english/lo-trinh</loc>
     <lastmod>2026-09-18</lastmod>
     <changefreq>daily</changefreq>
     <priority>0.9</priority>
   </url>
   <url>
-    <loc>https://en-vi.donghanhcungban.org/goc-hoc-tap/english/tro-truyen</loc>
+    <loc>https://www.donghanhcungban.org/goc-hoc-tap/english/tro-truyen</loc>
     <lastmod>2026-09-18</lastmod>
     <changefreq>daily</changefreq>
     <priority>0.9</priority>
   </url>
   <url>
-    <loc>https://en-vi.donghanhcungban.org/goc-hoc-tap/english/luyen-noi</loc>
+    <loc>https://www.donghanhcungban.org/goc-hoc-tap/english/luyen-noi</loc>
     <lastmod>2026-09-18</lastmod>
     <changefreq>daily</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://en-vi.donghanhcungban.org/goc-hoc-tap/english/luyen-viet</loc>
+    <loc>https://www.donghanhcungban.org/goc-hoc-tap/english/luyen-viet</loc>
     <lastmod>2026-09-18</lastmod>
     <changefreq>daily</changefreq>
     <priority>0.8</priority>
@@ -40,43 +40,43 @@
 
   <!-- Trang phụ — lộ trình, từ điển, bài học -->
   <url>
-    <loc>https://en-vi.donghanhcungban.org/goc-hoc-tap/english/tu-dien</loc>
+    <loc>https://www.donghanhcungban.org/goc-hoc-tap/english/tu-dien</loc>
     <lastmod>2026-09-18</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
   </url>
   <url>
-    <loc>https://en-vi.donghanhcungban.org/goc-hoc-tap/english/bai-hoc</loc>
+    <loc>https://www.donghanhcungban.org/goc-hoc-tap/english/bai-hoc</loc>
     <lastmod>2026-09-18</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
   </url>
   <url>
-    <loc>https://en-vi.donghanhcungban.org/goc-hoc-tap/english/cau-thong-dung</loc>
+    <loc>https://www.donghanhcungban.org/goc-hoc-tap/english/cau-thong-dung</loc>
     <lastmod>2026-09-18</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
   </url>
   <url>
-    <loc>https://en-vi.donghanhcungban.org/goc-hoc-tap/english/thu-thach</loc>
+    <loc>https://www.donghanhcungban.org/goc-hoc-tap/english/thu-thach</loc>
     <lastmod>2026-09-18</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
   </url>
   <url>
-    <loc>https://en-vi.donghanhcungban.org/tien-do</loc>
+    <loc>https://www.donghanhcungban.org/tien-do</loc>
     <lastmod>2026-08-05</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
-    <loc>https://en-vi.donghanhcungban.org/cai-dat</loc>
+    <loc>https://www.donghanhcungban.org/cai-dat</loc>
     <lastmod>2026-08-05</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.5</priority>
   </url>
   <url>
-    <loc>https://en-vi.donghanhcungban.org/lich-su-hoc</loc>
+    <loc>https://www.donghanhcungban.org/lich-su-hoc</loc>
     <lastmod>2026-08-05</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.5</priority>
