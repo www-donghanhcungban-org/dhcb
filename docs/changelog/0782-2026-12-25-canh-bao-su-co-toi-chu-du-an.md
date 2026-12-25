@@ -1,6 +1,6 @@
 # 0782 · Máy chủ tự gửi thư cho chủ dự án khi AI hoặc sao lưu có sự cố
 
-Ngày 25/12/2026 · đặc tả `docs/specs/2026-12-25-canh-bao-su-co-toi-chu-du-an.md` (chờ chủ dự án duyệt) · số
+Ngày 25/12/2026 · đặc tả `docs/specs/2026-12-25-canh-bao-su-co-toi-chu-du-an.md` (đã duyệt) · số
 `0779`–`0781` dành cho nhánh khác
 
 AI chính bị từ chối khoảng 8 ngày mà không ai biết: ứng dụng lặng lẽ chạy AI dự phòng. Mục "Trạng thái tính năng"

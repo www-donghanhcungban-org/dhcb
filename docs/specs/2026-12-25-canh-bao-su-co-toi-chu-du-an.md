@@ -1,6 +1,6 @@
 # Cảnh báo sự cố tới chủ dự án qua thư
 
-**Ngày** 25/12/2026 · **Trạng thái:** In review — chờ chủ dự án duyệt
+**Ngày** 25/12/2026 · **Trạng thái:** Approved for implementation (chủ dự án duyệt ngày 25/12/2026)
 
 ## 0. Một câu
 
@@ -44,6 +44,8 @@ Nên dù cron có chạy đủ, sự cố vẫn không tới được chủ dự
   nửa số lượt Claude bị lỗi, trong khi AI dự phòng cũng hỏng hoặc không được gọi tới. Khi đó loại này còn nhắc mỗi 24
   giờ, và nếu mọi AI lại cùng sập thì không có thư bắt đầu mới. Thư của loại "AI chính" vẫn nêu đúng nhóm hỏng.
 - Không theo dõi riêng Groq, Gemini, TTS, SePay, bản sao `.env` và bản sao hệ thống.
+- Mục Ưu đãi chỉ tính nhà cung cấp có trả lời hay không: câu trả lời bị cắt hoặc rỗng vẫn tính là được. Gemini trả về
+  chỉ có khoảng trắng cũng vậy.
 
 ## Phương án
 
@@ -180,5 +182,4 @@ không lùi mã: đặt `OPS_ALERT_EMAIL` thành hộp thư khác. Sau khi tri�
 
 ## Cần chủ dự án quyết
 
-1. Duyệt đặc tả này (PR loại `feat` chỉ merge được khi đặc tả đã duyệt).
-2. Có muốn thêm theo dõi từ bên ngoài cho ca cả máy chủ chết không (phương án C, làm riêng).
+- Có muốn thêm theo dõi từ bên ngoài cho ca cả máy chủ chết không (phương án C, làm riêng).
