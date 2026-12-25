@@ -145,6 +145,9 @@ export function replaySystemPrompt(c: CompanionReplayCase): string {
 export async function runCompanionReplay(raw: unknown) {
   const set = CompanionReplaySetSchema.parse(raw)
   const route = getAnthropicRoute('companion')
+  // `tier` chỉ là nhãn nội bộ để đếm kết quả cho cảnh báo sự cố, không gửi tới nhà cung cấp.
+  const { model, effort, maxTokens, timeoutMs } = route
+  const sentConfig = { model, effort, maxTokens, timeoutMs }
   const definitions = companionToolDefinitions({ ephemeral: false, memoryConsent: true })
   const allowedTools = new Set(definitions.map((t) => t.name))
   const results: Array<{ id: string; passed: boolean; violations: string[] }> = []
@@ -156,7 +159,7 @@ export async function runCompanionReplay(raw: unknown) {
     const deltas: string[] = []
     let pendingProposals = 0
     if (
-      requestFingerprint('CONFIG', 'companion', route) !==
+      requestFingerprint('CONFIG', 'companion', sentConfig) !==
       requestFingerprint('CONFIG', 'companion', set.route)
     ) {
       violations.push('REPLAY_CONFIG_MISMATCH')

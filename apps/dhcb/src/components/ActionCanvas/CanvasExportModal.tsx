@@ -102,7 +102,7 @@ export default function CanvasExportModal({
             <button
               type="button"
               onClick={handleDownload}
-              className="flex items-center gap-1.5 px-4 py-1.5 rounded-lg text-xs font-bold bg-emerald-500 text-zinc-950 hover:bg-emerald-400 transition"
+              className="flex items-center gap-1.5 px-4 py-1.5 rounded-lg text-xs font-bold bg-emerald-500 text-[#09090b] hover:bg-emerald-400 transition"
             >
               <Download className="w-3.5 h-3.5" />
               Tải file .md

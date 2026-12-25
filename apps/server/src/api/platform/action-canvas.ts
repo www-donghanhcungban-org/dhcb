@@ -2,7 +2,12 @@
 // State đã chuyển sang bảng platform.feature_state (migration 0058, packages/core-db/featureState.ts)
 // — thay cho Map in-memory cấp module, tránh mất dữ liệu/vỡ trong PM2 cluster.
 import { z } from 'zod'
-import { jsonResponse, internalErrorResponse, getClientIp } from '@dhcb/core-http/http'
+import {
+  jsonResponse,
+  internalErrorResponse,
+  logInternalError,
+  getClientIp,
+} from '@dhcb/core-http/http'
 import {
   validateAuth,
   getCorsHeaders,
@@ -18,6 +23,7 @@ import { UuidSchema } from '@dhcb/core-contracts/shared'
 import { ActionCanvasService } from '@dhcb/core-personal/actionCanvasService'
 import {
   buildProposalCanvas,
+  cleanLabel,
   GOAL_DECOMPOSITION_JSON_SCHEMA,
   GOAL_MAX,
   GOAL_MIN,
@@ -36,6 +42,13 @@ import {
 } from '@dhcb/core-db/featureState'
 import { checkAndConsumeUsage, refundUsage } from '@dhcb/core-billing/usage'
 import { generateChatText } from '@dhcb/core-ai/chatFallback'
+import {
+  assessLearnerSafety,
+  IMMINENT_SAFETY_TEXT,
+  withKeywordSafety,
+  withSafetyNotice,
+} from '@dhcb/core-ai/learnerSafety'
+import type { CompanionSafetyNotice } from '@dhcb/core-contracts/companionSafety'
 
 const FEATURE = 'action_canvas'
 const DEFAULT_CANVAS_ID = '11111111-1111-4111-8111-111111111111'
@@ -63,7 +76,8 @@ async function readCanvas(personId: string): Promise<ActionCanvasState | null> {
 //  - Đầu ra hỏng ⇒ báo lỗi thật, KHÔNG rơi về khung mẫu giả vờ là AI.
 const AI_LOCK = 'action_canvas_ai_lock'
 // Anthropic tối đa 40 giây (aiConfig.ts, nhiệm vụ action_canvas), Groq/Gemini mỗi provider 30
-// giây (CHAT_PROVIDER_TIMEOUT_MS) nên chuỗi Anthropic → Groq → Gemini thường xong trong 120 giây; tiến trình chết thì khoá tự nhả sau chừng này giây. Trường hợp hiếm
+// giây (CHAT_PROVIDER_TIMEOUT_MS), bộ phân loại an toàn tối đa 8 giây, nên cả chuỗi thường xong
+// trong 120 giây; tiến trình chết thì khoá tự nhả sau chừng này giây. Trường hợp hiếm
 // chuỗi chạy lâu hơn (Groq nhiều key cùng timeout), request thứ hai có thể lọt — hệ quả tối đa là
 // trừ thêm một lượt, vẫn được hoàn nếu lời gọi đó hỏng. Request chạy quá hạn KHÔNG xoá được khoá
 // của request sau (khoá có token chủ).
@@ -108,22 +122,6 @@ async function handleSynthesize(
       429,
     )
   }
-  // [Vòng sửa sau rà bảo mật 0549] Thêm bucket theo NGƯỜI DÙNG: chỉ chặn theo IP thì một tài khoản
-  // đổi IP (4G/VPN) vẫn dồn được lời gọi AI; chặn theo user thì người dùng chung IP (trường học,
-  // văn phòng) cũng không ăn hạn mức của nhau.
-  if (
-    !(await checkRateLimit(personId, SYNTH_RATE_LIMIT_PER_USER_PER_MIN, 'action-canvas-ai:user'))
-  ) {
-    logSecurityEvent('RATE_LIMIT_EXCEEDED', clientIp, {
-      path: '/api/action-canvas?synthesize',
-      scope: 'user',
-    })
-    return jsonResponse(
-      { error: 'rate_limited', message: 'Quá nhiều yêu cầu — thử lại sau 1 phút.' },
-      429,
-    )
-  }
-
   const parsed = SynthesizeBodySchema.safeParse(body)
   if (!parsed.success) {
     return jsonResponse(
@@ -134,6 +132,27 @@ async function handleSynthesize(
       400,
     )
   }
+  // Lớp an toàn đọc trọn câu, kể cả phần `sanitizeGoal` cắt bỏ.
+  const said = cleanLabel(String(body.goalPrompt))
+  const reject = (payload: object, status: number) =>
+    jsonResponse(withKeywordSafety(payload, said), status)
+
+  // [Vòng sửa sau rà bảo mật 0549] Thêm bucket theo NGƯỜI DÙNG: chỉ chặn theo IP thì một tài khoản
+  // đổi IP (4G/VPN) vẫn dồn được lời gọi AI; chặn theo user thì người dùng chung IP (trường học,
+  // văn phòng) cũng không ăn hạn mức của nhau.
+  if (
+    !(await checkRateLimit(personId, SYNTH_RATE_LIMIT_PER_USER_PER_MIN, 'action-canvas-ai:user'))
+  ) {
+    logSecurityEvent('RATE_LIMIT_EXCEEDED', clientIp, {
+      path: '/api/action-canvas?synthesize',
+      scope: 'user',
+    })
+    return reject(
+      { error: 'rate_limited', message: 'Quá nhiều yêu cầu — thử lại sau 1 phút.' },
+      429,
+    )
+  }
+
   const goal = parsed.data.goalPrompt
   const requestedId = UuidSchema.safeParse(parsed.data.canvasId)
   const canvasId = requestedId.success ? requestedId.data : DEFAULT_CANVAS_ID
@@ -141,16 +160,29 @@ async function handleSynthesize(
   // Token chủ khoá — chỉ nhả được khoá của CHÍNH request này (xem tryAcquireFeatureLock).
   const lockToken = await tryAcquireFeatureLock(personId, AI_LOCK, AI_LOCK_TTL_SECONDS)
   if (!lockToken) {
-    return jsonResponse({ error: 'synthesis_in_progress', message: MSG_BUSY }, 409)
+    return reject({ error: 'synthesis_in_progress', message: MSG_BUSY }, 409)
   }
 
   let chargedDay: string | null = null
+  let notice: CompanionSafetyNotice | null = null
+  const reply = (payload: object, status: number) =>
+    jsonResponse(withSafetyNotice(payload, notice), status)
   try {
     const gate = await checkAndConsumeUsage(personId, 'chat')
-    if (!gate.ok) return jsonResponse({ error: 'usage_limit', message: gate.message }, 429)
+    if (!gate.ok) return reject({ error: 'usage_limit', message: gate.message }, 429)
     chargedDay = gate.day
 
-    const prompt = buildGoalDecompositionPrompt(goal)
+    // Lớp nhận biết khủng hoảng, chung với /api/agent (learnerSafety.ts).
+    notice = await assessLearnerSafety({ message: said, recentUserTurns: [] })
+    if (notice?.level === 'imminent') {
+      // Không lập kế hoạch, không dựng đề xuất giả: đi đường báo lỗi vì hộp thoại hiện nguyên văn
+      // `message` ở đó. Hoàn lượt.
+      await refundUsage(personId, 'chat', chargedDay)
+      chargedDay = null
+      return reply({ error: 'safety_support', message: IMMINENT_SAFETY_TEXT }, 422)
+    }
+
+    const prompt = buildGoalDecompositionPrompt(goal, { support: notice !== null })
     const raw = await generateChatText({
       system: prompt.system,
       userMessage: prompt.userMessage,
@@ -164,7 +196,7 @@ async function handleSynthesize(
     if (raw === null) {
       await refundUsage(personId, 'chat', chargedDay)
       chargedDay = null
-      return jsonResponse({ error: 'ai_unavailable', message: MSG_AI_DOWN }, 503)
+      return reply({ error: 'ai_unavailable', message: MSG_AI_DOWN }, 503)
     }
 
     const result = parseGoalDecomposition(raw)
@@ -174,7 +206,7 @@ async function handleSynthesize(
       // Lý do máy đọc được (cycle/schema/…) để theo dõi chất lượng prompt; KHÔNG trả nguyên văn
       // đầu ra model về client.
       console.warn(`[action-canvas] đầu ra AI bị từ chối: ${result.reason}`)
-      return jsonResponse(
+      return reply(
         { error: 'ai_invalid_output', reason: result.reason, message: MSG_AI_INVALID },
         502,
       )
@@ -182,11 +214,13 @@ async function handleSynthesize(
 
     const proposal = buildProposalCanvas({ canvasId, personId, goal, steps: result.steps })
     chargedDay = null // đã giao kết quả — lượt này tính.
-    return jsonResponse({ success: true, source: 'ai', proposal }, 200)
+    return reply({ success: true, source: 'ai', proposal }, 200)
   } catch (err) {
     // Lỗi bất ngờ SAU khi đã trừ lượt (vd dựng canvas hỏng) — người dùng không nhận gì nên hoàn.
     if (chargedDay) await refundUsage(personId, 'chat', chargedDay)
-    throw err
+    logInternalError(err, 'action-canvas')
+    const payload = { error: 'Internal server error' }
+    return notice ? reply(payload, 500) : reject(payload, 500)
   } finally {
     // Nhả khoá lỗi thì thôi — khoá tự hết hạn sau AI_LOCK_TTL_SECONDS.
     await releaseFeatureLock(personId, AI_LOCK, lockToken).catch((e: unknown) =>

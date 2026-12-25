@@ -11,6 +11,8 @@ Nhật ký: `docs/changelog/` (`npm run changelog`); nợ đã đóng: `docs/leg
 
 ## Tiếp theo
 
+- **[2026-12-25] Dải nhắc và phòng nói** — [0784](docs/changelog/0784-2026-12-25-dai-nhac-khach-va-phong-noi.md) chữ ở ba dải nhắc đọc được ở giao diện sáng, thẻ số hỗ trợ theo khách khi đăng nhập, tự hỏi lại phiên khi máy chủ lỗi. Chờ CI.
+
 - **[2026-12-23] X-gaming** — [0768](docs/changelog/0768-2026-12-23-x-gaming-giong-truyen.md) kết nối đọc theo vai. Xác minh sau phát hành theo [GOAL-2026-1222](docs/goals/GOAL-2026-1222.md).
 
 - **[2026-12-17] Gỡ bốn môn — ĐÃ ĐÓNG** — [0763](docs/changelog/0763-2026-12-17-dong-goal-go-bon-mon.md) (GOAL-2026-1217 COMPLETE; #1588–#1591). Dọn máy chủ tự chạy cuối deploy (`SKIP_RETIRE_SUBJECTS=1` để tắt); lần chạy đầu thấy 0 dữ liệu cần dọn. Còn mở: thiết bị không mở lại app, origin `hoc-tap.` cũ, bản sao ngoài hệ thống; mở rộng thưởng giới thiệu cho Lập trình cần đặc tả riêng ([runbook](docs/ops/go-bon-mon-s5-runbook.md)).
@@ -51,6 +53,7 @@ Nhật ký: `docs/changelog/` (`npm run changelog`); nợ đã đóng: `docs/leg
 
 - **[2026-10-10] Siết TLS Cloudflare + DNS/cert `run.`**, đặt `VITE_CODE_RUNNER_ORIGIN`, 7 ngày Report-Only rồi R4 (`0588`). L558
 - **[2026-10-09] Claude AI chính** — kiểm key/credit, đặt `AI_DAILY_BUDGET_USD`, chấm thử 5 màn, `eval:action-canvas` (`0568`). L577
+- **[2026-12-25] Cảnh báo sự cố qua thư** — sau deploy: đặt `OPS_ALERT_EMAIL`, chạy `npm run alert:test`, xem `/admin-s` (`0782`).
 - **[2026-10-09] Đặt `ERASED_BENEFIT_LEDGER_KEY` trên VPS** trước deploy, kiểm log khởi động (`0545`). L601
 - **[2026-10-08] ElevenLabs** — điền key, nghe tone-sample, `--check`, seed theo hạn mức (`0517`). L609
 - **[2026-09-30] Kiểm production** — hub trong `ALLOWED_ORIGINS`, câu Free cũ trong bullets, chạy `cwv:prod` (`0466`). L618
@@ -92,4 +95,4 @@ Nhật ký: `docs/changelog/` (`npm run changelog`); nợ đã đóng: `docs/leg
 - 🟡 **[2026-08-25] Core Web Vitals: LCP mobile Từ điển/CEFR > 2,5 s; Tầng 9 vận hành là việc tay** (`0601`). L1285
 - 🟡 **[2026-08-26] Nhiễu eval: còn chạy `eval:tutor --runs 3 --write-baseline`** (`docs/research/eval-tutor-baseline.md`). L1337
 - 🟡 **[2026-08-23] Mã hoá dữ liệu CŨ chưa backfill** — chờ chốt nơi cất `USER_DATA_MASTER_KEY` (`docs/van-hanh-khoa-ma-hoa.md`). L1362
-- 🟡 **[2026-08-21] Gemini Live chưa test với key thật, chưa có client** — xây client hay gỡ: chưa quyết. L1398
+- 🟡 **[2026-08-21] Gemini Live chưa test với key thật, chưa có client** — đã KHOÁ hai đường vào, giữ mã; mở lại khi có lớp an toàn cho lời nói (`0785`). L1398

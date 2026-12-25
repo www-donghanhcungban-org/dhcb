@@ -930,6 +930,46 @@ for (const viewport of PHONES) {
       await expect(page.locator(CARD)).toHaveCount(0)
     })
 
+    test('khách đang luyện nói có thẻ rồi đăng nhập ở thẻ khác: thẻ còn; tài khoản bị thay thì mất', async ({
+      page,
+    }) => {
+      await page.addInitScript(() => localStorage.removeItem('gsa_session_present_v1'))
+      await page.route('**/api/auth', (route) => route.fulfill({ json: { authenticated: false } }))
+      await openSpeaking(page)
+      await mockAgent(page, 200, says(IMMINENT_SAFETY_REPLY, IMMINENT))
+      await sayInSpeaking(page, 'một câu')
+      await expectNumbersTappable(page)
+      await expect(signedInAs(page)).toHaveCount(0)
+      await changeSession(page, 'session:moi')
+      await expect(signedInAs(page)).toBeAttached()
+      await expectNumbersTappable(page, `luyen-noi-dang-nhap-${size}`)
+      await changeSession(page, 'session:lan-hai')
+      await expect(page.locator(CARD)).toHaveCount(0)
+    })
+
+    for (const [screen, open, say] of [
+      ['Luyện nói', openSpeaking, sayInSpeaking],
+      ['Chat', openChat, sayInChat],
+    ] as const)
+      test(`${screen}: khách có thẻ rồi đăng ký tài khoản mới ở thẻ khác, thẻ theo sang trang chào hỏi`, async ({
+        page,
+      }) => {
+        await mockLogin(page, 'vi', undefined, { onboarded: false })
+        await page.addInitScript(() => localStorage.removeItem('gsa_session_present_v1'))
+        await page.route('**/api/auth', (route) =>
+          route.fulfill({ json: { authenticated: false } }),
+        )
+        await open(page)
+        await mockAgent(page, 200, says(IMMINENT_SAFETY_REPLY, IMMINENT))
+        await say(page, 'một câu')
+        await expectNumbersTappable(page)
+        await changeSession(page, 'session:moi')
+        await expect(page).toHaveURL(/onboarding/)
+        await expectNumbersTappable(page, `dang-ky-moi-${screen}-${size}`)
+        await changeSession(page, 'session:lan-hai')
+        await expect(page.locator(CARD)).toHaveCount(0)
+      })
+
     test('khách đang trò chuyện rồi đăng nhập ở thẻ khác: hội thoại và chữ đang gõ còn', async ({
       page,
     }) => {

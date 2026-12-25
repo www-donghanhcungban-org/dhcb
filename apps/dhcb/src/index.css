@@ -64,6 +64,10 @@
      (pb-[calc(...+var(--bnav-h))]) nên chỉ cần sửa 1 chỗ là tự áp dụng khắp nơi. */
   --bnav-h: var(--bnav-only-h);
 
+  /* Tổng chiều cao các dải nằm trên trang (components/TopStrip.tsx đo và ghi lên <html>). Khung cao
+     cố định PHẢI trừ cả biến này: `h-[calc(100dvh-var(--bnav-h)-var(--top-h))]`. */
+  --top-h: calc(var(--sign-out-h, 0px) + var(--banner-h, 0px));
+
   /* Bề rộng thật của DesktopSidebar.tsx — CHỈ áp dụng từ 1024px (`lg:`) trở lên, xem
      media query bên dưới. Dưới ngưỡng đó sidebar không render (`hidden lg:flex`) nên
      giá trị ở đây không được dùng tới (không có `lg:pl-[var(--sidebar-w)]` nào ở mobile). */

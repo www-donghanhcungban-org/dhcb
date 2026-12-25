@@ -133,7 +133,6 @@ import memoryPalaceHandler from './api/learning/memory-palace.js'
 import lifeSynthesisHandler from './api/personal/life-synthesis.js'
 import agentOrchestratorHandler from './api/platform/agent-orchestrator.js'
 import pvpArenaHandler from './api/platform/pvp-arena.js'
-import geminiLiveHandler from './api/platform/gemini-live.js'
 
 // Content-Security-Policy dùng chung cho mọi response (API, static, health).
 // Đã bỏ các domain KHÔNG còn dùng: cdn.jsdelivr.net (không có script nào tải từ CDN),
@@ -405,8 +404,8 @@ export function registerApiRoutes(app: express.Express): void {
   // Wearables & Circadian Bio-Adaptive MCP (V3 Flagship Wave 2) — Biometric stream to circadian learning window.
   app.all('/api/wearables-sync', wrapEdge(wearablesSyncHandler))
   // `/api/realtime-multimodal` đã GỠ (changelog 0534): không client nào gọi, không rate limit, Map
-  // phiên trong bộ nhớ không bao giờ dọn → rủi ro cạn RAM. Đàm thoại thời gian thực thật đi qua
-  // Gemini Live (`/api/gemini-live`). Gọi lại đường này nhận 404 như mọi route không tồn tại.
+  // phiên trong bộ nhớ không bao giờ dọn → rủi ro cạn RAM. Gọi lại đường này nhận 404 như mọi
+  // route không tồn tại.
   // Acoustic Phonetics & GOP Engine (Platform V4 Phase 1) — Phoneme-level acoustic assessment & alignment.
   app.all('/api/acoustic-phonetics', wrapEdge(acousticPhoneticsHandler))
   // 3D Embodied Cyber-Tutor & Viseme Morphing (Platform V4 Phase 2) — 3D Embodiment & Real-time Visemes.
@@ -431,8 +430,8 @@ export function registerApiRoutes(app: express.Express): void {
   app.all('/api/agent-orchestrator', wrapEdge(agentOrchestratorHandler))
   // Live 1v1 PvP Arena & Ghost Matchmaking — Speed Vocab, Grammar Clash & Elo Rank.
   app.all('/api/pvp-arena', wrapEdge(pvpArenaHandler))
-  // Gemini Live Bidirectional Streaming Gateway (Platform V7.2) — Full-Duplex PCM & Audio Streaming.
-  app.all('/api/gemini-live', wrapEdge(geminiLiveHandler))
+  // Thoại trực tiếp Gemini Live đang KHOÁ (changelog 0785): cố ý không gắn api/platform/gemini-live.ts,
+  // nên đường của nó nhận 404. Điều kiện mở lại: xem closedLiveVoice.ts.
 
   // Đặt sau cả parser riêng lẫn parser 64kb: JSON lỗi phải dừng trước default handler,
   // nơi Express 5.3 có thể ghi nguyên request body chứa thông tin riêng tư vào log.

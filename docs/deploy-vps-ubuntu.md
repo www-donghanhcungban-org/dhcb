@@ -623,6 +623,48 @@ Thêm dòng (khoá đọc từ `/root/.dhcb-cron-env` — xem Bước 2b, KHÔNG
 
 ---
 
+## Cảnh báo sự cố qua thư
+
+Ứng dụng tự kiểm mỗi 5 phút và gửi thư khi: AI chính bị từ chối khoá, hoặc lỗi kéo dài từ 30 phút, mọi AI hỏng, vượt
+`AI_DAILY_BUDGET_USD`, hoặc bản sao lưu trên R2 quá cũ. **Không cần cron.** Mỗi sự cố có một thư khi bắt đầu, nhắc lại
+tối đa mỗi 24 giờ khi còn lỗi mới, và một thư khi hồi phục. Sự cố hay tái phát thì thư hồi phục đến muộn hơn (chờ yên
+2, 8 rồi 24 giờ thay vì 30 phút).
+
+**Sửa xong thì dùng thử một lần.** Lỗi khoá hoặc hết số dư: thử tính năng AI nào cũng được, vì mọi tính năng dùng
+chung một tài khoản. Lỗi khác (quyền, model): thử đúng tính năng ghi trong thư, ví dụ nhắn một câu cho Bạn Đồng
+Hành; riêng mục Ưu đãi thì chờ lần chạy kế tiếp của nó. Thư hồi phục đến sau khoảng một giờ kể từ lượt lỗi cuối.
+Thư "ĐÃ HỒI PHỤC: Toàn bộ AI" nghĩa là ít nhất một AI đã chạy lại, AI khác có thể vẫn lỗi.
+
+**1. Kiểm bốn thứ trong `.env` trên máy chủ:**
+
+| Biến                                                                            | Để làm gì                                                                                                                            |
+| ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `SMTP_HOST`, `SMTP_USER`, `SMTP_PASS`                                           | Gửi thư. Đã có nếu mã xác nhận email đang chạy (`docs/email-setup.md`).                                                              |
+| `OPS_ALERT_EMAIL`                                                               | Địa chỉ nhận, nhiều địa chỉ cách nhau dấu phẩy. Bỏ trống thì gửi tới email tài khoản trong `ADMIN_USER_IDS`.                         |
+| `AI_DAILY_BUDGET_USD`                                                           | Ngưỡng chi phí AI một ngày, ví dụ `5`. Bỏ trống thì không báo chi phí.                                                               |
+| `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BACKUP_BUCKET` | Xem ngày của bản sao lưu mới nhất (chỉ đọc danh sách). Thiếu, hoặc R2 lỗi quá 2 giờ, thì bạn nhận thư "KHÔNG KIỂM ĐƯỢC bản sao lưu". |
+
+`BACKUP_MAX_AGE_HOURS` (tuỳ chọn, mặc định 36): bản sao cũ hơn số giờ này thì báo.
+
+**2. Nạp lại ứng dụng rồi gửi một thư kiểm:**
+
+```bash
+cd /var/www/dhcb
+npm run alert:test -- --dry-run   # xem sẽ gửi cho ai, không gửi
+npm run alert:test                # gửi thật
+```
+
+Mở hộp thư, xem cả thư rác. Không thấy thư thì cảnh báo thật cũng sẽ không tới.
+
+**3. Đợi khoảng 6 phút, mở `/admin-s`, mục "Trạng thái tính năng".** Phải thấy "Lần kiểm cuối" là vài phút trước. Thấy
+"Bộ tự kiểm không chạy" thì xem `pm2 logs dhcb --err` tìm dòng `[ops-alert]` và kiểm migration `0101` đã áp chưa.
+
+**Giới hạn:** cả máy chủ, PostgreSQL hoặc đường gửi thư chết thì sẽ không có thư. Sự cố "Toàn bộ AI" có thể còn mở dù
+vẫn có nơi trả lời được, khi một nhóm model của Claude hỏng mà AI dự phòng cũng hỏng: xem thư "AI chính" để biết nhóm. Dòng crontab ở mục trên chỉ để lưu
+lịch sử kiểm tra, không gửi thư; thiếu nó thì cảnh báo vẫn chạy.
+
+---
+
 ## Theo dõi dung lượng audio
 
 ```bash

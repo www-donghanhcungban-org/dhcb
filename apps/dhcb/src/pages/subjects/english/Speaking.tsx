@@ -2,6 +2,7 @@ import type { CompanionSafetyNotice } from '@dhcb/core-contracts/companionSafety
 import CrisisSupportCard from '../../../components/CompanionStudios/CrisisSupportCard'
 import { scrollToLatest } from '../../../lib/revealSupportCard'
 import { publishSafetyNotice } from '../../../lib/safetyNotice'
+import { useGuestSafetyHandover } from '../../../lib/useGuestSafetyHandover'
 import { holdLessonAudio } from '../../../lib/lessonAudioOwnership'
 import { assistantSpeech } from '../../../lib/assistantSpeech'
 import { voiceMetrics } from '../../../lib/voiceMetricsLocal'
@@ -692,6 +693,7 @@ export default function Speaking() {
     setTypedInput('')
     setLastIdx(-1)
   }
+  useGuestSafetyHandover(session && support?.sessionId === session.id ? support.notice : null)
   const MAX_REC_MS = 60_000 // tự dừng ghi âm server sau 60s (tránh micro mở vô tận)
   const PENDING_CONFIRM_S = 2 // số giây chờ xác nhận trước khi tự gửi câu vừa ghi âm
   // Ưu tiên ghi âm gửi server (chính xác, đa trình duyệt); Web Speech chỉ là dự phòng.
@@ -1398,7 +1400,7 @@ export default function Speaking() {
   return (
     // Bàn phím ảo mở → dùng chiều cao vùng nhìn thấy thật thay cho `100dvh`.
     <div
-      className={`${keyboardOpen ? '' : 'h-[calc(100dvh-var(--bnav-h))]'} bg-zinc-950 flex flex-col`}
+      className={`${keyboardOpen ? '' : 'h-[calc(100dvh-var(--bnav-h)-var(--top-h))]'} bg-zinc-950 flex flex-col`}
       style={keyboardOpen ? { height: `${viewportHeight}px` } : undefined}
     >
       <Layout

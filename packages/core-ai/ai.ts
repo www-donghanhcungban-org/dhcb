@@ -41,10 +41,15 @@ import {
   SYSTEM_GUARDRAIL,
   getAnthropicRoute,
 } from './aiConfig.js'
-import { assessSafety, keywordSafetyNotice } from './safetyGuard.js'
-import { CALL_FOR_HELP, IMMINENT_SAFETY_REPLY } from './safetyReply.js'
+import { keywordSafetyNotice } from './safetyGuard.js'
+import { CALL_FOR_HELP } from './safetyReply.js'
+import {
+  assessLearnerSafety,
+  IMMINENT_SAFETY_TEXT,
+  withKeywordSafety,
+  withSafetyNotice,
+} from './learnerSafety.js'
 import { agentSafetyGuidance, extractLearnerText } from './agentSafety.js'
-import { buildSafetyNotice } from '@dhcb/core-contracts/companionSafety'
 import type { ResolveAgentPrompt } from './agentPrompt.js'
 import { getGradingSchema } from './gradingSchemas.js'
 
@@ -220,10 +225,8 @@ export async function handleAgentRequest(
   // Chữ của người học trong yêu cầu này, cho lớp nhận biết khủng hoảng.
   const learner = extractLearnerText({ messages: rawMessages, task })
   // Từ chối trước khi gọi AI: không có mô hình nào đọc câu này nữa, nên tầng từ khoá phải tự báo thẻ.
-  const reject = (body: Record<string, unknown>, status: number) => {
-    const safety = keywordSafetyNotice(learner.message)
-    return jsonResponse(safety ? { ...body, safety } : body, status, allHeaders)
-  }
+  const reject = (body: Record<string, unknown>, status: number) =>
+    jsonResponse(withKeywordSafety(body, learner.message), status, allHeaders)
 
   const learnerMessages = toTextMessages(rawMessages, resolved.prompt.maxMessageChars)
   if (sumContentLength(learnerMessages) > MAX_TOTAL_CONTENT) {
@@ -265,29 +268,19 @@ export async function handleAgentRequest(
 
   // ── Lớp nhận biết khủng hoảng (safetyGuard.ts, chung với Bạn Đồng Hành) ───────
   // Chạy trước mọi nhà cung cấp AI, trên chữ của người học. Bộ phân loại hỏng thì còn tầng từ khoá.
-  // Bộ phân loại cũng gọi Claude nên dùng chung trần đồng thời với lời gọi gia sư.
-  const safety = !learner.message
-    ? null
-    : anthropicKey
-      ? await withConcurrencyLimit('anthropic', () =>
-          assessSafety({ ...learner, anthropicApiKey: anthropicKey }),
-        )
-      : await assessSafety(learner)
-  const notice =
-    safety && safety.level !== 'none' ? buildSafetyNotice(safety.level, safety.category) : null
+  const notice = await assessLearnerSafety(learner)
   // Mọi phản hồi từ đây trở đi, kể cả báo lỗi, đều kèm thẻ số hỗ trợ khi có dấu hiệu.
   const reply = (body: Record<string, unknown>, status: number) =>
-    jsonResponse(notice ? { ...body, safety: notice } : body, status, allHeaders)
+    jsonResponse(withSafetyNotice(body, notice), status, allHeaders)
 
   if (notice?.level === 'imminent') {
     // Không gọi AI sinh lời nên không tính lượt, như /api/companion. Các màn này hiện chữ thường.
     await refundActorUsage(actor, mode, gate.day, clientIp)
-    const text = IMMINENT_SAFETY_REPLY.replaceAll('**', '')
     // Màn chấm điểm chờ JSON có điểm số: không dựng điểm giả, đi đường báo lỗi vì các
     // màn chấm hiện nguyên văn lời của server ở đó.
     return task === 'grade'
-      ? reply({ error: { message: text } }, 422)
-      : reply({ content: [{ type: 'text', text }] }, 200)
+      ? reply({ error: { message: IMMINENT_SAFETY_TEXT } }, 422)
+      : reply({ content: [{ type: 'text', text: IMMINENT_SAFETY_TEXT }] }, 200)
   }
 
   // Guardrail cố định + chỉ dẫn của chế độ, cả hai do server giữ. Có dấu hiệu khủng hoảng thì

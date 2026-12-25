@@ -29,6 +29,7 @@ import {
   type AnthropicUnusableReason,
 } from './anthropicClient.js'
 import { parseAnthropicUsage, type AiTokenUsage } from './aiTokenUsage.js'
+import { recordAnthropicOutcome } from './providerHealth.js'
 import type { JsonSchema } from './jsonSchema.js'
 
 type BetaMessageParam = Anthropic.Beta.Messages.BetaMessageParam
@@ -128,6 +129,13 @@ export function toAnthropicTools(
  * dạng kết quả (kèm chi phí các lần gọi đã xảy ra) để caller chuyển nhà cung cấp dự phòng.
  */
 export async function runAnthropicToolLoop(params: RunToolLoopParams): Promise<ToolLoopResult> {
+  const result = await runToolLoop(params)
+  // Cả vòng là một lượt: bước gọi công cụ chạy được chưa phải là người dùng có câu trả lời.
+  recordAnthropicOutcome(result, params.route.tier)
+  return result
+}
+
+async function runToolLoop(params: RunToolLoopParams): Promise<ToolLoopResult> {
   const {
     apiKey,
     route,

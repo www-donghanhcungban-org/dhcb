@@ -1,7 +1,7 @@
 // safetyNotice.mounted.test.tsx — thẻ số hỗ trợ từ /api/agent phải tới được mắt người học ở mọi
 // màn: trò chuyện hiện ngay dưới lời đáp, màn khác hiện ở hộp chung. Mount trang thật, giả mạng.
 // Cuối file: mỗi màn gửi đúng `prompt` (nhóm tuổi, từ mục tiêu, chủ đề) — cùng bộ mount.
-import { act, type ReactNode } from 'react'
+import { act, StrictMode, type ReactNode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -27,7 +27,12 @@ import SafetyNoticeHost from './components/SafetyNoticeHost'
 import { SESSION_MARKER_KEY, clearStoredToken, setStoredToken } from '@core/authHeader'
 import { callClaude } from './lib/ai'
 import { logout } from './lib/auth'
-import { dismissSafetyNotice, getSafetyNotice, readSafetyNotice } from './lib/safetyNotice'
+import {
+  dismissSafetyNotice,
+  getSafetyNotice,
+  publishSafetyNotice,
+  readSafetyNotice,
+} from './lib/safetyNotice'
 import { addMistake, addMistakes, scheduleMistakeSync } from './lib/mistakes'
 import { getChatSessions, getUsage } from './lib/storage'
 import { cacheOnboarding } from './lib/onboarding'
@@ -41,7 +46,9 @@ const edge = vi.hoisted(() => ({
   stt: false, // có micro thì Luyện nói ẩn ô gõ
 }))
 vi.mock('./components/Layout', () => ({ default: () => null }))
-vi.mock('./context/useAuth', () => ({ useAuth: () => ({ user: edge.user }) }))
+vi.mock('./context/useAuth', () => ({
+  useAuth: () => ({ user: edge.user, isGuest: 'isGuest' in edge.user }),
+}))
 vi.mock('@core/ToastProvider', () => ({
   useToast: () => edge.toast,
 }))
@@ -280,6 +287,26 @@ const logoutInOtherTab = () =>
     localStorage.removeItem(SESSION_MARKER_KEY)
     window.dispatchEvent(new StorageEvent('storage', { key: SESSION_MARKER_KEY, newValue: null }))
   })
+
+describe('hộp chung nhận nhiều thẻ', () => {
+  const { safety: concern } = CONCERN
+  const { safety: imminent } = IMMINENT
+  it('đang có thẻ nguy cấp chưa đóng thì thẻ nhẹ hơn không thay được; ngược lại thì thay', () => {
+    publishSafetyNotice(concern)
+    publishSafetyNotice(imminent)
+    publishSafetyNotice(concern)
+    expect(getSafetyNotice()).toBe(imminent)
+    act(() => dismissSafetyNotice())
+    publishSafetyNotice(concern)
+    expect(getSafetyNotice()).toBe(concern)
+  })
+  it('cùng mức thì thẻ mới thay thẻ cũ', () => {
+    const newer = buildSafetyNotice('imminent', 'self_harm')
+    publishSafetyNotice(imminent)
+    publishSafetyNotice(newer)
+    expect(getSafetyNotice()).toBe(newer)
+  })
+})
 
 describe('thẻ gắn với phiên lúc gửi', () => {
   const ways = [
@@ -708,6 +735,110 @@ describe('Speaking', () => {
     expect(getSafetyNotice()?.level).toBe('imminent')
   })
 
+  describe('phiên đổi khi thẻ đang ở trong phòng nói', () => {
+    const cards = () => document.querySelectorAll('[data-support-card]').length
+    const render = () =>
+      mount(
+        <>
+          <Speaking />
+          <SafetyNoticeHost />
+        </>,
+      )
+    /** Phòng nói có một thẻ; `user` là người đang dùng. */
+    async function roomWithCard(user: typeof edge.user) {
+      edge.user = user
+      await render()
+      agent.mockResolvedValueOnce(text('{"speech":"Hi there","feedback":"","corrected":""}'))
+      await clickButton(/Bắt đầu luyện nói/)
+      await waitThrottle()
+      agent.mockResolvedValueOnce(text('{"speech":"Mình nghe đây"}', CONCERN))
+      await typeAndSend('input[inputmode="text"]', 'câu của em', /Gửi tin nhắn/)
+      expect(cards()).toBe(1)
+      expect(getSafetyNotice()).toBeNull()
+    }
+    const GUEST = { id: 'guest_1', name: 'Khách', plan: 'free', isGuest: true }
+    const AN = { id: 'u1', name: 'An', plan: 'free' }
+    const BINH = { id: 'u2', name: 'Bình', plan: 'free' }
+    /** Đăng nhập ở thẻ trình duyệt khác: dấu phiên đổi trước, người dùng đổi sau. */
+    async function signInElsewhere(user: typeof edge.user) {
+      const oldValue = localStorage.getItem(SESSION_MARKER_KEY)
+      const newValue = `session:${user.id}`
+      localStorage.setItem(SESSION_MARKER_KEY, newValue)
+      act(
+        () =>
+          void window.dispatchEvent(
+            new StorageEvent('storage', { key: SESSION_MARKER_KEY, oldValue, newValue }),
+          ),
+      )
+      await render()
+      edge.user = user
+      await render()
+    }
+    afterEach(() => {
+      edge.user = { id: 'u1', name: 'Fixture', plan: 'free' }
+    })
+
+    it('khách đăng nhập: vẫn là người đó, thẻ chuyển sang hộp chung', async () => {
+      await roomWithCard(GUEST)
+      await signInElsewhere(AN)
+      expect(cards()).toBe(1)
+      expect(document.querySelector('dialog [data-support-card]')).not.toBeNull()
+      // Đóng rồi thì không bật lại.
+      act(() => dismissSafetyNotice())
+      await render()
+      expect(cards()).toBe(0)
+    })
+
+    it('khách đăng nhập, rồi tài khoản đó rời đi: thẻ mất', async () => {
+      await roomWithCard(GUEST)
+      await signInElsewhere(AN)
+      await signInElsewhere(BINH)
+      expect(cards()).toBe(0)
+      expect(getSafetyNotice()).toBeNull()
+    })
+
+    it('khách đăng nhập rồi bị thay ngay trước khi màn kịp vẽ: người sau không thấy thẻ', async () => {
+      await roomWithCard(GUEST)
+      setStoredToken()
+      setStoredToken()
+      edge.user = BINH
+      await render()
+      expect(cards()).toBe(0)
+    })
+
+    it.each([
+      ['đăng xuất', GUEST],
+      ['bị thay', BINH],
+    ])('tài khoản %s: phòng và thẻ đều mất', async (how, next) => {
+      localStorage.setItem(SESSION_MARKER_KEY, 'session:u1')
+      await roomWithCard(AN)
+      if (how === 'bị thay') await signInElsewhere(next)
+      else act(() => clearStoredToken())
+      edge.user = next
+      await render()
+      expect(cards()).toBe(0)
+      expect(getSafetyNotice()).toBeNull()
+      expect(box.textContent).not.toContain('Mình nghe đây')
+    })
+
+    it('người khác vào mà dấu phiên không đổi (cookie của tên miền con khác): thẻ mất', async () => {
+      localStorage.setItem(SESSION_MARKER_KEY, 'session:u1')
+      await roomWithCard(AN)
+      edge.user = BINH
+      await render()
+      expect(cards()).toBe(0)
+      expect(getSafetyNotice()).toBeNull()
+    })
+
+    it('khách đã sang phòng mới rồi mới đăng nhập: thẻ của phòng cũ không bật lại', async () => {
+      await roomWithCard(GUEST)
+      await clickButton(/Phòng mới/)
+      expect(cards()).toBe(0)
+      await signInElsewhere(AN)
+      expect(cards()).toBe(0)
+    })
+  })
+
   it('imminent là chữ thường, không phải JSON: hiện nguyên văn + thẻ, không tự đọc to', async () => {
     await openAndSay(text('Mình đang ở đây với bạn.', IMMINENT))
     expect(box.textContent).toContain('Mình đang ở đây với bạn.')
@@ -963,6 +1094,235 @@ describe('Giải thích lại sau bài kiểm', () => {
     await answer(text('Mình đang ở đây với bạn.', IMMINENT))
     expect(getSafetyNotice()?.level).toBe('imminent')
   })
+})
+
+// Khách đăng nhập hoặc đăng ký ở thẻ trình duyệt khác. Tài khoản mới chưa qua bước chào hỏi nên trang đang mở
+// bị thay ngay bằng /onboarding (AllowGuest ở App.tsx).
+describe('thẻ trong trang của khách khi trang bị gỡ', () => {
+  const shown = () => ({
+    page: box.querySelectorAll('[data-support-card]').length,
+    dialog: document.querySelectorAll('dialog [data-support-card]').length,
+  })
+  const NONE = { page: 0, dialog: 0 }
+  const show = (page: ReactNode) =>
+    mount(
+      <StrictMode>
+        {page}
+        <SafetyNoticeHost />
+      </StrictMode>,
+    )
+  const ONBOARDING = <p>chào bạn mới</p>
+  const guest = { id: 'guest_1', name: 'Khách', plan: 'free', isGuest: true }
+  const signIn = () => localStorage.setItem(SESSION_MARKER_KEY, 'session:u1')
+  const screens = {
+    'Luyện nói': async () => {
+      await show(<Speaking />)
+      agent.mockResolvedValueOnce(text('{"speech":"Hi there","feedback":"","corrected":""}'))
+      await clickButton(/Bắt đầu luyện nói/)
+      await waitThrottle()
+      agent.mockResolvedValueOnce(text('{"speech":"Mình nghe đây"}', CONCERN))
+      await typeAndSend('#speaking-input', 'câu của em', /Gửi tin nhắn/)
+    },
+    Chat: async () => {
+      await show(<Chat />)
+      agent.mockResolvedValueOnce(text('Hi!'))
+      await clickButton(/^Bắt đầu hội thoại/)
+      await waitThrottle()
+      agent.mockResolvedValueOnce(text('Mình nghe đây.', CONCERN))
+      await typeAndSend('#message-input', 'câu của em', /^Gửi tin nhắn/)
+    },
+    'Giải thích lại sau bài kiểm': async () => {
+      vi.mocked(submitPathQuiz).mockResolvedValue({ correct: 1, total: 1, passed: true })
+      await show(
+        <PathStageQuiz pathId="principal-ai" stageId="ai-s1" stageName="Chặng 1" topics={[]} />,
+      )
+      await clickButton(/Mở bài kiểm/)
+      for (const radio of box.querySelectorAll<HTMLInputElement>('input[type="radio"]'))
+        act(() => radio.click())
+      await clickButton(/^Nộp bài/)
+      agent.mockResolvedValueOnce(text('Bạn hiểu gì về bài này?'))
+      await clickButton(/^Giải thích lại/)
+      agent.mockResolvedValueOnce(text('Mình nghe đây.', CONCERN))
+      await typeAndSend('textarea', 'câu của em', /^Gửi/)
+    },
+  }
+  async function openWithCard(name: string, user: typeof edge.user) {
+    edge.user = user
+    await screens[name as keyof typeof screens]()
+    expect(shown()).toEqual({ page: 1, dialog: 0 })
+  }
+  afterEach(() => {
+    edge.user = { id: 'u1', name: 'Fixture', plan: 'free' }
+    edge.stt = false
+  })
+
+  describe.each(Object.keys(screens))('%s', (name) => {
+    it('khách đăng ký tài khoản mới, trang chuyển sang chào hỏi: thẻ sang hộp chung', async () => {
+      await openWithCard(name, guest)
+      signIn()
+      edge.user = { id: 'u1', name: 'An', plan: 'free' }
+      await show(ONBOARDING)
+      expect(shown()).toEqual({ page: 0, dialog: 1 })
+      act(() => clearStoredToken()) // tài khoản đó rời đi
+      expect(shown()).toEqual(NONE)
+    })
+
+    it('khách tự rời trang: thẻ không đi theo', async () => {
+      await openWithCard(name, guest)
+      await show(ONBOARDING)
+      expect(shown()).toEqual(NONE)
+    })
+
+    it('khách đăng nhập rồi bị người khác thay trước khi trang kịp đổi: thẻ mất', async () => {
+      await openWithCard(name, guest)
+      act(() => setStoredToken())
+      act(() => setStoredToken())
+      edge.user = { id: 'u2', name: 'Bình', plan: 'free' }
+      await show(ONBOARDING)
+      expect(shown()).toEqual(NONE)
+    })
+
+    it.each(['tự rời trang', 'đăng xuất', 'bị người khác thay mà dấu phiên không đổi'])(
+      'tài khoản %s: thẻ mất',
+      async (how) => {
+        signIn()
+        await openWithCard(name, { id: 'u1', name: 'An', plan: 'free' })
+        if (how === 'đăng xuất') act(() => clearStoredToken())
+        if (how.startsWith('bị')) edge.user = { id: 'u2', name: 'Bình', plan: 'free' }
+        await show(ONBOARDING)
+        expect(shown()).toEqual(NONE)
+      },
+    )
+  })
+
+  it('Chat: khách đăng nhập mà trang còn đó thì thẻ ở nguyên chỗ, rời trang sau đó không bật lại', async () => {
+    await openWithCard('Chat', guest)
+    signIn()
+    edge.user = { id: 'u1', name: 'An', plan: 'free' }
+    await show(<Chat />)
+    expect(shown()).toEqual({ page: 1, dialog: 0 })
+    await show(ONBOARDING)
+    expect(shown()).toEqual(NONE)
+  })
+
+  const sendMore = {
+    'Luyện nói': (say: string) => typeAndSend('#speaking-input', say, /Gửi tin nhắn/),
+    Chat: (say: string) => typeAndSend('#message-input', say, /^Gửi tin nhắn/),
+  }
+  const reply = (extra: object) => text('{"speech":"Ok"}', extra)
+  const account = { id: 'u1', name: 'An', plan: 'free' }
+
+  it.each([
+    ['nhẹ', 'nguy cấp', IMMINENT, 'imminent'],
+    ['nguy cấp', 'nhẹ', CONCERN, 'imminent'],
+    ['nhẹ', 'nhẹ khác', { safety: buildSafetyNotice('concern', 'abuse') }, 'concern'],
+  ])(
+    'Luyện nói: thẻ %s trong phòng, khách đăng nhập, thẻ %s về sau: giữ thẻ nặng hơn, ngang nhau thì thẻ mới',
+    async (first, _second, extra, level) => {
+      await openWithCard('Luyện nói', guest)
+      await waitThrottle()
+      if (first === 'nguy cấp') {
+        agent.mockResolvedValueOnce(reply(IMMINENT))
+        await sendMore['Luyện nói']('câu nặng')
+        await waitThrottle()
+      }
+      const answer = pendingAgent()
+      await sendMore['Luyện nói']('câu sau')
+      signIn()
+      await answer(reply(extra))
+      expect(shown()).toEqual({ page: 0, dialog: 1 })
+      expect(getSafetyNotice()?.level).toBe(level)
+      if (first === 'nhẹ') expect(getSafetyNotice()?.category).toBe(extra.safety.category)
+    },
+  )
+
+  it('Chat: khách đăng nhập lúc chờ, thẻ mới về trong trang: hộp chung không bật thẻ cũ', async () => {
+    await openWithCard('Chat', guest)
+    await waitThrottle()
+    const answer = pendingAgent()
+    await sendMore.Chat('câu sau')
+    signIn()
+    await answer(reply(IMMINENT))
+    expect(shown()).toEqual({ page: 1, dialog: 0 })
+  })
+
+  // Máy chủ lỗi lúc mở trang: còn dấu phiên nhưng ứng dụng chạy như khách.
+  describe.each(['Luyện nói', 'Chat'] as const)(
+    '%s, còn dấu phiên mà chưa hỏi được là ai',
+    (name) => {
+      beforeEach(signIn)
+
+      it('câu sau có thẻ mới: chỉ một thẻ, trong trang', async () => {
+        await openWithCard(name, guest)
+        await waitThrottle()
+        agent.mockResolvedValueOnce(reply(IMMINENT))
+        await sendMore[name]('câu sau')
+        expect(shown()).toEqual({ page: 1, dialog: 0 })
+      })
+
+      it('tự mở phòng mới hoặc rời trang: thẻ không bật ra', async () => {
+        await openWithCard(name, guest)
+        await clickButton(/^(Phòng mới|Hội thoại mới)/)
+        expect(shown()).toEqual(NONE)
+        await show(ONBOARDING)
+        expect(shown()).toEqual(NONE)
+        await openWithCard(name, guest)
+        await show(ONBOARDING)
+        expect(shown()).toEqual(NONE)
+      })
+    },
+  )
+
+  it.each(['mới có dấu phiên', 'đã có dấu phiên từ trước'])(
+    'Luyện nói: %s, biết là ai trong cùng lần vẽ thì thẻ theo sang hộp chung',
+    async (when) => {
+      if (when.startsWith('đã')) signIn()
+      await openWithCard('Luyện nói', guest)
+      signIn()
+      edge.user = account
+      await show(<Speaking />)
+      expect(shown()).toEqual({ page: 0, dialog: 1 })
+    },
+  )
+
+  it.each(['Luyện nói', 'Chat'] as const)(
+    '%s: khách đã mở phòng mới rồi mới đăng ký: thẻ của phòng cũ không bật lại',
+    async (name) => {
+      await openWithCard(name, guest)
+      await clickButton(/^(Phòng mới|Hội thoại mới)/)
+      signIn()
+      edge.user = account
+      await show(ONBOARDING)
+      expect(shown()).toEqual(NONE)
+    },
+  )
+
+  it('Luyện nói: đang chờ AI thì khách đăng nhập, lượt cũ bị bỏ: thẻ của lượt trước vẫn còn', async () => {
+    await openWithCard('Luyện nói', guest)
+    await waitThrottle()
+    const answer = pendingAgent()
+    await typeAndSend('#speaking-input', 'câu thứ hai', /Gửi tin nhắn/)
+    signIn()
+    await answer(text('{"speech":"Ok"}'))
+    expect(shown()).toEqual({ page: 0, dialog: 1 })
+  })
+
+  it.each(['có chữ nghe tạm', 'đếm ngược trước khi gửi'])(
+    'Luyện nói: khách đăng nhập lúc %s: thẻ của lượt trước vẫn còn',
+    async (when) => {
+      await openWithCard('Luyện nói', guest)
+      await waitThrottle()
+      edge.stt = true
+      await show(<Speaking />)
+      await clickButton(/^Bắt đầu ghi âm/)
+      const [, onResult, onEnd] = vi.mocked(startListening).mock.lastCall!
+      if (when.startsWith('đếm')) act(() => onEnd('câu thứ hai'))
+      signIn()
+      if (when.startsWith('đếm')) await act(async () => void vi.advanceTimersByTime(1000))
+      else act(() => onResult({ transcript: 'câu', isFinal: false } as never))
+      expect(shown()).toEqual({ page: 0, dialog: 1 })
+    },
+  )
 })
 
 describe('Phỏng vấn ngược', () => {

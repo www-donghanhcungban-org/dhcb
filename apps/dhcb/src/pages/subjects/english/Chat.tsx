@@ -2,6 +2,7 @@ import type { CompanionSafetyNotice } from '@dhcb/core-contracts/companionSafety
 import CrisisSupportCard from '../../../components/CompanionStudios/CrisisSupportCard'
 import { scrollToLatest } from '../../../lib/revealSupportCard'
 import { publishSafetyNotice } from '../../../lib/safetyNotice'
+import { useGuestSafetyHandover } from '../../../lib/useGuestSafetyHandover'
 import { assistantSpeech } from '../../../lib/assistantSpeech'
 import { buttonClass, buttonVariantClass } from '@core/buttonStyles'
 import { Fragment, useState, useRef, useEffect, useLayoutEffect, useMemo } from 'react'
@@ -520,6 +521,7 @@ function ChatFor() {
     afterId: string
     notice: CompanionSafetyNotice
   } | null>(null)
+  useGuestSafetyHandover(session && support?.chatId === session.id ? support.notice : null)
   const [input, setInput] = useState('')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
@@ -820,7 +822,7 @@ function ChatFor() {
     // Bàn phím ảo mở → ép chiều cao bằng vùng nhìn thấy thật (thanh điều hướng đáy
     // đã bị bàn phím che nên không trừ `--bnav-h` nữa); còn lại giữ nguyên `100dvh`.
     <div
-      className={`${keyboardOpen ? '' : 'h-[calc(100dvh-var(--bnav-h))]'} bg-zinc-950 flex flex-col`}
+      className={`${keyboardOpen ? '' : 'h-[calc(100dvh-var(--bnav-h)-var(--top-h))]'} bg-zinc-950 flex flex-col`}
       style={keyboardOpen ? { height: `${viewportHeight}px` } : undefined}
     >
       <Layout

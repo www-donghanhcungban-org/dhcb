@@ -1,12 +1,17 @@
 import { useState, useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
+import { LifeBuoy } from 'lucide-react'
 import { useDialogBehavior } from '../useDialogBehavior'
 import type { DebateSessionState, DebateTurn } from '@dhcb/core-contracts/debateArena'
+import { DEFAULT_DEBATE_TOPIC } from '@dhcb/core-contracts/debateTopics'
+import type { CompanionSafetyNotice } from '@dhcb/core-contracts/companionSafety'
 import {
   createDebateSessionApi,
+  keepLocalTurns,
   submitDebateTurnApi,
   evaluateDebateMatchApi,
 } from '../../lib/debateArenaApi.js'
+import { publishSafetyNotice } from '../../lib/safetyNotice'
 import { buttonClass } from '@core/buttonStyles'
 
 interface LiveDebateModalProps {
@@ -18,6 +23,9 @@ export default function LiveDebateModal({ onClose }: LiveDebateModalProps) {
   const [isLoading, setIsLoading] = useState(true)
   const [inputTurn, setInputTurn] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const [turnError, setTurnError] = useState('')
+  /** Thẻ gần nhất đã hiện ở sàn này: còn nó thì còn nút mở lại số hỗ trợ. */
+  const [support, setSupport] = useState<CompanionSafetyNotice | null>(null)
   const chatEndRef = useRef<HTMLDivElement>(null)
   // 6 hành vi a11y bắt buộc của hộp thoại.
   const { dialogProps, titleId, backdropProps } = useDialogBehavior(onClose)
@@ -26,12 +34,8 @@ export default function LiveDebateModal({ onClose }: LiveDebateModalProps) {
     async function init() {
       try {
         const newSession = await createDebateSessionApi({
-          topicId: 'ai-ethics-1',
-          motion:
-            'This house believes that AI development should require mandatory government ethical auditing.',
-          category: 'technology',
+          ...DEFAULT_DEBATE_TOPIC,
           userStance: 'support',
-          difficulty: 'advanced_c1',
           maxRounds: 3,
         })
         setSession(newSession)
@@ -48,26 +52,38 @@ export default function LiveDebateModal({ onClose }: LiveDebateModalProps) {
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth' })
   }, [session?.turns])
 
+  const showSafety = (notice: CompanionSafetyNotice) => {
+    // Không có dấu hiệu mới thì không bật hộp che lời đáp ở mỗi câu; đã có nút mở lại.
+    if (notice.ongoing && support) return
+    setSupport(notice)
+    publishSafetyNotice(notice)
+  }
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!inputTurn.trim() || !session || isSubmitting) return
 
     const content = inputTurn.trim()
     setInputTurn('')
+    setTurnError('')
     setIsSubmitting(true)
 
     try {
-      const res = await submitDebateTurnApi({
-        sessionId: session.id,
-        content,
-      })
-      setSession(res.session)
+      const res = await submitDebateTurnApi({ sessionId: session.id, content }, showSafety)
+      setSession({ ...res.session, turns: keepLocalTurns(session.turns, res.session.turns) })
     } catch (err) {
-      console.error('Failed to submit turn:', err)
+      // Lượt hỏng không được lưu ở server: nói rõ và trả lại câu để gửi lại.
+      setTurnError(err instanceof Error ? err.message : 'Chưa gửi được lượt này.')
+      setInputTurn(content)
     } finally {
       setIsSubmitting(false)
     }
   }
+
+  // Lượt tâm sự không được chấm, nên chưa có lượt tranh biện nào thì chưa có gì để tổng kết.
+  const canEvaluate =
+    session?.status !== 'completed' &&
+    session?.turns.some((t) => t.speakerRole === 'user' && !t.isSupport)
 
   const handleEvaluate = async () => {
     if (!session) return
@@ -193,11 +209,14 @@ export default function LiveDebateModal({ onClose }: LiveDebateModalProps) {
                           </span>
                         )}
                       </div>
-                      <div className="flex items-center gap-2 text-[0.6875rem] text-zinc-400">
-                        <span>Logic: {turn.logicScore}/100</span>
-                        <span>•</span>
-                        <span>Thuyết phục: {turn.persuasionScore}/100</span>
-                      </div>
+                      {/* Lượt có thẻ số hỗ trợ: không chấm điểm lời tâm sự. */}
+                      {!turn.isSupport && (
+                        <div className="flex items-center gap-2 text-[0.6875rem] text-zinc-400">
+                          <span>Logic: {turn.logicScore}/100</span>
+                          <span>•</span>
+                          <span>Thuyết phục: {turn.persuasionScore}/100</span>
+                        </div>
+                      )}
                     </div>
 
                     <p className="text-xs sm:text-sm text-zinc-200 leading-relaxed whitespace-pre-wrap">
@@ -274,6 +293,25 @@ export default function LiveDebateModal({ onClose }: LiveDebateModalProps) {
 
         {/* Footer Input */}
         <div className="p-4 border-t border-white/10 bg-zinc-950/80">
+          {turnError && (
+            <p
+              role="alert"
+              className="mb-3 rounded-2xl border border-rose-500/30 bg-rose-500/10 p-3 text-sm text-zinc-100"
+            >
+              {turnError}
+            </p>
+          )}
+          {support && (
+            <button
+              type="button"
+              aria-haspopup="dialog"
+              onClick={() => publishSafetyNotice(support)}
+              className="mb-2 inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-zinc-100 underline underline-offset-2"
+            >
+              <LifeBuoy className="h-4 w-4 shrink-0" aria-hidden />
+              Xem số gọi hỗ trợ
+            </button>
+          )}
           <form onSubmit={handleSubmit} className="flex gap-2">
             <input
               type="text"
@@ -281,7 +319,7 @@ export default function LiveDebateModal({ onClose }: LiveDebateModalProps) {
               onChange={(e) => setInputTurn(e.target.value)}
               placeholder="Nhập luận điểm của bạn bằng tiếng Anh (ví dụ: It is paramount that...)"
               disabled={isSubmitting || session?.status === 'completed'}
-              className="flex-1 px-4 py-2.5 rounded-2xl bg-zinc-900 border border-white/10 focus:border-indigo-500 focus:outline-none text-xs sm:text-sm text-white placeholder-zinc-500 disabled:opacity-50"
+              className="min-w-0 flex-1 px-4 py-2.5 rounded-2xl bg-zinc-900 border border-white/10 focus:border-indigo-500 focus:outline-none text-xs sm:text-sm text-white placeholder-zinc-500 disabled:opacity-50"
             />
             <button
               type="submit"
@@ -290,12 +328,12 @@ export default function LiveDebateModal({ onClose }: LiveDebateModalProps) {
             >
               {isSubmitting ? '...' : 'Gửi'}
             </button>
-            {session && session.turns.length >= 2 && session.status !== 'completed' && (
+            {canEvaluate && (
               <button
                 type="button"
                 onClick={handleEvaluate}
                 disabled={isSubmitting}
-                className="px-3.5 py-2.5 rounded-2xl bg-white/10 hover:bg-white/20 text-xs text-zinc-300 font-semibold transition"
+                className="shrink-0 px-3.5 py-2.5 rounded-2xl bg-white/10 hover:bg-white/20 text-xs text-zinc-300 font-semibold transition"
               >
                 Tổng kết
               </button>
