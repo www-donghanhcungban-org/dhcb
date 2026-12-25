@@ -424,6 +424,104 @@ describe('AuthProvider refreshVerified', () => {
       expect(asked()).toBe(1)
     })
 
+    /** Lần gọi kế tiếp treo tới khi gọi hàm trả về. */
+    function hold(call: typeof calls.read) {
+      let answer: (user: User | null) => void = () => {}
+      let fail: (error: Error) => void = () => {}
+      call.mockImplementationOnce(
+        () =>
+          new Promise((resolve, reject) => {
+            answer = resolve
+            fail = reject
+          }),
+      )
+      return { answer: (u: User | null) => answer(u), fail: (e: Error) => fail(e) }
+    }
+    const start = (run: () => Promise<unknown>) =>
+      act(async () => void run().catch(() => undefined))
+    const HTTP = new SessionVerificationError('http')
+
+    it('xác nhận hỏng chen ngang lần hỏi ĐẦU đang bay: vẫn hẹn hỏi lại', async () => {
+      calls.read.mockReset().mockResolvedValue({ ...USER, id: 'u2' })
+      const first = hold(calls.read)
+      await start(() => context.refresh())
+      calls.verified.mockRejectedValueOnce(HTTP)
+      await start(() => context.refreshVerified('u1'))
+      await act(async () => first.answer(null))
+      await wait(5)
+      expect(context.user?.id).toBe('u2')
+    })
+
+    it('trả lời muộn của lần hỏi cũ không hẹn thêm khi lần mới đã xong', async () => {
+      calls.read.mockReset().mockResolvedValue(USER)
+      const old = hold(calls.read)
+      await start(() => context.refresh())
+      await refresh()
+      await act(async () => old.answer(null))
+      await wait(3600)
+      expect(calls.read).toHaveBeenCalledTimes(2)
+    })
+
+    it('đã hỏi được rồi mới hỏng lại: nhịp bắt đầu lại từ 5 giây', async () => {
+      const asked = await startFailing()
+      await wait(5 + 10)
+      expect(asked()).toBe(2)
+      calls.read.mockResolvedValue(USER)
+      await refresh()
+      const again = await startFailing()
+      await wait(5)
+      expect(again()).toBe(1)
+    })
+
+    it('đang có một lần hỏi hoặc xác nhận chưa trả lời thì hẹn cũ không nổ', async () => {
+      const asked = await startFailing()
+      const slow = hold(calls.read)
+      await start(() => context.refresh())
+      await wait(60)
+      expect(asked()).toBe(1)
+      await act(async () => slow.answer(null))
+      const check = hold(calls.verified)
+      await start(() => context.refreshVerified('u1'))
+      await wait(600)
+      expect(asked()).toBe(1)
+      await act(async () => check.fail(HTTP))
+    })
+
+    it('đã xác nhận được là ai: lần xác nhận sau hỏng không mở lại lịch hỏi', async () => {
+      const asked = await startFailing()
+      calls.verified.mockResolvedValueOnce(USER)
+      await start(() => context.refreshVerified('u1'))
+      calls.verified.mockRejectedValueOnce(HTTP)
+      await start(() => context.refreshVerified('u1'))
+      await wait(3600)
+      expect(asked()).toBe(0)
+    })
+
+    it('xác nhận hỏng muộn không hẹn chồng lên lần hỏi mới đang bay', async () => {
+      const asked = await startFailing()
+      const check = hold(calls.verified)
+      await start(() => context.refreshVerified('u1'))
+      const slow = hold(calls.read)
+      await start(() => context.refresh())
+      await act(async () => check.fail(HTTP))
+      await wait(600)
+      expect(asked()).toBe(1)
+      await act(async () => slow.answer(USER))
+    })
+
+    it('đồng hồ máy lùi, hoặc hẹn nổ sớm một chút: vẫn hỏi lại', async () => {
+      const asked = await startFailing()
+      vi.setSystemTime(Date.now() - 3_600_000)
+      await wait(5)
+      expect(asked()).toBe(1)
+      const real = performance.now.bind(performance)
+      const early = vi.spyOn(performance, 'now').mockImplementation(() => real() - 3)
+      await wait(10)
+      early.mockRestore()
+      await wait(1)
+      expect(asked()).toBe(2)
+    })
+
     it('xác nhận hỏng chen ngang lần hỏi lại đang chờ: vẫn còn lịch hỏi', async () => {
       const asked = await startFailing()
       let answer: (user: null) => void = () => {}

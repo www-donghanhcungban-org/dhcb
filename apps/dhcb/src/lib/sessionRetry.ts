@@ -9,6 +9,9 @@ const FIRST_MS = 5_000
 const LAST_MS = 5 * 60_000
 const ONLINE_GAP_MS = 10_000 // mạng chập chờn sinh nhiều sự kiện `online`
 
+// Không dùng Date.now(): đồng hồ máy bị chỉnh lùi thì hẹn không bao giờ tới.
+const now = () => performance.now()
+
 export function createSessionRetry() {
   let ask: (() => void) | null = null
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -18,18 +21,25 @@ export function createSessionRetry() {
   let dueAt = Infinity // Infinity: không có hẹn, hoặc đang chờ trả lời
 
   function askIfDue(): void {
-    if (Date.now() >= dueAt && !document.hidden) ask?.()
+    if (dueAt === Infinity || document.hidden) return
+    if (now() >= dueAt) ask?.()
+    else schedule(dueAt) // hẹn nổ sớm, hoặc mở lại trang trước giờ
   }
   function schedule(at: number): void {
     clearTimeout(timer)
     dueAt = at
-    if (Date.now() >= at) askIfDue()
-    else timer = setTimeout(askIfDue, at - Date.now())
+    if (now() >= at) askIfDue()
+    else timer = setTimeout(askIfDue, at - now())
   }
-  /** Bắt đầu một lần hỏi (của ai cũng vậy): bỏ hẹn, chờ kết quả. */
+  /** Bắt đầu một lần gọi máy chủ (của ai cũng vậy): bỏ hẹn, chờ kết quả. */
   function asking(): void {
     clearTimeout(timer)
     dueAt = Infinity
+  }
+  /** Bắt đầu hỏi là ai: có bị lần gọi khác chen ngang thì vẫn là chưa biết. */
+  function askingWho(): void {
+    asking()
+    unanswered = true
   }
   /** Đã biết là ai, hoặc phiên vừa kết thúc. */
   function stop(): void {
@@ -41,7 +51,7 @@ export function createSessionRetry() {
   function again(): void {
     if (!ask) return
     unanswered = true
-    failedAt = Date.now()
+    failedAt = now()
     schedule(failedAt + wait)
     wait = Math.min(wait * 2, LAST_MS)
   }
@@ -51,6 +61,7 @@ export function createSessionRetry() {
 
   return {
     asking,
+    askingWho,
     stop,
     again,
     /** Một lần hỏi khác chen ngang rồi hỏng: vẫn chưa biết là ai thì hẹn tiếp. */

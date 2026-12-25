@@ -90,7 +90,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const refresh = useCallback(async () => {
     const request = ++generation.current
-    retry.asking()
+    retry.askingWho()
     const isCurrent = () => mounted.current && request === generation.current
     try {
       const failed: { error?: unknown } = {}
