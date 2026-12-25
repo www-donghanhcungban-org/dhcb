@@ -38,6 +38,8 @@ Nên dù cron có chạy đủ, sự cố vẫn không tới được chủ dự
 - Không thấy một nhiệm vụ hỏng hẳn khi nhiệm vụ khác cùng nhóm model vẫn chạy tốt (ví dụ chấm bài hỏng mà Bạn Đồng
   Hành đông người dùng), nếu tỉ lệ lỗi chung của nhóm dưới 50%.
 - Không báo nhóm có dưới 5 lượt lỗi trong 7 ngày: quá ít để phân biệt với lỗi lẻ.
+- Không chắc báo được nhóm có dưới 5 lượt lỗi mỗi giờ mà vẫn xen lượt chạy được, kể cả khi phần lớn lượt bị lỗi
+  (ví dụ cứ 4 lượt lỗi thì 1 lượt được, 15 phút một lượt). Lỗi rơi ngẫu nhiên thì thường vẫn có lúc đủ 5 lượt liền.
 - Không theo dõi riêng Groq, Gemini, TTS, SePay, bản sao `.env` và bản sao hệ thống.
 
 ## Phương án
@@ -85,37 +87,45 @@ Kiểm mỗi 5 phút. Không có bằng chứng mới thì giữ nguyên trạng
 - (e) thư chỉ nói điều đã thấy, nêu nhóm nào hỏng và giờ lỗi cuối thật;
 - (f) không ai dùng AI thì không báo sai.
 
-| Sự cố      | Mở khi                                                                                                                                                                      | Hết khi                                                                                      |
-| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| AI chính   | thiếu khoá, hoặc một nhóm model hỏng (xem dưới)                                                                                                                             | mọi nhóm đã gây sự cố đều có lượt chạy được sau lượt lỗi cuối của chính nó, và đã yên đủ lâu |
-| Toàn bộ AI | không có khoá AI nào; hoặc kể từ lượt được gần nhất của bất kỳ bên nào, mọi bên đã cấu hình đều có các lượt lỗi trải ≥ 10 phút (không tính mục Ưu đãi và lời gọi kiểm khoá) | có lượt chạy được ở bất kỳ bên nào sau lượt lỗi cuối                                         |
-| Chi phí AI | tổng ngày (giờ Việt Nam) ≥ `AI_DAILY_BUDGET_USD`                                                                                                                            | dưới ngưỡng, thường là khi sang ngày mới; bỏ trống biến thì đóng ngay, không gửi thư         |
-| Bản sao    | bản mới nhất trong `pg-backups/` trên R2 cũ hơn 36 giờ (`BACKUP_MAX_AGE_HOURS`); không có bản nào; thiếu cấu hình hoặc không đọc được R2 quá 2 giờ → báo "KHÔNG KIỂM ĐƯỢC"  | có bản đủ mới                                                                                |
+| Sự cố      | Mở khi                                                                                                                                                                      | Hết khi                                                                              |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| AI chính   | thiếu khoá, hoặc một nhóm model hỏng (xem dưới)                                                                                                                             | mọi nhóm đã gây sự cố đều chạy lại được (xem dưới), và đã yên đủ lâu                 |
+| Toàn bộ AI | không có khoá AI nào; hoặc kể từ lượt được gần nhất của bất kỳ bên nào, mọi bên đã cấu hình đều có các lượt lỗi trải ≥ 10 phút (không tính mục Ưu đãi và lời gọi kiểm khoá) | có lượt chạy được ở bất kỳ bên nào sau lượt lỗi cuối                                 |
+| Chi phí AI | tổng ngày (giờ Việt Nam) ≥ `AI_DAILY_BUDGET_USD`                                                                                                                            | dưới ngưỡng, thường là khi sang ngày mới; bỏ trống biến thì đóng ngay, không gửi thư |
+| Bản sao    | bản mới nhất trong `pg-backups/` trên R2 cũ hơn 36 giờ (`BACKUP_MAX_AGE_HOURS`); không có bản nào; thiếu cấu hình hoặc không đọc được R2 quá 2 giờ → báo "KHÔNG KIỂM ĐƯỢC"  | có bản đủ mới                                                                        |
 
 **Nhóm của AI chính:** model nhanh, model thông minh, mục Ưu đãi, và lời gọi kiểm khoá. Lời gọi kiểm khoá (liệt kê
 model, miễn phí, mỗi lượt kiểm một lần) được ghi như một nhóm riêng: 401 là lỗi, 2xx là được, mọi kết quả khác bỏ
-qua. Nó không xoá được lỗi của lượt thật; lượt thật chạy được thì chứng minh khoá tốt. Mỗi nhóm xét riêng, vì một lượt
-Bạn Đồng Hành gọi hai lần model nhanh rồi một lần model thông minh, gộp chung thì câu trả lời hỏng 100% chỉ thành 33%.
+qua. Nó là trạng thái của khoá dùng chung: không xoá được lỗi của lượt thật, còn lượt thật chạy được thì chứng minh
+khoá tốt. Mỗi nhóm xét riêng, vì một lượt Bạn Đồng Hành gọi hai lần model nhanh rồi một lần model thông minh, gộp
+chung thì câu trả lời hỏng 100% chỉ thành 33%.
 
 Một nhóm là **hỏng** khi có một trong ba điều, mọi loại lỗi tính như nhau (khoá, quyền, số dư, mạng, lỗi khác):
 
 1. **chuỗi hỏng liền:** từ lượt được gần nhất có ≥ 5 lượt lỗi trải ≥ 30 phút, dù cách nhau bao lâu (trong 7 ngày giữ
-   số đếm);
+   số đếm). Lỗi khoá thì tính từ lượt thật chạy được gần nhất ở bất kỳ nhóm nào, vì khoá dùng chung;
 2. **tỉ lệ:** trong 1 giờ qua ≥ 50% số lượt bị lỗi, và có ≥ 5 lượt lỗi trải ≥ 30 phút;
-3. **khoá chắc chắn bị từ chối:** lượt thật gần nhất bị 401, lời gọi kiểm cũng bị 401, chưa lượt nào được sau đó. Báo
-   ngay, không chờ 30 phút.
+3. **khoá chắc chắn bị từ chối:** lượt thật bị 401, lời gọi kiểm cũng bị 401, từ lượt 401 thật đó chưa lượt thật hay
+   lần kiểm nào được. Báo ngay, không chờ 30 phút. Sự cố này ghi cho khoá chung, không ghi cho nhóm vừa gặp nó.
+
+Một nhóm **chạy lại được** khi có đủ hai điều:
+
+1. có lượt được của chính nó sau lượt lỗi cuối. Lượt lỗi cuối là lỗi khoá thì lượt thật chạy được ở **nhóm nào cũng
+   tính**: mục Ưu đãi chỉ chạy mỗi ngày một lần nên không thể chờ chính nó;
+2. một giờ qua số lượt lỗi của nhóm dưới 50%: một lượt được chen giữa loạt lỗi chưa phải là hết.
 
 Cách đóng và gửi thư:
 
-- "Yên" tính từ giờ của lượt lỗi cuối, ≥ 30 phút. Tái phát trong 24 giờ sau hồi phục thì lần sau phải yên 2 giờ, rồi 8
-  giờ, rồi 24 giờ. Đổi lại, thư hồi phục của sự cố hay tái phát đến muộn hơn.
+- "Yên" ≥ 30 phút, tính từ lượt lỗi cuối lúc nhóm còn **hỏng** (theo ba điều trên). Lượt lỗi lẻ sau đó không tính lại
+  từ đầu, để lúc đông người có 2% lỗi lẻ vẫn đóng được. Tái phát trong 24 giờ sau hồi phục thì lần sau phải yên 2 giờ,
+  rồi 8 giờ, rồi 24 giờ. Đổi lại, thư hồi phục của sự cố hay tái phát đến muộn hơn.
 - Chỉ nhắc khi có lượt lỗi mới, cách thư trước ≥ 24 giờ. Đã sửa mà chưa ai dùng lại thì sự cố vẫn hiện ở `/admin-s`
   nhưng không có thư; quá 7 ngày không có thêm bằng chứng thì đóng, không gửi thư hồi phục.
 - Đang tốt lại và chờ đủ yên thì không gửi "SỰ CỐ" hay "VẪN CÒN SỰ CỐ".
 - Lý do đổi (ví dụ khoá hỏng → hết số dư) hoặc có thêm nhóm hỏng thì báo thêm một thư, cách thư trước ≥ 1 giờ, nhiều
   nhất 3 thư giữa hai lần nhắc. Lý do là loại của lượt lỗi cuối.
-- Thư hồi phục ghi riêng giờ lỗi cuối và giờ đóng. Sự cố chỉ thấy qua lời gọi kiểm thì thư chỉ nói khoá đã được chấp
-  nhận, không nói AI đã trả lời được.
+- Thư hồi phục ghi riêng giờ lỗi cuối và giờ đóng, nói rõ nơi chỉ lỗi vì khoá được tính là hết nhờ tính năng khác. Sự
+  cố chỉ ghi cho khoá chung thì thư chỉ nói khoá đã được chấp nhận, không nói AI đã trả lời được.
 - Nhiều thông báo cùng lượt gộp một thư.
 - **Một tiến trình gửi:** giành lượt bằng một câu UPDATE có điều kiện trên bảng một dòng, kèm hạn giữ. Tiến trình
   chết thì hết hạn tiến trình khác làm tiếp (10 phút; 45 phút nếu chết đúng lúc đang gửi).

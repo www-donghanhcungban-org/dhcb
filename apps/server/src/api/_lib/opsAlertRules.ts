@@ -76,7 +76,7 @@ export interface Incident {
   /** Các nhóm model đã gây sự cố và chưa hồi phục (chỉ loại `primary_ai`). */
   tiers: HealthTier[]
   openedAt: Date | null
-  /** Giờ của lượt lỗi cuối, không phải giờ kiểm. */
+  /** Giờ của lượt lỗi cuối khi còn hỏng, không phải giờ kiểm. */
   lastBadAt: Date | null
   /** Lần kiểm tốt gần nhất; về null khi thấy lỗi trở lại. */
   lastGoodAt: Date | null
@@ -96,48 +96,57 @@ function lastAt(rows: OutcomeRow[]): number {
   return rows.reduce((max, r) => Math.max(max, r.lastAt.getTime()), 0)
 }
 const isOk = (r: OutcomeRow) => r.outcome === 'ok'
+const countOf = (rows: OutcomeRow[]) => rows.reduce((sum, r) => sum + r.calls, 0)
 
 /** Lượt lỗi đầu và cuối cách nhau bao lâu. */
 function spanOf(faults: OutcomeRow[]): number {
   return lastAt(faults) - Math.min(...faults.map((r) => r.lastAt.getTime()))
 }
 
-/** Hỏng kéo dài: đủ lượt lỗi và đủ trải. `faults`: các lượt lỗi sau lượt chạy được `lastOk`. */
-function sustained(faults: OutcomeRow[], lastOk = 0): boolean {
-  // Khung 5 phút có cả lượt được thì không biết bao nhiêu lượt lỗi xảy ra sau đó: chỉ chắc được một.
-  const calls = faults.reduce((sum, r) => sum + (r.bucket.getTime() >= lastOk ? r.calls : 1), 0)
-  return calls >= FAILING_MIN_CALLS && spanOf(faults) >= FAILING_MIN_SPAN_MS
-}
+/** Hỏng kéo dài: đủ lượt lỗi và đủ trải. */
+const sustained = (faults: OutcomeRow[]) =>
+  countOf(faults) >= FAILING_MIN_CALLS && spanOf(faults) >= FAILING_MIN_SPAN_MS
 
 interface TierState {
   tier: HealthTier
   failing: boolean
-  /** Có lượt chạy được sau lượt lỗi cuối. */
+  /** Có lượt chạy được sau lượt lỗi cuối, và lượt đó xoá được lỗi này (xem tierState). */
+  cleared: boolean
+  /** Đã xoá lỗi cuối, và một giờ qua không còn lỗi quá nửa. */
   recovered: boolean
   lastFaultAt: number
   /** Loại của lượt lỗi cuối. */
   lastFault: CallOutcome | undefined
 }
 
-/** `rows`: các lượt lỗi của MỘT nhóm và các lượt được chứng minh nhóm đó đang chạy. */
-function tierState(tier: HealthTier, rows: OutcomeRow[], now: Date): TierState {
-  const lastOk = lastAt(rows.filter(isOk))
+/**
+ * `rows`: các lượt của MỘT nhóm. Lượt chạy được của chính nhóm xoá mọi lỗi trước nó. Khoá dùng chung cho
+ * mọi nhóm, nên lỗi khoá còn được xoá bởi lượt chạy được ở bất kỳ đâu (`keyOkAt`: giờ lượt gần nhất).
+ */
+function tierState(tier: HealthTier, rows: OutcomeRow[], keyOkAt: number, now: Date): TierState {
+  const ownOkAt = lastAt(rows.filter(isOk))
   const faults = rows.filter((r) => !isOk(r))
-  const lastFaultAt = lastAt(faults)
-  const sinceOk = faults.filter((r) => r.lastAt.getTime() > lastOk)
+  const clearedAt = (r: OutcomeRow) => (r.outcome === 'key' ? Math.max(keyOkAt, ownOkAt) : ownOkAt)
+  const standing = faults
+    .filter((r) => r.lastAt.getTime() > clearedAt(r))
+    // Khung 5 phút có cả lượt được thì không biết bao nhiêu lượt lỗi xảy ra sau đó: chỉ chắc được một.
+    .map((r) => (r.bucket.getTime() >= clearedAt(r) ? r : { ...r, calls: 1 }))
 
   const recent = rows.filter((r) => r.lastAt.getTime() >= now.getTime() - ERROR_RATE_WINDOW_MS)
   const recentFaults = recent.filter((r) => !isOk(r))
-  const count = (list: OutcomeRow[]) => list.reduce((sum, r) => sum + r.calls, 0)
   const highRate =
-    count(recentFaults) / count(recent) >= ERROR_RATE_THRESHOLD && sustained(recentFaults)
+    recent.length > 0 && countOf(recentFaults) / countOf(recent) >= ERROR_RATE_THRESHOLD
 
+  const lastFaultAt = lastAt(faults)
+  const lastFault = faults.find((r) => r.lastAt.getTime() === lastFaultAt)
+  const cleared = (lastFault ? clearedAt(lastFault) : ownOkAt) > lastFaultAt
   return {
     tier,
-    failing: highRate || sustained(sinceOk, lastOk),
-    recovered: lastOk > lastFaultAt,
+    failing: (highRate && sustained(recentFaults)) || sustained(standing),
+    cleared,
+    recovered: cleared && !highRate,
     lastFaultAt,
-    lastFault: faults.find((r) => r.lastAt.getTime() === lastFaultAt)?.outcome,
+    lastFault: lastFault?.outcome,
   }
 }
 
@@ -145,8 +154,8 @@ const REAL_TIERS: readonly HealthTier[] = ['fast', 'smart', 'offers']
 
 /**
  * Mỗi nhóm model có một trạng thái riêng, chỉ tính từ lượt gọi đã xảy ra. Lời gọi kiểm khoá miễn phí là
- * một nhóm như mọi nhóm (`probe`): nó không xoá được lỗi của lượt thật, còn lượt thật chạy được thì chứng
- * minh khoá tốt. Chỉ nhóm đã gây sự cố (`openTiers`) mới giữ sự cố mở.
+ * trạng thái của khoá chung (`probe`): nó không xoá được lỗi của lượt thật, còn lượt thật chạy được thì
+ * chứng minh khoá tốt. Chỉ nhóm đã gây sự cố (`openTiers`) mới giữ sự cố mở.
  */
 export function assessPrimaryAi(input: {
   configured: boolean
@@ -156,33 +165,24 @@ export function assessPrimaryAi(input: {
 }): Assessment {
   const { configured, openTiers, now } = input
   const rows = input.rows.filter((r) => r.provider === 'anthropic')
-  const real = REAL_TIERS.map((tier) =>
+  const realOkAt = lastAt(rows.filter((r) => isOk(r) && r.tier !== 'probe'))
+  const probeOkAt = lastAt(rows.filter((r) => isOk(r) && r.tier === 'probe'))
+  const stateOf = (tier: HealthTier) =>
     tierState(
       tier,
-      rows.filter((r) => r.tier === tier),
+      rows.filter((r) => r.tier === tier || (tier === 'probe' && isOk(r))),
+      realOkAt,
       now,
-    ),
-  )
-  const probe = tierState(
-    'probe',
-    rows.filter((r) => r.tier === 'probe' || isOk(r)),
-    now,
-  )
-  // Lượt thật bị từ chối khoá, lời gọi kiểm cũng vậy, chưa lượt nào được sau đó: đủ chắc để báo ngay.
-  const rejected = real.filter(
-    (t) =>
-      t.lastFault === 'key' &&
-      t.lastFaultAt > lastAt(rows.filter((r) => isOk(r) && r.tier !== 'probe')),
-  )
-  const keyConfirmed = rejected.length > 0 && probe.lastFaultAt > 0 && !probe.recovered
+    )
+  const real = REAL_TIERS.map(stateOf)
+  const probe = stateOf('probe')
+  // Lượt thật và lời gọi kiểm cùng bị từ chối khoá, từ đó chưa lần nào được: đủ chắc để báo ngay. Đây là
+  // lỗi của khoá chung, nên không ghi tội cho nhóm vừa gặp nó.
+  const rejected = (t: TierState) => t.lastFault === 'key' && !t.cleared
+  const keyRejected = rejected(probe) && real.some((t) => rejected(t) && t.lastFaultAt > probeOkAt)
 
   const all = [...real, probe]
-  const failing = all.filter(
-    (t) =>
-      t.failing ||
-      (keyConfirmed && (t === probe || rejected.includes(t))) ||
-      (!configured && t === probe),
-  )
+  const failing = all.filter((t) => t.failing || (t === probe && (keyRejected || !configured)))
   const waiting = all.filter(
     (t) => openTiers.includes(t.tier) && !failing.includes(t) && !t.recovered,
   )
@@ -392,7 +392,7 @@ const TIER_NAMES: Record<HealthTier, string> = {
   fast: 'trò chuyện, luyện nói và tranh biện',
   smart: 'Bạn Đồng Hành, chấm bài và góp ý mã',
   offers: 'mục Ưu đãi chạy nền',
-  probe: 'lời gọi kiểm khoá',
+  probe: 'khoá dùng chung của mọi tính năng AI chính',
   '': '',
 }
 
@@ -471,7 +471,7 @@ function resolvedText(incident: Incident): string {
   if (incident.kind !== 'primary_ai') return 'Lần kiểm gần nhất đã đạt.'
   return incident.tiers.every((t) => t === 'probe')
     ? 'AI chính đã chấp nhận khoá.'
-    : `Đã có lượt chạy được sau lượt lỗi cuối ở: ${tierList(incident)}.`
+    : `Đã có lượt AI chính chạy được. Nơi từng bị lỗi: ${tierList(incident)}. Nơi chỉ lỗi vì khoá thì tính là hết khi một tính năng khác chạy được bằng khoá đó.`
 }
 
 const NOTICE_LABEL: Record<NoticeType, string> = {

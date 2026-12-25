@@ -125,6 +125,10 @@ describe('AI chính — bất biến', () => {
       ],
     ],
     ['khoá chết mà không ai dùng', [], dead],
+    [
+      '401 dày ở một nhóm trong khi nhóm khác vẫn chạy được',
+      [...every(1, 0, 3 * DAY, 'fast', 'ok'), ...every(10, 0, 3 * DAY, 'smart', 'key')],
+    ],
   ])('(a) %s: có thư và còn nhắc', (_name, calls, probe) => {
     const { mails, incident } = simulate(calls, 3 * DAY, probe)
     expect(mails[0]).toMatch(/:start$/)
@@ -162,6 +166,104 @@ describe('AI chính — bất biến', () => {
     expect(incident.isOpen).toBe(false)
   })
 
+  // Khoá dùng chung: nhóm chỉ lỗi vì khoá không phải tự chạy lại được mới coi là hết.
+  const used = (from: number, to: number, outcome: Outcome): Call[] => [
+    ...every(10, from, to, 'fast', outcome),
+    ...every(10, from, to, 'smart', outcome),
+  ]
+  const between = (from: number, to: number) => (m: number) =>
+    m >= from && m < to ? ('key' as const) : ('ok' as const)
+  it.each<[string, Call[]]>([
+    ['Ưu đãi có đúng một lượt 401', [[240, 'offers', 'key']]],
+    ['nhóm ít dùng có đủ 5 lượt 401 rồi không ai dùng lại', every(60, 0, 780, 'offers', 'key')],
+    [
+      'Ưu đãi có một lượt lỗi khác từ trước',
+      [
+        [0, 'offers', 'error'],
+        [240, 'offers', 'key'],
+      ],
+    ],
+  ])('(b) khoá chết 13 giờ, %s: sửa xong thì đóng trong khoảng một giờ', (_name, rare) => {
+    const { mails, incident } = simulate(
+      [...used(0, 780, 'key'), ...used(780, 2 * DAY, 'ok'), ...rare],
+      2 * DAY,
+      between(0, 780),
+    )
+    expect(types(mails)).toEqual(['start', 'resolved'])
+    expect(Number(mails[1]!.split(':')[0])).toBeLessThanOrEqual(780 + 70)
+    expect(incident.isOpen).toBe(false)
+  })
+
+  it('(a) khoá chết lần hai sau khi đã sửa: có thư ngay, dù Ưu đãi chưa quét lại', () => {
+    const { mails } = simulate(
+      [
+        ...used(0, 360, 'key'),
+        [240, 'offers', 'key'],
+        ...used(360, 540, 'ok'),
+        ...used(540, DAY, 'key'),
+      ],
+      DAY,
+      (m) => (m < 360 || m >= 540 ? 'key' : 'ok'),
+    )
+    expect(types(mails)).toEqual(['start', 'resolved', 'start'])
+    expect(mails[2]).toBe('540:start')
+  })
+
+  it('(b) nhiều nhóm hỏng vì khoá: một nhóm chạy lại được là đủ, vì khoá dùng chung', () => {
+    const calls: Call[] = [...outage('key'), ...every(5, 0, 60, 'smart', 'key')]
+    const { mails, texts } = simulate([...calls, [90, 'fast', 'ok']], 300)
+    expect(types(mails)).toEqual(['start', 'resolved'])
+    // Nhóm smart chưa tự chạy lại: thư không được nói là đã thấy.
+    expect(texts[1]).toContain('Nơi chỉ lỗi vì khoá')
+    // Lỗi khác thì khoá tốt không nói lên gì.
+    const errors = calls.map(([m, tier]): Call => [m, tier, 'error'])
+    expect(simulate([...errors, [90, 'fast', 'ok']], 300).incident).toMatchObject({
+      isOpen: true,
+      tiers: ['smart'],
+    })
+  })
+
+  it('(c) một lượt 401 lẻ, nhiều ngày sau lời gọi kiểm lỗi một lần: không phải khoá hỏng', () => {
+    expect(simulate([[100, 'smart', 'key']], 6 * DAY, between(5 * DAY, 5 * DAY + 5)).mails).toEqual(
+      [],
+    )
+  })
+
+  it('(e) một lượt được chen giữa loạt lỗi không thành thư hồi phục', () => {
+    const faults = every(18, 0, 109, 'smart', 'error')
+    const { mails } = simulate([...faults, [108.5, 'smart', 'ok']], 300)
+    // Chỉ đóng khi đã một giờ không còn lỗi nào (lỗi cuối ở phút 108).
+    expect(mails).toEqual(['75:start', '170:resolved'])
+    // Còn lỗi thì còn mở.
+    const still = simulate(
+      [
+        ...every(15, 0, DAY, 'smart', 'error'),
+        ...every(67, 8.5, DAY, 'smart', 'ok'),
+        ...every(5, 0, DAY, 'fast', 'ok'),
+      ],
+      DAY,
+    )
+    expect(types(still.mails)).not.toContain('resolved')
+    expect(still.incident.isOpen).toBe(true)
+  })
+
+  it('(e) hai nhóm hỏng khác loại lỗi: lý do theo lượt lỗi cuối; nhóm mới có một lượt được vẫn còn trong danh sách', () => {
+    const { incident } = simulate(
+      [
+        ...every(20, 0, 200, 'fast', 'credit'),
+        ...every(10, 3, 200, 'smart', 'error'),
+        [201, 'fast', 'ok'],
+      ],
+      205,
+    )
+    expect(incident).toMatchObject({ reason: 'high_error_rate', tiers: ['smart', 'fast'] })
+    const credit = simulate(
+      [...every(10, 0, 200, 'fast', 'error'), ...every(10, 3, 200, 'smart', 'credit')],
+      200,
+    )
+    expect(credit.incident).toMatchObject({ reason: 'credit', tiers: ['fast', 'smart'] })
+  })
+
   it('(b) hồi phục rồi mà vẫn có 2% lượt lỗi lẻ (lúc đông người): vẫn đóng được', () => {
     const { mails } = simulate(
       [
@@ -195,6 +297,7 @@ describe('AI chính — bất biến', () => {
   it.each<[string, Call[], ((m: number) => 'ok' | 'key' | null)?]>([
     ['không ai dùng', []],
     ['không ai dùng, không gọi kiểm được', [], () => null],
+    ['một lượt 401 mà không gọi kiểm được', [[100, 'fast', 'key']], () => null],
     ['lời gọi kiểm bị từ chối đúng một lần', [], (m) => (m === 100 ? 'key' : 'ok')],
     [
       '40 lượt lỗi trong vài phút',
@@ -257,7 +360,7 @@ describe('AI chính — bất biến', () => {
     expect(texts[0]).toContain('Nơi bị lỗi: Bạn Đồng Hành, chấm bài và góp ý mã.')
     expect(texts[0]).toContain('lỗi lần cuối lúc 17:30')
     expect(texts[0]).not.toContain('trò chuyện')
-    expect(texts[1]).toContain('Đã có lượt chạy được sau lượt lỗi cuối ở: Bạn Đồng Hành')
+    expect(texts[1]).toContain('Đã có lượt AI chính chạy được. Nơi từng bị lỗi: Bạn Đồng Hành')
     expect(texts[1]).toContain('lỗi lần cuối lúc 17:55')
     expect(texts[1]).toContain('đóng sự cố lúc 19:10')
     const probeOnly = simulate([], 200, (m) => (m < 60 ? 'key' : 'ok')).texts
@@ -319,7 +422,7 @@ describe('AI chính — đánh giá một lượt', () => {
     expect(primary([missing], { openTiers: ['probe'] }).state).toBe('unknown')
     for (const tier of ['probe', 'smart'] as const)
       expect(
-        primary([missing, row('anthropic', 'ok', 1, 1, tier)], { openTiers: ['probe'] }),
+        primary([missing, row('anthropic', 'ok', 1, 2, tier)], { openTiers: ['probe'] }),
       ).toEqual({ state: 'ok', at: ago(5) })
   })
 
@@ -471,6 +574,30 @@ describe('vòng đời sự cố và thư', () => {
     // Sau vài lần tái phát thì mỗi ngày chỉ còn tối đa hai thư.
     const late = flap(500, 12).filter((m) => Number(m.split(':')[0]) > 3 * 1440)
     expect(busiestDay(late)).toBeLessThanOrEqual(2)
+  })
+
+  it('tái phát từ lần thứ tư trở đi vẫn phải yên đủ 24 giờ mới đóng', () => {
+    const close: [number, Assessment][] = []
+    const wait = [30, 120, 480, 1440, 1440, 1440, 1440]
+    let at = 0
+    const expected: string[] = []
+    for (const hold of wait) {
+      close.push([at, KEY], [at + hold - 5, OK], [at + hold, OK])
+      expected.push(`${at + hold}:resolved`)
+      at += hold + 60
+    }
+    expect(play(close).mails.filter((m) => m.endsWith('resolved'))).toEqual(expected)
+  })
+
+  it('nhóm khác có lượt lỗi cũ hơn thì giờ lỗi cuối không lùi lại', () => {
+    const { incident, mails } = play([
+      [100, KEY],
+      [105, bad('credit', { at: later(80) })],
+      [115, OK],
+      [130, OK],
+    ])
+    expect(incident.lastBadAt).toEqual(later(100))
+    expect(mails).toEqual(['100:start', '130:resolved'])
   })
 
   it('yên đủ 24 giờ sau hồi phục thì lần sau lại tính từ đầu', () => {

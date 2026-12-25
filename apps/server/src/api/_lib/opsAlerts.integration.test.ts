@@ -16,6 +16,7 @@ import {
   recordProviderOutcome,
   resetProviderOutcomes,
   type CallOutcome,
+  type HealthTier,
 } from '@dhcb/core-ai/providerHealth'
 import { getOpsAlertStatus, opsAlertRecipients, runOpsAlertCheck } from './opsAlerts.js'
 import type { BackupProbe } from './opsAlertRules.js'
@@ -85,9 +86,9 @@ describe.skipIf(!DATABASE_URL)('cảnh báo sự cố (Postgres thật)', () => 
     )
     await a.query(`update platform.ai_call_outcomes set bucket = bucket + interval '1000 years'`)
   }
-  /** Một lượt thật ở nhóm trò chuyện, ghi thẳng xuống CSDL. */
-  async function realCall(outcome: CallOutcome) {
-    recordProviderOutcome('anthropic', outcome, 'fast')
+  /** Một lượt thật (mặc định ở nhóm trò chuyện), ghi thẳng xuống CSDL. */
+  async function realCall(outcome: CallOutcome, tier: HealthTier = 'fast') {
+    recordProviderOutcome('anthropic', outcome, tier)
     await flushProviderOutcomes(a)
   }
   /** Khoá chết: lượt thật và lời gọi kiểm cùng bị từ chối. */
@@ -331,8 +332,11 @@ describe.skipIf(!DATABASE_URL)('cảnh báo sự cố (Postgres thật)', () => 
   })
 
   it('đã thay khoá mà chưa ai dùng lại: không nhắc; có người dùng được thì đóng', async () => {
-    await keyDies()
-    await runOpsAlertCheck(a, deps)
+    for (let i = 0; i < 5; i++) {
+      await keyDies()
+      await runOpsAlertCheck(a, deps)
+      await passTime(10)
+    }
     deps.probeKey.mockResolvedValue(200)
     await passTime(25 * 60)
     expect(await runOpsAlertCheck(a, deps)).toEqual({ open: ['primary_ai'], mail: 'none' })
@@ -340,6 +344,31 @@ describe.skipIf(!DATABASE_URL)('cảnh báo sự cố (Postgres thật)', () => 
     await realCall('ok')
     expect(await runOpsAlertCheck(a, deps)).toEqual({ open: [], mail: 'sent' })
     expect(subjects()[1]).toContain('ĐÃ HỒI PHỤC')
+  })
+
+  it('khoá chết nhiều giờ, Ưu đãi có đúng một lượt 401: sửa xong thì đóng, chết lại thì có thư ngay', async () => {
+    /** 10 phút một nhịp, người dùng gọi cả hai nhóm model. */
+    const hours = async (count: number, alive: boolean) => {
+      deps.probeKey.mockResolvedValue(alive ? 200 : 401)
+      for (let i = 0; i < count * 6; i++) {
+        await realCall(alive ? 'ok' : 'key', 'fast')
+        await realCall(alive ? 'ok' : 'key', 'smart')
+        await runOpsAlertCheck(a, deps)
+        await passTime(10)
+      }
+    }
+    await realCall('key', 'offers')
+    await hours(2, false)
+    await hours(2, true)
+    expect((await getOpsAlertStatus(a)).open).toEqual([])
+    expect(subjects()).toHaveLength(2)
+    await keyDies()
+    expect(await runOpsAlertCheck(a, deps)).toEqual({ open: ['primary_ai'], mail: 'sent' })
+    expect(subjects()).toEqual([
+      '[DHCB] SỰ CỐ: AI chính (Claude)',
+      '[DHCB] ĐÃ HỒI PHỤC: AI chính (Claude)',
+      '[DHCB] SỰ CỐ: AI chính (Claude)',
+    ])
   })
 
   it('không ai dùng AI: khoá chết vẫn được báo sau 30 phút, khoá tốt lại thì tự đóng', async () => {

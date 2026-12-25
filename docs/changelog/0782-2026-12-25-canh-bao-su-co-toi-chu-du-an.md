@@ -16,7 +16,8 @@ có sẵn chỉ ghi vào CSDL và nhật ký, không gửi cho ai, và chỉ ch�
   liên tục thì phải yên lâu hơn mới đóng (30 phút, 2, 8, rồi 24 giờ), để không thành bão thư.
 - **Một luật cho mọi loại lỗi của AI chính:** mỗi nhóm (model nhanh, model thông minh, mục Ưu đãi, lời gọi kiểm khoá)
   xét riêng. Hỏng khi có ≥ 5 lượt lỗi liền trải ≥ 30 phút, hoặc ≥ 50% lỗi trong một giờ. Lượt thật và lời gọi kiểm cùng
-  bị từ chối khoá thì báo ngay. Chỉ nhóm đã hỏng mới giữ sự cố, và nó phải tự có lượt chạy được mới hết.
+  bị từ chối khoá thì báo ngay. Chỉ nhóm đã hỏng mới giữ sự cố. Nó hết khi có lượt chạy được sau lượt lỗi cuối và một
+  giờ qua lỗi dưới 50%. Khoá dùng chung, nên lỗi khoá được xoá bởi lượt chạy được ở bất kỳ nhóm nào.
 - **Kết quả lượt gọi AI thật** được đếm ở chính hàm gọi, cho mọi lượt sinh văn bản của Claude (kể cả mục Ưu đãi chạy
   nền), Groq và Gemini, rồi cộng dồn vào CSDL. Nhờ vậy thấy được lỗi hết số dư mà lời gọi kiểm miễn phí không thấy.
   Không đếm giọng nói, embedding và nhận diện ảnh.
@@ -41,17 +42,20 @@ Migration chỉ thêm bảng. Lùi mã là đủ. Bật và thử: mục "Cảnh
 
 - Cả máy chủ, PostgreSQL hoặc đường gửi thư chết thì không có thư, vì bộ kiểm nằm trong ứng dụng.
 - Một nhiệm vụ hỏng hẳn vẫn có thể bị nhiệm vụ khác cùng nhóm model che, khi tỉ lệ lỗi chung dưới 50%.
+- Nhóm có dưới 5 lượt lỗi mỗi giờ mà xen lượt chạy được thì có thể không có thư, kể cả khi phần lớn lượt bị lỗi.
+- Tối khuya không còn ai dùng: một lượt được rồi một giờ không có lỗi là đủ đóng sự cố; hỏng tiếp thì sáng ra báo lại.
 - `.env.example` chưa có dòng `OPS_ALERT_EMAIL`; biến này tuỳ chọn, bỏ trống thì gửi tới email admin.
 
 ## Kiểm chứng
 
-- PostgreSQL 17.10 thật ở máy (CI chạy bản 16): `opsAlerts.integration.test.ts` 24/24, gồm bốn lượt chạy cùng lúc
+- PostgreSQL 17.10 thật ở máy (CI chạy bản 16): `opsAlerts.integration.test.ts` 25/25, gồm bốn lượt chạy cùng lúc
   lặp 20 lần chỉ một thư, gửi chậm quá hạn không trùng, tiến trình chết giữa chừng. `check:sql` exit 0. Áp migration
   hai lần không lỗi.
-- `opsAlertRules.test.ts` 69/69: mô phỏng nhiều ngày cho từng điều luôn phải đúng (a)–(f) trong đặc tả.
+- `opsAlertRules.test.ts` 81/81: mô phỏng nhiều ngày cho từng điều luôn phải đúng (a)–(f) trong đặc tả.
 - Mô phỏng ngẫu nhiên 1.200 lần × 3 ngày, ba nhóm bật tắt tuỳ ý: nhiều nhất 7 thư trong 24 giờ; không thư nào nói sai
-  tình trạng lúc gửi.
-- Phá thử các chốt của luật và phần nối CSDL: chốt nào cũng làm test đỏ.
+  tình trạng lúc gửi. Cố ý dò ca xấu nhất thì tới 9 thư.
+- Phá thử 21 chỗ trong luật của AI chính và vòng đời sự cố: chỗ nào cũng làm `opsAlertRules.test.ts` đỏ. Phần nối
+  CSDL đã phá thử ở bản trước, không đổi từ đó.
 - Bản trước khi đơn giản hoá luật: hai tiến trình máy chủ đã build chạy cùng lúc với PostgreSQL thật và máy thư giả ở máy: đúng một thư; nhận lệnh dừng
   thì ghi nốt số đếm rồi thoát.
 - `e2e/admin-ops-alerts.spec.ts` hai theme, 1440px và 390px, kèm kiểm axe; đã xem ảnh chụp.

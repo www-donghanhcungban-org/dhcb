@@ -630,8 +630,9 @@ Thêm dòng (khoá đọc từ `/root/.dhcb-cron-env` — xem Bước 2b, KHÔNG
 tối đa mỗi 24 giờ khi còn lỗi mới, và một thư khi hồi phục. Sự cố hay tái phát thì thư hồi phục đến muộn hơn (chờ yên
 2, 8 rồi 24 giờ thay vì 30 phút).
 
-**Sửa xong thì tự dùng thử đúng tính năng ghi trong thư một lần** (ví dụ nhắn một câu cho Bạn Đồng Hành). Ứng dụng chỉ
-coi là đã hết khi có một lượt chạy được ở đúng nhóm đó, rồi mới gửi thư hồi phục.
+**Sửa xong thì dùng thử một lần.** Lỗi khoá: thử tính năng AI nào cũng được, vì mọi tính năng dùng chung khoá. Lỗi khác
+(số dư, quyền, model): thử đúng tính năng ghi trong thư, ví dụ nhắn một câu cho Bạn Đồng Hành; riêng mục Ưu đãi thì chờ
+lần chạy kế tiếp của nó. Thư hồi phục đến sau khoảng một giờ kể từ lượt lỗi cuối.
 
 **1. Kiểm bốn thứ trong `.env` trên máy chủ:**
 
