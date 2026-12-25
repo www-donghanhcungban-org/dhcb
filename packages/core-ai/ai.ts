@@ -45,10 +45,13 @@ import {
   getAnthropicRoute,
   isClientAiTask,
 } from './aiConfig.js'
-import { assessSafety, keywordSafetyNotice } from './safetyGuard.js'
-import { IMMINENT_SAFETY_REPLY } from './safetyReply.js'
+import {
+  assessLearnerSafety,
+  IMMINENT_SAFETY_TEXT,
+  withKeywordSafety,
+  withSafetyNotice,
+} from './learnerSafety.js'
 import { agentSafetyGuidance, extractLearnerText } from './agentSafety.js'
-import { buildSafetyNotice } from '@dhcb/core-contracts/companionSafety'
 import { getGradingSchema, isGradingSchemaName, type GradingSchemaName } from './gradingSchemas.js'
 
 // Thời gian chờ tối đa cho 1 lần gọi AI (ms) — tránh treo vô hạn khi nhà cung cấp chậm.
@@ -258,10 +261,8 @@ export default async function handler(req: Request): Promise<Response> {
     outputSchema: outputSchemaName,
   })
   // Từ chối trước khi gọi AI: không có mô hình nào đọc câu này nữa, nên tầng từ khoá phải tự báo thẻ.
-  const reject = (body: Record<string, unknown>, status: number) => {
-    const safety = keywordSafetyNotice(learner.message)
-    return jsonResponse(safety ? { ...body, safety } : body, status, allHeaders)
-  }
+  const reject = (body: Record<string, unknown>, status: number) =>
+    jsonResponse(withKeywordSafety(body, learner.message), status, allHeaders)
 
   // Chọn nhà cung cấp AI: Anthropic → Groq → Gemini (2026-10-09, chủ dự án chốt: Claude là AI
   // chính, chọn model theo nhiệm vụ; Groq miễn phí + Gemini làm dự phòng khi Claude lỗi).
@@ -295,29 +296,19 @@ export default async function handler(req: Request): Promise<Response> {
 
   // ── Lớp nhận biết khủng hoảng (safetyGuard.ts, chung với Bạn Đồng Hành) ───────
   // Chạy trước mọi nhà cung cấp AI, trên chữ của người học. Bộ phân loại hỏng thì còn tầng từ khoá.
-  // Bộ phân loại cũng gọi Claude nên dùng chung trần đồng thời với lời gọi gia sư.
-  const safety = !learner.message
-    ? null
-    : anthropicKey
-      ? await withConcurrencyLimit('anthropic', () =>
-          assessSafety({ ...learner, anthropicApiKey: anthropicKey }),
-        )
-      : await assessSafety(learner)
-  const notice =
-    safety && safety.level !== 'none' ? buildSafetyNotice(safety.level, safety.category) : null
+  const notice = await assessLearnerSafety(learner)
   // Mọi phản hồi từ đây trở đi, kể cả báo lỗi, đều kèm thẻ số hỗ trợ khi có dấu hiệu.
   const reply = (body: Record<string, unknown>, status: number) =>
-    jsonResponse(notice ? { ...body, safety: notice } : body, status, allHeaders)
+    jsonResponse(withSafetyNotice(body, notice), status, allHeaders)
 
   if (notice?.level === 'imminent') {
     // Không gọi AI sinh lời nên không tính lượt, như /api/companion. Các màn này hiện chữ thường.
     await refundActorUsage(actor, mode, gate.day, clientIp)
-    const text = IMMINENT_SAFETY_REPLY.replaceAll('**', '')
     // Màn chấm điểm chờ JSON có điểm số: không dựng điểm giả, đi đường báo lỗi vì các
     // màn chấm hiện nguyên văn lời của server ở đó.
     return task === 'grade'
-      ? reply({ error: { message: text } }, 422)
-      : reply({ content: [{ type: 'text', text }] }, 200)
+      ? reply({ error: { message: IMMINENT_SAFETY_TEXT } }, 422)
+      : reply({ content: [{ type: 'text', text: IMMINENT_SAFETY_TEXT }] }, 200)
   }
 
   // Guardrail cố định phía server + prompt nền của client (đã cắt độ dài trong schema). Có dấu

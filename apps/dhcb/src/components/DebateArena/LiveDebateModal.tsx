@@ -18,6 +18,7 @@ export default function LiveDebateModal({ onClose }: LiveDebateModalProps) {
   const [isLoading, setIsLoading] = useState(true)
   const [inputTurn, setInputTurn] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const [turnError, setTurnError] = useState('')
   const chatEndRef = useRef<HTMLDivElement>(null)
   // 6 hành vi a11y bắt buộc của hộp thoại.
   const { dialogProps, titleId, backdropProps } = useDialogBehavior(onClose)
@@ -54,6 +55,7 @@ export default function LiveDebateModal({ onClose }: LiveDebateModalProps) {
 
     const content = inputTurn.trim()
     setInputTurn('')
+    setTurnError('')
     setIsSubmitting(true)
 
     try {
@@ -63,7 +65,9 @@ export default function LiveDebateModal({ onClose }: LiveDebateModalProps) {
       })
       setSession(res.session)
     } catch (err) {
-      console.error('Failed to submit turn:', err)
+      // Lượt hỏng không được lưu ở server: nói rõ và trả lại câu để gửi lại.
+      setTurnError(err instanceof Error ? err.message : 'Chưa gửi được lượt này.')
+      setInputTurn(content)
     } finally {
       setIsSubmitting(false)
     }
@@ -193,11 +197,14 @@ export default function LiveDebateModal({ onClose }: LiveDebateModalProps) {
                           </span>
                         )}
                       </div>
-                      <div className="flex items-center gap-2 text-[0.6875rem] text-zinc-400">
-                        <span>Logic: {turn.logicScore}/100</span>
-                        <span>•</span>
-                        <span>Thuyết phục: {turn.persuasionScore}/100</span>
-                      </div>
+                      {/* Lượt có thẻ số hỗ trợ: không chấm điểm lời tâm sự. */}
+                      {!turn.isSupport && (
+                        <div className="flex items-center gap-2 text-[0.6875rem] text-zinc-400">
+                          <span>Logic: {turn.logicScore}/100</span>
+                          <span>•</span>
+                          <span>Thuyết phục: {turn.persuasionScore}/100</span>
+                        </div>
+                      )}
                     </div>
 
                     <p className="text-xs sm:text-sm text-zinc-200 leading-relaxed whitespace-pre-wrap">
@@ -274,6 +281,14 @@ export default function LiveDebateModal({ onClose }: LiveDebateModalProps) {
 
         {/* Footer Input */}
         <div className="p-4 border-t border-white/10 bg-zinc-950/80">
+          {turnError && (
+            <p
+              role="alert"
+              className="mb-3 rounded-2xl border border-rose-500/30 bg-rose-500/10 p-3 text-sm text-zinc-100"
+            >
+              {turnError}
+            </p>
+          )}
           <form onSubmit={handleSubmit} className="flex gap-2">
             <input
               type="text"

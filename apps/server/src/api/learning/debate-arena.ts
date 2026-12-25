@@ -1,4 +1,5 @@
 // api/debate-arena.ts — REST handler cho Platform V5 AI Debate Arena & Socratic Multi-Agent.
+import { z } from 'zod'
 import { jsonResponse, getClientIp, badJsonOrInternalError } from '@dhcb/core-http/http'
 import {
   validateAuth,
@@ -8,7 +9,19 @@ import {
 } from '@dhcb/core-auth/security'
 import { checkAndConsumeUsage, refundUsage } from '@dhcb/core-billing/usage'
 import { DebateArenaService } from '@dhcb/core-ai/debateArenaService'
-import { DebateSessionConfig, DebateSessionState } from '@dhcb/core-contracts/debateArena'
+import {
+  assessLearnerSafety,
+  IMMINENT_SAFETY_TEXT,
+  withKeywordSafety,
+  withSafetyNotice,
+} from '@dhcb/core-ai/learnerSafety'
+import type { CompanionSafetyNotice } from '@dhcb/core-contracts/companionSafety'
+import {
+  DEBATE_TURN_MAX_CHARS,
+  DebateSessionConfigSchema,
+  type DebateSessionState,
+  type DebateTurn,
+} from '@dhcb/core-contracts/debateArena'
 import { getFeatureState, setFeatureState } from '@dhcb/core-db/featureState'
 
 // [2026-08-24] Trước đây các phiên tranh biện nằm trong `new Map` cấp module — mất khi restart,
@@ -18,6 +31,30 @@ import { getFeatureState, setFeatureState } from '@dhcb/core-db/featureState'
 const FEATURE = 'debate_arena'
 // Trần số phiên giữ lại mỗi người, để dòng JSONB không phình vô hạn.
 const MAX_SESSIONS = 20
+
+// `motion` đi vào prompt nên phải đúng khuôn từ lúc tạo phiên. Số vòng nới sàn về 0 như trước đợt
+// kiểm khuôn: client cũ từng gửi được.
+const CreateConfigSchema = DebateSessionConfigSchema.extend({
+  maxRounds: z.number().int().min(0).max(10).default(4),
+})
+const SubmitTurnSchema = z.object({
+  sessionId: z.string().min(1).max(100),
+  content: z.string().trim().min(1),
+})
+
+const MSG_AI_DOWN =
+  'AI đang bận, chưa trả lời được. Thử lại sau ít phút nhé — lượt của bạn giữ nguyên.'
+
+/** Lượt có thẻ số hỗ trợ: `isSupport` để UI ẩn điểm và bảng điểm bỏ qua; điểm chỉ lấp hợp đồng. */
+const UNSCORED = {
+  isSupport: true,
+  detectedFallacy: 'none',
+  fallacyExplanation: undefined,
+  toulmin: undefined,
+  advancedVocabulary: [],
+  logicScore: 0,
+  persuasionScore: 0,
+} satisfies Partial<DebateTurn>
 
 type SessionBook = Record<string, DebateSessionState>
 
@@ -104,25 +141,32 @@ export default async function handler(req: Request): Promise<Response> {
   }
 
   if (req.method === 'POST') {
+    let said = ''
+    let notice: CompanionSafetyNotice | null = null
     try {
       const body = await req.json()
 
       if (action === 'create_session') {
-        const config: DebateSessionConfig = body.config
-        if (!config || !config.motion) {
+        const config = CreateConfigSchema.safeParse(body?.config)
+        if (!config.success) {
           return jsonResponse({ error: 'Missing debate session config' }, 400)
         }
 
-        const session = DebateArenaService.createDebateSession(personId, config)
+        const session = DebateArenaService.createDebateSession(personId, config.data)
         await saveSession(personId, await readSessions(personId), session)
-        return jsonResponse({ success: true, session }, 200)
+        // Chưa gọi AI ở bước này: chủ đề tự đặt chỉ qua tầng từ khoá.
+        return jsonResponse(withKeywordSafety({ success: true, session }, config.data.motion), 200)
       }
 
       if (action === 'submit_turn') {
-        const { sessionId, content } = body
-        if (!sessionId || !content) {
+        const parsed = SubmitTurnSchema.safeParse(body)
+        if (!parsed.success) {
           return jsonResponse({ error: 'Missing sessionId or content' }, 400)
         }
+        const { sessionId } = parsed.data
+        // Lớp an toàn đọc trọn lượt nói; phần lưu và gửi AI có trần.
+        said = parsed.data.content
+        const content = said.slice(0, DEBATE_TURN_MAX_CHARS)
 
         const book = await readSessions(personId)
         let session = book[sessionId]
@@ -140,44 +184,73 @@ export default async function handler(req: Request): Promise<Response> {
           book[sessionId] = session
         }
 
-        // 1. Phân tích lượt của user
-        const userAnalysis = DebateArenaService.analyzeArgumentTurn(content)
-        const userTurn = {
-          id: `turn-u-${Date.now()}`,
-          speakerId: personId,
-          speakerName: 'Người học',
-          speakerRole: 'user' as const,
-          content,
-          detectedFallacy: userAnalysis.detectedFallacy,
-          fallacyExplanation: userAnalysis.fallacyExplanation,
-          toulmin: userAnalysis.toulmin,
-          advancedVocabulary: userAnalysis.advancedVocabulary,
-          logicScore: userAnalysis.logicScore,
-          persuasionScore: userAnalysis.persuasionScore,
-          timestamp: new Date().toISOString(),
-        }
-        session.turns.push(userTurn)
-
-        // 2. Sinh lượt đối đáp của AI (Opponent) — gọi model THẬT, nên trừ lượt như chế độ
-        // 'chat'. Trừ TRƯỚC khi gọi (server authoritative), hoàn lại nếu không dùng được AI.
+        // 1. Trừ lượt như chế độ 'chat' TRƯỚC khi gọi model (server authoritative), hoàn lại nếu
+        // không dùng được AI.
         const gate = await checkAndConsumeUsage(personId, 'chat')
         if (!gate.ok) {
           logSecurityEvent('USAGE_LIMIT', clientIp, { path: '/api/debate-arena' })
-          return jsonResponse({ error: gate.message }, 429)
+          return jsonResponse(withKeywordSafety({ error: gate.message }, said), 429)
         }
 
+        // 2. Lớp nhận biết khủng hoảng, chung với /api/agent (learnerSafety.ts), rồi phân tích lượt.
+        notice = await assessLearnerSafety({
+          message: said,
+          recentUserTurns: session.turns
+            .filter((t) => t.speakerRole === 'user')
+            .map((t) => String(t.content)),
+        })
+        const userTurn: DebateTurn = {
+          id: `turn-u-${Date.now()}`,
+          speakerId: personId,
+          speakerName: 'Người học',
+          speakerRole: 'user',
+          content,
+          // Câu có dấu hiệu không bị soi ngụy biện hay chấm điểm.
+          ...(notice ? UNSCORED : DebateArenaService.analyzeArgumentTurn(content)),
+          timestamp: new Date().toISOString(),
+        }
         const opponentRole = session.config.userStance === 'support' ? 'negative' : 'affirmative'
-        const aiTurn = await DebateArenaService.generateAiTurn(session, opponentRole)
-        session.turns.push(aiTurn)
 
-        // Không gọi được AI (thiếu key / provider lỗi) → người học nhận mẫu cứng, KHÔNG được
-        // tính tiền lượt đó. Hoàn lượt và để cờ isFallback nói thật với UI.
+        if (notice?.level === 'imminent') {
+          // Câu cố định, không gọi AI, hoàn lượt. Không lưu, như Bạn Đồng Hành: lời tâm sự lúc nguy
+          // cấp không thành dữ liệu nằm lại, cũng không thành bối cảnh cho đối thủ ở lượt sau.
+          await refundUsage(personId, 'chat', gate.day).catch(() => {})
+          const persona = session.personas.find((p) => p.role === opponentRole)
+          const aiTurn: DebateTurn = {
+            ...userTurn,
+            id: `turn-${Date.now()}`,
+            speakerId: persona?.id ?? 'ai-speaker',
+            speakerName: persona?.name ?? 'Debater AI',
+            speakerRole: opponentRole,
+            content: IMMINENT_SAFETY_TEXT,
+          }
+          const turns = [...session.turns, userTurn, aiTurn]
+          return jsonResponse(
+            withSafetyNotice(
+              { success: true, userTurn, aiTurn, session: { ...session, turns } },
+              notice,
+            ),
+            200,
+          )
+        }
+
+        session.turns.push(userTurn)
+        const aiTurn = await DebateArenaService.generateAiTurn(
+          session,
+          opponentRole,
+          notice?.category,
+        )
+        // Không gọi được AI (thiếu key / provider lỗi) → KHÔNG được tính tiền lượt đó.
         if (aiTurn.isFallback) {
           await refundUsage(personId, 'chat', gate.day).catch(() => {})
+          // Mẫu cứng là một câu PHẢN BIỆN: không bao giờ đáp lại lời tâm sự bằng câu đó.
+          if (notice) return jsonResponse(withSafetyNotice({ error: MSG_AI_DOWN }, notice), 503)
         }
+        // Lượt thường mà AI hỏng: người học nhận mẫu cứng, cờ isFallback nói thật với UI.
+        session.turns.push(notice ? { ...aiTurn, ...UNSCORED } : aiTurn)
 
-        // 3. Nếu sang vòng mới, moderator có thể đưa ra câu hỏi gợi mở
-        if (session.turns.length >= 4 && session.turns.length % 4 === 0) {
+        // 3. Nếu sang vòng mới, moderator có thể đưa ra câu hỏi gợi mở (trừ lượt tâm sự)
+        if (!notice && session.turns.length >= 4 && session.turns.length % 4 === 0) {
           const modTurn = await DebateArenaService.generateAiTurn(session, 'socratic_moderator')
           session.turns.push(modTurn)
           session.currentRound += 1
@@ -193,12 +266,7 @@ export default async function handler(req: Request): Promise<Response> {
         await saveSession(personId, book, session)
 
         return jsonResponse(
-          {
-            success: true,
-            userTurn,
-            aiTurn,
-            session,
-          },
+          withSafetyNotice({ success: true, userTurn, aiTurn, session }, notice),
           200,
         )
       }
@@ -222,7 +290,13 @@ export default async function handler(req: Request): Promise<Response> {
 
       return jsonResponse({ error: 'Invalid action parameter' }, 400)
     } catch (err) {
-      return badJsonOrInternalError(err, 'debate-arena')
+      const failed = badJsonOrInternalError(err, 'debate-arena')
+      const body = (await failed.json()) as object
+      // Lỗi máy chủ giữa chừng không được làm mất thẻ đã kết luận.
+      return jsonResponse(
+        notice ? withSafetyNotice(body, notice) : withKeywordSafety(body, said),
+        failed.status,
+      )
     }
   }
 

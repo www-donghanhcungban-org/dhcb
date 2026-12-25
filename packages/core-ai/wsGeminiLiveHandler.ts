@@ -184,6 +184,9 @@ function connectClient(
           session?.interrupt()
         }
         // setup/client_content không được phép ghi đè cấu hình/chi phí server.
+        // GIỚI HẠN: âm thanh đi thẳng tới nhà cung cấp, máy chủ không có chữ nào để đưa qua lớp nhận
+        // biết khủng hoảng. Muốn chuyển `client_content` hay bật bản chép lời thì phải cho chữ đó
+        // qua `assessLearnerSafety` (learnerSafety.ts) trước.
       }
       lastActivity = Date.now()
     } catch {

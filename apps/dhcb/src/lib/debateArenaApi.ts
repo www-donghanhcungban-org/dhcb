@@ -1,4 +1,5 @@
 import { getAuthHeader } from '@core/authHeader'
+import { publishSafetyIn } from './safetyNotice'
 // apps/dhcb/src/lib/debateArenaApi.ts — Client API cho Đấu trường Tranh biện AI V5.
 import type {
   DebateSessionConfig,
@@ -46,6 +47,7 @@ export async function createDebateSessionApi(
   }
 
   const data = await res.json()
+  publishSafetyIn(data)
   return data.session
 }
 
@@ -54,20 +56,32 @@ export async function submitDebateTurnApi(params: { sessionId: string; content: 
   aiTurn: DebateTurn
   session: DebateSessionState
 }> {
-  const res = await fetch('/api/debate-arena?action=submit_turn', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      ...getAuthHeader(),
-    },
-    body: JSON.stringify(params),
-  })
-
-  if (!res.ok) {
-    throw new Error(`Lỗi gửi lượt tranh biện: ${res.status}`)
+  let res: Response
+  try {
+    res = await fetch('/api/debate-arena?action=submit_turn', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...getAuthHeader(),
+      },
+      body: JSON.stringify(params),
+    })
+  } catch {
+    throw new Error('Chưa gửi được. Kiểm tra kết nối rồi gửi lại nhé.')
   }
 
-  const data = await res.json()
+  // Phản hồi lỗi cũng có thể kèm thẻ số hỗ trợ và lời nhắn cho người học (hết lượt, AI đang bận).
+  let data
+  try {
+    data = await res.json()
+  } catch {
+    // Body không phải JSON: rơi xuống báo lỗi chung.
+  }
+  publishSafetyIn(data)
+  if (!res.ok || !data) {
+    const forLearner = res.status === 429 || res.status === 503
+    throw new Error((forLearner && data?.error) || `Lỗi gửi lượt tranh biện: ${res.status}`)
+  }
   return data
 }
 

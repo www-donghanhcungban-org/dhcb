@@ -14,6 +14,11 @@ function set(next: CompanionSafetyNotice | null) {
 }
 
 export const publishSafetyNotice = (notice: CompanionSafetyNotice) => set(notice)
+/** Phản hồi (kể cả phản hồi lỗi) có thẻ thì hiện ở hộp chung. Cho màn không tự đặt thẻ trong trang. */
+export function publishSafetyIn(body: unknown) {
+  const notice = readSafetyNotice(body)
+  if (notice) publishSafetyNotice(notice)
+}
 export const dismissSafetyNotice = () => set(null)
 export const getSafetyNotice = () => current
 

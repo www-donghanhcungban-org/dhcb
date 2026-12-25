@@ -42,12 +42,15 @@ export const ToulminAnalysisSchema = z.object({
 })
 export type ToulminAnalysis = z.infer<typeof ToulminAnalysisSchema>
 
+/** Trần độ dài một lượt nói. */
+export const DEBATE_TURN_MAX_CHARS = 2000
+
 export const DebateTurnSchema = z.object({
   id: z.string().min(1),
   speakerId: z.string().min(1),
   speakerName: z.string().min(1),
   speakerRole: z.union([DebatePersonaRoleSchema, z.literal('user')]),
-  content: z.string().min(1).max(2000),
+  content: z.string().min(1).max(DEBATE_TURN_MAX_CHARS),
   detectedFallacy: LogicalFallacyTypeSchema,
   fallacyExplanation: z.string().max(500).optional(),
   toulmin: ToulminAnalysisSchema.optional(),
@@ -59,6 +62,8 @@ export const DebateTurnSchema = z.object({
   // AI thật. Có cờ này để UI nói thật với người học thay vì để họ tưởng đang đấu với AI —
   // trước 2026-08-23 toàn bộ lượt "AI" đều là 1 trong 3 đoạn cứng mà không ai biết.
   isFallback: z.boolean().optional(),
+  // Lượt có thẻ số hỗ trợ (lớp nhận biết khủng hoảng): UI không hiện điểm, bảng điểm không tính.
+  isSupport: z.boolean().optional(),
 })
 export type DebateTurn = z.infer<typeof DebateTurnSchema>
 
