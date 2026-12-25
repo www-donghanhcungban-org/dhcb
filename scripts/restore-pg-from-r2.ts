@@ -17,7 +17,8 @@
 //
 //   npm run restore:r2 -- --download [--key <tên-file>] [--out <đường-dẫn>]
 //     CHỈ tải file về, KHÔNG đụng vào Postgres nào — an toàn tuyệt đối. Không truyền --key thì
-//     tự lấy bản mới nhất. Không truyền --out thì lưu vào thư mục hiện tại. Bản mã hoá: có
+//     tự lấy bản mới nhất. Không truyền --out thì lưu vào thư mục hiện tại; --out là thư mục có
+//     sẵn thì lưu vào trong đó. Bản mã hoá: có
 //     ENV_BACKUP_PASSPHRASE thì giải mã luôn ra .sql.gz; thiếu thì giữ nguyên .enc.
 //
 //   npm run restore:r2 -- --download --from-file <file.sql.gz.enc> [--out <đường-dẫn>]
@@ -35,6 +36,8 @@
 //     DATABASE_URL của app — cần quyền DROP/CREATE DATABASE, thường là postgres://postgres@...)
 //   ENV_BACKUP_PASSPHRASE — cần cho bản .sql.gz.enc; phải là passphrase LÚC bản đó được tạo
 //
+// "Mới nhất" = đưa lên R2 sau cùng. Có bản khác mang ngày mới hơn trong tên thì --download cảnh báo,
+// còn --restore-into từ chối cho tới khi chọn rõ bằng --key.
 // Loại file nhận bằng byte đầu tệp (scripts/lib/backupCrypto.ts), không chỉ bằng đuôi tên.
 // File tải về và file giải mã nằm trong thư mục tạm .restore-XXXXXX quyền 0700 ở thư mục hiện tại,
 // bị xoá ở mọi nhánh kết thúc (trừ khi tiến trình bị SIGKILL).
@@ -141,11 +144,49 @@ async function cmdList(): Promise<void> {
   }
 }
 
-async function resolveKey(client: S3Client, bucket: string, requested?: string): Promise<string> {
+/** Ngày (YYYYMMDD) ghi trong tên bản sao; tên không mang ngày thì undefined. */
+function dateInName(key: string): string | undefined {
+  const match = /(?<!\d)(20\d\d)-?([01]\d)-?([0-3]\d)(?!\d)/.exec(key)
+  return match ? `${match[1]}${match[2]}${match[3]}` : undefined
+}
+
+/**
+ * Bản mới nhất = đưa lên R2 sau cùng. Lượt sao lưu đứt giữa chừng hay bù bản cũ có thể làm bản CŨ
+ * lên sau: tên của bản khác mang ngày mới hơn thì trả lời nhắc để người vận hành chọn bằng --key.
+ */
+function pickLatest(backups: RemoteBackup[]): { key: string; warning?: string } {
+  const latest = backups[0]!.key
+  const latestDate = dateInName(latest)
+  let newer: { key: string; date: string } | undefined
+  for (const { key } of backups) {
+    const date = dateInName(key)
+    if (latestDate && date && date > (newer?.date ?? latestDate)) newer = { key, date }
+  }
+  if (!newer) return { key: latest }
+  const [latestName, newerName] = [latest, newer.key].map((key) => key.slice(KEY_PREFIX.length))
+  return {
+    key: latest,
+    warning:
+      `Bản đưa lên R2 sau cùng là "${latestName}" nhưng "${newerName}" mang ngày mới hơn. ` +
+      `Chọn rõ bản cần dùng: --key ${newerName} (hoặc --key ${latestName}).`,
+  }
+}
+
+async function resolveKey(
+  client: S3Client,
+  bucket: string,
+  requested: string | undefined,
+  onAmbiguous: 'warn' | 'refuse',
+): Promise<string> {
   const backups = await listBackups(client, bucket)
   if (backups.length === 0) throw new Error(`Bucket "${bucket}" không có backup nào.`)
 
-  if (!requested) return backups[0]!.key // mới nhất
+  if (!requested) {
+    const { key, warning } = pickLatest(backups)
+    if (warning && onAmbiguous === 'refuse') throw new Error(`${warning} KHÔNG đụng tới database.`)
+    if (warning) console.warn(`[restore:r2] ⚠️  CẢNH BÁO: ${warning}`)
+    return key
+  }
 
   const full = requested.startsWith(KEY_PREFIX) ? requested : `${KEY_PREFIX}${requested}`
   const found = backups.find((b) => b.key === full)
@@ -180,10 +221,16 @@ export async function downloadDump(
 ): Promise<string> {
   const { passphrase } = options
   const local = 'fromFile' in source ? source.fromFile : undefined
-  const key = 'fromFile' in source ? '' : await resolveKey(source.client, source.bucket, source.key)
+  const key =
+    'fromFile' in source ? '' : await resolveKey(source.client, source.bucket, source.key, 'warn')
   const name = local ? path.basename(local) : key.slice(KEY_PREFIX.length)
   const plainName = name.endsWith(ENCRYPTED_SUFFIX) ? name.slice(0, -ENCRYPTED_SUFFIX.length) : name
-  const plainPath = path.resolve(options.out ?? plainName)
+  // --out là thư mục có sẵn → lưu vào trong đó; để tới bước đổi tên mới lỗi thì mất công tải dump lớn.
+  const outIsDir =
+    options.out !== undefined && fs.statSync(options.out, { throwIfNoEntry: false })?.isDirectory()
+  const targetPath = (fileName: string) =>
+    outIsDir ? path.resolve(options.out!, fileName) : path.resolve(options.out ?? fileName)
+  const plainPath = targetPath(plainName)
   if (local && path.resolve(local) === plainPath)
     throw new Error('File kết quả trùng file nguồn — truyền --out <đường-dẫn khác>.')
 
@@ -205,7 +252,7 @@ export async function downloadDump(
     }
     if (!passphrase) {
       if (local) throw new Error(NEED_PASSPHRASE)
-      const encPath = path.resolve(options.out ?? name)
+      const encPath = targetPath(name)
       fs.renameSync(raw, encPath)
       console.log(
         `[restore:r2] ✅ Đã tải xong: ${encPath}\n` +
@@ -281,7 +328,7 @@ export async function restoreDump(source: DumpSource, options: RestoreOptions): 
 
   let key = ''
   if (!('fromFile' in source)) {
-    key = await resolveKey(source.client, source.bucket, source.key)
+    key = await resolveKey(source.client, source.bucket, source.key, 'refuse')
     // Báo sớm, khỏi tải vài GB rồi mới biết thiếu passphrase.
     if (key.endsWith(ENCRYPTED_SUFFIX) && !options.passphrase) throw new Error(NEED_PASSPHRASE)
   }
@@ -317,7 +364,7 @@ async function replaceDatabase(localPath: string, options: RestoreOptions): Prom
   const { targetDb, psqlUrl } = options
   // Kiểm file TRƯỚC bước phá huỷ: dump hỏng/tải dở thì dừng khi database cũ còn nguyên.
   console.log(`[restore:r2] Kiểm tính toàn vẹn gzip của "${localPath}"...`)
-  assertGzipIntact(localPath)
+  await assertGzipIntact(localPath)
 
   console.log(`[restore:r2] ⚠️  Xoá + tạo lại database "${targetDb}"...`)
   try {
@@ -371,17 +418,17 @@ function rethrowWithoutCommand(err: unknown, step: string): never {
 }
 
 /** `gunzip -t`: đọc hết file nén, ném lỗi nếu cắt cụt/hỏng — không ghi gì ra đĩa hay CSDL. */
-export function assertGzipIntact(localPath: string): void {
+export async function assertGzipIntact(localPath: string): Promise<void> {
   // Đưa qua stdin: gunzip từ chối đường dẫn không có đuôi .gz, còn ở đây loại file nhận bằng nội dung.
-  const fd = fs.openSync(localPath, 'r')
-  try {
-    execFileSync('gunzip', ['-t'], { stdio: [fd, 'pipe', 'pipe'] })
-  } catch {
+  // Chạy bất đồng bộ: execFileSync hoãn SIGTERM/SIGHUP tới sau bước DROP dù người vận hành đã bảo dừng.
+  const input = fs.openSync(localPath, 'r')
+  const gunzip = spawn('gunzip', ['-t'], { stdio: [input, 'ignore', 'ignore'] })
+  fs.closeSync(input) // tiến trình con đã giữ bản sao của descriptor
+  const code = await exitCodeOf(gunzip).catch(() => null)
+  if (code !== 0) {
     throw new Error(
       `File backup "${localPath}" hỏng hoặc tải dở (gunzip -t lỗi) — KHÔNG đụng tới database.`,
     )
-  } finally {
-    fs.closeSync(fd)
   }
 }
 

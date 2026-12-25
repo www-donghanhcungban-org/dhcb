@@ -64,11 +64,18 @@ function writeDump(name: string, sql: string, truncate = false): string {
 const TARGET = 'postgres://postgres:s3cret-pass@127.0.0.1:5432/dhcb_restore'
 
 describe('assertGzipIntact — kiểm file TRƯỚC bước DROP', () => {
-  it('file gzip nguyên vẹn → qua', () => {
-    expect(() => assertGzipIntact(writeDump('ok.sql.gz', 'select 1;\n'))).not.toThrow()
+  it('file gzip nguyên vẹn → qua', async () => {
+    await expect(assertGzipIntact(writeDump('ok.sql.gz', 'select 1;\n'))).resolves.toBeUndefined()
   })
-  it('file gzip bị cắt cụt → ném lỗi', () => {
-    expect(() => assertGzipIntact(writeDump('cut.sql.gz', 'select 1;\n', true))).toThrow()
+  it('file gzip bị cắt cụt → ném lỗi', async () => {
+    await expect(assertGzipIntact(writeDump('cut.sql.gz', 'select 1;\n', true))).rejects.toThrow(
+      /gunzip -t lỗi/,
+    )
+  })
+  it('máy không có gunzip → ném lỗi, không coi là lành', async () => {
+    const dump = writeDump('ok.sql.gz', 'select 1;\n')
+    process.env.PATH = path.join(dir, 'khong-co')
+    await expect(assertGzipIntact(dump)).rejects.toThrow(/KHÔNG đụng tới database/)
   })
 })
 

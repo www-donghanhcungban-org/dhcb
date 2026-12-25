@@ -159,6 +159,9 @@ async function listRemote(client: S3Client, bucket: string): Promise<Map<string,
   return found
 }
 
+/** Lỗi thuộc riêng một file dump (hỏng, rỗng, đang ghi dở), không phải lỗi của R2. */
+class BadDumpError extends Error {}
+
 async function uploadOne(
   client: S3Client,
   bucket: string,
@@ -193,7 +196,7 @@ async function uploadOne(
       { abortSignal: abort.signal },
     )
   } catch (err) {
-    throw sourceError ?? err
+    throw sourceError ? new BadDumpError(sourceError.message) : err
   } finally {
     body.destroy()
   }
@@ -215,6 +218,20 @@ export async function verifyDumpFile(filePath: string) {
     }),
   )
   if (!bytes) throw new Error('Bản sao PostgreSQL rỗng')
+}
+
+/** Kiểm gzip của file dump và chắc rằng nó không đổi trong lúc kiểm. Trả giờ sửa file. */
+async function verifyUnchangedDump(filePath: string, size: number): Promise<number> {
+  try {
+    const before = fs.statSync(filePath)
+    await verifyDumpFile(filePath)
+    const after = fs.statSync(filePath)
+    if (after.size !== size || after.mtimeMs !== before.mtimeMs)
+      throw new Error('Bản sao thay đổi khi đang kiểm tra')
+    return after.mtimeMs
+  } catch (err) {
+    throw new BadDumpError(err instanceof Error ? err.message : String(err))
+  }
 }
 
 export async function pruneRemote(
@@ -292,7 +309,10 @@ export interface BackupOptions {
   passphrase: string | undefined
 }
 
-/** Một lượt sao lưu trọn vẹn: kiểm gzip → đưa lên phần còn thiếu → dọn bản hết hạn. */
+/**
+ * Một lượt sao lưu trọn vẹn: từng dump còn thiếu được kiểm gzip rồi đưa lên → dọn bản hết hạn.
+ * Dump hỏng không chặn dump khác, nhưng cuối lượt vẫn ném lỗi nêu tên để cron thoát mã 1.
+ */
 export async function runBackup(client: S3Client, options: BackupOptions): Promise<void> {
   const { bucket, backupDir, keepDays, dryRun, passphrase } = options
   console.log(`[backup:r2] Bucket: ${bucket} · Thư mục: ${backupDir} · Giữ ${keepDays} ngày`)
@@ -306,45 +326,76 @@ export async function runBackup(client: S3Client, options: BackupOptions): Promi
   }
 
   const remote = await listRemote(client, bucket)
-  const local: LocalFile[] = listDumps(backupDir).map((name) => ({
-    name,
-    size: fs.statSync(path.join(backupDir, name)).size,
-  }))
+  // Đưa lên theo giờ tạo dump, cũ trước: restore:r2 coi bản đưa lên sau cùng là bản mới nhất.
+  const local: LocalFile[] = listDumps(backupDir)
+    .map((name) => ({ name, stat: fs.statSync(path.join(backupDir, name)) }))
+    .sort((a, b) => a.stat.mtimeMs - b.stat.mtimeMs)
+    .map(({ name, stat }) => ({ name, size: stat.size }))
   const items = planUploads(local, remote, passphrase !== undefined)
   const toUpload = filesNeedingUpload(items, remote, KEY_PREFIX)
   const skipped = items.length - toUpload.length
 
   const verified = new Map<string, number>()
+  const failed: string[] = []
   const cutoff = Date.now() - keepDays * 86400000
-  const pending = new Set(toUpload)
-  // Kiểm tra mọi bản sắp tải lên và tối đa một bản gần đây đã có trên R2.
-  // Không giải nén lại cả tuần sao lưu chỉ để dọn bản hết hạn.
-  for (const item of [...items].reverse()) {
-    const file = path.join(backupDir, item.source.name)
-    const before = fs.statSync(file)
-    const recent = keepDays > 0 && before.mtimeMs >= cutoff && before.mtimeMs <= Date.now()
-    if (!pending.has(item) && (!recent || verified.size > 0)) continue
-    await verifyDumpFile(file)
-    const after = fs.statSync(file)
-    if (after.size !== item.source.size || after.mtimeMs !== before.mtimeMs)
-      throw new Error('Bản sao thay đổi khi đang kiểm tra')
-    if (recent) verified.set(KEY_PREFIX + item.name, item.size)
+  const isRecent = (mtimeMs: number) => keepDays > 0 && mtimeMs >= cutoff && mtimeMs <= Date.now()
+  const reportBadDump = (item: UploadItem, err: unknown) => {
+    const reason = `${item.source.name}: ${err instanceof Error ? err.message : String(err)}`
+    console.error(`[backup:r2] ❌ Không sao lưu được ${reason}`)
+    failed.push(reason)
   }
+
   let uploaded = 0
   for (const item of toUpload) {
+    const file = path.join(backupDir, item.source.name)
     const label = `${item.name} (${(item.size / 1e6).toFixed(1)} MB)`
-    if (dryRun) {
-      console.log(`[backup:r2] (dry-run) sẽ upload ${label}`)
+    try {
+      const mtimeMs = await verifyUnchangedDump(file, item.source.size)
+      if (dryRun) {
+        console.log(`[backup:r2] (dry-run) sẽ upload ${label}`)
+      } else {
+        process.stdout.write(`[backup:r2] Upload ${label}... `)
+        await uploadOne(client, bucket, file, item, passphrase)
+        console.log('xong.')
+      }
       uploaded++
-      continue
+      if (isRecent(mtimeMs)) verified.set(KEY_PREFIX + item.name, item.size)
+    } catch (err) {
+      // Dump hỏng không được chặn dump lành. Lỗi phía R2 thì dừng hẳn: đưa tiếp bản mới rồi đêm sau
+      // mới bù bản cũ sẽ làm bản cũ thành "mới nhất" trên R2.
+      if (!(err instanceof BadDumpError)) throw err
+      reportBadDump(item, err)
     }
-
-    process.stdout.write(`[backup:r2] Upload ${label}... `)
-    await uploadOne(client, bucket, path.join(backupDir, item.source.name), item, passphrase)
-    console.log('xong.')
-    uploaded++
   }
 
+  // Đêm không có gì mới để đưa lên: kiểm một bản gần đây đã có trên R2 làm căn cứ dọn hạn. Không
+  // giải nén lại cả tuần sao lưu chỉ để dọn.
+  if (verified.size === 0 && failed.length === 0) {
+    const pending = new Set(toUpload)
+    const latest = [...items]
+      .reverse()
+      .find(
+        (item) =>
+          !pending.has(item) &&
+          isRecent(fs.statSync(path.join(backupDir, item.source.name)).mtimeMs),
+      )
+    if (latest) {
+      try {
+        await verifyUnchangedDump(path.join(backupDir, latest.source.name), latest.source.size)
+        verified.set(KEY_PREFIX + latest.name, latest.size)
+      } catch (err) {
+        reportBadDump(latest, err)
+      }
+    }
+  }
+
+  // Có dump hỏng thì không dọn hạn: bản cũ trên R2 có thể là bản lành cuối cùng của dữ liệu đó.
+  if (failed.length > 0) {
+    throw new Error(
+      `${failed.length} dump trong "${backupDir}" không sao lưu được — ${failed.join('; ')}. ` +
+        `Đã upload ${uploaded} dump lành, chưa dọn bản hết hạn. Xem lại rồi xoá hoặc tạo lại dump hỏng.`,
+    )
+  }
   const pruned = await pruneRemote(client, bucket, verified, { keepDays, dryRun })
 
   console.log(

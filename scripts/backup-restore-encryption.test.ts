@@ -210,17 +210,71 @@ describe('backup:r2 — thứ thật sự gửi đi', () => {
     expect(r2.puts).toEqual([])
   })
 
-  it('tệp nguồn ngắn đi giữa chừng → báo lỗi, không treo, không để object dở', async () => {
-    const name = 'dhcb_20261225.sql.gz'
-    addDump(name)
+  it('một dump hỏng, một dump rỗng → dump lành vẫn lên R2, lỗi nêu tên tệp, không dọn hạn', async () => {
+    putRemote('cu.sql.gz', DUMP, 40)
+    addDump('dhcb_20261223.sql.gz', DUMP.subarray(0, -5), 2)
+    addDump('dhcb_20261224.sql.gz', gzipSync(''), 1)
+    addDump('dhcb_20261225.sql.gz')
+    const error = await backup().then(
+      () => '',
+      (err: Error) => err.message,
+    )
+    expect(r2.puts.map((p) => p.key)).toEqual(['pg-backups/dhcb_20261225.sql.gz.enc'])
+    expect(error).toContain('dhcb_20261223.sql.gz')
+    expect(error).toMatch(/dhcb_20261224\.sql\.gz[^;]*rỗng/)
+    expect(error).not.toContain('dhcb_20261225')
+    expect(r2.deleted).toEqual([])
+    expect(output).not.toContain('✅')
+  })
+
+  it('dump đã có trên R2 nhưng bản cục bộ hỏng → báo lỗi có tên tệp, không dọn hạn', async () => {
+    putRemote('cu.sql.gz', DUMP, 40)
+    addDump('dhcb_20261225.sql.gz')
+    await backup({ keepDays: 0 })
+    addDump('dhcb_20261225.sql.gz', Buffer.alloc(DUMP.length))
+    await expect(backup()).rejects.toThrow(/dhcb_20261225\.sql\.gz/)
+    expect(r2.deleted).toEqual([])
+  })
+
+  it('đưa lên theo giờ tạo dump, không theo tên: bản mới nhất nằm sau cùng', async () => {
+    addDump('dhcb_truoc-deploy-20261220-0900.sql.gz', gzipSync('select 20;\n'), 5)
+    addDump('dhcb_20261225.sql.gz')
+    await backup()
+    expect(r2.puts.map((p) => p.key)).toEqual([
+      'pg-backups/dhcb_truoc-deploy-20261220-0900.sql.gz.enc',
+      'pg-backups/dhcb_20261225.sql.gz.enc',
+    ])
+    await restore(remoteSource())
+    expect(fs.readFileSync(process.env.FAKE_PSQL_STDIN!, 'utf8')).toBe(SQL)
+  })
+
+  it('R2 lỗi → dừng cả lượt: đưa bản mới lên trước rồi bù bản cũ sẽ đảo thứ tự mới/cũ', async () => {
+    addDump('dhcb_20261224.sql.gz', DUMP, 1)
+    addDump('dhcb_20261225.sql.gz')
+    const send = r2.client.send.bind(r2.client) as (...args: unknown[]) => unknown
+    let puts = 0
+    vi.spyOn(r2.client, 'send').mockImplementation(((...args: unknown[]) => {
+      if ((args[0] as { constructor: { name: string } }).constructor.name !== 'PutObjectCommand')
+        return send(...args)
+      puts++
+      return Promise.reject(new Error('R2 từ chối'))
+    }) as never)
+    await expect(backup()).rejects.toThrow('R2 từ chối')
+    expect(puts).toBe(1)
+  })
+
+  it('tệp nguồn ngắn đi giữa chừng → báo lỗi, không treo, không để object dở, làm tiếp dump sau', async () => {
+    const name = 'dhcb_20261224.sql.gz'
+    addDump(name, DUMP, 1)
+    addDump('dhcb_20261225.sql.gz')
     const send = r2.client.send.bind(r2.client) as (...args: unknown[]) => unknown
     vi.spyOn(r2.client, 'send').mockImplementation(((...args: unknown[]) => {
       if ((args[0] as { constructor: { name: string } }).constructor.name === 'PutObjectCommand')
         fs.truncateSync(path.join(backupDir, name), 1000)
       return send(...args)
     }) as never)
-    await expect(backup()).rejects.toThrow(/thay đổi kích thước/)
-    expect(r2.objects.size).toBe(0)
+    await expect(backup()).rejects.toThrow(/dhcb_20261224\.sql\.gz[\s\S]*thay đổi kích thước/)
+    expect([...r2.objects.keys()]).toEqual(['pg-backups/dhcb_20261225.sql.gz.enc'])
   }, 10_000)
 })
 
@@ -268,6 +322,31 @@ describe('restore:r2 --restore-into', () => {
     })
     expect(fs.readFileSync(process.env.FAKE_PSQL_STDIN!, 'utf8')).toBe(SQL)
     expect(fs.readdirSync(work)).toEqual([])
+  })
+
+  it('bản đưa lên sau cùng lại mang ngày cũ hơn → từ chối, đòi --key', async () => {
+    putRemote('dhcb_20261222.sql.gz.enc', await encryptedBlob(gzipSync('select 22;\n')), 0)
+    putRemote('dhcb-2026-12-23.sql.gz', gzipSync('select 23;\n'), 1)
+    putRemote('dhcb_20261224.sql.gz', DUMP, 2)
+    await expect(restore(remoteSource())).rejects.toThrow(/--key dhcb_20261224\.sql\.gz(?!\.enc)/)
+    expectDatabaseUntouched()
+
+    await restore(remoteSource('dhcb_20261224.sql.gz'))
+    expect(fs.readFileSync(process.env.FAKE_PSQL_STDIN!, 'utf8')).toBe(SQL)
+    // Chỉ đích danh bản cũ là quyết định của người vận hành: không chặn.
+    await restore(remoteSource('dhcb_20261222.sql.gz.enc'))
+    expect(fs.readFileSync(process.env.FAKE_PSQL_STDIN!, 'utf8')).toBe('select 22;\n')
+  })
+
+  it.each([
+    ['cùng ngày', 'dhcb_truoc-deploy-20261225-0900.sql.gz', 'dhcb_20261225.sql.gz'],
+    ['tên không có ngày', 'thu-cong.sql.gz', 'dhcb_20261225.sql.gz'],
+    ['dãy số không phải ngày', 'dhcb_20261225.sql.gz', 'dump-1798156800000.sql.gz'],
+  ])('%s → lấy bản đưa lên sau cùng như thường', async (_ten, newest, older) => {
+    putRemote(newest, DUMP, 0)
+    putRemote(older, gzipSync('select 1;\n'), 1)
+    await restore(remoteSource())
+    expect(fs.readFileSync(process.env.FAKE_PSQL_STDIN!, 'utf8')).toBe(SQL)
   })
 
   it('--from-file nhận loại tệp bằng nội dung dù đuôi sai, giữ nguyên tệp của người dùng', async () => {
@@ -375,6 +454,25 @@ describe('restore:r2 --download', () => {
     expect(fs.readdirSync(work)).toEqual([])
   })
 
+  it('--out là thư mục có sẵn → lưu vào trong đó với tên của bản sao', async () => {
+    putRemote('a.sql.gz.enc', await encryptedBlob(), 0)
+    const out = path.join(dir, 'thu-muc')
+    fs.mkdirSync(out)
+    const plain = await downloadDump(remoteSource(), { out, passphrase: PASS })
+    expect(plain).toBe(path.join(out, 'a.sql.gz'))
+    expect(fs.readFileSync(plain).equals(DUMP)).toBe(true)
+    await downloadDump(remoteSource(), { out, passphrase: undefined })
+    expect(fs.readdirSync(out).sort()).toEqual(['a.sql.gz', 'a.sql.gz.enc'])
+  })
+
+  it('bản đưa lên sau cùng lại mang ngày cũ hơn → vẫn tải nhưng cảnh báo tên bản mới hơn', async () => {
+    putRemote('dhcb_20261224.sql.gz', DUMP, 1)
+    putRemote('dhcb_20261222.sql.gz', DUMP, 0)
+    await downloadDump(remoteSource(), { passphrase: PASS })
+    expect(fs.readdirSync(work)).toEqual(['dhcb_20261222.sql.gz'])
+    expect(output).toMatch(/CẢNH BÁO[\s\S]*--key dhcb_20261224\.sql\.gz/)
+  })
+
   it('--from-file mà kết quả trùng file nguồn → từ chối, file nguồn còn nguyên', async () => {
     const blob = await encryptedBlob()
     const file = path.join(work, 'x.sql.gz')
@@ -426,6 +524,22 @@ describe('chạy như CLI', () => {
     expect(run.stderr).toContain('R2_ACCOUNT_ID')
   }, 30_000)
 
+  it('restore:all chuyển --key cho riêng bước Postgres', () => {
+    fs.writeFileSync(
+      path.join(dir, 'bin', 'npx'),
+      '#!/usr/bin/env bash\nprintf "goi: %s\\n" "$*"\n',
+      { mode: 0o755 },
+    )
+    const args = ['--restore-into', 'dhcb_thu', '--yes', '--key', 'a.sql.gz.enc']
+    const run = cli('restore-all-from-r2.ts', args, { ENV_BACKUP_PASSPHRASE: PASS })
+    expect(run.status, run.stderr).toBe(0)
+    expect(run.stdout.match(/^goi: .*/gm)).toEqual([
+      'goi: tsx scripts/restore-env-from-r2.ts',
+      'goi: tsx scripts/restore-system-from-r2.ts',
+      'goi: tsx scripts/restore-pg-from-r2.ts --restore-into dhcb_thu --yes --key a.sql.gz.enc',
+    ])
+  }, 30_000)
+
   it('bị SIGTERM giữa chừng vẫn xoá thư mục tạm chứa bản rõ', async () => {
     const lib = pathToFileURL(path.join(import.meta.dirname, 'lib/restoreSafety.ts')).href
     const code = `import { withPrivateWorkDir } from ${JSON.stringify(lib)}
@@ -444,6 +558,39 @@ describe('chạy như CLI', () => {
     expect((await closed)[0]).toBe(1)
     expect(fs.readdirSync(work)).toEqual([])
   }, 30_000)
+
+  it.each(['SIGTERM', 'SIGHUP'] as const)(
+    '%s gửi riêng node lúc đang gunzip -t → dừng, không DROP',
+    async (signal) => {
+      const file = path.join(dir, 'a.sql.gz.enc')
+      const marker = path.join(dir, 'dang-kiem')
+      fs.writeFileSync(file, await encryptedBlob())
+      fs.writeFileSync(
+        path.join(dir, 'bin', 'gunzip'),
+        `#!/usr/bin/env bash\ncat > /dev/null\ntouch '${marker}'\nsleep 1\n`,
+        { mode: 0o755 },
+      )
+      const child = spawn(
+        process.execPath,
+        [
+          ...['--import', require.resolve('tsx')],
+          path.join(import.meta.dirname, 'restore-pg-from-r2.ts'),
+          ...['--restore-into', 'dhcb_thu', '--from-file', file, '--yes'],
+        ],
+        {
+          cwd: work,
+          stdio: 'ignore',
+          env: { ...process.env, RESTORE_PSQL_URL: PSQL_URL, ENV_BACKUP_PASSPHRASE: PASS },
+        },
+      )
+      const closed = once(child, 'close')
+      await vi.waitUntil(() => fs.existsSync(marker), { timeout: 20_000, interval: 20 })
+      child.kill(signal)
+      expect((await closed)[0]).toBe(1)
+      expectDatabaseUntouched()
+    },
+    30_000,
+  )
 
   it('--restore-into --from-file bản mã hoá: đúng passphrase chạy xong, sai thì không gọi psql', async () => {
     const file = path.join(dir, 'a.sql.gz.enc')

@@ -16,6 +16,8 @@
 //     Giống trên, NHƯNG THÊM bước DROP + TẠO LẠI + khôi phục thật database Postgres đích (cần
 //     RESTORE_PSQL_URL trong .env — xem restore-pg-from-r2.ts). Dùng khi chắc chắn muốn ghi đè.
 //
+//   Thêm --key <tên-file> để chọn bản Postgres (chuyển nguyên cho restore-pg-from-r2.ts).
+//
 // Biến môi trường: giống 3 script gốc cộng lại (R2_*, ENV_BACKUP_PASSPHRASE, RESTORE_PSQL_URL
 // nếu dùng --restore-into).
 
@@ -49,6 +51,8 @@ function main(): void {
 
   const restoreInto = getArg('restore-into')
   const yes = hasFlag('yes')
+  const key = getArg('key')
+  const keyArgs = key ? ['--key', key] : []
   if (restoreInto && !yes) {
     fail('Có --restore-into nhưng thiếu --yes — xem cảnh báo trong restore-pg-from-r2.ts.')
   }
@@ -60,13 +64,13 @@ function main(): void {
     runScript(
       '3/3 · Postgres — KHÔI PHỤC THẬT vào database đích',
       'scripts/restore-pg-from-r2.ts',
-      ['--restore-into', restoreInto, '--yes'],
+      ['--restore-into', restoreInto, '--yes', ...keyArgs],
     )
   } else {
     runScript(
       '3/3 · Postgres (chỉ tải về, không đụng database nào)',
       'scripts/restore-pg-from-r2.ts',
-      ['--download'],
+      ['--download', ...keyArgs],
     )
   }
 
