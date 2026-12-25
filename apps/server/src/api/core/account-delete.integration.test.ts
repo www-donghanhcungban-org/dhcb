@@ -163,10 +163,16 @@ describe.skipIf(!DATABASE_URL)('xoá tài khoản khi còn yêu cầu đang ch�
     }, 2)
 
     try {
-      await expect(deleteAccount(interleaved, userId)).resolves.toMatchObject({
-        tableCounts: { 'public.companion_pending_usage.user_id': { action: 'delete', rows: 2 } },
+      const { tableCounts } = await deleteAccount(interleaved, userId)
+      // Lượt xoá chạy lại có thể kẹt khoá lần nữa với lượt chat thứ hai, và Postgres được huỷ bên nào
+      // cũng đúng. Vì vậy không đòi cả hai lượt chat thành công; điều phải đúng là lượt nào báo
+      // thành công thì đã ghi thật và bị xoá, lượt nào bị huỷ thì báo thất bại và không để lại gì.
+      const accepted = (await beginning!).filter((r) => r.ok).length
+      expect(tableCounts['public.companion_pending_usage.user_id']).toEqual({
+        action: 'delete',
+        rows: accepted,
       })
-      expect((await beginning!).map((r) => r.ok)).toEqual([true, true])
+      expect(accepted).toBeGreaterThan(0)
       expect(await leftovers(userId)).toEqual(NOTHING_LEFT)
     } finally {
       await beginning?.catch(() => undefined)
