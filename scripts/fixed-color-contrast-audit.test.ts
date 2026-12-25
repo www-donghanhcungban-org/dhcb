@@ -74,6 +74,38 @@ describe('màu Tailwind cố định dùng làm màu chữ', () => {
     }
   })
 
+  // Dải nhắc khách, dải hết hạn gói (changelog 0784): thang zinc đảo ở theme sáng.
+  it('bắt được `theme-light:text-zinc-*` bậc tối, kể cả khi rê chuột', () => {
+    const themes = parseThemeTokens(
+      readFileSync(`${ROOT}/packages/core-ui/theme.css`, 'utf-8'),
+    ) as never
+    for (const cls of [
+      'theme-light:text-zinc-600',
+      'theme-light:text-zinc-800',
+      'theme-light:hover:text-zinc-950',
+      'hover:theme-light:text-zinc-900',
+    ]) {
+      const hits = auditLine('x.tsx', 1, `<p className="text-zinc-200 ${cls}">chào</p>`, themes)
+      expect(new Set(hits.map((h) => `${h.cls} ${h.theme}`))).toEqual(
+        new Set([`${cls} blue-sky`, `${cls} kid`]),
+      )
+    }
+    const fine = '<p className="theme-light:text-zinc-100 theme-light:hover:text-zinc-300">x</p>'
+    expect(auditLine('x.tsx', 1, fine, themes)).toEqual([])
+  })
+
+  it('bắt được `text-zinc-950` trên nút màu đặc: ở theme sáng thành chữ gần trắng', () => {
+    const themes = parseThemeTokens(
+      readFileSync(`${ROOT}/packages/core-ui/theme.css`, 'utf-8'),
+    ) as never
+    for (const bg of ['bg-amber-500', 'bg-sky-500', 'bg-accent-500']) {
+      const hits = auditLine('x.tsx', 1, `<b className="${bg} text-zinc-950">x</b>`, themes)
+      expect(hits.map((h) => h.theme).sort()).toEqual(['blue-sky', 'kid'])
+      expect(hits.every((h) => h.surface === bg)).toBe(true)
+      expect(auditLine('x.tsx', 1, `<b className="${bg} text-[#09090b]">x</b>`, themes)).toEqual([])
+    }
+  })
+
   it('không báo nhầm thang zinc bậc sáng (≤ 500) — đã đo là đạt AA', () => {
     const themes = parseThemeTokens(
       readFileSync(`${ROOT}/packages/core-ui/theme.css`, 'utf-8'),
