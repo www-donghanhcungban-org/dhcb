@@ -2,9 +2,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { callAnthropicText, recordedAnthropicCall } from './anthropicClient'
 import { runAnthropicToolLoop } from './anthropicToolLoop'
-import { callGroqChat } from './chatProviders'
+import { callGroqChatWithKeyPool } from './chatProviders'
 import { callGemini } from './geminiApi'
 import { getAnthropicRoute } from './aiConfig'
+import { __resetGroqKeyRotationForTests } from './groqKeyPool'
 import {
   flushProviderOutcomes,
   outcomeFromHttp,
@@ -51,7 +52,10 @@ const claude = (fetchImpl: typeof fetch) =>
 const apiError = (type: string, message: string) => ({ type: 'error', error: { type, message } })
 
 beforeEach(() => resetProviderOutcomes())
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.unstubAllEnvs()
+})
 
 describe('outcomeFromHttp', () => {
   it.each([
@@ -132,18 +136,36 @@ describe('ghi kết quả thật tại hàm gọi nhà cung cấp', () => {
   const TOOL_STEP = [{ type: 'tool_use', id: 't1', name: 'x', input: {} }]
   const TEXT_STEP = [{ type: 'text', text: 'Chào bạn' }]
 
-  it('vòng công cụ chạy được: mỗi bước một lượt ok', async () => {
+  it('vòng công cụ chạy được: cả vòng là một lượt ok, dù mấy bước', async () => {
     expect((await loop(step(TEXT_STEP, 'end_turn'))).kind).toBe('success')
     expect(await flushed()).toEqual(['anthropic/smart:ok=1'])
     const res = await loop(step(TOOL_STEP, 'tool_use'), step(TEXT_STEP, 'end_turn'))
     expect(res.kind).toBe('success')
-    expect(await flushed()).toEqual(['anthropic/smart:ok=2'])
+    expect(await flushed()).toEqual(['anthropic/smart:ok=1'])
   })
 
-  it('vòng công cụ trả lời dùng không được thì tính là lỗi, bước trước vẫn tính ok', async () => {
+  it('vòng công cụ hỏng ở bước cuối: một lượt lỗi, các bước trước không tính là được', async () => {
     const res = await loop(step(TOOL_STEP, 'tool_use'), step(TEXT_STEP, 'max_tokens'))
     expect(res.kind).toBe('unusable')
-    expect(await flushed()).toEqual(['anthropic/smart:error=1', 'anthropic/smart:ok=1'])
+    expect(await flushed()).toEqual(['anthropic/smart:error=1'])
+    const down = json(503, apiError('api_error', 'x'))
+    await loop(step(TOOL_STEP, 'tool_use'), step(TOOL_STEP, 'tool_use'), down(), down())
+    expect(await flushed()).toEqual(['anthropic/smart:transient=1'])
+  })
+
+  it('vòng công cụ hết hạn chót trước khi có câu trả lời: một lượt lỗi', async () => {
+    const res = await runAnthropicToolLoop({
+      apiKey: 'khoa-gia',
+      route: getAnthropicRoute('companion'),
+      system: '',
+      messages: [{ role: 'user', content: 'chào' }],
+      tools: [],
+      executeTool: () => Promise.resolve({ content: '' }),
+      deadlineMs: 0,
+      fetchImpl: json(200, {}),
+    })
+    expect(res.kind).toBe('network_error')
+    expect(await flushed()).toEqual(['anthropic/smart:transient=1'])
   })
 
   it('nơi gọi thẳng SDK (mục Ưu đãi): ghi kết quả, trả và ném y nguyên', async () => {
@@ -164,17 +186,66 @@ describe('ghi kết quả thật tại hàm gọi nhà cung cấp', () => {
     ])
   })
 
+  const groq = (model = 'm') => callGroqChatWithKeyPool(model, '', [], 10)
+  /** Bể Groq giả: mỗi khoá hoặc model hỏng trả mã lỗi của nó, còn lại trả lời được. */
+  const groqPool = (keys: string, faults: Record<string, number>) => {
+    __resetGroqKeyRotationForTests()
+    vi.stubEnv('GROQ_API_KEY', keys)
+    const fetch = vi.fn((_url: string, init: { headers: Record<string, string>; body: string }) => {
+      const { model } = JSON.parse(init.body) as { model: string }
+      const status = faults[init.headers.Authorization!.slice(7)] ?? faults[model]
+      return Promise.resolve(
+        status
+          ? new Response('', { status })
+          : new Response(JSON.stringify({ choices: [{ message: { content: 'chào' } }] })),
+      )
+    })
+    vi.stubGlobal('fetch', fetch)
+    return fetch
+  }
+
+  it('Groq thử nhiều khoá trong một lượt: chỉ ghi kết quả người dùng nhận được', async () => {
+    const fetch = groqPool('k1,k2,k3', { k1: 401, k2: 429 })
+    for (let i = 0; i < 3; i++) expect((await groq()).kind).toBe('success')
+    expect(fetch).toHaveBeenCalledTimes(6)
+    expect(await flushed()).toEqual(['groq:ok=3'])
+  })
+
+  it('Groq thử nhiều model trong một lượt: model đầu đã bị gỡ không tính là lỗi', async () => {
+    const fetch = groqPool('k1', { 'model-cu': 404 })
+    expect((await groq('model-cu,model-moi')).kind).toBe('success')
+    expect(fetch).toHaveBeenCalledTimes(2)
+    expect(await flushed()).toEqual(['groq:ok=1'])
+  })
+
+  it('Groq hỏng ở mọi khoá: một lượt lỗi, theo lần thử cuối; bể rỗng thì không ghi', async () => {
+    groqPool('k1,k2,k3', { k1: 401, k2: 401, k3: 429 })
+    expect((await groq()).kind).toBe('http_error')
+    expect(await flushed()).toEqual(['groq:transient=1'])
+    vi.stubEnv('GROQ_API_KEY', ' , ')
+    expect((await groq()).kind).toBe('network_error')
+    expect(await flushed()).toEqual([])
+  })
+
+  it('Groq trả lời rỗng là lỗi, như Claude và Gemini', async () => {
+    vi.stubEnv('GROQ_API_KEY', 'k')
+    vi.stubGlobal('fetch', json(200, { choices: [{ message: { content: ' ' } }] }))
+    await groq()
+    expect(await flushed()).toEqual(['groq:error=1'])
+  })
+
   it('Groq và Gemini: được, bị từ chối, rớt mạng', async () => {
+    vi.stubEnv('GROQ_API_KEY', 'k')
     vi.stubGlobal('fetch', json(200, { choices: [{ message: { content: 'ok' } }] }))
-    await callGroqChat('k', 'm', '', [], 10)
+    await groq()
     vi.stubGlobal('fetch', json(401, {}))
-    await callGroqChat('k', 'm', '', [], 10)
+    await groq()
     await expect(callGemini('k', 'm', '', [], 10)).rejects.toThrow('Gemini API error (401)')
     vi.stubGlobal(
       'fetch',
       vi.fn(() => Promise.reject(new TypeError('fetch failed'))),
     )
-    await callGroqChat('k', 'm', '', [], 10)
+    await groq()
     await expect(callGemini('k', 'm', '', [], 10)).rejects.toThrow()
     vi.stubGlobal('fetch', json(200, { candidates: [{ content: { parts: [{ text: 'chào' }] } }] }))
     expect(await callGemini('k', 'm', '', [], 10)).toBe('chào')

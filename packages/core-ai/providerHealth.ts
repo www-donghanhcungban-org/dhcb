@@ -5,6 +5,10 @@
 // khởi động lại và chỉ có ở /api/agent. Ở đây đếm ngay tại hàm gọi nhà cung cấp, rồi mỗi phút mỗi
 // tiến trình cộng dồn vào Postgres.
 //
+// MỘT LƯỢT = một câu trả lời được yêu cầu ở một nhà cung cấp, ghi theo kết quả cuối. Các lần thử bên trong
+// (khoá/model khác của Groq, SDK gọi lại, từng bước của vòng công cụ) không đếm riêng: đếm theo lần thử thì
+// một khoá hỏng trong bể thành "lỗi quá nửa" dù người dùng luôn được trả lời.
+//
 // Phạm vi: mọi lượt SINH VĂN BẢN của Claude (kể cả mục Ưu đãi chạy nền), Groq và Gemini. KHÔNG tính
 // giọng nói (Gemini Live, TTS, STT), embedding và nhận diện ảnh.
 //
@@ -84,7 +88,7 @@ type AnthropicOutcomeLike =
   | Pick<Extract<AnthropicTextResult, { kind: 'api_error' }>, 'kind' | 'status' | 'message'>
   | { kind: 'network_error' }
 
-/** Ghi kết quả một lời gọi Claude (cả `callAnthropicText` lẫn từng bước của vòng công cụ). */
+/** Ghi kết quả một lượt Claude (`callAnthropicText`, hoặc trọn một vòng công cụ). */
 export function recordAnthropicOutcome(result: AnthropicOutcomeLike, tier: AnthropicTier): void {
   if (result.kind === 'success') recordProviderOutcome('anthropic', 'ok', tier)
   else if (result.kind === 'unusable') {
@@ -96,8 +100,9 @@ export function recordAnthropicOutcome(result: AnthropicOutcomeLike, tier: Anthr
   } else recordProviderOutcome('anthropic', 'transient', tier)
 }
 
+/** Câu trả lời rỗng là lỗi, như ở Claude và Gemini. */
 export function recordGroqOutcome(result: ChatCallResult): void {
-  if (result.kind === 'success') recordProviderOutcome('groq', 'ok')
+  if (result.kind === 'success') recordProviderOutcome('groq', result.text.trim() ? 'ok' : 'error')
   else if (result.kind === 'http_error')
     recordProviderOutcome('groq', outcomeFromHttp(result.status, result.bodyText))
   else recordProviderOutcome('groq', 'error')

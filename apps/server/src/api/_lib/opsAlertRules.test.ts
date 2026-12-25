@@ -519,6 +519,28 @@ describe('mọi AI', () => {
     expect(all(old, { openLastBadAt: ago(60) })).toEqual({ state: 'ok', at: ago(60) })
   })
 
+  it('(e) hai bên cùng chạy lại: giờ lỗi cuối là lượt lỗi muộn nhất của cả hai', () => {
+    const rows = [
+      row('anthropic', 'key', 20),
+      row('anthropic', 'ok', 8, 3),
+      row('groq', 'error', 12),
+      row('groq', 'ok', 8, 3),
+    ]
+    expect(all(rows, { openLastBadAt: ago(60) })).toEqual({ state: 'ok', at: ago(12) })
+    const swapped = all(rows, { openLastBadAt: ago(60), configured: ['groq', 'anthropic'] })
+    expect(swapped).toEqual({ state: 'ok', at: ago(12) })
+  })
+
+  it('(e) lượt được của bên này không xoá lỗi khoá của bên kia', () => {
+    const rows = [
+      row('anthropic', 'ok', 40, 3),
+      row('anthropic', 'key', 10),
+      row('groq', 'error', 8, 3),
+      row('groq', 'ok', 5),
+    ]
+    expect(all(rows, { openLastBadAt: ago(60) }).state).toBe('unknown')
+  })
+
   type AnyCall = [
     minute: number,
     provider: OutcomeRow['provider'],
@@ -628,10 +650,32 @@ describe('ngân sách và bản sao lưu', () => {
     expect(assessBudget(99, null)).toEqual({ state: 'disabled' })
   })
 
-  const backup = (
-    probe: Parameters<typeof assessBackup>[0]['probe'],
-    lastGoodAt: Date | null = null,
-  ) => assessBackup({ probe, maxAgeHours: 36, lastGoodAt, now: NOW })
+  type Probe = Parameters<typeof assessBackup>[0]['probe']
+  const backup = (probe: Probe) =>
+    assessBackup({ probe, maxAgeHours: 36, previous: undefined, now: NOW })
+  const FAILED: Probe = { kind: 'error' }
+  const fresh = (m: number): Probe => ({ kind: 'listed', newest: later(m) })
+  const old = (): Probe => ({ kind: 'listed', newest: ago(3 * DAY) })
+  /** Cứ 55 phút hỏi R2 một lần như thật; trả về thư đã gửi kèm lý do. */
+  function simulateBackup(probe: (minute: number) => Probe, minutes: number) {
+    let incident: Incident | undefined
+    const mails: string[] = []
+    for (let m = 0; m <= minutes; m += 55) {
+      const now = later(m)
+      const assessment = assessBackup({
+        probe: probe(m),
+        maxAgeHours: 36,
+        previous: incident,
+        now,
+      })
+      incident = nextIncident('backup', incident, assessment, now)
+      const notice = dueNotice(incident)
+      if (!notice) continue
+      mails.push(`${m}:${notice.type}:${incident.reason}`)
+      incident = markNotified(notice, now)
+    }
+    return mails
+  }
 
   it('quá 36 giờ là cũ, đúng 36 giờ thì chưa; bucket rỗng là sự cố', () => {
     expect(backup({ kind: 'listed', newest: ago(36 * 60) })).toEqual({ state: 'ok' })
@@ -640,15 +684,56 @@ describe('ngân sách và bản sao lưu', () => {
   })
 
   it('thiếu cấu hình → báo "không kiểm được", không im lặng', () => {
-    expect(backup({ kind: 'missing_config' }, ago(5))).toEqual(bad('uncheckable_config'))
+    expect(backup({ kind: 'missing_config' })).toEqual(bad('uncheckable_config'))
     expect(REASON_TEXT.uncheckable_config.problem).toContain('KHÔNG KIỂM ĐƯỢC')
   })
 
-  it('R2 lỗi: bỏ qua khi vừa kiểm tốt, kéo dài thì báo', () => {
-    expect(backup({ kind: 'error' }, ago(60))).toEqual({ state: 'unknown' })
-    expect(backup({ kind: 'error' }, ago(180))).toEqual(bad('uncheckable_error'))
-    expect(backup({ kind: 'error' })).toEqual(bad('uncheckable_error'))
+  it.each<[string, (m: number) => Probe, string[]]>([
+    ['bản sao đang tốt', fresh, []],
+    ['bản sao đã cũ', old, ['0:start:stale']],
+    ['không có bản nào', () => ({ kind: 'listed', newest: null }), ['0:start:none']],
+    [
+      'vừa điền cấu hình xong',
+      (m) => (m < 600 ? { kind: 'missing_config' } : old()),
+      ['0:start:uncheckable_config', '660:start:stale'],
+    ],
+  ])('(c) R2 lỗi đúng một lượt khi %s: không có thư nói về lượt đó', (_name, normal, mails) => {
+    expect(simulateBackup((m) => (m === 605 ? FAILED : normal(m)), 1200)).toEqual(mails)
   })
+
+  it('(c) lần kiểm đầu tiên lỗi thì chờ lượt sau; máy chủ nghỉ lâu rồi chạy lại cũng vậy', () => {
+    expect(simulateBackup((m) => (m === 0 ? FAILED : fresh(m)), 600)).toEqual([])
+    const previous = nextIncident('backup', undefined, { state: 'ok' }, ago(600))
+    expect(assessBackup({ probe: FAILED, maxAgeHours: 36, previous, now: NOW }).state).toBe(
+      'unknown',
+    )
+  })
+
+  it('(e) R2 vẫn hỏng thì mỗi lượt kiểm là một lượt lỗi mới, giờ lỗi cuối theo kịp', () => {
+    const opened = nextIncident('backup', undefined, bad('uncheckable_error'), ago(55))
+    expect(assessBackup({ probe: FAILED, maxAgeHours: 36, previous: opened, now: NOW })).toEqual(
+      bad('uncheckable_error'),
+    )
+  })
+
+  it.each<[string, (m: number) => Probe, string[]]>([
+    ['từ đầu', () => FAILED, ['55:start:uncheckable_error', '1540:reminder:uncheckable_error']],
+    [
+      'khi bản sao đang tốt',
+      (m) => (m < 600 ? fresh(m) : FAILED),
+      ['715:start:uncheckable_error', '2200:reminder:uncheckable_error'],
+    ],
+    [
+      'khi bản sao đã cũ',
+      (m) => (m < 600 ? old() : FAILED),
+      ['0:start:stale', '715:start:uncheckable_error', '2200:reminder:uncheckable_error'],
+    ],
+  ])(
+    '(a) R2 hỏng hẳn %s: báo khi quá 2 giờ không đọc được, còn hỏng còn nhắc',
+    (_name, probe, mails) => {
+      expect(simulateBackup(probe, 2300)).toEqual(mails)
+    },
+  )
 })
 
 describe('vòng đời sự cố và thư', () => {

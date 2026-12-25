@@ -78,7 +78,7 @@ export async function callGroqChat(
   timeoutMs: number = CHAT_PROVIDER_TIMEOUT_MS,
   reasoning?: 'low',
 ): Promise<ChatCallResult> {
-  const result = await traceModelCall(
+  return traceModelCall(
     'groq',
     model,
     (observer) =>
@@ -88,8 +88,6 @@ export async function callGroqChat(
       ),
     (r) => r.kind === 'success' && Boolean(r.text.trim()),
   )
-  recordGroqOutcome(result)
-  return result
 }
 
 async function callGroqChatObserved(
@@ -162,6 +160,7 @@ async function callGroqChatObserved(
  * Gọi Groq xoay vòng qua toàn bộ model (GROQ_CHAT_MODEL / danh sách model phân cách bởi dấu phẩy)
  * và toàn bộ key trong GROQ_API_KEY (hỗ trợ nhiều key cách nhau dấu phẩy/xuống dòng — xem groqKeyPool.ts).
  * Khi 1 key lỗi do CHÍNH nó (401 key sai/bị revoke, 429 hết hạn mức) → thử key kế tiếp trong bể.
+ * Dù thử bao nhiêu khoá và model, cảnh báo sự cố chỉ đếm MỘT lượt: kết quả cuối mà người dùng nhận.
  * Khi 1 model lỗi (400/404 model_not_found, hoặc toàn bộ key của model đều lỗi) → tự động chuyển sang model kế tiếp trong bể model.
  */
 export async function callGroqChatWithKeyPool(
@@ -204,6 +203,7 @@ export async function callGroqChatWithKeyPool(
       )
 
       if (lastResult.kind === 'success') {
+        recordGroqOutcome(lastResult)
         return lastResult
       }
 
@@ -217,5 +217,6 @@ export async function callGroqChatWithKeyPool(
     }
   }
 
+  recordGroqOutcome(lastResult)
   return lastResult
 }

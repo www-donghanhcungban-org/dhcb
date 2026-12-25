@@ -40,6 +40,9 @@ Nên dù cron có chạy đủ, sự cố vẫn không tới được chủ dự
 - Không báo nhóm có dưới 5 lượt lỗi trong 7 ngày: quá ít để phân biệt với lỗi lẻ.
 - Không chắc báo được nhóm có dưới 5 lượt lỗi mỗi giờ mà vẫn xen lượt chạy được, kể cả khi phần lớn lượt bị lỗi
   (ví dụ cứ 4 lượt lỗi thì 1 lượt được, 15 phút một lượt). Lỗi rơi ngẫu nhiên thì thường vẫn có lúc đủ 5 lượt liền.
+- "Toàn bộ AI" xét gộp mọi nhóm model của Claude, nên có thể còn mở dù vẫn có nơi trả lời được: một nhóm hỏng làm quá
+  nửa số lượt Claude bị lỗi, trong khi AI dự phòng cũng hỏng hoặc không được gọi tới. Khi đó loại này còn nhắc mỗi 24
+  giờ, và nếu mọi AI lại cùng sập thì không có thư bắt đầu mới. Thư của loại "AI chính" vẫn nêu đúng nhóm hỏng.
 - Không theo dõi riêng Groq, Gemini, TTS, SePay, bản sao `.env` và bản sao hệ thống.
 
 ## Phương án
@@ -87,12 +90,21 @@ Kiểm mỗi 5 phút. Không có bằng chứng mới thì giữ nguyên trạng
 - (e) thư chỉ nói điều đã thấy, nêu nhóm nào hỏng và giờ lỗi cuối thật;
 - (f) không ai dùng AI thì không báo sai.
 
-| Sự cố      | Mở khi                                                                                                                                                                      | Hết khi                                                                                    |
-| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| AI chính   | thiếu khoá, hoặc một nhóm model hỏng (xem dưới)                                                                                                                             | mọi nhóm đã gây sự cố đều chạy lại được (xem dưới), và đã yên đủ lâu                       |
-| Toàn bộ AI | không có khoá AI nào; hoặc kể từ lượt được gần nhất của bất kỳ bên nào, mọi bên đã cấu hình đều có các lượt lỗi trải ≥ 10 phút (không tính mục Ưu đãi và lời gọi kiểm khoá) | ít nhất một bên đã chạy lại được, theo cùng luật với một nhóm (xem dưới), và đã yên đủ lâu |
-| Chi phí AI | tổng ngày (giờ Việt Nam) ≥ `AI_DAILY_BUDGET_USD`                                                                                                                            | dưới ngưỡng, thường là khi sang ngày mới; bỏ trống biến thì đóng ngay, không gửi thư       |
-| Bản sao    | bản mới nhất trong `pg-backups/` trên R2 cũ hơn 36 giờ (`BACKUP_MAX_AGE_HOURS`); không có bản nào; thiếu cấu hình hoặc không đọc được R2 quá 2 giờ → báo "KHÔNG KIỂM ĐƯỢC"  | có bản đủ mới                                                                              |
+| Sự cố      | Mở khi                                                                                                                                                                                      | Hết khi                                                                                    |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| AI chính   | thiếu khoá, hoặc một nhóm model hỏng (xem dưới)                                                                                                                                             | mọi nhóm đã gây sự cố đều chạy lại được (xem dưới), và đã yên đủ lâu                       |
+| Toàn bộ AI | không có khoá AI nào; hoặc kể từ lượt được gần nhất của bất kỳ bên nào, mọi bên đã cấu hình đều có các lượt lỗi trải ≥ 10 phút (không tính mục Ưu đãi và lời gọi kiểm khoá)                 | ít nhất một bên đã chạy lại được, theo cùng luật với một nhóm (xem dưới), và đã yên đủ lâu |
+| Chi phí AI | tổng ngày (giờ Việt Nam) ≥ `AI_DAILY_BUDGET_USD`                                                                                                                                            | dưới ngưỡng, thường là khi sang ngày mới; bỏ trống biến thì đóng ngay, không gửi thư       |
+| Bản sao    | bản mới nhất trong `pg-backups/` trên R2 cũ hơn 36 giờ (`BACKUP_MAX_AGE_HOURS`); không có bản nào; thiếu cấu hình hoặc R2 lỗi quá 2 giờ kể từ lần đọc được gần nhất → báo "KHÔNG KIỂM ĐƯỢC" | có bản đủ mới                                                                              |
+
+**Một lượt** là một lần cần câu trả lời ở một nhà cung cấp, ghi theo kết quả cuối, giống nhau cho Claude, Groq và
+Gemini. Các lần thử bên trong không đếm riêng: Groq thử khoá hoặc model khác trong bể, thư viện tự gọi lại, từng bước
+của vòng công cụ Bạn Đồng Hành. Đếm theo lần thử thì một khoá hỏng trong bể đã đủ thành "lỗi quá nửa" dù ai cũng được
+trả lời. Trả lời rỗng là lỗi. Chưa có khoá Groq thì không ghi.
+
+**Lỗi đọc R2:** một lượt lỗi lẻ không gửi thư, kể cả ở lần kiểm đầu tiên hay khi đang có sự cố bản sao cũ: chỉ báo khi
+lượt ngay trước cũng lỗi và lần đọc được gần nhất (dù thấy bản mới hay cũ) đã quá 2 giờ. Chưa đọc được lần nào thì báo
+ở lượt lỗi thứ hai, sau khoảng một giờ.
 
 **Nhóm của AI chính:** model nhanh, model thông minh, mục Ưu đãi, và lời gọi kiểm khoá. Lời gọi kiểm khoá (liệt kê
 model, miễn phí, mỗi lượt kiểm một lần) được ghi như một nhóm riêng: 401 là lỗi, 2xx là được, mọi kết quả khác bỏ
@@ -144,19 +156,21 @@ Cách đóng và gửi thư:
 
 ## ④ Tiêu chí chấp nhận
 
-| Mã    | Tiêu chí                                                                               | Bằng chứng                                                                                                |
-| ----- | -------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| AC-1  | Khoá bị từ chối: một thư bắt đầu, một thư sau 24 giờ, một thư hồi phục                 | `opsAlerts.integration.test.ts::khoá AI bị từ chối`                                                       |
-| AC-2  | Nhiều tiến trình cùng tới lượt: đúng một thư, lặp 20 lần; gửi chậm không trùng         | `opsAlerts.integration.test.ts::nhiều tiến trình…`, `::đang gửi chậm…`                                    |
-| AC-3  | Hết số dư, thiếu quyền, 401 đều bị phát hiện dù lời gọi kiểm khoá trả 200              | `opsAlertRules.test.ts::(a)`; `opsAlerts.integration.test.ts::lượt thật bị từ chối khoá nhiều giờ…`       |
-| AC-4  | Thiếu cấu hình R2 → "KHÔNG KIỂM ĐƯỢC", không im lặng                                   | `opsAlertRules.test.ts::thiếu cấu hình…`                                                                  |
-| AC-5  | Trạng thái còn qua khởi động lại, gửi hỏng thì thử lại tới khi được                    | `opsAlerts.integration.test.ts::gửi hỏng…`                                                                |
-| AC-6  | CSDL hoặc thư hỏng không ném lỗi ra ngoài, không chặn khởi động                        | `opsAlertJob.test.ts`                                                                                     |
-| AC-7  | `/admin-s` không nói "không có sự cố" khi bộ kiểm đã dừng                              | `OpsAlertSummary.test.tsx`                                                                                |
-| AC-8  | AI chính hỏng 100% ở lưu lượng thấp, buổi ngắn, hoặc chỉ một nhóm model: vẫn có thư    | `opsAlertRules.test.ts::(a)`; `opsAlerts.integration.test.ts::model thông minh…`, `::AI chính hỏng 100%…` |
-| AC-9  | Chập chờn không thành bão thư; lỗi lẻ, chớp nhoáng hoặc không ai dùng thì không có thư | `opsAlertRules.test.ts::(d)`, `::(c)(f)`                                                                  |
-| AC-10 | Hết sự cố thì đóng và thôi nhắc, kể cả khi nhóm khác còn một lượt lỗi lẻ               | `opsAlertRules.test.ts::(b)`; `opsAlerts.integration.test.ts::đã thay khoá mà chưa ai dùng lại…`          |
-| AC-11 | Thư nêu nhóm hỏng, giờ lỗi cuối thật, không khẳng định điều chưa thấy                  | `opsAlertRules.test.ts::(e)`                                                                              |
+| Mã    | Tiêu chí                                                                                     | Bằng chứng                                                                                                |
+| ----- | -------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| AC-1  | Khoá bị từ chối: một thư bắt đầu, một thư sau 24 giờ, một thư hồi phục                       | `opsAlerts.integration.test.ts::khoá AI bị từ chối`                                                       |
+| AC-2  | Nhiều tiến trình cùng tới lượt: đúng một thư, lặp 20 lần; gửi chậm không trùng               | `opsAlerts.integration.test.ts::nhiều tiến trình…`, `::đang gửi chậm…`                                    |
+| AC-3  | Hết số dư, thiếu quyền, 401 đều bị phát hiện dù lời gọi kiểm khoá trả 200                    | `opsAlertRules.test.ts::(a)`; `opsAlerts.integration.test.ts::lượt thật bị từ chối khoá nhiều giờ…`       |
+| AC-4  | Thiếu cấu hình R2 → "KHÔNG KIỂM ĐƯỢC", không im lặng                                         | `opsAlertRules.test.ts::thiếu cấu hình…`                                                                  |
+| AC-5  | Trạng thái còn qua khởi động lại, gửi hỏng thì thử lại tới khi được                          | `opsAlerts.integration.test.ts::gửi hỏng…`                                                                |
+| AC-6  | CSDL hoặc thư hỏng không ném lỗi ra ngoài, không chặn khởi động                              | `opsAlertJob.test.ts`                                                                                     |
+| AC-7  | `/admin-s` không nói "không có sự cố" khi bộ kiểm đã dừng                                    | `OpsAlertSummary.test.tsx`                                                                                |
+| AC-8  | AI chính hỏng 100% ở lưu lượng thấp, buổi ngắn, hoặc chỉ một nhóm model: vẫn có thư          | `opsAlertRules.test.ts::(a)`; `opsAlerts.integration.test.ts::model thông minh…`, `::AI chính hỏng 100%…` |
+| AC-9  | Chập chờn không thành bão thư; lỗi lẻ, chớp nhoáng hoặc không ai dùng thì không có thư       | `opsAlertRules.test.ts::(d)`, `::(c)(f)`                                                                  |
+| AC-10 | Hết sự cố thì đóng và thôi nhắc, kể cả khi nhóm khác còn một lượt lỗi lẻ                     | `opsAlertRules.test.ts::(b)`; `opsAlerts.integration.test.ts::đã thay khoá mà chưa ai dùng lại…`          |
+| AC-11 | Thư nêu nhóm hỏng, giờ lỗi cuối thật, không khẳng định điều chưa thấy                        | `opsAlertRules.test.ts::(e)`                                                                              |
+| AC-12 | Groq trả lời được nhờ khoá hoặc model khác trong bể thì tính là được; sập lần hai vẫn có thư | `providerHealth.test.ts::Groq thử nhiều khoá…`; `opsAlerts.integration.test.ts::Groq, bể 3 khoá…`         |
+| AC-13 | R2 lỗi đúng một lượt không có thư; hỏng hẳn thì có                                           | `opsAlertRules.test.ts::R2 lỗi đúng một lượt…`, `::R2 hỏng hẳn…`                                          |
 
 ## ⑤ Phát hành và đường lùi
 

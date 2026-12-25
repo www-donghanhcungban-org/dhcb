@@ -129,6 +129,13 @@ export function toAnthropicTools(
  * dạng kết quả (kèm chi phí các lần gọi đã xảy ra) để caller chuyển nhà cung cấp dự phòng.
  */
 export async function runAnthropicToolLoop(params: RunToolLoopParams): Promise<ToolLoopResult> {
+  const result = await runToolLoop(params)
+  // Cả vòng là một lượt: bước gọi công cụ chạy được chưa phải là người dùng có câu trả lời.
+  recordAnthropicOutcome(result, params.route.tier)
+  return result
+}
+
+async function runToolLoop(params: RunToolLoopParams): Promise<ToolLoopResult> {
   const {
     apiKey,
     route,
@@ -218,16 +225,18 @@ export async function runAnthropicToolLoop(params: RunToolLoopParams): Promise<T
       )
     } catch (err) {
       const failure = describeAnthropicError(err, Date.now() - startedAt)
-      recordAnthropicOutcome(failure, route.tier)
       return { ...failure, ...trace() }
     }
 
     const model = response.model || route.model
     calls.push({ model, usage: parseAnthropicUsage(response) })
-    const unusable = (reason: AnthropicUnusableReason, detail: string): ToolLoopResult => {
-      recordAnthropicOutcome({ kind: 'unusable', reason }, route.tier)
-      return { kind: 'unusable', reason, detail, model, ...trace() }
-    }
+    const unusable = (reason: AnthropicUnusableReason, detail: string): ToolLoopResult => ({
+      kind: 'unusable',
+      reason,
+      detail,
+      model,
+      ...trace(),
+    })
 
     // Bước bị cắt/từ chối: KHÔNG chạy công cụ của bước đó (input có thể dở dang).
     if (response.stop_reason === 'refusal') {
@@ -247,11 +256,9 @@ export async function runAnthropicToolLoop(params: RunToolLoopParams): Promise<T
     if (response.stop_reason !== 'tool_use' || toolUses.length === 0) {
       const text = texts.join('\n\n').trim()
       if (!text) return unusable('empty', `stop_reason=${response.stop_reason ?? 'null'}`)
-      recordAnthropicOutcome({ kind: 'success' }, route.tier)
       return { kind: 'success', text, model, steps: toolSteps + 1, ...trace() }
     }
 
-    recordAnthropicOutcome({ kind: 'success' }, route.tier)
     toolSteps += 1
     conversation.push({
       role: 'assistant',

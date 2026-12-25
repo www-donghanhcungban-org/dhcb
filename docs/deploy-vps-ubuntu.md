@@ -637,12 +637,12 @@ Thư "ĐÃ HỒI PHỤC: Toàn bộ AI" nghĩa là ít nhất một AI đã ch�
 
 **1. Kiểm bốn thứ trong `.env` trên máy chủ:**
 
-| Biến                                                                            | Để làm gì                                                                                                    |
-| ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| `SMTP_HOST`, `SMTP_USER`, `SMTP_PASS`                                           | Gửi thư. Đã có nếu mã xác nhận email đang chạy (`docs/email-setup.md`).                                      |
-| `OPS_ALERT_EMAIL`                                                               | Địa chỉ nhận, nhiều địa chỉ cách nhau dấu phẩy. Bỏ trống thì gửi tới email tài khoản trong `ADMIN_USER_IDS`. |
-| `AI_DAILY_BUDGET_USD`                                                           | Ngưỡng chi phí AI một ngày, ví dụ `5`. Bỏ trống thì không báo chi phí.                                       |
-| `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BACKUP_BUCKET` | Xem ngày của bản sao lưu mới nhất (chỉ đọc danh sách). Thiếu thì bạn nhận thư "KHÔNG KIỂM ĐƯỢC bản sao lưu". |
+| Biến                                                                            | Để làm gì                                                                                                                            |
+| ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `SMTP_HOST`, `SMTP_USER`, `SMTP_PASS`                                           | Gửi thư. Đã có nếu mã xác nhận email đang chạy (`docs/email-setup.md`).                                                              |
+| `OPS_ALERT_EMAIL`                                                               | Địa chỉ nhận, nhiều địa chỉ cách nhau dấu phẩy. Bỏ trống thì gửi tới email tài khoản trong `ADMIN_USER_IDS`.                         |
+| `AI_DAILY_BUDGET_USD`                                                           | Ngưỡng chi phí AI một ngày, ví dụ `5`. Bỏ trống thì không báo chi phí.                                                               |
+| `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BACKUP_BUCKET` | Xem ngày của bản sao lưu mới nhất (chỉ đọc danh sách). Thiếu, hoặc R2 lỗi quá 2 giờ, thì bạn nhận thư "KHÔNG KIỂM ĐƯỢC bản sao lưu". |
 
 `BACKUP_MAX_AGE_HOURS` (tuỳ chọn, mặc định 36): bản sao cũ hơn số giờ này thì báo.
 
@@ -659,7 +659,8 @@ Mở hộp thư, xem cả thư rác. Không thấy thư thì cảnh báo thật 
 **3. Đợi khoảng 6 phút, mở `/admin-s`, mục "Trạng thái tính năng".** Phải thấy "Lần kiểm cuối" là vài phút trước. Thấy
 "Bộ tự kiểm không chạy" thì xem `pm2 logs dhcb --err` tìm dòng `[ops-alert]` và kiểm migration `0101` đã áp chưa.
 
-**Giới hạn:** cả máy chủ, PostgreSQL hoặc đường gửi thư chết thì sẽ không có thư. Dòng crontab ở mục trên chỉ để lưu
+**Giới hạn:** cả máy chủ, PostgreSQL hoặc đường gửi thư chết thì sẽ không có thư. Sự cố "Toàn bộ AI" có thể còn mở dù
+vẫn có nơi trả lời được, khi một nhóm model của Claude hỏng mà AI dự phòng cũng hỏng: xem thư "AI chính" để biết nhóm. Dòng crontab ở mục trên chỉ để lưu
 lịch sử kiểm tra, không gửi thư; thiếu nó thì cảnh báo vẫn chạy.
 
 ---

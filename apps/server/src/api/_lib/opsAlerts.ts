@@ -206,7 +206,7 @@ async function assessAll(
       ? assessBackup({
           probe: backupProbe,
           maxAgeHours: backupMaxAgeHours(),
-          lastGoodAt: backup?.lastGoodAt ?? null,
+          previous: backup,
           now,
         })
       : null,

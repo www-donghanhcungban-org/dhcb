@@ -18,6 +18,7 @@ import {
   type CallOutcome,
   type HealthTier,
 } from '@dhcb/core-ai/providerHealth'
+import { callGroqChatWithKeyPool } from '@dhcb/core-ai/chatProviders'
 import { getOpsAlertStatus, opsAlertRecipients, runOpsAlertCheck } from './opsAlerts.js'
 import type { BackupProbe } from './opsAlertRules.js'
 
@@ -63,7 +64,10 @@ describe.skipIf(!DATABASE_URL)('cảnh báo sự cố (Postgres thật)', () => 
          last_finished_at = null, mail_failures = 0, mail_retry_at = null`,
     )
   })
-  afterEach(() => vi.unstubAllEnvs())
+  afterEach(() => {
+    vi.unstubAllEnvs()
+    vi.unstubAllGlobals()
+  })
 
   /** Dời mọi mốc đã lưu về quá khứ: giống như thời gian đã trôi `minutes` phút. */
   async function passTime(minutes: number) {
@@ -259,6 +263,56 @@ describe.skipIf(!DATABASE_URL)('cảnh báo sự cố (Postgres thật)', () => 
     ])
   })
 
+  it.each([
+    ['bể 3 khoá có 2 khoá hỏng', 'k1,k2,k3', 'm', { k1: 429, k3: 401 }],
+    ['bể 2 model có model đầu đã bị gỡ', 'k1', 'model-cu,model-moi', { 'model-cu': 404 }],
+  ])(
+    'Groq, %s: sập rồi chạy lại thì đóng, sập lần hai có thư',
+    async (_name, keys, models, faults: Record<string, number>) => {
+      vi.stubEnv('GROQ_API_KEY', keys)
+      let up = true
+      vi.stubGlobal(
+        'fetch',
+        vi.fn((_url: string, init: { headers: Record<string, string>; body: string }) => {
+          const { model } = JSON.parse(init.body) as { model: string }
+          const status = up ? (faults[init.headers.Authorization!.slice(7)] ?? faults[model]) : 503
+          return Promise.resolve(
+            status
+              ? new Response('', { status })
+              : new Response(JSON.stringify({ choices: [{ message: { content: 'chào' } }] })),
+          )
+        }),
+      )
+      /** Mỗi 10 phút một người dùng: Claude từ chối, rồi tới Groq qua đúng hàm thật. */
+      const hours = async (count: number, groqUp: boolean) => {
+        up = groqUp
+        for (let i = 0; i < count * 6; i++) {
+          await realCall('key')
+          const reply = await callGroqChatWithKeyPool(models, '', [], 10)
+          expect(reply.kind === 'success').toBe(groqUp)
+          await flushProviderOutcomes(a)
+          await runOpsAlertCheck(a, deps)
+          await passTime(10)
+        }
+      }
+      const allAi = () => subjects().filter((s) => s.includes('Toàn bộ AI'))
+      const isOpen = async () =>
+        (await getOpsAlertStatus(a)).open.some((incident) => incident.kind === 'all_ai')
+      await hours(1, true)
+      expect(await isOpen()).toBe(false)
+      await hours(1, false)
+      expect(await isOpen()).toBe(true)
+      await hours(3, true)
+      expect(await isOpen()).toBe(false)
+      await hours(1, false)
+      expect(allAi()).toEqual([
+        '[DHCB] SỰ CỐ: Toàn bộ AI',
+        '[DHCB] ĐÃ HỒI PHỤC: Toàn bộ AI',
+        '[DHCB] SỰ CỐ: Toàn bộ AI',
+      ])
+    },
+  )
+
   it('vượt ngân sách AI trong ngày', async () => {
     const day = vnDateStr()
     const insert = `insert into platform.ai_token_usage_daily (day, provider, model, mode, calls, cost_usd)
@@ -286,8 +340,21 @@ describe.skipIf(!DATABASE_URL)('cảnh báo sự cố (Postgres thật)', () => 
     await runOpsAlertCheck(a, deps)
     expect(deps.probeBackup).toHaveBeenCalledTimes(1)
     deps.probeBackup.mockRejectedValue(new Error('x'))
-    await passTime(130)
-    expect((await runOpsAlertCheck(a, deps))?.open).toEqual(['backup'])
+    await passTime(60)
+    expect((await runOpsAlertCheck(a, deps))?.open).toEqual([])
+    await passTime(60)
+    expect(await runOpsAlertCheck(a, deps)).toEqual({ open: ['backup'], mail: 'sent' })
+  })
+
+  it('bản sao đã cũ, R2 lỗi đúng một lượt: vẫn là sự cố bản sao cũ, không thêm thư', async () => {
+    deps.probeBackup.mockResolvedValue({ kind: 'listed', newest: new Date(0) })
+    expect(await runOpsAlertCheck(a, deps)).toEqual({ open: ['backup'], mail: 'sent' })
+    deps.probeBackup.mockResolvedValueOnce({ kind: 'error' })
+    await passTime(60)
+    expect(await runOpsAlertCheck(a, deps)).toEqual({ open: ['backup'], mail: 'none' })
+    await passTime(60)
+    expect(await runOpsAlertCheck(a, deps)).toEqual({ open: ['backup'], mail: 'none' })
+    expect((await getOpsAlertStatus(a)).open[0]!.problem).toContain('quá cũ')
   })
 
   it('R2 lỗi tạm thời sau lần đọc tốt gần đây thì chưa phải sự cố', async () => {

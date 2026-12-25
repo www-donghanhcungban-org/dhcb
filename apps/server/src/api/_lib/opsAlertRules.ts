@@ -29,7 +29,7 @@ export const REMINDER_INTERVAL_MS = 24 * HOUR
 const CHANGE_MIN_GAP_MS = HOUR
 /** …và chỉ khi giữa hai thư nhắc chưa có tới từng này thư. */
 const MAX_MAILS_BETWEEN_REMINDERS = 3
-/** Đọc danh sách bản sao lỗi tạm thời: chỉ báo "không kiểm được" khi lần tốt gần nhất đã cũ hơn. */
+/** Đọc danh sách bản sao lỗi tạm thời: chỉ báo "không kiểm được" khi lần đọc được gần nhất đã cũ hơn. */
 const BACKUP_CHECK_GRACE_MS = 2 * HOUR
 
 export const INCIDENT_KINDS = ['primary_ai', 'all_ai', 'ai_budget', 'backup'] as const
@@ -246,18 +246,28 @@ export function assessBudget(spentUsd: number, budgetUsd: number | null): Assess
 export type BackupProbe =
   { kind: 'listed'; newest: Date | null } | { kind: 'missing_config' } | { kind: 'error' }
 
+/** Lần kiểm gần nhất không bị lỗi đọc, kể cả khi thấy bản sao cũ. 0 = chưa có. */
+function lastBackupReadAt({ isOpen, reason, lastGoodAt, lastBadAt }: Incident): number {
+  const read = lastGoodAt ?? (isOpen && reason !== 'uncheckable_error' ? lastBadAt : null)
+  return read?.getTime() ?? 0
+}
+
 export function assessBackup(input: {
   probe: BackupProbe
   maxAgeHours: number
-  lastGoodAt: Date | null
+  previous: Incident | undefined
   now: Date
 }): Assessment {
-  const { probe, now, lastGoodAt } = input
+  const { probe, now, previous } = input
   if (probe.kind === 'missing_config') return { state: 'bad', reason: 'uncheckable_config' }
-  if (probe.kind === 'error')
-    return lastGoodAt && now.getTime() - lastGoodAt.getTime() < BACKUP_CHECK_GRACE_MS
-      ? { state: 'unknown' }
-      : { state: 'bad', reason: 'uncheckable_error' }
+  if (probe.kind === 'error') {
+    const readAt = previous ? lastBackupReadAt(previous) : 0
+    // Một lượt lỗi lẻ không nói lên gì, kể cả ở lần kiểm đầu tiên: lượt ngay trước cũng phải lỗi.
+    const failedBefore = previous !== undefined && previous.lastCheckedAt.getTime() > readAt
+    return failedBefore && now.getTime() - readAt >= BACKUP_CHECK_GRACE_MS
+      ? { state: 'bad', reason: 'uncheckable_error' }
+      : { state: 'unknown' }
+  }
   if (!probe.newest) return { state: 'bad', reason: 'none' }
   return now.getTime() - probe.newest.getTime() > input.maxAgeHours * HOUR
     ? { state: 'bad', reason: 'stale' }
