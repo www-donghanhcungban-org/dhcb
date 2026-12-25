@@ -6,6 +6,7 @@ import type { TurnHandle } from './voiceMetrics'
 
 import type { GradingSchemaName } from '@dhcb/core-ai/gradingSchemas'
 import { getAuthHeader } from '@core/authHeader'
+import { sessionEpoch } from '@core/sessionEpoch'
 import { hasOpenModal } from '@core/useQuizKeyboard'
 import type { CompanionSafetyNotice } from '@dhcb/core-contracts/companionSafety'
 import { captureException } from './errorTracking'
@@ -70,6 +71,7 @@ export async function callClaude(
     if (!current) throw new DOMException('Đã hủy lượt AI', 'AbortError')
   }
   assertRequestCurrent()
+  const session = sessionEpoch()
   const authHeader = await getAuthHeader()
   // Sau khi đã gửi, giữ response thật cho persistence/usage; guard chỉ chặn trước fetch.
   assertRequestCurrent()
@@ -97,6 +99,11 @@ export async function callClaude(
   const deliverSafety = (body: unknown) => {
     const notice = readSafetyNotice(body)
     if (!notice) return
+    // Người gửi đã đăng xuất hoặc đổi tài khoản: bỏ cả lượt, để lời tâm sự không vào sổ lỗi như câu thường.
+    if (sessionEpoch() !== session) {
+      request?.end('cancelled', 'unknown')
+      throw new DOMException('Đã hủy lượt AI', 'AbortError')
+    }
     options?.onSafety?.(notice)
     // Thẻ trong trang nằm dưới hộp thoại đang mở thì không thấy, không bấm được → hiện cả ở hộp chung.
     if (!options?.onSafety || hasOpenModal()) publishSafetyNotice(notice)

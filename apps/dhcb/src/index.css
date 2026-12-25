@@ -166,6 +166,14 @@ html[data-kbd-nav] {
 html[data-kbd-nav][data-focus='1'] {
   scroll-padding-bottom: 8px;
 }
+/* Đích cuộn của thẻ số hỗ trợ và báo lỗi đứng trên thẻ. Đo theo header thật vì dải "ngoại tuyến" làm
+   header cao thêm. Đang dùng bàn phím thì `scroll-padding` ở trên đã chừa đủ. */
+.scroll-below-header {
+  scroll-margin-top: calc(var(--app-header-h, 0px) + 8px);
+}
+html[data-kbd-nav] .scroll-below-header {
+  scroll-margin-top: 0;
+}
 
 @layer base {
   html {

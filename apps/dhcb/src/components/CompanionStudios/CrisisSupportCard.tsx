@@ -1,13 +1,26 @@
-import type { Ref } from 'react'
+import { useState, useSyncExternalStore, type Ref } from 'react'
 import { LifeBuoy, Phone } from 'lucide-react'
 import type { CompanionSafetyNotice } from '@dhcb/core-contracts/companionSafety'
 import { useCompactToasts } from '@core/compactToasts'
+import { onSessionChange, sessionEpoch } from '@core/sessionEpoch'
 import { formatPhone } from './formatPhone'
 
 interface CrisisSupportCardProps {
   notice: CompanionSafetyNotice
   /** Để màn chứa thẻ cuộn tới đầu thẻ (lib/revealSupportCard). */
   ref?: Ref<HTMLElement>
+}
+
+/**
+ * Phiên đổi trong lúc thẻ còn trên trang (đăng xuất ở thẻ trình duyệt khác) thì gỡ ngay, ở mọi màn.
+ * Màn dùng lại đúng khối này cho thẻ của câu sau, nên số hiệu phiên ghi lại theo từng `notice`.
+ */
+export default function CrisisSupportCard(props: CrisisSupportCardProps) {
+  const { notice } = props
+  const now = useSyncExternalStore(onSessionChange, sessionEpoch, sessionEpoch)
+  const [shown, setShown] = useState({ notice, epoch: now })
+  if (shown.notice !== notice) setShown({ notice, epoch: now })
+  return now === shown.epoch ? <Card {...props} /> : null
 }
 
 /**
@@ -19,7 +32,7 @@ interface CrisisSupportCardProps {
  * Thiết kế cố ý: giọng bình tĩnh, không hoảng, không emoji, không "cảnh báo đỏ" chói — người
  * đang khó khăn cần số đúng và một câu nói tử tế, không cần bị doạ.
  */
-export default function CrisisSupportCard({ notice, ref }: CrisisSupportCardProps) {
+function Card({ notice, ref }: CrisisSupportCardProps) {
   useCompactToasts()
   const heading =
     notice.level === 'imminent'
