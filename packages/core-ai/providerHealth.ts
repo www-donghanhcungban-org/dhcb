@@ -17,8 +17,6 @@
 
 import type { Pool } from 'pg'
 import type { AnthropicTier } from './aiConfig.js'
-import type { AnthropicTextResult } from './anthropicClient.js'
-import type { ChatCallResult } from './chatProviders.js'
 
 export type HealthProvider = 'anthropic' | 'groq' | 'gemini'
 /**
@@ -84,8 +82,8 @@ export function recordProviderOutcome(
 
 type AnthropicOutcomeLike =
   | { kind: 'success' }
-  | Pick<Extract<AnthropicTextResult, { kind: 'unusable' }>, 'kind' | 'reason'>
-  | Pick<Extract<AnthropicTextResult, { kind: 'api_error' }>, 'kind' | 'status' | 'message'>
+  | { kind: 'unusable'; reason: string }
+  | { kind: 'api_error'; status: number; message: string }
   | { kind: 'network_error' }
 
 /** Ghi kết quả một lượt Claude (`callAnthropicText`, hoặc trọn một vòng công cụ). */
@@ -100,8 +98,14 @@ export function recordAnthropicOutcome(result: AnthropicOutcomeLike, tier: Anthr
   } else recordProviderOutcome('anthropic', 'transient', tier)
 }
 
+/** Khai tại chỗ như `AnthropicOutcomeLike`: nhập kiểu từ nơi gọi sẽ thành chu trình import. */
+type GroqOutcomeLike =
+  | { kind: 'success'; text: string }
+  | { kind: 'http_error'; status: number; bodyText: string }
+  | { kind: 'network_error' | 'malformed_body' }
+
 /** Câu trả lời rỗng là lỗi, như ở Claude và Gemini. */
-export function recordGroqOutcome(result: ChatCallResult): void {
+export function recordGroqOutcome(result: GroqOutcomeLike): void {
   if (result.kind === 'success') recordProviderOutcome('groq', result.text.trim() ? 'ok' : 'error')
   else if (result.kind === 'http_error')
     recordProviderOutcome('groq', outcomeFromHttp(result.status, result.bodyText))
