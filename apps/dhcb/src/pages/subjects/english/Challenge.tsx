@@ -21,10 +21,9 @@ import { buildChallengeShareContent } from '../../../lib/shareContent'
 import { useAuth } from '../../../context/useAuth'
 import { useToast } from '@core/ToastProvider'
 import { useApiThrottle } from '../../../lib/useApiThrottle'
-import { getUsage, incrementUsage, getDirection } from '../../../lib/storage'
+import { incrementUsage, getDirection } from '../../../lib/storage'
 import type { Direction } from '../../../types'
-import { effectivePlan } from '../../../lib/promo'
-import { hasReachedDailyLimit, isLeaderboardEnabled } from '../../../lib/appSettings'
+import { isLeaderboardEnabled } from '../../../lib/appSettings'
 import { vnDateStr } from '../../../lib/date'
 import { callClaude, parseJson } from '../../../lib/ai'
 import { publishSafetyNotice } from '../../../lib/safetyNotice'
@@ -374,6 +373,11 @@ export default function Challenge() {
   const [recording, setRecording] = useState<ChallengeRecording | null>(null)
   const [typedText, setTypedText] = useState('')
   const [submitError, setSubmitError] = useState('')
+  const submitErrorRef = useRef<HTMLParagraphElement>(null)
+  // Khối "Đang nhận diện…" vừa thay bằng ô gõ cao hơn nên báo lỗi rơi xuống dưới mép màn điện thoại.
+  useEffect(() => {
+    if (submitError) submitErrorRef.current?.scrollIntoView({ block: 'center' })
+  }, [submitError])
   // Ăn mừng "tuần trọn vẹn 7/7" — bắn khi bài nộp hôm nay lấp đủ ô cuối cùng của tuần. Từ P1-6
   // (lệnh 8) nó là tầng (2) của màn kết `SessionDone`, không còn là một `Celebration` riêng.
   // Sau F5 mốc này không phục hồi (như streak/tuần ở TodayLesson): overlay mở lại chỉ còn "sự
@@ -515,18 +519,9 @@ export default function Challenge() {
 
   async function submitEntryInner() {
     if (!challenge) return
-    const usage = getUsage(uid)
     const isTyped = stage === 'typed'
-    // Hạn mức là TỔNG lượt AI/ngày (GĐ1): nhận diện giọng nói và chấm bài cùng trừ một kho,
-    // nên chỉ còn MỘT lần kiểm (gõ tay cũng tốn lượt chấm). Gói Free để server tự chặn.
-    const plan = effectivePlan(user.plan)
-    if (plan !== 'free' && hasReachedDailyLimit(usage, plan)) {
-      toast.error(
-        isA ? 'Hết lượt AI hôm nay. Thử lại ngày mai.' : "You've used all AI turns today.",
-      )
-      return
-    }
-
+    // Không chặn theo bộ đếm ở máy: hết lượt thì bài vẫn phải tới server, nơi đọc dấu hiệu khủng hoảng
+    // và trả số hỗ trợ kèm báo hết lượt.
     setStage('submitting')
     setSubmitError('')
     let flagged = false
@@ -630,7 +625,7 @@ export default function Challenge() {
         isA ? 'vi' : 'en',
       )
       setSubmitError(m)
-      // Lượt có thẻ hỗ trợ: lời máy chủ đã nằm trong trang, thông báo nổi chỉ che mất thẻ.
+      // Thẻ mở ở hộp chung, che cả thông báo nổi: lỗi nằm trong trang, đóng hộp là thấy.
       if (!flagged) toast.error(m)
       setStage(isTyped ? 'typed' : recording ? 'reviewing' : 'idle')
     }
@@ -996,7 +991,10 @@ export default function Challenge() {
             )}
 
             {submitError && (
-              <p className="text-center text-xs text-red-400 theme-light:text-red-700 bg-red-500/10 border border-red-500/20 rounded-xl px-4 py-2">
+              <p
+                ref={submitErrorRef}
+                className="text-center text-xs text-red-400 theme-light:text-red-700 bg-red-500/10 border border-red-500/20 rounded-xl px-4 py-2"
+              >
                 {submitError}
               </p>
             )}

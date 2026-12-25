@@ -543,14 +543,16 @@ export default function Chat() {
   // Dừng audio khi thoát trang chat
   useEffect(() => () => stopSpeaking(), [])
 
-  // Lời đáp đứng ngay sau câu của người học; AI hỏng (chưa có lời đáp) thì thẻ nằm dưới câu đó.
+  // Lời đáp đứng ngay sau câu của người học. AI hỏng thì câu đó không có lời đáp: thẻ nằm ngay dưới nó,
+  // không trôi xuống dưới câu gõ tiếp theo, nếu không lỗi của câu sau bị đẩy khỏi màn.
   const messageCount = session?.messages.length ?? 0
   const flaggedIdx = session?.messages.findIndex((m) => m.id === support?.afterId) ?? -1
-  const supportIdx = flaggedIdx < 0 ? -1 : Math.min(flaggedIdx + 1, messageCount - 1)
+  const answered = session?.messages[flaggedIdx + 1]?.role === 'assistant'
+  const supportIdx = flaggedIdx >= 0 && answered ? flaggedIdx + 1 : flaggedIdx
   const supportIsLatest = supportIdx >= 0 && supportIdx === messageCount - 1
   useEffect(() => {
-    scrollToLatest(supportRef.current, bottomRef.current)
-  }, [messageCount, loading, supportIsLatest])
+    scrollToLatest(supportRef.current, bottomRef.current, !!error)
+  }, [messageCount, loading, supportIsLatest, error])
 
   // Bàn phím ảo iOS KHÔNG làm `100dvh` co lại → ô nhập bị che. Đo vùng nhìn thấy thật.
   const { height: viewportHeight, keyboardOpen } = useVisualViewportHeight()
@@ -647,16 +649,8 @@ export default function Chat() {
       )
       return
     }
-    const usage = getUsage(user.id)
-    // Hạn mức là TỔNG lượt AI/ngày (GĐ1) — chặn sớm theo tổng bộ đếm local. Gói Free giữ
-    // nguyên cách cũ: để server tự chặn (cổng thật luôn ở packages/core-billing/usage.ts).
-    if (
-      effectivePlan(user.plan) !== 'free' &&
-      hasReachedDailyLimit(usage, effectivePlan(user.plan))
-    ) {
-      setLimitHit(true)
-      return
-    }
+    // Không chặn theo bộ đếm ở máy: hết lượt thì câu vẫn phải tới server, nơi đọc dấu hiệu khủng hoảng
+    // và trả số hỗ trợ kèm báo hết lượt.
     // Gửi lại đúng tin cũ, cùng mã: thẻ hỗ trợ gắn theo mã tin nên ở nguyên dưới câu đó.
     const userMsg: Message = opts?.retryOf ?? newMessage('user', text)
     const updated = { ...current, messages: [...current.messages, userMsg] }
@@ -726,8 +720,7 @@ export default function Chat() {
         isA ? 'vi' : 'en',
       )
       setError(msg)
-      // Lỗi đã nằm trong trang; có thẻ hỗ trợ thì thông báo nổi chỉ che mất thẻ.
-      if (!flagged.card) toast.error(msg)
+      toast.error(msg)
     }
     if (!mountedRef.current) return
     setLoading(false)
@@ -765,16 +758,6 @@ export default function Chat() {
   // là 1 lượt chat (không thêm cột giới hạn riêng). Kết quả chỉ hiện tạm, không lưu Supabase.
   async function endAndGrade() {
     if (!session || loading || evaluating) return
-    const usage = getUsage(user.id)
-    // Hạn mức là TỔNG lượt AI/ngày (GĐ1) — chặn sớm theo tổng bộ đếm local. Gói Free giữ
-    // nguyên cách cũ: để server tự chặn (cổng thật luôn ở packages/core-billing/usage.ts).
-    if (
-      effectivePlan(user.plan) !== 'free' &&
-      hasReachedDailyLimit(usage, effectivePlan(user.plan))
-    ) {
-      setLimitHit(true)
-      return
-    }
     if (isThrottled) {
       toast.error(
         isA ? `Chờ ${throttleCountdown}s để tiếp tục...` : `Wait ${throttleCountdown}s...`,
@@ -823,7 +806,7 @@ export default function Chat() {
         isA ? 'vi' : 'en',
       )
       setError(msg)
-      // Lượt có thẻ hỗ trợ: lời máy chủ đã nằm trong trang, thông báo nổi chỉ che mất thẻ.
+      // Thẻ mở ở hộp chung, che cả thông báo nổi: lỗi nằm trong trang, đóng hộp là thấy.
       if (!flagged) toast.error(msg)
     }
     if (stillHere()) setEvaluating(false)

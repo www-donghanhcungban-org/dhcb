@@ -26,6 +26,8 @@ import { obj, str, strEnum, type JsonSchema } from './jsonSchema.js'
 import {
   SafetyCategorySchema,
   SafetyRiskLevelSchema,
+  buildSafetyNotice,
+  type CompanionSafetyNotice,
   type SafetyCategory,
   type SafetyRiskLevel,
 } from '@dhcb/core-contracts/companionSafety'
@@ -116,6 +118,15 @@ export function prefilterCrisis(text: string): Exclude<SafetyCategory, 'none' | 
     return 'abuse'
   }
   return null
+}
+
+/**
+ * Thẻ số hỗ trợ cho lượt bị TỪ CHỐI trước khi gọi AI (hết lượt, AI tạm dừng, lỗi máy chủ). Chỉ chạy
+ * tầng từ khoá: không gọi mô hình, không tốn lượt, nên dùng được cả khi không còn lượt nào.
+ */
+export function keywordSafetyNotice(text: string): CompanionSafetyNotice | null {
+  const category = prefilterCrisis(text)
+  return category ? buildSafetyNotice('concern', category) : null
 }
 
 // ─── Tầng 2: bộ phân loại Haiku ──────────────────────────────────────────────────────────────

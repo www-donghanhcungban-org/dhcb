@@ -10,7 +10,10 @@ function restingTop(pane: HTMLElement, supportLatest: boolean): number {
   const first = card.querySelector('a') ?? card
   const tooShort =
     first.getBoundingClientRect().bottom - card.getBoundingClientRect().top > pane.clientHeight
-  const target = (tooShort ? first : card).getBoundingClientRect().top
+  // Bù vài px: đo lúc tin còn đang trượt vào thì dòng đầu sẽ lẹm dưới mép khung khi trượt xong.
+  const target = tooShort
+    ? first.getBoundingClientRect().top - 12
+    : card.getBoundingClientRect().top
   return Math.min(bottom, pane.scrollTop + target - pane.getBoundingClientRect().top)
 }
 

@@ -5,7 +5,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, useEffect } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { ToastProvider, toastDurationMs, useToast } from './ToastProvider.js'
+import { ToastProvider, toastDurationMs, useCompactToasts, useToast } from './ToastProvider.js'
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
 let container: HTMLDivElement
@@ -133,77 +133,80 @@ describe('ToastProvider — hẹn giờ', () => {
   })
 })
 
-describe('ToastProvider — nhường chỗ cho thẻ hỗ trợ', () => {
-  const rect = (top: number, bottom: number) => new DOMRect(0, top, 300, bottom - top)
-  const place = (el: Element, top: number, bottom: number) =>
-    vi.spyOn(el, 'getBoundingClientRect').mockReturnValue(rect(top, bottom))
-  let pane: HTMLElement
-  let card: HTMLElement
-  const items = () => [...alertRegion()!.children] as HTMLElement[]
-  const frame = () => act(async () => vi.advanceTimersByTime(50))
-  const hidden = () => items().map((item) => item.className.includes('opacity-0'))
-  /** Hiện các thông báo lỗi, mỗi cái cao 60px, xếp từ y=60. */
-  async function show(...messages: string[]) {
-    await act(async () => messages.forEach((m) => api.error(m)))
-    items().forEach((item, i) => place(item, 60 + i * 70, 120 + i * 70))
-    await frame()
+describe('ToastProvider — chế độ gọn khi trang có phần tử không được che', () => {
+  function Card() {
+    useCompactToasts()
+    return null
   }
+  const withCards = (count: number) =>
+    act(async () =>
+      root.render(
+        <ToastProvider>
+          <Grab />
+          {Array.from({ length: count }, (_, i) => (
+            <Card key={i} />
+          ))}
+        </ToastProvider>,
+      ),
+    )
+  const shown = () =>
+    [...container.querySelectorAll('[aria-live] > div')].map((item) => item.textContent)
+  const inHeader = () =>
+    container.querySelector('[aria-live]')!.parentElement!.className.includes('top-0')
 
-  beforeEach(() => {
-    pane = document.createElement('div')
-    card = document.createElement('section')
-    card.setAttribute('data-support-card', '')
-    pane.appendChild(card)
-    document.body.appendChild(pane)
-  })
-  afterEach(() => pane.remove())
-
-  it('chồng lên thẻ thì ẩn và không chặn bấm, trình đọc màn hình vẫn đọc được', async () => {
-    place(card, 100, 500)
-    await show('Mất mạng')
-    expect(hidden()).toEqual([true])
-    expect(items()[0]!.className).toContain('pointer-events-none')
-    expect(alertRegion()!.querySelector('button')!.tabIndex).toBe(-1)
-    expect(alertRegion()!.textContent).toContain('Mất mạng')
-  })
-
-  it('thẻ cuộn đi chỗ khác thì thông báo hiện lại', async () => {
-    place(card, 100, 500)
-    await show('Mất mạng')
-    place(card, 300, 700)
-    await frame()
-    expect(hidden()).toEqual([false])
-    expect(items()[0]!.className).toContain('pointer-events-auto')
+  it('thông báo vào dải header khi có thẻ, về chỗ cũ khi thẻ CUỐI CÙNG gỡ đi', async () => {
+    expect(inHeader()).toBe(false)
+    await withCards(2)
+    expect(inHeader()).toBe(true)
+    await withCards(1)
+    expect(inHeader()).toBe(true)
+    await withCards(0)
+    expect(inHeader()).toBe(false)
   })
 
-  it('chỉ thông báo chồng lên thẻ mới ẩn, thông báo khác vẫn thấy', async () => {
-    place(card, 140, 500)
-    await show('Hết lượt', 'Mất mạng')
-    expect(hidden()).toEqual([false, true])
+  it('thông báo không bao giờ bị ẩn: vẫn bấm đóng được', async () => {
+    await withCards(1)
+    await act(async () => api.error('Hết lượt'))
+    const item = alertRegion()!.firstElementChild!
+    expect(item.className).toContain('pointer-events-auto')
+    expect(item.className).not.toContain('opacity-0')
+    await act(async () => item.querySelector('button')!.click())
+    expect(shown()).toEqual([])
   })
 
-  it.each([
-    ['khuất hẳn trên mép khung', [-300, 90], false],
-    ['còn thấy một phần dưới thông báo', [-300, 250], false],
-    ['khung nằm ngay dưới thông báo', [80, 400], true],
-  ] as const)('thẻ trong khung cuộn, %s', async (_label, [top, bottom], covered) => {
-    pane.style.overflow = 'auto'
-    place(pane, covered ? 80 : 200, 600)
-    place(card, top, bottom)
-    await show('Hết lượt')
-    expect(hidden()).toEqual([covered])
+  it('lỗi mới thay lỗi cũ; đóng lỗi mới thì lỗi cũ KHÔNG bật lại', async () => {
+    await withCards(1)
+    await act(async () => api.error('lỗi cũ '.repeat(60)))
+    await act(async () => api.error('lỗi mới'))
+    expect(shown()).toEqual(['lỗi mới'])
+    await act(async () => container.querySelector('button')!.click())
+    expect(shown()).toEqual([])
   })
 
-  it('lúc bị ẩn không tính vào thời gian đọc', async () => {
-    place(card, 100, 500)
-    await show('Hết lượt')
-    await act(async () => vi.advanceTimersByTime(60_000))
-    expect(items()).toHaveLength(1)
-    place(card, 300, 700)
-    await frame()
-    await act(async () => vi.advanceTimersByTime(9_000))
-    expect(items()).toHaveLength(1)
-    await act(async () => vi.advanceTimersByTime(1_500))
-    expect(items()).toHaveLength(0)
+  it('thẻ hiện lúc đang có nhiều thông báo: giữ lỗi mới nhất, kể cả khi có tin vui đến sau', async () => {
+    await act(async () => {
+      api.error('lỗi 1')
+      api.error('lỗi 2')
+      api.success('Huy hiệu mới')
+    })
+    expect(shown()).toHaveLength(3)
+    await withCards(1)
+    expect(shown()).toEqual(['lỗi 2'])
+    await act(async () => api.info('mẹo'))
+    expect(shown()).toEqual(['lỗi 2'])
+  })
+
+  it('vẫn hết giờ như thường', async () => {
+    await withCards(1)
+    await act(async () => api.error('Hết lượt'))
+    await act(async () => vi.advanceTimersByTime(9_900))
+    expect(shown()).toEqual(['Hết lượt'])
+    await act(async () => vi.advanceTimersByTime(200))
+    expect(shown()).toEqual([])
+  })
+
+  it('dùng ngoài ToastProvider thì không vỡ', async () => {
+    await act(async () => root.render(<Card />))
+    expect(container.textContent).toBe('')
   })
 })

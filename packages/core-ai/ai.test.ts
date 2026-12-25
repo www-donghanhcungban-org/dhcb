@@ -29,6 +29,7 @@ vi.mock('./anthropicClient.js', () => ({ callAnthropicText: vi.fn() }))
 vi.mock('./safetyGuard.js', async (original) => ({
   ...(await original<typeof import('./safetyGuard.js')>()),
   assessSafety: async () => ({ level: 'none', category: 'none', source: 'none' }),
+  keywordSafetyNotice: () => null,
 }))
 
 import { handleAgentRequest } from './ai.js'

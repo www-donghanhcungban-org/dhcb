@@ -28,6 +28,8 @@ token và cột đếm lượt. Đúng nguyên tắc CLAUDE.md §4 mục 2: logi
 - **Yêu cầu bị từ chối (400) vẫn đi qua tầng từ khoá của lớp an toàn**, không gọi AI. Có dấu hiệu thì phản hồi kèm
   thẻ hỗ trợ và số gọi nằm ngay trong câu báo, vì bản ứng dụng cũ chỉ hiện câu chữ. Câu chỉ chỗ gọi giúp lấy nguyên
   văn từ câu cố định đã duyệt.
+- **Từ chối vì hết lượt, thiếu khoá AI hay hội thoại quá dài** cũng kèm thẻ khi có dấu hiệu, cùng tầng từ khoá với
+  0774 (`keywordSafetyNotice`).
 - **Nhắc chạy eval theo vị trí mới của prompt:** `/gate`, luật OpenCodeReview, quy trình audit và `AUDIT.md` còn trỏ
   thư mục cũ. Sửa luôn các ghi chú trong mã còn tả cách gọi cũ; xoá `isGradingSchemaName` vì không còn nơi gọi.
 - Lớp an toàn 0774 đơn giản hơn: chữ người học luôn nằm trong `messages`, không phải tách từ chỉ dẫn nữa.

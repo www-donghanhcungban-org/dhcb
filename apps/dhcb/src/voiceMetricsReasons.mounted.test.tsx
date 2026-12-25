@@ -450,7 +450,9 @@ it('INDEPENDENT Speaking marker changes before permission continuation is unknow
   expect(fixture.agentRequests).toHaveLength(0)
   expect(microphoneEnd()).toMatchObject({ status: 'cancelled', reason: 'unknown' })
 })
-it('INDEPENDENT Speaking last STT allowance reaches local VIP quota, policy reject is unknown', async () => {
+// Bộ đếm ở máy không được chặn câu đã nghe xong: máy chủ là cổng hạn mức thật, và là nơi đọc dấu hiệu
+// khủng hoảng để trả số hỗ trợ kèm báo hết lượt.
+it('INDEPENDENT Speaking last STT allowance reaches local VIP quota, sentence still goes to server', async () => {
   boundary.user.plan = 'vip'
   await openSpeaking('A')
   const cap = getDailyLimit('vip')
@@ -464,9 +466,8 @@ it('INDEPENDENT Speaking last STT allowance reaches local VIP quota, policy reje
   await drain()
   expect(totalAiUsage(getUsage('voice-user-1'))).toBe(cap)
   await tickConfirm()
-  expect(fixture.agentRequests).toHaveLength(0)
-  expect(boundary.speakBilingual).not.toHaveBeenCalled()
-  expect(microphoneEnd()).toMatchObject({ status: 'cancelled', reason: 'unknown' })
+  expect(fixture.agentRequests).toHaveLength(1)
+  expect(fixture.agentRequests[0]!.init?.body).toContain('synthetic last-STT allowance sentence')
 })
 it('INDEPENDENT CONTROL Speaking explicit New room retains user', async () => {
   await openSpeaking('A')

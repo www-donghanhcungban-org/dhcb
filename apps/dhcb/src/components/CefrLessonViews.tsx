@@ -70,7 +70,7 @@ import type { DictEntry } from '../types'
 import { getLearnedWords, markLearned } from '../lib/vocab'
 import { addToSRS, addToSRSKnown } from '../lib/srs'
 import { bumpDailyLearned } from '../lib/curriculum'
-import { getUsage, incrementUsage, markStudiedToday } from '../lib/storage'
+import { incrementUsage, markStudiedToday } from '../lib/storage'
 import { isGrammarDone, markGrammarDone, unmarkGrammarDone } from '../lib/cefrProgress'
 import { ACCENT, type AccentClasses } from '../lib/cefrAccent'
 import { startRecording, isRecordingSupported, type Recorder } from '../lib/sttServer'
@@ -78,7 +78,6 @@ import { callClaude, parseJson } from '../lib/ai'
 import { shouldAlignPopoverRightFor } from '../lib/popoverAlign'
 import { effectivePlan } from '../lib/promo'
 import { isFeatureEnabled } from '../lib/planFeatures'
-import { hasReachedDailyLimit } from '../lib/appSettings'
 import { useApiThrottle } from '../lib/useApiThrottle'
 import { shuffle } from '@dhcb/core-contracts/shuffle'
 import MixedLangText from './MixedLangText'
@@ -1079,16 +1078,8 @@ export function DialogueView({
 
   async function gradeRolePlay() {
     if (rpEvaluating || !rolePlay) return
-    const usage = getUsage(userId)
-    const planForLimit = effectivePlan(plan)
-    if (planForLimit !== 'free' && hasReachedDailyLimit(usage, planForLimit)) {
-      setRpError(
-        isA
-          ? 'Bạn đã dùng hết lượt chấm điểm hôm nay. Thử lại vào ngày mai nhé.'
-          : "You've used all your grading turns today. Try again tomorrow.",
-      )
-      return
-    }
+    // Không chặn theo bộ đếm ở máy: hết lượt thì lời thoại vẫn phải tới server, nơi đọc dấu hiệu khủng
+    // hoảng và trả số hỗ trợ kèm báo hết lượt.
     if (rpThrottled) return
     setRpEvaluating(true)
     setRpError('')

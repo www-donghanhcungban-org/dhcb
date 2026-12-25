@@ -42,6 +42,12 @@ const MOCK_COMPANION_RESPONSE = {
   },
 }
 
+const MOCK_LIMIT_SAFETY = {
+  level: 'concern',
+  category: 'self_harm',
+  resources: [{ phone: '111', name: 'Tổng đài 111', note: '' }],
+}
+
 describe('companionApi', () => {
   describe('sendCompanionMessage', () => {
     it('gửi message thành công và nhận response', async () => {
@@ -136,6 +142,17 @@ describe('companionApi', () => {
       expect(actionsReceived).toBe(true)
       expect(doneReceived).toBe(true)
       expect(res.reply).toBe(MOCK_COMPANION_RESPONSE.reply)
+    })
+    it('hết lượt (429) mà kèm thẻ hỗ trợ: gọi onSafety rồi mới ném lỗi; không kèm thì thôi', async () => {
+      const safety = MOCK_LIMIT_SAFETY
+      const replies = [{ error: 'Hết lượt', safety }, { error: 'Hết lượt' }]
+      vi.stubGlobal('fetch', async () => Response.json(replies.shift(), { status: 429 }))
+      const onSafety = vi.fn()
+      const ask = () => sendCompanionMessageStream({ message: 'x' }, { onSafety })
+      await expect(ask()).rejects.toThrow('Hết lượt')
+      expect(onSafety).toHaveBeenCalledExactlyOnceWith(safety)
+      await expect(ask()).rejects.toThrow('Hết lượt')
+      expect(onSafety).toHaveBeenCalledTimes(1)
     })
     it('sự kiện `tool` (GĐ3) gọi onTool theo đúng thứ tự trước chữ; dữ liệu lạ bị bỏ qua', async () => {
       const sseBody = [
