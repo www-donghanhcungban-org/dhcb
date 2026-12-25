@@ -9,7 +9,8 @@ const FIRST_MS = 5_000
 const LAST_MS = 5 * 60_000
 const ONLINE_GAP_MS = 10_000 // mạng chập chờn sinh nhiều sự kiện `online`
 
-// Không dùng Date.now(): đồng hồ máy bị chỉnh lùi thì hẹn không bao giờ tới.
+// Hẹn theo performance.now(): đồng hồ máy bị chỉnh lùi thì hẹn theo Date.now() không bao giờ tới. Nhưng máy ngủ thì
+// performance.now() có thể đứng yên, nên đồng hồ nào tới trước cũng tính là tới hạn.
 const now = () => performance.now()
 
 export function createSessionRetry() {
@@ -19,17 +20,20 @@ export function createSessionRetry() {
   let wait = FIRST_MS
   let failedAt = 0
   let dueAt = Infinity // Infinity: không có hẹn, hoặc đang chờ trả lời
+  let dueDate = Infinity // cùng lúc đó theo đồng hồ máy
 
   function askIfDue(): void {
     if (dueAt === Infinity || document.hidden) return
-    if (now() >= dueAt) ask?.()
-    else schedule(dueAt) // hẹn nổ sớm, hoặc mở lại trang trước giờ
+    if (now() >= dueAt || Date.now() >= dueDate) return ask?.()
+    clearTimeout(timer) // hẹn nổ sớm, hoặc mở lại trang trước giờ
+    timer = setTimeout(askIfDue, dueAt - now())
   }
   function schedule(at: number): void {
-    clearTimeout(timer)
     dueAt = at
+    dueDate = Date.now() + at - now()
+    clearTimeout(timer)
+    timer = setTimeout(askIfDue, Math.max(0, at - now()))
     if (now() >= at) askIfDue()
-    else timer = setTimeout(askIfDue, at - now())
   }
   /** Bắt đầu một lần gọi máy chủ (của ai cũng vậy): bỏ hẹn, chờ kết quả. */
   function asking(): void {

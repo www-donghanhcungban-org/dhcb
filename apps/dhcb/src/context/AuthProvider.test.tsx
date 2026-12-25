@@ -514,12 +514,23 @@ describe('AuthProvider refreshVerified', () => {
       vi.setSystemTime(Date.now() - 3_600_000)
       await wait(5)
       expect(asked()).toBe(1)
+      vi.setSystemTime(Date.now() - 3_600_000)
       const real = performance.now.bind(performance)
       const early = vi.spyOn(performance, 'now').mockImplementation(() => real() - 3)
       await wait(10)
       early.mockRestore()
       await wait(1)
       expect(asked()).toBe(2)
+    })
+
+    it('máy ngủ làm đồng hồ trong trang đứng yên: mở lại là hỏi, không chờ nốt giờ hẹn', async () => {
+      const asked = await startFailing()
+      await wait(5 + 10)
+      expect(asked()).toBe(2)
+      await setHidden(true)
+      vi.setSystemTime(Date.now() + 21_000) // chỉ đồng hồ máy chạy tiếp; hẹn kế là 20 giây
+      await setHidden(false)
+      expect(asked()).toBe(3)
     })
 
     it('xác nhận hỏng chen ngang lần hỏi lại đang chờ: vẫn còn lịch hỏi', async () => {
