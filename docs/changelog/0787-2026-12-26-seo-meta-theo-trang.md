@@ -1,5 +1,7 @@
 # 0787 — 2026-12-26 — Sơ đồ trang đúng tên miền, siêu dữ liệu theo từng trang
 
+**PR:** [#1637](https://github.com/www-donghanhcungban-org/dhcb/pull/1637).
+
 ## Yêu cầu
 
 Áp mẹo GEO "tìm truy vấn dài trong Search Console rồi tối ưu trang" cho dự án. Rà thì thấy nền
