@@ -431,7 +431,7 @@ export default function Lessons() {
   // ── Màn hình chi tiết bài học (mobile) ────────────────────────────────────
   if (selectedMeta || dangChoChiMuc) {
     return (
-      <div className="h-[calc(100dvh-var(--bnav-h))] overflow-hidden bg-zinc-950 flex flex-col">
+      <div className="h-[calc(100dvh-var(--bnav-h)-var(--top-h))] overflow-hidden bg-zinc-950 flex flex-col">
         {/* [2026-10-01, audit đồng nhất bố cục] `focus` như khuôn desktop và như bài STEM/Lập
             trình/truyện: trước đây riêng khuôn mobile này còn thanh điều hướng đáy + dải
             Reachability chiếm ~128px suốt buổi học. Thanh đáy ẩn thì `--bnav-h` = 0 (index.css)
@@ -473,7 +473,7 @@ export default function Lessons() {
   // Mobile: h-dvh flex col, search cố định dưới cùng
   // Desktop (sm+): layout thường, search ở trên
   return (
-    <div className="bg-zinc-950 flex flex-col h-[calc(100dvh-var(--bnav-h))] sm:h-auto sm:block sm:min-h-dvh">
+    <div className="bg-zinc-950 flex flex-col h-[calc(100dvh-var(--bnav-h)-var(--top-h))] sm:h-auto sm:block sm:min-h-dvh">
       <Layout
         backTo={duongDanMonTiengAnh()}
         back

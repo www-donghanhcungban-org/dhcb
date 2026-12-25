@@ -104,7 +104,7 @@ describe('packages/core-ui/clientAuth.ts', () => {
       localStorage.setItem('gsa_session_present_v1', 'session:fixture')
       vi.spyOn(global, 'fetch').mockResolvedValueOnce({
         ok: true,
-        json: async () => ({ success: true }),
+        json: async () => ({ ok: true }),
       } as unknown as Response)
 
       await logout()

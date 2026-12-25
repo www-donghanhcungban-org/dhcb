@@ -816,7 +816,7 @@ function ChatFor() {
     // Bàn phím ảo mở → ép chiều cao bằng vùng nhìn thấy thật (thanh điều hướng đáy
     // đã bị bàn phím che nên không trừ `--bnav-h` nữa); còn lại giữ nguyên `100dvh`.
     <div
-      className={`${keyboardOpen ? '' : 'h-[calc(100dvh-var(--bnav-h))]'} bg-zinc-950 flex flex-col`}
+      className={`${keyboardOpen ? '' : 'h-[calc(100dvh-var(--bnav-h)-var(--top-h))]'} bg-zinc-950 flex flex-col`}
       style={keyboardOpen ? { height: `${viewportHeight}px` } : undefined}
     >
       <Layout

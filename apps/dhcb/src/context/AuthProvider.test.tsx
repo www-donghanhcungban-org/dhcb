@@ -64,6 +64,51 @@ describe('AuthProvider refreshVerified', () => {
     container.remove()
   })
 
+  describe('đăng xuất chưa được máy chủ xác nhận', () => {
+    const setFlag = (seconds: number) => {
+      document.cookie = `dhcb_signed_out=1; Path=/; Max-Age=${seconds}`
+    }
+    afterEach(() => {
+      setFlag(-1)
+      vi.unstubAllGlobals()
+    })
+
+    it('mở trang: gửi nốt yêu cầu đăng xuất rồi mới nạp phiên', async () => {
+      act(() => root.unmount())
+      calls.read.mockReset().mockResolvedValue(null)
+      setFlag(60)
+      let answer: (response: Response) => void = () => {}
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(() => new Promise<Response>((resolve) => (answer = resolve))),
+      )
+      root = createRoot(container)
+      await act(async () =>
+        root.render(
+          <AuthProvider>
+            <Consumer />
+          </AuthProvider>,
+        ),
+      )
+      expect(calls.read).not.toHaveBeenCalled()
+      expect(context.loading).toBe(true)
+      await act(async () => answer(new Response('{"ok":true}')))
+      expect(calls.read).toHaveBeenCalledTimes(1)
+      expect(context.isGuest).toBe(true)
+    })
+
+    it('đăng xuất ở tên miền con khác: quay lại trang này là thoát', async () => {
+      expect(context.user?.id).toBe('u1')
+      const back = () => act(async () => void document.dispatchEvent(new Event('visibilitychange')))
+      calls.read.mockClear().mockResolvedValue(null)
+      await back()
+      expect(calls.read).not.toHaveBeenCalled()
+      setFlag(60)
+      await back()
+      expect(context.isGuest).toBe(true)
+    })
+  })
+
   it('khởi động chỉ có cookie: adoption đặt token mới vẫn áp dụng user', async () => {
     act(() => root.unmount())
     localStorage.removeItem('gsa_session_present_v1')
