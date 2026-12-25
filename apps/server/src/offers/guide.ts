@@ -13,6 +13,7 @@ import {
   getAnthropicClient,
   buildAnthropicRequest,
   extractText,
+  recordedAnthropicCall,
 } from '@dhcb/core-ai/anthropicClient'
 import { parseAnthropicUsage, recordAiTokenUsage } from '@dhcb/core-ai/aiTokenUsage'
 import { obj, str, arr } from '@dhcb/core-ai/jsonSchema'
@@ -110,6 +111,7 @@ const schema = obj({
   notStated: arr(str('một điều chưa rõ, tối đa 240 ký tự'), 'tối đa 4 mục'),
 })
 export const guideRoute = {
+  tier: 'offers' as const,
   model: 'claude-sonnet-5-5',
   effort: 'medium' as const,
   // Đầu ra thật ~1.500 token; chừa chỗ cho phần suy nghĩ ở mức medium.
@@ -215,10 +217,12 @@ export async function writeGuide(
     ],
     schema,
   )
-  const res = await getAnthropicClient(apiKey).beta.messages.create(body, {
-    maxRetries: 1,
-    timeout: guideRoute.timeoutMs,
-  })
+  const res = await recordedAnthropicCall(guideRoute.tier, () =>
+    getAnthropicClient(apiKey).beta.messages.create(body, {
+      maxRetries: 1,
+      timeout: guideRoute.timeoutMs,
+    }),
+  )
   await recordAiTokenUsage({
     provider: 'anthropic',
     model: res.model,

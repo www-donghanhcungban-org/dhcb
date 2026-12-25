@@ -15,6 +15,7 @@ import { obj, str } from './jsonSchema.js'
 type FetchFn = typeof fetch
 
 const ROUTE: AnthropicRoute = {
+  tier: 'smart',
   model: 'claude-sonnet-5-5',
   effort: 'low',
   maxTokens: 4096,

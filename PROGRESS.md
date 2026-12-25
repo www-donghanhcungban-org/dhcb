@@ -53,6 +53,7 @@ Nhật ký: `docs/changelog/` (`npm run changelog`); nợ đã đóng: `docs/leg
 
 - **[2026-10-10] Siết TLS Cloudflare + DNS/cert `run.`**, đặt `VITE_CODE_RUNNER_ORIGIN`, 7 ngày Report-Only rồi R4 (`0588`). L558
 - **[2026-10-09] Claude AI chính** — kiểm key/credit, đặt `AI_DAILY_BUDGET_USD`, chấm thử 5 màn, `eval:action-canvas` (`0568`). L577
+- **[2026-12-25] Cảnh báo sự cố qua thư** — sau deploy: đặt `OPS_ALERT_EMAIL`, chạy `npm run alert:test`, xem `/admin-s` (`0782`).
 - **[2026-10-09] Đặt `ERASED_BENEFIT_LEDGER_KEY` trên VPS** trước deploy, kiểm log khởi động (`0545`). L601
 - **[2026-10-08] ElevenLabs** — điền key, nghe tone-sample, `--check`, seed theo hạn mức (`0517`). L609
 - **[2026-09-30] Kiểm production** — hub trong `ALLOWED_ORIGINS`, câu Free cũ trong bullets, chạy `cwv:prod` (`0466`). L618

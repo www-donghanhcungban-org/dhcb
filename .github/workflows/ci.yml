@@ -295,6 +295,11 @@ jobs:
           apps/server/src/api/core/progress.concurrency.test.ts
           apps/server/src/api/core/account-delete.integration.test.ts
 
+      # Cảnh báo sự cố (changelog 0782): khoá "một tiến trình gửi" và cộng dồn số đếm chỉ kiểm được
+      # trên Postgres thật.
+      - name: Cảnh báo sự cố trên Postgres thật
+        run: npx vitest run apps/server/src/api/_lib/opsAlerts.integration.test.ts
+
       # Đường tiền (changelog 0773): khoá dòng, CHECK, trigger một chiều và cột trong câu SELECT chỉ
       # kiểm được trên Postgres thật; job `unit` không có CSDL nên bỏ qua tệp này. Đặt CUỐI job vì
       # test để lại dòng trong sổ `payment_refunds` (sổ cấm xoá).

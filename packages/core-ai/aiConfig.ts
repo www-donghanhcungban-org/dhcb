@@ -43,16 +43,23 @@ export function isClientAiTask(v: unknown): v is 'converse' | 'grade' {
   return typeof v === 'string' && CLIENT_AI_TASKS.has(v as AiTask)
 }
 
+/**
+ * Bậc model, cũng là nhóm để cảnh báo sự cố xét riêng (providerHealth.ts): một bậc hỏng hẳn không được
+ * bậc khác chạy tốt che mất. `offers` = lượt chạy nền của mục Ưu đãi, đặt model cố định riêng.
+ */
+export type AnthropicTier = 'fast' | 'smart' | 'offers'
+
 export interface AnthropicRoute {
+  tier: AnthropicTier
   model: string
   effort: 'low' | 'medium' | 'high'
   maxTokens: number
   timeoutMs: number
 }
 
-type Tier = 'fast' | 'smart'
+type Tier = Exclude<AnthropicTier, 'offers'>
 
-const ROUTE_TABLE: Record<AiTask, { tier: Tier } & Omit<AnthropicRoute, 'model'>> = {
+const ROUTE_TABLE: Record<AiTask, { tier: Tier } & Omit<AnthropicRoute, 'model' | 'tier'>> = {
   // Gia sư trò chuyện + luyện nói: trả lời ngắn, cần nhanh → Haiku, nghĩ ít.
   converse: { tier: 'fast', effort: 'low', maxTokens: 4096, timeoutMs: 25_000 },
   // Chấm bài viết / chấm cuối phiên (kiểu IELTS): cần đúng → Sonnet, nghĩ vừa.
@@ -90,8 +97,8 @@ function modelForTier(tier: Tier): string {
 
 /** Model + tham số Anthropic cho một nhiệm vụ. */
 export function getAnthropicRoute(task: AiTask): AnthropicRoute {
-  const { tier, ...rest } = ROUTE_TABLE[task]
-  return { model: modelForTier(tier), ...rest }
+  const route = ROUTE_TABLE[task]
+  return { model: modelForTier(route.tier), ...route }
 }
 
 // Model chat của Gemini (fallback thứ 3 sau Groq/Anthropic — xem thứ tự thật trong ai.ts).

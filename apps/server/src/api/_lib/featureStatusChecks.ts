@@ -57,17 +57,22 @@ async function checkDatabase(): Promise<FeatureCheckResult> {
   }
 }
 
+/** Mã HTTP của lời gọi liệt kê model (miễn phí). Cho biết khoá còn hợp lệ, KHÔNG cho biết số dư. */
+export async function anthropicModelsStatus(apiKey: string): Promise<number> {
+  const res = await fetchWithTimeout('https://api.anthropic.com/v1/models?limit=1', {
+    headers: { 'x-api-key': apiKey, 'anthropic-version': '2023-06-01' },
+  })
+  return res.status
+}
+
 async function checkAnthropic(): Promise<FeatureCheckResult> {
   const base = { key: 'anthropic', label: 'AI hội thoại — Anthropic (Claude)', usesApi: true }
   const apiKey = process.env.ANTHROPIC_API_KEY
   if (!apiKey) return { ...base, status: 'unconfigured' }
   try {
-    const { ms, value: res } = await timed(() =>
-      fetchWithTimeout('https://api.anthropic.com/v1/models?limit=1', {
-        headers: { 'x-api-key': apiKey, 'anthropic-version': '2023-06-01' },
-      }),
-    )
-    if (!res.ok) return { ...base, status: 'down', latencyMs: ms, message: `HTTP ${res.status}` }
+    const { ms, value: status } = await timed(() => anthropicModelsStatus(apiKey))
+    if (status < 200 || status > 299)
+      return { ...base, status: 'down', latencyMs: ms, message: `HTTP ${status}` }
     return { ...base, status: 'up', latencyMs: ms }
   } catch (err) {
     return { ...base, status: 'down', message: err instanceof Error ? err.message : String(err) }
