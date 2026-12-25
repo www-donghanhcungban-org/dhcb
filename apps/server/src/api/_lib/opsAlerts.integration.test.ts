@@ -239,6 +239,26 @@ describe.skipIf(!DATABASE_URL)('cảnh báo sự cố (Postgres thật)', () => 
     expect(subjects()[1]).toBe('[DHCB] ĐÃ HỒI PHỤC: Toàn bộ AI')
   })
 
+  it('mọi AI hỏng, một lượt được rồi lại lỗi hết: không báo hồi phục; chạy lại hẳn thì báo', async () => {
+    const step = async (groq: CallOutcome) => {
+      recordProviderOutcome('groq', groq)
+      await realCall('error')
+      const run = await runOpsAlertCheck(a, deps)
+      await passTime(11)
+      return run
+    }
+    for (let i = 0; i < 4; i++) await step('error')
+    expect((await getOpsAlertStatus(a)).open.map((o) => o.kind)).toContain('all_ai')
+    // Lượt lỗi đầu tiên ở đây đến sau hơn 30 phút yên: lượt gần nhất của mọi AI đều lỗi, chưa phải hết.
+    for (const groq of ['ok', 'ok', 'error', 'error'] as const)
+      expect((await step(groq))?.open).toContain('all_ai')
+    for (let i = 0; i < 7; i++) await step('ok')
+    expect((await getOpsAlertStatus(a)).open.map((o) => o.kind)).not.toContain('all_ai')
+    expect(subjects().filter((s) => s.includes('ĐÃ HỒI PHỤC'))).toEqual([
+      '[DHCB] ĐÃ HỒI PHỤC: Toàn bộ AI',
+    ])
+  })
+
   it('vượt ngân sách AI trong ngày', async () => {
     const day = vnDateStr()
     const insert = `insert into platform.ai_token_usage_daily (day, provider, model, mode, calls, cost_usd)

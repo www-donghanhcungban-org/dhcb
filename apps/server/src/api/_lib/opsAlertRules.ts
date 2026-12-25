@@ -107,10 +107,9 @@ function spanOf(faults: OutcomeRow[]): number {
 const sustained = (faults: OutcomeRow[]) =>
   countOf(faults) >= FAILING_MIN_CALLS && spanOf(faults) >= FAILING_MIN_SPAN_MS
 
-interface TierState {
-  tier: HealthTier
+interface CallState {
   failing: boolean
-  /** Có lượt chạy được sau lượt lỗi cuối, và lượt đó xoá được lỗi này (xem tierState). */
+  /** Có lượt chạy được sau lượt lỗi cuối, và lượt đó xoá được lỗi này (xem callState). */
   cleared: boolean
   /** Đã xoá lỗi cuối, và một giờ qua không còn lỗi quá nửa. */
   recovered: boolean
@@ -119,14 +118,19 @@ interface TierState {
   lastFault: CallOutcome | undefined
 }
 
+/** Khoá và số dư dùng chung cho cả tài khoản, không riêng nhóm model nào. */
+const isAccountFault = (r: OutcomeRow) => r.outcome === 'key' || r.outcome === 'credit'
+
 /**
- * `rows`: các lượt của MỘT nhóm. Lượt chạy được của chính nhóm xoá mọi lỗi trước nó. Khoá dùng chung cho
- * mọi nhóm, nên lỗi khoá còn được xoá bởi lượt chạy được ở bất kỳ đâu (`keyOkAt`: giờ lượt gần nhất).
+ * Luật hỏng / chạy lại được dùng chung cho một nhóm model và cho cả một nhà cung cấp. Lượt chạy được trong
+ * `rows` xoá mọi lỗi trước nó. Lỗi chung của tài khoản còn được xoá bởi lượt chạy được ở nhóm khác
+ * (`accountOkAt`: giờ lượt gần nhất).
  */
-function tierState(tier: HealthTier, rows: OutcomeRow[], keyOkAt: number, now: Date): TierState {
+function callState(rows: OutcomeRow[], accountOkAt: number, now: Date): CallState {
   const ownOkAt = lastAt(rows.filter(isOk))
   const faults = rows.filter((r) => !isOk(r))
-  const clearedAt = (r: OutcomeRow) => (r.outcome === 'key' ? Math.max(keyOkAt, ownOkAt) : ownOkAt)
+  const clearedAt = (r: OutcomeRow) =>
+    isAccountFault(r) ? Math.max(accountOkAt, ownOkAt) : ownOkAt
   const standing = faults
     .filter((r) => r.lastAt.getTime() > clearedAt(r))
     // Khung 5 phút có cả lượt được thì không biết bao nhiêu lượt lỗi xảy ra sau đó: chỉ chắc được một.
@@ -141,7 +145,6 @@ function tierState(tier: HealthTier, rows: OutcomeRow[], keyOkAt: number, now: D
   const lastFault = faults.find((r) => r.lastAt.getTime() === lastFaultAt)
   const cleared = (lastFault ? clearedAt(lastFault) : ownOkAt) > lastFaultAt
   return {
-    tier,
     failing: (highRate && sustained(recentFaults)) || sustained(standing),
     cleared,
     recovered: cleared && !highRate,
@@ -167,18 +170,15 @@ export function assessPrimaryAi(input: {
   const rows = input.rows.filter((r) => r.provider === 'anthropic')
   const realOkAt = lastAt(rows.filter((r) => isOk(r) && r.tier !== 'probe'))
   const probeOkAt = lastAt(rows.filter((r) => isOk(r) && r.tier === 'probe'))
-  const stateOf = (tier: HealthTier) =>
-    tierState(
-      tier,
-      rows.filter((r) => r.tier === tier || (tier === 'probe' && isOk(r))),
-      realOkAt,
-      now,
-    )
+  const stateOf = (tier: HealthTier) => {
+    const own = rows.filter((r) => r.tier === tier || (tier === 'probe' && isOk(r)))
+    return { tier, ...callState(own, realOkAt, now) }
+  }
   const real = REAL_TIERS.map(stateOf)
   const probe = stateOf('probe')
   // Lượt thật và lời gọi kiểm cùng bị từ chối khoá, từ đó chưa lần nào được: đủ chắc để báo ngay. Đây là
   // lỗi của khoá chung, nên không ghi tội cho nhóm vừa gặp nó.
-  const rejected = (t: TierState) => t.lastFault === 'key' && !t.cleared
+  const rejected = (t: CallState) => t.lastFault === 'key' && !t.cleared
   const keyRejected = rejected(probe) && real.some((t) => rejected(t) && t.lastFaultAt > probeOkAt)
 
   const all = [...real, probe]
@@ -208,7 +208,8 @@ function reasonOf(outcome: CallOutcome | undefined): IncidentReason {
 }
 
 /**
- * Kể từ lượt chạy được gần nhất của BẤT KỲ bên nào, mọi bên đã cấu hình đều có các lượt lỗi trải ra đủ lâu.
+ * Hỏng: kể từ lượt chạy được gần nhất của BẤT KỲ bên nào, mọi bên đã cấu hình đều có các lượt lỗi trải ra
+ * đủ lâu. Hết: ít nhất một bên đã chạy lại được, theo đúng luật của AI chính (callState).
  * Chỉ tính lượt có người dùng chờ: không tính lời gọi kiểm khoá và mục Ưu đãi chạy nền.
  */
 export function assessAllAi(input: {
@@ -216,6 +217,7 @@ export function assessAllAi(input: {
   rows: OutcomeRow[]
   /** Giờ lượt lỗi cuối của sự cố đang mở; null = không có sự cố đang mở. */
   openLastBadAt: Date | null
+  now: Date
 }): Assessment {
   if (input.configured.length === 0) return { state: 'bad', reason: 'no_provider' }
   const rows = input.rows.filter((r) => r.tier !== 'probe' && r.tier !== 'offers')
@@ -225,7 +227,14 @@ export function assessAllAi(input: {
     (provider) => spanOf(faults.filter((r) => r.provider === provider)) >= ALL_FAILING_MIN_SPAN_MS,
   )
   if (down) return { state: 'bad', reason: 'all_failing', at: new Date(lastAt(faults)) }
-  return lastOk > (input.openLastBadAt?.getTime() ?? 0) ? { state: 'ok' } : { state: 'unknown' }
+  const since = input.openLastBadAt?.getTime() ?? 0
+  const recovered = input.configured
+    .map((provider) => rows.filter((r) => r.provider === provider))
+    .filter((own) => lastAt(own.filter(isOk)) > since && callState(own, 0, input.now).recovered)
+  if (recovered.length === 0) return { state: 'unknown' }
+  // Bên vẫn còn chết không tính vào giờ lỗi cuối: từ lúc bên kia chạy lại, "toàn bộ AI" đã hết hỏng.
+  const lastFaultAt = lastAt(recovered.flat().filter((r) => !isOk(r)))
+  return { state: 'ok', at: new Date(Math.max(since, lastFaultAt)) }
 }
 
 /** Không đặt ngưỡng nghĩa là không muốn cảnh báo chi phí, kể cả khi sự cố chi phí đang mở. */
@@ -421,7 +430,7 @@ export const REASON_TEXT: Record<IncidentReason, { problem: string; action: stri
   },
   all_failing: {
     problem:
-      'AI chính và mọi AI dự phòng đều lỗi, chưa có lượt nào chạy được sau đó. Người dùng có thể không nhận được câu trả lời.',
+      'AI chính và mọi AI dự phòng đều lỗi liên tiếp, tính tới lượt lỗi lần cuối. Người dùng có thể không nhận được câu trả lời.',
     action: 'Vào /admin-s bấm "Kiểm tra thủ công" để biết bên nào hỏng, rồi kiểm khoá và số dư.',
   },
   no_provider: {
@@ -467,11 +476,12 @@ export function describeIncident(incident: Incident): { problem: string; action:
 
 /** Chỉ nói điều đã thấy: khoá được chấp nhận chưa phải là đã có lượt trả lời chạy được. */
 function resolvedText(incident: Incident): string {
-  if (incident.kind === 'all_ai') return 'Đã có lượt AI chạy được.'
+  if (incident.kind === 'all_ai')
+    return 'Ít nhất một AI đã chạy lại được. AI khác có thể vẫn đang lỗi; giờ lỗi lần cuối không tính lỗi của các AI đó sau khi đã có AI chạy lại.'
   if (incident.kind !== 'primary_ai') return 'Lần kiểm gần nhất đã đạt.'
   return incident.tiers.every((t) => t === 'probe')
     ? 'AI chính đã chấp nhận khoá.'
-    : `Đã có lượt AI chính chạy được. Nơi từng bị lỗi: ${tierList(incident)}. Nơi chỉ lỗi vì khoá thì tính là hết khi một tính năng khác chạy được bằng khoá đó.`
+    : `Đã có lượt AI chính chạy được. Nơi từng bị lỗi: ${tierList(incident)}. Nơi chỉ lỗi vì khoá hoặc số dư thì tính là hết khi một tính năng khác chạy được bằng tài khoản đó.`
 }
 
 const NOTICE_LABEL: Record<NoticeType, string> = {

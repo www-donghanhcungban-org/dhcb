@@ -199,6 +199,7 @@ async function assessAll(
       configured: providers,
       rows,
       openLastBadAt: all?.isOpen ? all.lastBadAt : null,
+      now,
     }),
     ai_budget: assessBudget(spent, getDailyBudgetUsd()),
     backup: backupProbe
