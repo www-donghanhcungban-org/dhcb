@@ -20,6 +20,7 @@ import { callClaude } from '../lib/ai'
 import { revealSupportCard } from '../lib/revealSupportCard'
 import { publishSafetyNotice } from '../lib/safetyNotice'
 import { useMountedRef } from '../lib/useMountedRef'
+import { useToast } from '@core/ToastProvider'
 
 interface Props {
   pathId: string
@@ -228,11 +229,16 @@ function CompanionCheckIn({ stageId }: { stageId: string }) {
   const [loading, setLoading] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const mountedRef = useMountedRef()
+  const toast = useToast()
   const supportRef = useRef<HTMLDivElement>(null)
   // Thẻ mọc ra dưới lời đáp, dễ nằm dưới mép màn hình điện thoại.
   useEffect(() => {
     if (support) revealSupportCard(supportRef.current)
   }, [support, reply, err])
+  // Dải ngoại tuyến hiện sau báo lỗi thì thanh đầu trang cao thêm và đè lên dòng lỗi trong trang.
+  useEffect(() => {
+    if (err) toast.error(err)
+  }, [err, toast])
 
   async function ask() {
     setStarted(true)
@@ -317,7 +323,7 @@ function CompanionCheckIn({ stageId }: { stageId: string }) {
       {/* Lỗi đứng TRÊN thẻ, cùng một khối được cuộn tới: thẻ dài hơn nửa màn điện thoại, lỗi ở dưới
           thì không ai thấy. Chừa chỗ cho thanh đầu trang dính ở mép trên. */}
       {(err || support) && (
-        <div ref={supportRef} className="scroll-mt-16">
+        <div ref={supportRef} className="scroll-below-header">
           {err && <p className="text-xs text-rose-400 theme-light:text-rose-900">{err}</p>}
           {support && <CrisisSupportCard notice={support} />}
         </div>

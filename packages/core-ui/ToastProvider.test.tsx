@@ -184,16 +184,38 @@ describe('ToastProvider — chế độ gọn khi trang có phần tử không �
     expect(shown()).toEqual([])
   })
 
-  it('thẻ hiện lúc đang có nhiều thông báo: giữ lỗi mới nhất, kể cả khi có tin vui đến sau', async () => {
+  // Trước đây lỗi thắng cả thông báo thành công đến sau. Thông báo thành công là kết quả của việc người
+  // học vừa làm: giữ lỗi cũ thì họ tưởng việc đó cũng hỏng. Mẹo và thông tin chung thì vẫn nhường.
+  it('thông báo thành công mới nhất thay lỗi cũ; đóng nó thì lỗi cũ KHÔNG bật lại', async () => {
+    await withCards(1)
+    await act(async () => api.error('Lưu hỏng'))
+    await act(async () => api.success('Đã lưu'))
+    expect(shown()).toEqual(['Đã lưu'])
+    await act(async () => container.querySelector('button')!.click())
+    expect(shown()).toEqual([])
+  })
+
+  it('thông tin chung nhường lỗi, nhưng thay được thông báo thành công', async () => {
+    await withCards(1)
+    await act(async () => api.error('Hết lượt'))
+    await act(async () => api.info('mẹo'))
+    expect(shown()).toEqual(['Hết lượt'])
+    await act(async () => api.success('Đã lưu'))
+    await act(async () => api.info('mẹo 2'))
+    expect(shown()).toEqual(['mẹo 2'])
+    await act(async () => api.error('lỗi sau'))
+    expect(shown()).toEqual(['lỗi sau'])
+  })
+
+  it('thẻ hiện lúc đang có nhiều thông báo: kết quả như khi chúng đến lần lượt', async () => {
     await act(async () => {
+      api.success('Huy hiệu mới')
       api.error('lỗi 1')
       api.error('lỗi 2')
-      api.success('Huy hiệu mới')
+      api.info('mẹo')
     })
-    expect(shown()).toHaveLength(3)
+    expect(shown()).toHaveLength(4)
     await withCards(1)
-    expect(shown()).toEqual(['lỗi 2'])
-    await act(async () => api.info('mẹo'))
     expect(shown()).toEqual(['lỗi 2'])
   })
 

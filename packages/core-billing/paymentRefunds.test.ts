@@ -1,5 +1,6 @@
 // Unit test hàng chờ hoàn tiền (changelog 0546). Ràng buộc/trigger thật: paymentCancel.integration.test.ts.
 import { describe, it, expect, vi } from 'vitest'
+import { REFUND_REVIEW_REASONS } from '@dhcb/core-contracts/paymentCancel'
 import {
   listRefunds,
   manualMatchTxnId,
@@ -84,7 +85,7 @@ describe('recordRefundNeeded', () => {
   })
 
   // 0773: mã giao dịch đã là chứng từ của đơn KHÁC thì không phải khoản thừa của đơn này.
-  it.each(['duplicate_payment', 'manual_match_review'] as const)(
+  it.each(['duplicate_payment', ...REFUND_REVIEW_REASONS] as const)(
     '%s không ghi được dòng → phân biệt "đã có dòng" với "chứng từ của đơn khác"',
     async (reason) => {
       for (const [recorded, want] of [
@@ -161,15 +162,15 @@ describe('markRefunded', () => {
 describe('markNotNeeded — đóng khoản đã đối chiếu, không phải hoàn', () => {
   const closedAt = new Date('2026-10-09T08:00:00Z')
 
-  it('needed + manual_match_review → marked; điều kiện nằm trong câu UPDATE', async () => {
+  it('needed + lý do cần đối chiếu → marked; điều kiện nằm trong câu UPDATE', async () => {
     const query = vi.fn().mockResolvedValue({ rowCount: 1, rows: [{ refunded_at: closedAt }] })
     expect(await markNotNeeded({ query } as never, 'r1', 'a1', 'note')).toEqual({
       kind: 'marked',
       closedAt: closedAt.toISOString(),
     })
     const [sql, params] = query.mock.calls[0] as [string, unknown[]]
-    expect(sql).toContain("status = 'needed' and reason = 'manual_match_review'")
-    expect(params).toEqual(['r1', 'a1', 'note'])
+    expect(sql).toContain("status = 'needed' and reason = any($4::text[])")
+    expect(params).toEqual(['r1', 'a1', 'note', [...REFUND_REVIEW_REASONS]])
   })
 
   it.each([
@@ -190,8 +191,10 @@ describe('listRefunds — giới hạn số dòng không được che khoản ch
   it('xếp: chưa xử lý trước, trong đó khoản cần đối chiếu đứng sau', async () => {
     const query = vi.fn().mockResolvedValue({ rows: [] })
     await listRefunds({ query } as never)
-    expect(String(query.mock.calls[0]?.[0])).toContain(
-      "order by r.status asc, (r.reason = 'manual_match_review') asc, r.received_at desc",
+    const [sql, params] = query.mock.calls[0] as [string, unknown[]]
+    expect(sql).toContain(
+      'order by r.status asc, (r.reason = any($2::text[])) asc, r.received_at desc',
     )
+    expect(params).toEqual([100, [...REFUND_REVIEW_REASONS]])
   })
 })

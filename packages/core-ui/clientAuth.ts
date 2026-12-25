@@ -6,6 +6,7 @@
 // nhưng API dạng hàm nên chỉ kéo đúng phần dùng (~7 kB). Đo 2026-10-10 — xem changelog đợt này.
 import * as z from 'zod/mini'
 import { setStoredToken, clearStoredToken, getAuthHeader, getStoredToken } from './authHeader.js'
+import { markSessionChanged } from './sessionEpoch.js'
 
 // GĐ1 2026-09-12 (docs/specs/2026-09-12-gd1-xoa-goi-pro.md): chỉ còn Free + VIP.
 // PHẢI khớp packages/core-billing/plan.ts (server là nguồn sự thật) và apps/dhcb/src/types.ts.
@@ -585,6 +586,7 @@ export async function loginWithMicrosoft(): Promise<AppUser | null> {
 
 // ── Đăng xuất & Lấy thông tin user hiện tại ─────────────────────────────────────────────
 export async function logout(): Promise<void> {
+  markSessionChanged() // ẩn thứ riêng tư ngay lúc bấm, không chờ máy chủ trả lời
   await callAuthApi({ action: 'logout' }).catch(() => undefined)
   clearStoredToken()
 }
