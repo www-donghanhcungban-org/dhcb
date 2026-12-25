@@ -1,7 +1,7 @@
 import type { Ref } from 'react'
 import { LifeBuoy, Phone } from 'lucide-react'
 import type { CompanionSafetyNotice } from '@dhcb/core-contracts/companionSafety'
-import { useCompactToasts } from '@core/ToastProvider'
+import { useCompactToasts } from '@core/compactToasts'
 import { formatPhone } from './formatPhone'
 
 interface CrisisSupportCardProps {

@@ -5,7 +5,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, useEffect } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { ToastProvider, toastDurationMs, useCompactToasts, useToast } from './ToastProvider.js'
+import { useCompactToasts } from './compactToasts.js'
+import { ToastProvider, toastDurationMs, useToast } from './ToastProvider.js'
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
 let container: HTMLDivElement
