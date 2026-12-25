@@ -510,7 +510,7 @@ export default function Chat() {
   const [session, setSession] = useState<ChatSession | null>(null)
   // Thẻ số hỗ trợ của phiên này: chỉ ở bộ nhớ, không lưu vào lịch sử.
   const [support, setSupport] = useState<{
-    sessionId: string
+    chatId: string
     afterId: string
     notice: CompanionSafetyNotice
   } | null>(null)
@@ -528,11 +528,11 @@ export default function Chat() {
   // Chặn setState sau khi rời trang giữa lúc đang chờ AI trả lời (callClaude có thể mất vài giây)
   const mountedRef = useMountedRef()
   // Phiên đang mở trên màn: người học có thể bấm "Hội thoại mới" trong lúc chờ AI.
-  const openSessionIdRef = useRef<string | null>(null)
-  const openSessionId = session?.id ?? null
+  const openChatRef = useRef<string | null>(null)
+  const openChatId = session?.id ?? null
   useLayoutEffect(() => {
-    openSessionIdRef.current = openSessionId
-  }, [openSessionId])
+    openChatRef.current = openChatId
+  }, [openChatId])
 
   // Rate limit chặn double-click/bão request — giới hạn lượt/ngày đã cap riêng
   // qua daily_usage nên throttle chỉ cần mức nhẹ (mặc định 3s của hook).
@@ -680,8 +680,8 @@ export default function Chat() {
           flagged.notice = n
           flagged.card = true
           // Đã rời trang hoặc rời phiên này → hiện ở hộp chung thay vì mất thẻ.
-          const stillHere = mountedRef.current && openSessionIdRef.current === updated.id
-          if (stillHere) setSupport({ sessionId: updated.id, afterId: userMsg.id, notice: n })
+          const stillHere = mountedRef.current && openChatRef.current === updated.id
+          if (stillHere) setSupport({ chatId: updated.id, afterId: userMsg.id, notice: n })
           else publishSafetyNotice(n)
         },
       })
@@ -768,7 +768,7 @@ export default function Chat() {
     setError('')
     const history = session.messages.map((m) => ({ role: m.role, content: m.content }))
     // Rời trang hoặc mở hội thoại khác trong lúc chờ → bỏ điểm và lỗi của phiên cũ.
-    const stillHere = () => mountedRef.current && openSessionIdRef.current === session.id
+    const stillHere = () => mountedRef.current && openChatRef.current === session.id
     let flagged = false
     try {
       const raw = await callClaude(
@@ -916,7 +916,7 @@ export default function Chat() {
                       }
                     />
                     {/* Ngay dưới lời đáp cho câu có dấu hiệu khó khăn. */}
-                    {support?.sessionId === session.id && i === supportIdx && (
+                    {support?.chatId === session.id && i === supportIdx && (
                       <CrisisSupportCard
                         ref={supportIsLatest ? supportRef : null}
                         notice={support.notice}
