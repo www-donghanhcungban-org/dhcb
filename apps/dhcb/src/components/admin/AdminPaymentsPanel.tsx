@@ -28,6 +28,8 @@ export default function AdminPaymentsPanel() {
   const [matchingPayment, setMatchingPayment] = useState<AdminPaymentRow | null>(null)
   const [manualEmail, setManualEmail] = useState('')
   const [submittingMatch, setSubmittingMatch] = useState(false)
+  // Tăng sau mỗi lần khớp tay ⇒ hàng chờ hoàn tiền tải lại trạng thái đơn.
+  const [refundsKey, setRefundsKey] = useState(0)
 
   const fetchPayments = useCallback(async () => {
     try {
@@ -89,6 +91,7 @@ export default function AdminPaymentsPanel() {
 
       setSuccessMsg(data.message || 'Khớp đơn thủ công thành công!')
       setMatchingPayment(null)
+      setRefundsKey((k) => k + 1)
       fetchPayments()
     } catch (err: unknown) {
       setError(thongDiepLoiQuanTri(err, 'Lỗi xử lý khớp đơn'))
@@ -165,7 +168,10 @@ export default function AdminPaymentsPanel() {
       )}
 
       {successMsg && (
-        <div className="p-3 bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 theme-light:text-emerald-900 rounded-lg text-xs flex items-center justify-between">
+        <div
+          role="status"
+          className="p-3 bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 theme-light:text-emerald-900 rounded-lg text-xs flex items-center justify-between"
+        >
           <div className="flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4 shrink-0" />
             <span>{successMsg}</span>
@@ -176,8 +182,8 @@ export default function AdminPaymentsPanel() {
         </div>
       )}
 
-      {/* Tiền về cho đơn đã huỷ / tài khoản đã xoá — cần hoàn tay (changelog 0546) */}
-      <AdminRefundQueue />
+      {/* Tiền về mà không cấp gói được — cần hoàn tay hoặc đối chiếu (changelog 0546, 0773, 0777) */}
+      <AdminRefundQueue refreshKey={refundsKey} />
 
       {/* Lọc & Tìm kiếm */}
       <div className="flex flex-col sm:flex-row gap-2">
