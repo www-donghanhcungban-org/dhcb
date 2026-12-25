@@ -1,9 +1,16 @@
 // Phiên được xác thực duy nhất bằng cookie HttpOnly. localStorage chỉ chứa cờ UI
 // không bí mật, thay đổi theo lần đăng nhập để bỏ kết quả bất đồng bộ từ phiên cũ.
 import { getGuestHeader } from './guestId.js'
+import { markSessionChanged } from './sessionEpoch.js'
 
 const LEGACY_TOKEN_KEY = 'gsa_session_token_v1'
 export const SESSION_MARKER_KEY = 'gsa_session_present_v1'
+
+// Thẻ trình duyệt khác đăng nhập/đăng xuất. `key` null là xoá sạch bộ nhớ.
+if (typeof window !== 'undefined')
+  window.addEventListener('storage', (e) => {
+    if (e.key === null || e.key === SESSION_MARKER_KEY) markSessionChanged()
+  })
 
 /** Tên cũ giữ tương thích với các caller kiểm sự hiện diện phiên; KHÔNG trả secret. */
 export function getStoredToken(): string | null {
@@ -30,6 +37,7 @@ export function setStoredToken(legacyToken?: string): void {
   } catch {
     /* Cookie vẫn hoạt động khi localStorage bị chặn. */
   }
+  markSessionChanged()
 }
 
 export function clearStoredToken(): void {
@@ -39,6 +47,7 @@ export function clearStoredToken(): void {
   } catch {
     /* ignore */
   }
+  markSessionChanged()
 }
 
 /** Cookie HttpOnly không được đọc hay chuyển thành bearer token. */

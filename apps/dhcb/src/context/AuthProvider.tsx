@@ -38,6 +38,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null)
   const [loading, setLoading] = useState(true)
   const wasLoggedIn = useRef(false)
+  // Thẻ khác vừa đăng xuất: dấu phiên đọc sau đó có thể đã là của người khác.
+  const signedOutElsewhere = useRef(false)
 
   const generation = useRef(0)
   const mounted = useRef(false)
@@ -71,6 +73,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
     if (!isCurrent()) return
     wasLoggedIn.current = !!u
+    signedOutElsewhere.current = false
     // Không có phiên → chạy ở chế độ Khách thay vì chặn toàn bộ app.
     setUser(u ?? buildGuestUser())
     // Cache giọng gói thật (Free/VIP) để chế độ "giọng ngẫu nhiên" (lib/tts.ts) chỉ random
@@ -87,9 +90,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const request = ++generation.current
     const isCurrent = () => mounted.current && request === generation.current
     try {
-      const u = await getCurrentUser()
+      const failed: { error?: unknown } = {}
       // Giữ cơ chế nạp phiên cũ, gồm cookie adoption có thể đặt token trong lúc đọc.
-      await applyUser(u, isCurrent)
+      const u = await getCurrentUser().catch((error: unknown) => {
+        failed.error = error
+        return null
+      })
+      // Đăng xuất và 401 đều xoá dấu phiên. Không có người dùng mà dấu còn đó là máy chủ hoặc mạng
+      // lỗi: giữ người đang dùng. Chưa có ai (vừa mở trang) thì vào như khách, không kẹt màn tải.
+      const signedOut = signedOutElsewhere.current || signOutPending() || !getStoredToken()
+      const unsure = !u && wasLoggedIn.current && !signedOut
+      if (!unsure) await applyUser(u, isCurrent)
+      if ('error' in failed) throw failed.error
     } finally {
       // Request cũ trong StrictMode không được mở route gate trước phiên hiện hành.
       if (isCurrent()) setLoading(false)
@@ -139,8 +151,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // Cờ UI không bí mật giúp đồng bộ đăng nhập/đăng xuất giữa các tab.
     // Cookie vẫn là nguồn xác thực duy nhất khi gọi máy chủ.
     function onStorage(e: StorageEvent) {
-      if (e.key === null || e.key === SESSION_MARKER_KEY || e.key === 'gsa_session_token_v1')
-        refresh()
+      const marker = e.key === null || e.key === SESSION_MARKER_KEY
+      if (marker && e.newValue === null) signedOutElsewhere.current = true
+      if (marker || e.key === 'gsa_session_token_v1') refresh().catch(() => undefined)
     }
     // Đăng xuất ở tên miền con khác, hoặc khi localStorage bị chặn, thì không có sự kiện `storage`.
     function onVisible() {
