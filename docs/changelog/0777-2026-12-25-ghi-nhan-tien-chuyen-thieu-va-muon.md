@@ -44,7 +44,7 @@ log. Từ đợt này mỗi khoản có một dòng trong sổ `payment_refunds`
 - Trạng thái đơn trên /admin là lúc tải danh sách. Trang mở lâu thì tải lại trước khi đóng một khoản.
 - Lời nhắc "đơn có khoản đã hoàn" chỉ hiện SAU khi khớp tay, chưa hiện trước khi bấm "Xác nhận & Cấp gói".
 - SePay gửi lặp cùng một giao dịch song song đúng mốc hết ân hạn: đơn có thể được trả bằng giao dịch đó mà sổ vẫn
-  có dòng `late_review` cùng mã. Dòng có cảnh báo đơn đã trả; admin so mã giao dịch rồi đóng "Không phải hoàn".
+  có dòng `late_review` cùng mã. Dòng có cảnh báo đơn đã trả; admin so sao kê rồi đóng "Không phải hoàn".
 
 ## Kiểm chứng
 

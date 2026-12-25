@@ -32,6 +32,9 @@
 --       (status = 'needed' and refunded_at is null and refunded_by is null and refund_note is null)
 --       or ((status = 'refunded' or (status = 'not_needed' and reason = 'manual_match_review'))
 --             and refunded_at is not null and refunded_by is not null and refund_note is not null));
+-- rồi xoá dòng theo dõi, nếu không lần triển khai sau KHÔNG áp lại tệp này:
+--   delete from public._schema_migrations
+--    where filename = '0100_payment_refunds_underpaid_late.sql';
 
 set local lock_timeout = '5s';
 
