@@ -35,7 +35,7 @@ trong block có `server_name <domain thật>` + `listen 443 ssl`, không dựa v
 ## Các bước ĐÃ làm thật (theo đúng thứ tự, để tham khảo khi dựng VPS khác)
 
 1. **DNS**: A record cho `donghanhcungban.com`, `www.donghanhcungban.com`,
-   `donghanhcungban.org`, `www.donghanhcungban.org` → IP VPS (`103.118.29.58`, xem
+   `donghanhcungban.org`, `www.donghanhcungban.org` → IP VPS (`<ip-may-chu>`, xem
    `docs/deploy-vps-ubuntu.md`). Ban đầu thiếu bản ghi `www.` cho cả 2 domain khiến bước 2 fail
    NXDOMAIN — phải thêm DNS rồi mới chạy certbot được.
 2. **SSL mở rộng** (một cert phủ tất cả domain, không tạo cert riêng):
@@ -79,7 +79,7 @@ donghanhcungban.com www.donghanhcungban.org; # managed by Certbot`, thay bằng:
    # Lớp 1: Express có phục vụ đúng app theo Host không (bỏ qua hẳn Nginx)
    curl -s -H "Host: donghanhcungban.com" http://localhost:3001/ | grep -o "<title>[^<]*</title>"
    # Lớp 2: Nginx + SSL ở origin có route đúng không (bỏ qua Cloudflare, gọi thẳng IP VPS)
-   curl -s -k --resolve donghanhcungban.com:443:103.118.29.58 https://donghanhcungban.com/ \
+   curl -s -k --resolve donghanhcungban.com:443:<ip-may-chu> https://donghanhcungban.com/ \
      | grep -o "<title>[^<]*</title>"
    # Lớp 3: qua Cloudflare thật (domain thật, không bypass)
    curl -s -o /dev/null -w "%{http_code}\n" https://donghanhcungban.com/
