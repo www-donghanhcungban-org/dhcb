@@ -7,9 +7,10 @@
 // TRONG câu SQL. Mock `pg` không mô phỏng được row lock, nên một test mock sẽ xanh ngay cả khi
 // ai đó bỏ mất `for update` — đúng loại lỗi im lặng mà AC-4 sinh ra để chặn.
 //
-// Job `unit` của CI KHÔNG có service Postgres (kiểm `.github/workflows/ci.yml`: không có khối
-// `services`), nên test tự BỎ QUA khi thiếu `DATABASE_URL`. Bằng chứng chạy thật với DB local
-// được dán vào mô tả PR + changelog.
+// Job `unit` của CI KHÔNG có Postgres ⇒ tự BỎ QUA khi thiếu `DATABASE_URL`; job `sql-prepare` có
+// Postgres đã áp đủ migration nên chạy thật ở đó (`.github/workflows/ci.yml`). Chạy tay: tạo DB,
+// `npm run migrate:pg`, rồi
+// `DATABASE_URL=... npx vitest run apps/server/src/api/core/progress.concurrency.test.ts`.
 
 import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest'
 import { Pool, type PoolClient } from 'pg'
