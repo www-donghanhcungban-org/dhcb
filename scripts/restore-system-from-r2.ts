@@ -3,8 +3,8 @@
 // Dùng khi VPS mới bị mất/hỏng — xem scripts/backup-system-to-r2.ts để biết cách backup.
 //
 // Cách chạy:
-//   ENV_BACKUP_PASSPHRASE="..." npm run restore:system                          # bản mới nhất
-//   ENV_BACKUP_PASSPHRASE="..." npm run restore:system -- system_20260731.tar.gz.enc  # bản cụ thể
+//   ENV_BACKUP_PASSPHRASE='...' npm run restore:system                          # bản mới nhất
+//   ENV_BACKUP_PASSPHRASE='...' npm run restore:system -- system_20260731.tar.gz.enc  # bản cụ thể
 //
 // Kết quả ghi ra ./system-restored.tar.gz — KHÔNG tự giải nén/ghi đè gì. Tự kiểm tra rồi khôi
 // phục TỪNG PHẦN theo nhu cầu thật (đừng ghi đè cả /etc/nginx nếu chỉ cần crontab, ví dụ):

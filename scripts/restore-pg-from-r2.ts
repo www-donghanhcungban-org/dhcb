@@ -36,8 +36,9 @@
 //     DATABASE_URL của app — cần quyền DROP/CREATE DATABASE, thường là postgres://postgres@...)
 //   ENV_BACKUP_PASSPHRASE — cần cho bản .sql.gz.enc; phải là passphrase LÚC bản đó được tạo
 //
-// "Mới nhất" = đưa lên R2 sau cùng. Có bản khác mang ngày mới hơn trong tên thì --download cảnh báo,
-// còn --restore-into từ chối cho tới khi chọn rõ bằng --key.
+// "Mới nhất" = đưa lên R2 sau cùng. Có bản khác mang ngày mới hơn trong tên, hoặc bản sau cùng không có
+// ngày trong tên mà bản khác có, thì --download cảnh báo, còn --restore-into từ chối cho tới khi chọn
+// rõ bằng --key.
 // Loại file nhận bằng byte đầu tệp (scripts/lib/backupCrypto.ts), không chỉ bằng đuôi tên.
 // File tải về và file giải mã nằm trong thư mục tạm .restore-XXXXXX quyền 0700 ở thư mục hiện tại,
 // bị xoá ở mọi nhánh kết thúc (trừ khi tiến trình bị SIGKILL).
@@ -152,7 +153,8 @@ function dateInName(key: string): string | undefined {
 
 /**
  * Bản mới nhất = đưa lên R2 sau cùng. Lượt sao lưu đứt giữa chừng hay bù bản cũ có thể làm bản CŨ
- * lên sau: tên của bản khác mang ngày mới hơn thì trả lời nhắc để người vận hành chọn bằng --key.
+ * lên sau. Tên bản khác mang ngày mới hơn, hoặc tên bản sau cùng không có ngày để so với bản có ngày,
+ * thì trả lời nhắc để người vận hành chọn bằng --key.
  */
 function pickLatest(backups: RemoteBackup[]): { key: string; warning?: string } {
   const latest = backups[0]!.key
@@ -160,14 +162,17 @@ function pickLatest(backups: RemoteBackup[]): { key: string; warning?: string } 
   let newer: { key: string; date: string } | undefined
   for (const { key } of backups) {
     const date = dateInName(key)
-    if (latestDate && date && date > (newer?.date ?? latestDate)) newer = { key, date }
+    if (date && date > (newer?.date ?? latestDate ?? '')) newer = { key, date }
   }
   if (!newer) return { key: latest }
   const [latestName, newerName] = [latest, newer.key].map((key) => key.slice(KEY_PREFIX.length))
   return {
     key: latest,
     warning:
-      `Bản đưa lên R2 sau cùng là "${latestName}" nhưng "${newerName}" mang ngày mới hơn. ` +
+      `Bản đưa lên R2 sau cùng là "${latestName}" ` +
+      (latestDate
+        ? `nhưng "${newerName}" mang ngày mới hơn. `
+        : `nhưng tên nó không có ngày, không biết có mới hơn "${newerName}" không. `) +
       `Chọn rõ bản cần dùng: --key ${newerName} (hoặc --key ${latestName}).`,
   }
 }

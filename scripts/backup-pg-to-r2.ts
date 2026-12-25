@@ -24,6 +24,9 @@
 // xong thì thêm --require-encryption: từ đó thiếu passphrase là lỗi (thoát mã 1), không lùi về bản rõ.
 // Mất passphrase là mất mọi bản sao đã mã hoá: cất nó NGOÀI máy chủ.
 //
+// DUMP QUÁ CŨ: `pg_dump` hỏng mỗi đêm thì thư mục chỉ còn dump cũ đã có trên R2. Dump cục bộ mới
+// nhất quá BACKUP_MAX_AGE_HOURS thì script vẫn đưa hết dump lành lên, rồi thoát mã 1 và không dọn hạn.
+//
 // Cách chạy:
 //   npm run backup:r2                          # upload các file trong BACKUP_DIR còn thiếu trên R2
 //   npm run backup:r2 -- --require-encryption  # như trên, thiếu passphrase thì thoát mã 1
@@ -34,6 +37,7 @@
 //   R2_BACKUP_BUCKET   — BẮT BUỘC, bucket RIÊNG cho backup (private!)
 //   BACKUP_DIR         — thư mục chứa .sql.gz (mặc định /var/backups)
 //   BACKUP_KEEP_DAYS   — số ngày giữ backup trên R2 (mặc định 30; 0 = không tự xoá)
+//   BACKUP_MAX_AGE_HOURS — dump cục bộ mới nhất cũ hơn số giờ này thì báo lỗi (mặc định 36)
 //   ENV_BACKUP_PASSPHRASE — truyền lúc chạy lệnh, KHÔNG đặt trong .env (xem backup-env-to-r2.ts)
 
 import * as dotenv from 'dotenv'
@@ -124,6 +128,38 @@ export function keysToPrune(
   if (!dumps.some((o) => o.lastModified.getTime() >= cutoff && o.lastModified.getTime() <= now))
     return []
   return dumps.filter((o) => o.lastModified.getTime() < cutoff).map((o) => o.key)
+}
+
+/** Đọc BACKUP_MAX_AGE_HOURS. Bỏ trống dùng mặc định; giá trị sai thì ném lỗi, không đoán. */
+export function parseMaxDumpAgeHours(raw: string | undefined): number {
+  if (!raw?.trim()) return 36
+  const hours = Number(raw)
+  if (!Number.isFinite(hours) || hours <= 0) {
+    throw new Error(
+      `BACKUP_MAX_AGE_HOURS="${raw}" không hợp lệ — phải là số giờ lớn hơn 0 (bỏ trống = 36).`,
+    )
+  }
+  return hours
+}
+
+/**
+ * Lý do dump cục bộ mới nhất bị coi là quá cũ, hoặc undefined. Tuổi tính theo giờ sửa tệp, không theo
+ * tên (tên có thể không mang ngày); giờ sửa ở tương lai không chứng minh `pg_dump` còn chạy nên bỏ qua.
+ */
+function staleDumpReason(
+  mtimes: Map<string, number>,
+  maxAgeHours: number,
+  now: number,
+): string | undefined {
+  const [newest] = [...mtimes].filter(([, mtime]) => mtime <= now).sort((a, b) => b[1] - a[1])
+  const hint = 'Cron pg_dump có thể đang hỏng, xem docs/setup-postgresql-vps.md mục 7.'
+  if (!newest) return `Không có dump nào có giờ tạo hợp lệ. ${hint}`
+  const ageHours = (now - newest[1]) / 3_600_000
+  if (ageHours <= maxAgeHours) return undefined
+  return (
+    `Dump mới nhất "${newest[0]}" đã cũ ${Math.floor(ageHours)} giờ ` +
+    `(ngưỡng ${maxAgeHours} giờ). ${hint}`
+  )
 }
 
 function getClient(): S3Client {
@@ -305,13 +341,15 @@ export interface BackupOptions {
   bucket: string
   backupDir: string
   keepDays: number
+  maxDumpAgeHours: number
   dryRun: boolean
   passphrase: string | undefined
 }
 
 /**
  * Một lượt sao lưu trọn vẹn: từng dump còn thiếu được kiểm gzip rồi đưa lên → dọn bản hết hạn.
- * Dump hỏng không chặn dump khác, nhưng cuối lượt vẫn ném lỗi nêu tên để cron thoát mã 1.
+ * Dump hỏng hay dump mới nhất quá cũ không chặn dump lành, nhưng cuối lượt vẫn ném lỗi nêu tên để
+ * cron thoát mã 1.
  */
 export async function runBackup(client: S3Client, options: BackupOptions): Promise<void> {
   const { bucket, backupDir, keepDays, dryRun, passphrase } = options
@@ -345,6 +383,10 @@ export async function runBackup(client: S3Client, options: BackupOptions): Promi
       reportBadDump(name, err) // liên kết hỏng, hoặc tệp vừa bị cron dọn
     }
   }
+  // Báo ngay để R2 có lỗi giữa chừng thì log vẫn còn dòng này; chỉ ném lỗi sau khi đưa xong dump lành.
+  const stale = staleDumpReason(mtimes, options.maxDumpAgeHours, Date.now())
+  if (stale) console.error(`[backup:r2] ❌ ${stale}`)
+
   local.sort((a, b) => mtimes.get(a.name)! - mtimes.get(b.name)!)
   const items = planUploads(local, remote, passphrase !== undefined)
   const toUpload = filesNeedingUpload(items, remote, KEY_PREFIX)
@@ -394,11 +436,18 @@ export async function runBackup(client: S3Client, options: BackupOptions): Promi
     }
   }
 
-  // Có dump hỏng thì không dọn hạn: bản cũ trên R2 có thể là bản lành cuối cùng của dữ liệu đó.
+  // Có dump hỏng hoặc không có dump mới thì không dọn hạn: bản cũ trên R2 có thể là bản lành cuối cùng.
+  const problems = stale ? [stale] : []
   if (failed.length > 0) {
-    throw new Error(
+    problems.unshift(
       `${failed.length} dump trong "${backupDir}" không sao lưu được — ${failed.join('; ')}. ` +
-        `Đã upload ${uploaded} dump lành, chưa dọn bản hết hạn. Xem lại rồi xoá hoặc tạo lại dump hỏng.`,
+        'Xem lại rồi xoá hoặc tạo lại dump hỏng.',
+    )
+  }
+  if (problems.length > 0) {
+    const done = dryRun ? '(dry-run) sẽ upload' : 'Đã upload'
+    throw new Error(
+      `${problems.join(' ')} ${done} ${uploaded} dump lành, KHÔNG dọn bản hết hạn trên R2.`,
     )
   }
   const pruned = await pruneRemote(client, bucket, verified, { keepDays, dryRun })
@@ -431,6 +480,8 @@ async function main(): Promise<void> {
     )
   }
 
+  const maxDumpAgeHours = parseMaxDumpAgeHours(process.env.BACKUP_MAX_AGE_HOURS)
+
   if (!fs.existsSync(BACKUP_DIR)) {
     fail(
       `Không thấy thư mục backup "${BACKUP_DIR}" — đặt lại BACKUP_DIR hoặc kiểm tra cron pg_dump.`,
@@ -450,6 +501,7 @@ async function main(): Promise<void> {
     bucket,
     backupDir: BACKUP_DIR,
     keepDays: KEEP_DAYS,
+    maxDumpAgeHours,
     dryRun: DRY_RUN,
     passphrase,
   })

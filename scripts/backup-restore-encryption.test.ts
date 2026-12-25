@@ -14,6 +14,7 @@ import { gzipSync } from 'node:zlib'
 import {
   filesNeedingUpload,
   keysToPrune,
+  parseMaxDumpAgeHours,
   planUploads,
   runBackup,
   type BackupOptions,
@@ -93,6 +94,7 @@ function backup(options: Partial<BackupOptions> = {}): Promise<void> {
     bucket: BUCKET,
     backupDir,
     keepDays: 30,
+    maxDumpAgeHours: 36,
     dryRun: false,
     passphrase: PASS,
     ...options,
@@ -303,12 +305,87 @@ describe('dọn hạn trên R2 lẫn hai loại', () => {
       'pg-backups/dhcb_20261225.sql.gz.enc',
     ])
   })
-  it('bản cục bộ đã cũ, không có bản mới → không xoá gì', async () => {
+  it('dump còn trong ngưỡng tuổi nhưng quá BACKUP_KEEP_DAYS → không xoá gì', async () => {
     putRemote('cu.sql.gz', DUMP, 40)
-    addDump('dhcb_20261101.sql.gz', DUMP, 40)
-    await backup()
+    addDump('dhcb_20261101.sql.gz', DUMP, 35)
+    await backup({ maxDumpAgeHours: 1000 })
     expect(r2.deleted).toEqual([])
     expect(output).toContain('chưa đối chiếu được bản mới')
+  })
+})
+
+describe('pg_dump hỏng nhiều đêm: dump cục bộ mới nhất đã quá cũ', () => {
+  const lastError = (options?: Partial<BackupOptions>) =>
+    backup(options).then(
+      () => '',
+      (err: Error) => err.message,
+    )
+
+  it('vẫn đưa dump lành lên rồi mới báo lỗi nêu tên và tuổi, không dọn hạn', async () => {
+    putRemote('cu.sql.gz', DUMP, 40)
+    addDump('dhcb_20261221.sql.gz', DUMP, 4)
+    addDump('dhcb_20261222.sql.gz', DUMP, 3)
+    const error = await lastError()
+    expect(error).toMatch(/"dhcb_20261222\.sql\.gz" đã cũ 72 giờ[\s\S]*36 giờ/)
+    expect(error).toContain('Đã upload 2 dump lành')
+    expect(r2.puts).toHaveLength(2)
+    expect(r2.deleted).toEqual([])
+    expect(output).not.toContain('✅')
+
+    // Đêm sau: mọi dump đã có trên R2, vẫn phải lỗi chứ không ✅.
+    expect(await lastError()).toContain('dhcb_20261222.sql.gz')
+    expect(r2.puts).toHaveLength(2)
+    expect(r2.deleted).toEqual([])
+    expect(output).not.toContain('✅')
+  })
+
+  it('tuổi tính theo giờ sửa tệp: tên không ngày, tên mang ngày mới hơn đều không đánh lừa', async () => {
+    addDump('truoc-nang-cap.sql.gz', DUMP, 10)
+    addDump('dhcb_20991231.sql.gz', DUMP, 5)
+    addDump('a-thu-cong.sql.gz', DUMP, 2)
+    expect(await lastError()).toMatch(/"a-thu-cong\.sql\.gz" đã cũ 48 giờ/)
+    addDump('khong-ngay.sql.gz') // dump vừa tạo, tên không ngày: đủ chứng minh pg_dump còn chạy
+    await backup()
+    expect(output).toContain('✅')
+  })
+
+  it('giờ sửa ở tương lai không được tính là dump mới', async () => {
+    addDump('dhcb_20261221.sql.gz', DUMP, 4)
+    addDump('lech-gio.sql.gz', DUMP, -400)
+    expect(await lastError()).toMatch(/"dhcb_20261221\.sql\.gz" đã cũ 96 giờ/)
+    fs.rmSync(path.join(backupDir, 'dhcb_20261221.sql.gz'))
+    expect(await lastError()).toMatch(/không có dump nào có giờ tạo hợp lệ/i)
+  })
+
+  it('một đêm thiếu dump (còn trong ngưỡng) → vẫn ✅; ngưỡng chỉnh được', async () => {
+    addDump('dhcb_20261224.sql.gz', DUMP, 1)
+    await backup()
+    expect(output).toContain('✅')
+    expect(await lastError({ maxDumpAgeHours: 20 })).toMatch(/đã cũ 24 giờ[\s\S]*20 giờ/)
+  })
+
+  it('vừa có dump hỏng vừa quá cũ → báo cả hai', async () => {
+    addDump('dhcb_20261221.sql.gz', DUMP, 4)
+    addDump('dhcb_20261222.sql.gz', DUMP.subarray(0, -5), 3)
+    const error = await lastError()
+    expect(error).toMatch(/1 dump trong[\s\S]*dhcb_20261222\.sql\.gz/)
+    expect(error).toMatch(/đã cũ 72 giờ/)
+    expect(r2.puts).toHaveLength(1)
+  })
+
+  it('--dry-run cũng nói rõ, không gửi gì', async () => {
+    addDump('dhcb_20261222.sql.gz', DUMP, 3)
+    const error = await lastError({ dryRun: true })
+    expect(error).toMatch(/"dhcb_20261222\.sql\.gz" đã cũ 72 giờ/)
+    expect(error).toContain('(dry-run) sẽ upload 1 dump lành')
+    expect(r2.puts).toEqual([])
+  })
+
+  it('BACKUP_MAX_AGE_HOURS: bỏ trống dùng 36, giá trị sai báo lỗi nêu tên biến', () => {
+    expect([undefined, '', ' '].map(parseMaxDumpAgeHours)).toEqual([36, 36, 36])
+    expect(['20', '1.5'].map(parseMaxDumpAgeHours)).toEqual([20, 1.5])
+    for (const raw of ['0', '-1', '36h', 'abc', 'NaN', 'Infinity', '1,5'])
+      expect(() => parseMaxDumpAgeHours(raw), raw).toThrow(/BACKUP_MAX_AGE_HOURS/)
   })
 })
 
@@ -352,13 +429,27 @@ describe('restore:r2 --restore-into', () => {
 
   it.each([
     ['cùng ngày', 'dhcb_truoc-deploy-20261225-0900.sql.gz', 'dhcb_20261225.sql.gz'],
-    ['tên không có ngày', 'thu-cong.sql.gz', 'dhcb_20261225.sql.gz'],
+    ['không bản nào mang ngày', 'thu-cong.sql.gz', 'truoc-nang-cap.sql.gz'],
     ['dãy số không phải ngày', 'dhcb_20261225.sql.gz', 'dump-1798156800000.sql.gz'],
   ])('%s → lấy bản đưa lên sau cùng như thường', async (_ten, newest, older) => {
     putRemote(newest, DUMP, 0)
     putRemote(older, gzipSync('select 1;\n'), 1)
     await restore(remoteSource())
     expect(fs.readFileSync(process.env.FAKE_PSQL_STDIN!, 'utf8')).toBe(SQL)
+  })
+
+  // Bản không mang ngày từng được chọn như thường. Không so được nó với bản có ngày: một dump cũ đưa
+  // lại lên R2 (bản trước đó hết hạn) sẽ thành "mới nhất" và ghi đè database bằng dữ liệu cũ.
+  it('bản sau cùng không có ngày trong tên mà bản khác có → từ chối, đòi --key', async () => {
+    putRemote('truoc-nang-cap.sql.gz', gzipSync('select 40;\n'), 0)
+    putRemote('dhcb_20261223.sql.gz', gzipSync('select 23;\n'), 1)
+    putRemote('dhcb_20261224.sql.gz', DUMP, 2)
+    await expect(restore(remoteSource())).rejects.toThrow(
+      /truoc-nang-cap[\s\S]*không có ngày[\s\S]*--key dhcb_20261224\.sql\.gz/,
+    )
+    expectDatabaseUntouched()
+    await restore(remoteSource('truoc-nang-cap.sql.gz'))
+    expect(fs.readFileSync(process.env.FAKE_PSQL_STDIN!, 'utf8')).toBe('select 40;\n')
   })
 
   it('--from-file nhận loại tệp bằng nội dung dù đuôi sai, giữ nguyên tệp của người dùng', async () => {
@@ -534,6 +625,18 @@ describe('chạy như CLI', () => {
     })
     expect(run.status).toBe(1)
     expect(run.stderr).toContain('R2_ACCOUNT_ID')
+  }, 30_000)
+
+  it('BACKUP_MAX_AGE_HOURS sai → thoát mã 1 nêu tên biến, trước khi nối R2', () => {
+    addDump('dhcb_20261225.sql.gz')
+    const run = cli('backup-pg-to-r2.ts', [], {
+      R2_BACKUP_BUCKET: BUCKET,
+      BACKUP_DIR: backupDir,
+      BACKUP_MAX_AGE_HOURS: '36h',
+    })
+    expect(run.status).toBe(1)
+    expect(run.stderr).toMatch(/BACKUP_MAX_AGE_HOURS="36h"/)
+    expect(run.stderr).not.toContain('R2_ACCOUNT_ID')
   }, 30_000)
 
   it('restore:all chuyển --key cho riêng bước Postgres', () => {
