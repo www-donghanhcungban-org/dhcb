@@ -283,13 +283,15 @@ jobs:
 
       # Xoá/xuất dữ liệu và thẻ hôm nay (changelog 0778): đối chiếu ACCOUNT_TABLES/PERSON_TABLES với
       # schema thật, nên bảng mới có cột người dùng mà chưa khai báo thì đỏ ngay ở đây.
-      # `--no-file-parallelism`: ba tệp dùng chung một CSDL và có ca đợi khoá theo pg_stat_activity.
-      - name: Xoá tài khoản, dữ liệu cá nhân và thẻ hôm nay trên Postgres thật
+      # Tệp cuối canh hai lần đồng bộ tiến độ cùng lúc không đè mất dữ liệu nhau.
+      # `--no-file-parallelism`: các tệp dùng chung một CSDL và có ca đợi khoá theo pg_stat_activity.
+      - name: Xoá tài khoản, dữ liệu cá nhân, thẻ hôm nay và đồng bộ tiến độ trên Postgres thật
         run: >-
           npx vitest run --no-file-parallelism
           packages/core-personal/accountErasureService.integration.test.ts
           packages/core-personal/personErasureService.integration.test.ts
           packages/core-personal/companionDailyCards.integration.test.ts
+          apps/server/src/api/core/progress.concurrency.test.ts
 
       # Đường tiền (changelog 0773): khoá dòng, CHECK, trigger một chiều và cột trong câu SELECT chỉ
       # kiểm được trên Postgres thật; job `unit` không có CSDL nên bỏ qua tệp này. Đặt CUỐI job vì

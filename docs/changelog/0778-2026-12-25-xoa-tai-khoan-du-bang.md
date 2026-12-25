@@ -13,8 +13,8 @@ không ai thấy.
 - **Sửa một deadlock:** trước đây `daily_usage` bị xoá trước, dòng chờ chỉ mất theo cascade ở cuối.
   `finish_companion_usage` chạy xen giữa (xoá dòng chờ rồi mới sửa bộ đếm) khoá theo thứ tự ngược lại,
   Postgres huỷ một bên (`40P01`). Nay dòng chờ đứng trước `daily_usage`.
-- **CI:** job `sql-prepare` chạy thêm ba test tích hợp: xoá tài khoản, xoá dữ liệu Personal OS, thẻ hôm
-  nay.
+- **CI:** job `sql-prepare` chạy thêm bốn test cần Postgres thật: xoá tài khoản, xoá dữ liệu Personal OS,
+  thẻ hôm nay, hai lần đồng bộ tiến độ cùng lúc.
 - Cập nhật bảng liệt kê trong đặc tả `docs/specs/2026-10-08-xoa-tai-khoan-va-xuat-du-lieu.md`.
 
 ## Còn treo
