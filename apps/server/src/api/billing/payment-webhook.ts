@@ -9,6 +9,7 @@
 // SePay lặp lại).
 
 import { z } from 'zod'
+import type { Pool } from 'pg'
 import { getPgPool } from '@dhcb/core-db/pgPool'
 import { withTransaction } from '@dhcb/core-db/transaction'
 import { logSecurityEvent } from '@dhcb/core-auth/security'
@@ -18,6 +19,7 @@ import {
   verifySepayApiKey,
 } from '@dhcb/core-billing/sepay'
 import { grantPlanDays } from '@dhcb/core-billing/planGrant'
+import type { RefundReviewReason } from '@dhcb/core-contracts/paymentCancel'
 import {
   recordRefundNeeded,
   refundReasonFor,
@@ -145,30 +147,22 @@ export default async function handler(req: Request): Promise<Response> {
   // Đơn quá hạn: UI hết hạn sau 30 phút nhưng trước đây server không kiểm — người dùng có thể
   // chuyển khoản NHIỀU THÁNG sau và vẫn được cấp gói với giá đã chốt lúc khuyến mãi (audit
   // 2026-08-24). Cho ân hạn 24h (chuyển khoản liên ngân hàng có thể chậm); quá nữa thì giữ
-  // 'pending' để admin đối chiếu tay, KHÔNG tự cấp gói.
+  // 'pending' và ghi một dòng "cần đối chiếu" cho admin (changelog 0777), KHÔNG tự cấp gói.
+  const review = { txnId, transferAmount, expected: payment.amount_vnd, evidence }
   if (
     payment.expires_at &&
     Date.now() > new Date(payment.expires_at).getTime() + SEPAY_LATE_GRACE_MS
   ) {
-    logSecurityEvent('SEPAY_PAYMENT_LATE', 'sepay', {
-      paymentId: payment.id,
-      txnId,
-      expiresAt: new Date(payment.expires_at).toISOString(),
-      transferAmount,
-    })
+    const expiresAt = new Date(payment.expires_at).toISOString()
+    await recordForReview(pool, payment.id, 'late_review', { ...review, expiresAt })
     return ok(headers)
   }
 
   if (transferAmount < payment.amount_vnd) {
-    // Chuyển thiếu: KHÔNG cấp gói, giữ 'pending' để admin đối chiếu tay + người dùng có thể
-    // chuyển bù. Không đánh dấu provider_txn_id — nếu người dùng chuyển đúng tiếp theo, đơn
-    // này vẫn khớp được (xem mục "Ca lệch" trong đặc tả).
-    logSecurityEvent('SEPAY_PAYMENT_INSUFFICIENT', 'sepay', {
-      paymentId: payment.id,
-      txnId,
-      expected: payment.amount_vnd,
-      got: transferAmount,
-    })
+    // Chuyển thiếu: KHÔNG cấp gói, KHÔNG cộng dồn, giữ 'pending' và ghi một dòng "cần đối chiếu".
+    // Không đánh dấu provider_txn_id — nếu người dùng chuyển ĐỦ tiếp theo, đơn này vẫn khớp được
+    // (xem mục "Ca lệch" trong đặc tả).
+    await recordForReview(pool, payment.id, 'underpaid_review', review)
     return ok(headers)
   }
 
@@ -261,12 +255,14 @@ export function describeBadPayload(raw: unknown): {
   return { payloadType: 'object', keys: Object.keys(record).slice(0, 50), txnId }
 }
 
-/** Tên sự kiện `SEPAY_PAYMENT_ORPHANED` giữ từ 0533 để bộ lọc log cũ vẫn chạy. */
+/** Tên sự kiện `ORPHANED` (0533), `INSUFFICIENT`, `LATE` giữ nguyên để bộ lọc log cũ vẫn chạy. */
 const REFUND_LOG_EVENT: Record<RefundReason, string> = {
   account_deleted: 'SEPAY_PAYMENT_ORPHANED',
   cancelled_by_user: 'SEPAY_PAYMENT_CANCELLED_PAID',
   duplicate_payment: 'SEPAY_PAYMENT_DUPLICATE',
   manual_match_review: 'SEPAY_PAYMENT_AFTER_MANUAL_MATCH',
+  underpaid_review: 'SEPAY_PAYMENT_INSUFFICIENT',
+  late_review: 'SEPAY_PAYMENT_LATE',
 }
 
 /**
@@ -280,7 +276,8 @@ function logRefundNeeded(
   transferAmount: number,
   reason: RefundReason,
   result: RecordRefundResult,
-  stage: 'select' | 'update',
+  stage: 'select' | 'update' | 'lock',
+  extra: Record<string, unknown> = {},
 ): void {
   if (result === 'other_order_receipt') {
     logSecurityEvent('SEPAY_PAYMENT_TXN_OF_OTHER_ORDER', 'sepay', {
@@ -290,6 +287,7 @@ function logRefundNeeded(
       reason,
       refundQueued: false,
       stage,
+      ...extra,
     })
     return
   }
@@ -300,7 +298,76 @@ function logRefundNeeded(
     refundQueued: true,
     duplicate: result === 'already_recorded',
     stage,
+    ...extra,
   })
+}
+
+/**
+ * Khoản chuyển thiếu/chuyển muộn của đơn vừa đọc thấy chưa trả: để lại MỘT dòng "cần đối chiếu", không
+ * đổi đơn (changelog 0777). Lý do ghi vào sổ quyết theo trạng thái đọc lại DƯỚI KHOÁ dòng đơn: giữa
+ * SELECT của webhook và lúc này đơn có thể vừa bị huỷ, ẩn danh, được trả hay khớp tay.
+ *
+ * Thứ tự khoá: chỉ khoá MỘT dòng `payments` rồi mới ghi sổ, không khoá `users`/`profiles` ⇒ không có
+ * vòng chờ với cấp gói (payments → profiles), huỷ đơn (payments), khớp tay (payments → profiles), xoá tài
+ * khoản (users → payments). `for no key update` chặn mọi UPDATE đơn nhưng KHÔNG chặn khoá `key share` mà
+ * khoá ngoại của `payment_refunds` lấy; dùng `for update` thì hai lần gửi cùng giao dịch, một lần ghi sổ
+ * không qua khoá này (đơn đã huỷ/đã trả), có thể chờ chéo nhau.
+ *
+ * Lỗi CSDL thì ghi log rồi NÉM (500) để SePay gửi lại.
+ */
+async function recordForReview(
+  pool: Pool,
+  paymentId: string,
+  reviewReason: RefundReviewReason,
+  input: {
+    txnId: string
+    transferAmount: number
+    expected: number
+    expiresAt?: string
+    evidence: SepayRefundEvidence
+  },
+): Promise<void> {
+  const { txnId, transferAmount, expected, expiresAt, evidence } = input
+  const extra = { expected, got: transferAmount, ...(expiresAt ? { expiresAt } : {}) }
+  let recorded: { reason: RefundReason; result: RecordRefundResult } | null
+  try {
+    recorded = await withTransaction(pool, async (client) => {
+      const { rows } = await client.query<{
+        user_id: string | null
+        status: string
+        provider_txn_id: string | null
+      }>(
+        'select user_id, status, provider_txn_id from public.payments where id = $1 for no key update',
+        [paymentId],
+      )
+      const current = rows[0]
+      if (!current) throw new Error('Đơn thanh toán biến mất giữa hai lần đọc')
+      const settled = refundReasonFor(current, txnId)
+      // `paid` mà không có lý do = chính giao dịch này vừa trả đơn (gửi lặp quanh mốc hết ân hạn).
+      if (!settled && current.status === 'paid') return null
+      const reason = settled ?? reviewReason
+      const result = await recordRefundNeeded(client, {
+        paymentId,
+        providerTxnId: txnId,
+        amountVnd: transferAmount,
+        reason,
+        ...evidence,
+      })
+      return { reason, result }
+    })
+  } catch (err) {
+    logSecurityEvent(REFUND_LOG_EVENT[reviewReason], 'sepay', {
+      paymentId,
+      txnId,
+      transferAmount,
+      refundQueued: false,
+      stage: 'lock',
+      ...extra,
+    })
+    throw err
+  }
+  if (!recorded) return
+  logRefundNeeded(paymentId, txnId, transferAmount, recorded.reason, recorded.result, 'lock', extra)
 }
 
 export const config = { runtime: 'edge' }

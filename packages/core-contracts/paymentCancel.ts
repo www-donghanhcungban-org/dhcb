@@ -47,21 +47,44 @@ export type PaymentCancelErrorCode = (typeof PAYMENT_CANCEL_ERROR_CODES)[number]
 
 // ── Admin: hàng chờ hoàn tiền ──────────────────────────────────────────────────
 
-/** Phải khớp CHECK `payment_refunds.reason` (migration 0099) và `RefundReason` ở core-billing. */
+/** Phải khớp CHECK `payment_refunds.reason` (migration 0100). */
 export const RefundReasonSchema = z.enum([
   'cancelled_by_user',
   'account_deleted',
   'duplicate_payment', // đơn đã trả bằng giao dịch khác: khoản thừa, phải hoàn
   'manual_match_review', // đơn admin khớp tay: chưa rõ khoản đầu hay khoản thừa, phải đối chiếu
+  'underpaid_review', // khoản về ít hơn số tiền đơn: không cấp gói, đơn giữ pending (0777)
+  'late_review', // khoản về sau hạn trả + ân hạn, kể cả khi vừa muộn vừa thiếu (0777)
 ])
+export type RefundReason = z.infer<typeof RefundReasonSchema>
 
-/** Phải khớp CHECK `payment_refunds.status` (migration 0099). `not_needed` chỉ cho `manual_match_review`. */
+/**
+ * Lý do CẦN ĐỐI CHIẾU: tiền đã về nhưng chưa khẳng định phải hoàn ⇒ đứng sau khoản chắc chắn phải hoàn và
+ * đóng được bằng `not_needed`. NƠI DUY NHẤT trong mã (server và giao diện cùng dùng); phải khớp CHECK
+ * `payment_refunds_refunded_fields_check` (migration 0100).
+ */
+export const REFUND_REVIEW_REASONS = [
+  'manual_match_review',
+  'underpaid_review',
+  'late_review',
+] as const satisfies readonly RefundReason[]
+export type RefundReviewReason = (typeof REFUND_REVIEW_REASONS)[number]
+
+export function isRefundReviewReason(reason: RefundReason): reason is RefundReviewReason {
+  return (REFUND_REVIEW_REASONS as readonly RefundReason[]).includes(reason)
+}
+
+/** Phải khớp CHECK `payment_refunds.status` (migration 0099). `not_needed` chỉ cho REFUND_REVIEW_REASONS. */
 export const RefundStatusSchema = z.enum([
   'needed',
   'refunded',
   'not_needed', // đã đối chiếu, không phải hoàn
 ])
 export type RefundStatus = z.infer<typeof RefundStatusSchema>
+
+/** Trạng thái đơn — khớp CHECK `payments_status_check` (migration 0090). */
+export const RefundOrderStatusSchema = z.enum(['pending', 'paid', 'failed', 'expired', 'cancelled'])
+export type RefundOrderStatus = z.infer<typeof RefundOrderStatusSchema>
 
 export const AdminRefundRowSchema = z.object({
   id: z.string(),
@@ -81,6 +104,9 @@ export const AdminRefundRowSchema = z.object({
   refundedAt: z.string().nullable(),
   refundedBy: z.string().nullable(),
   refundNote: z.string().nullable(),
+  /** Số tiền và trạng thái HIỆN TẠI của đơn — để admin so với khoản về (0777). */
+  orderAmountVnd: z.number(),
+  orderStatus: RefundOrderStatusSchema,
 })
 export type AdminRefundRow = z.infer<typeof AdminRefundRowSchema>
 

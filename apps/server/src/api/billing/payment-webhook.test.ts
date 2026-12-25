@@ -112,27 +112,6 @@ describe('/api/payment-webhook', () => {
     expect(granted.calls).toEqual([])
   })
 
-  it('chuyển THIẾU tiền → không cấp gói, giữ pending (không update)', async () => {
-    query.mockResolvedValueOnce({ rows: [PENDING_PAYMENT] })
-    const resp = await handler(
-      makeRequest({ id: 1, transferType: 'in', transferAmount: 10_000, content: 'ENVI7K2M9QRT' }),
-    )
-    expect(resp.status).toBe(200)
-    expect(granted.calls).toEqual([])
-    expect(query).toHaveBeenCalledTimes(1) // chỉ SELECT, không UPDATE
-  })
-
-  it('đơn QUÁ HẠN (quá expires_at + ân hạn 24h) → success:true, giữ pending, KHÔNG cấp gói', async () => {
-    const expired = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000) // hết hạn 2 ngày trước
-    query.mockResolvedValueOnce({ rows: [{ ...PENDING_PAYMENT, expires_at: expired }] })
-    const resp = await handler(
-      makeRequest({ id: 1, transferType: 'in', transferAmount: 40_000, content: 'ENVI7K2M9QRT' }),
-    )
-    expect(resp.status).toBe(200)
-    expect(granted.calls).toEqual([])
-    expect(query).toHaveBeenCalledTimes(1) // chỉ SELECT, không UPDATE
-  })
-
   it('đơn hết hạn NHƯNG còn trong ân hạn 24h (chuyển khoản chậm) → vẫn cấp gói', async () => {
     const justExpired = new Date(Date.now() - 60 * 60 * 1000) // hết hạn 1 giờ trước
     query
@@ -597,12 +576,14 @@ describe('/api/payment-webhook', () => {
 })
 
 // Changelog 0773: khách chuyển khoản HAI LẦN cho cùng đơn — khoản thứ hai phải để lại dấu vết.
-describe('/api/payment-webhook — tiền về cho đơn đã trả (0773)', () => {
+// Changelog 0777: chuyển thiếu/chuyển muộn cũng để lại một dòng "cần đối chiếu".
+describe('/api/payment-webhook — tiền về mà không cấp gói được (0773, 0777)', () => {
   const ORDER_ID = 'payment-1'
   type Row = {
     status: string
     user_id: string | null
     provider_txn_id: string | null
+    expires_at?: Date
   }
 
   /**
@@ -802,6 +783,153 @@ describe('/api/payment-webhook — tiền về cho đơn đã trả (0773)', () 
     await expect(pay(200)).rejects.toThrow('db down')
     expect(client.query.mock.calls.map(([sql]) => sql)).toContain('rollback')
     expect(granted.calls).toEqual([])
+  })
+
+  // ── 0777: chuyển thiếu / chuyển muộn ───────────────────────────────────────────────────────
+  const PAST_GRACE = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000)
+  const loggedEvents = () =>
+    vi.mocked(logSecurityEvent).mock.calls.map(([type, , details]) => [type, details])
+
+  it.each([
+    {
+      label: 'thiếu',
+      amount: 10_000,
+      expires_at: undefined,
+      reason: 'underpaid_review',
+      event: 'SEPAY_PAYMENT_INSUFFICIENT',
+    },
+    {
+      label: 'muộn',
+      amount: 40_000,
+      expires_at: PAST_GRACE,
+      reason: 'late_review',
+      event: 'SEPAY_PAYMENT_LATE',
+    },
+    {
+      label: 'vừa muộn vừa thiếu',
+      amount: 10_000,
+      expires_at: PAST_GRACE,
+      reason: 'late_review',
+      event: 'SEPAY_PAYMENT_LATE',
+    },
+  ])(
+    'chuyển $label → đúng MỘT dòng $reason (kể cả gửi lặp), đơn giữ pending, không cấp gói, giữ tên log $event',
+    async ({ amount, expires_at, reason, event }) => {
+      const db = fakeDb(expires_at ? { expires_at } : {})
+      expect((await pay(100, amount)).status).toBe(200)
+      const again = await pay(100, amount)
+      expect(again.status).toBe(200)
+      expect(await again.json()).toEqual({ success: true })
+      expect([...db.refunds]).toEqual([['100', { paymentId: ORDER_ID, amount, reason }]])
+      expect(db.row).toMatchObject({ status: 'pending', provider_txn_id: null })
+      expect(granted.calls).toEqual([])
+      const common = {
+        paymentId: ORDER_ID,
+        txnId: '100',
+        expected: 40_000,
+        got: amount,
+        refundQueued: true,
+        stage: 'lock',
+      }
+      expect(loggedEvents()).toEqual([
+        [event, expect.objectContaining({ ...common, duplicate: false })],
+        [event, expect.objectContaining({ ...common, duplicate: true })],
+      ])
+      // Ghi qua CLIENT của transaction, sau khi khoá dòng đơn. Khoá phải là `no key update`: khoá
+      // `for update` chặn kiểm khoá ngoại của lần ghi sổ song song ⇒ khoá chéo.
+      const sqls = client.query.mock.calls.map(([sql]) => String(sql))
+      expect(sqls[0]).toBe('begin')
+      expect(sqls[1]).toMatch(/from public\.payments where id = \$1 for no key update$/)
+      expect(sqls[2]).toContain('insert into public.payment_refunds')
+      expect(sqls[3]).toBe('commit')
+    },
+  )
+
+  it('thiếu rồi chuyển ĐỦ → vẫn cấp gói như cũ, dòng thiếu còn nguyên; hai khoản thiếu KHÔNG cộng dồn', async () => {
+    const db = fakeDb()
+    await pay(100, 20_000)
+    await pay(101, 20_000) // cộng lại đủ 40.000 nhưng vẫn không cấp gói
+    expect(granted.calls).toEqual([])
+    expect(db.row.status).toBe('pending')
+    await pay(102, 40_000)
+    expect(granted.calls).toHaveLength(1)
+    expect(db.row).toMatchObject({ status: 'paid', provider_txn_id: '102' })
+    expect([...db.refunds].map(([txn, r]) => [txn, r.reason, r.amount])).toEqual([
+      ['100', 'underpaid_review', 20_000],
+      ['101', 'underpaid_review', 20_000],
+    ])
+    await pay(100, 20_000) // SePay gửi lại khoản thiếu sau khi đơn đã trả: không thêm dòng
+    expect(db.refunds.size).toBe(2)
+    expect(db.refunds.get('100')?.reason).toBe('underpaid_review')
+  })
+
+  it.each([
+    { label: 'người dùng vừa huỷ', now: { status: 'cancelled' }, reason: 'cancelled_by_user' },
+    {
+      label: 'chủ vừa xoá tài khoản',
+      now: { status: 'expired', user_id: null },
+      reason: 'account_deleted',
+    },
+    {
+      label: 'vừa được trả bằng giao dịch khác',
+      now: { status: 'paid', provider_txn_id: '900' },
+      reason: 'duplicate_payment',
+    },
+    {
+      label: 'admin vừa khớp tay',
+      now: { status: 'paid', provider_txn_id: `MANUAL_${ORDER_ID}` },
+      reason: 'manual_match_review',
+    },
+  ])(
+    'ĐUA: khoản thiếu/muộn mà giữa SELECT và lúc ghi $label → lý do theo trạng thái dưới khoá',
+    async ({ now, reason }) => {
+      for (const { txn, amount, expires_at } of [
+        { txn: 100, amount: 10_000, expires_at: undefined },
+        { txn: 101, amount: 40_000, expires_at: PAST_GRACE },
+      ]) {
+        const db = fakeDb(now)
+        query.mockResolvedValueOnce({ rows: [{ ...PENDING_PAYMENT, expires_at }] })
+        expect((await pay(txn, amount)).status).toBe(200)
+        expect([...db.refunds.values()]).toEqual([{ paymentId: ORDER_ID, amount, reason }])
+      }
+      expect(granted.calls).toEqual([])
+      expect(loggedEvents().map(([type]) => type)).not.toContain('SEPAY_PAYMENT_INSUFFICIENT')
+    },
+  )
+
+  it('ĐUA ở đúng mốc hết ân hạn: chính giao dịch này vừa trả đơn xong → không ghi sổ', async () => {
+    const db = fakeDb({ status: 'paid', provider_txn_id: '100' })
+    query.mockResolvedValueOnce({ rows: [{ ...PENDING_PAYMENT, expires_at: PAST_GRACE }] })
+    expect((await pay(100)).status).toBe(200)
+    expect(db.refunds.size).toBe(0)
+    expect(logSecurityEvent).not.toHaveBeenCalled()
+  })
+
+  it('khoản thiếu mang mã giao dịch của ĐƠN KHÁC → 200, chỉ ghi log riêng, không vào sổ', async () => {
+    const db = fakeDb({}, 0, ['200'])
+    expect((await pay(200, 10_000)).status).toBe(200)
+    expect(db.refunds.size).toBe(0)
+    expect(loggedEvents()).toEqual([
+      [
+        'SEPAY_PAYMENT_TXN_OF_OTHER_ORDER',
+        expect.objectContaining({ reason: 'underpaid_review', refundQueued: false }),
+      ],
+    ])
+  })
+
+  it('lỗi CSDL khi ghi khoản thiếu → rollback, ném (500) để SePay gửi lại, vẫn còn dòng log', async () => {
+    query
+      .mockResolvedValueOnce({ rows: [PENDING_PAYMENT] })
+      .mockResolvedValueOnce({ rows: [{ ...PENDING_PAYMENT, provider_txn_id: null }] })
+      .mockRejectedValueOnce(new Error('db down'))
+    await expect(pay(100, 10_000)).rejects.toThrow('db down')
+    expect(client.query.mock.calls.map(([sql]) => sql)).toContain('rollback')
+    expect(loggedEvents()).toEqual([
+      [
+        'SEPAY_PAYMENT_INSUFFICIENT',
+        expect.objectContaining({ txnId: '100', refundQueued: false }),
+      ],
+    ])
   })
 })
 
