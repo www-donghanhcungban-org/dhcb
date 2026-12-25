@@ -144,7 +144,7 @@ export default function MeshHealthMonitorModal({
               type="button"
               disabled={updating}
               onClick={handleUpdateCap}
-              className="px-3 py-1.5 rounded-lg text-xs font-bold bg-cyan-500 text-zinc-950 hover:bg-cyan-400 transition flex-shrink-0"
+              className="px-3 py-1.5 rounded-lg text-xs font-bold bg-cyan-500 text-[#09090b] hover:bg-cyan-400 transition flex-shrink-0"
             >
               {updating ? 'Lưu...' : 'Cập nhật'}
             </button>

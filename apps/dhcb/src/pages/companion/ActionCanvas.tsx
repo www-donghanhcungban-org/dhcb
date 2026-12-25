@@ -278,7 +278,7 @@ export default function ActionCanvas() {
             <button
               type="button"
               onClick={() => setAiModalOpen(true)}
-              className="tap-44 flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-gradient-to-r from-cyan-500 to-blue-500 text-zinc-950 hover:opacity-90 shadow-md transition"
+              className="tap-44 flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-gradient-to-r from-cyan-500 to-blue-500 text-[#09090b] hover:opacity-90 shadow-md transition"
             >
               <Sparkles className="w-3.5 h-3.5" />
               Tạo sơ đồ từ mục tiêu
@@ -398,7 +398,7 @@ export default function ActionCanvas() {
               <button
                 type="button"
                 onClick={() => setAiModalOpen(true)}
-                className="tap-44 flex items-center gap-1.5 px-4 py-2 rounded-xl text-sm font-bold bg-gradient-to-r from-cyan-500 to-blue-500 text-zinc-950 hover:opacity-90 transition"
+                className="tap-44 flex items-center gap-1.5 px-4 py-2 rounded-xl text-sm font-bold bg-gradient-to-r from-cyan-500 to-blue-500 text-[#09090b] hover:opacity-90 transition"
               >
                 <Sparkles className="w-4 h-4" />
                 Tạo sơ đồ từ mục tiêu

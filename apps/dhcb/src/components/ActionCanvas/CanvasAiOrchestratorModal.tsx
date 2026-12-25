@@ -265,7 +265,7 @@ export default function CanvasAiOrchestratorModal({
             {phase.name === 'form' && phase.error && (
               <div
                 role="alert"
-                className="rounded-xl border border-red-500/40 bg-red-500/10 theme-light:bg-red-50 p-3 text-sm text-red-100 theme-light:text-red-900"
+                className="rounded-xl border border-red-500/40 bg-red-500/10 theme-light:bg-red-50 p-3 text-sm text-red-100 theme-light:text-red-900 whitespace-pre-line"
               >
                 {phase.error}
               </div>

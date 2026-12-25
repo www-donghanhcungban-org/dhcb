@@ -93,7 +93,9 @@ describe('generateAiTurn — gọi AI thật', () => {
       string,
       { content: string }[],
     ]
-    expect(system).toContain(MOTION)
+    // Chữ người dùng, kể cả chủ đề, đi ở tin nhắn chứ không ở chỉ dẫn hệ thống.
+    expect(system).not.toContain(MOTION)
+    expect(messages[0]?.content).toContain(MOTION)
     expect(system).toContain('PHẢN ĐỐI')
     expect(messages[0]?.content).toContain('40% of clerical jobs')
   })

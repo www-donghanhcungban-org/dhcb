@@ -109,6 +109,53 @@ describe('/api/admin-feature-status', () => {
     expect(json.history).toHaveLength(1)
   })
 
+  it('GET kèm sự cố đang mở và lần tự kiểm cuối', async () => {
+    vi.stubEnv('OPS_ALERT_EMAIL', 'chu@example.test')
+    vi.mocked(validateAuth).mockResolvedValueOnce({ userId: 'a1' })
+    queryMock
+      .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rows: [{ last_finished_at: new Date('2026-12-25T01:00:00.000Z') }] })
+      .mockResolvedValueOnce({
+        rows: [
+          {
+            kind: 'primary_ai',
+            isOpen: true,
+            reason: 'key',
+            tiers: ['smart'],
+            openedAt: '2026-12-25T00:00:00.000Z',
+            lastBadAt: '2026-12-25T00:30:00.000Z',
+            lastGoodAt: null,
+          },
+          { kind: 'backup', isOpen: false, reason: 'stale', openedAt: null },
+        ],
+      })
+    const res = await handler(new Request('http://localhost/api/admin-feature-status'))
+    const { alerts } = await res.json()
+    expect(alerts.lastCheckedAt).toBe('2026-12-25T01:00:00.000Z')
+    expect(alerts.recipientCount).toBe(1)
+    expect(alerts.open.map((i: { kind: string }) => i.kind)).toEqual(['primary_ai'])
+    expect(alerts.open[0].problem).toBe(
+      'AI chính từ chối khoá ở lượt lỗi gần nhất. Nơi bị lỗi: Bạn Đồng Hành, chấm bài và góp ý mã.',
+    )
+    expect(alerts.open[0]).toMatchObject({ lastBadAt: '2026-12-25T00:30:00.000Z', settling: false })
+    // Chỉ số lượng, không lộ địa chỉ người nhận.
+    expect(JSON.stringify(alerts)).not.toContain('chu@example.test')
+    vi.unstubAllEnvs()
+  })
+
+  it('GET: đọc cảnh báo hỏng thì alerts = null, phần còn lại vẫn trả', async () => {
+    vi.spyOn(console, 'error').mockImplementationOnce(() => {})
+    vi.mocked(validateAuth).mockResolvedValueOnce({ userId: 'a1' })
+    queryMock
+      .mockResolvedValueOnce({ rows: [{ id: 9 }] })
+      .mockRejectedValueOnce(new Error('relation does not exist'))
+    const res = await handler(new Request('http://localhost/api/admin-feature-status'))
+    expect(res.status).toBe(200)
+    const json = await res.json()
+    expect(json.alerts).toBeNull()
+    expect(json.latest.id).toBe(9)
+  })
+
   it('POST từ chối khi không có cron key hợp lệ và chưa đăng nhập (401)', async () => {
     vi.mocked(validateAuth).mockResolvedValueOnce(null)
     const req = new Request('http://localhost/api/admin-feature-status', { method: 'POST' })

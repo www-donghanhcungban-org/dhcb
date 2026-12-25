@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect, useCallback } from 'react'
 import { Monitor, Eye, EyeOff, Sparkles, Lightbulb, Tag, Loader2, CheckCircle2 } from 'lucide-react'
 import type { AmbientContextInsight } from '@dhcb/core-contracts/ambientContext'
 import { buttonClass } from '@core/buttonStyles'
+import { safetyReader } from '../../lib/safetyNotice'
 
 export const AmbientScreenCopilot: React.FC = () => {
   const [isOpen, setIsOpen] = useState(false)
@@ -61,16 +62,16 @@ export const AmbientScreenCopilot: React.FC = () => {
 
     try {
       setAnalyzing(true)
+      const readSafety = safetyReader()
       const res = await fetch('/api/ambient-vision', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ imageBase64: base64 }),
       })
-      if (res.ok) {
-        const data = await res.json()
-        if (data.insight) {
-          setInsight(data.insight)
-        }
+      const data = await res.json()
+      readSafety(data)
+      if (res.ok && data.insight) {
+        setInsight(data.insight)
       }
     } catch {
       // Bỏ qua lỗi

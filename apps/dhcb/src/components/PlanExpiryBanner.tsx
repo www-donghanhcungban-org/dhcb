@@ -64,7 +64,7 @@ export default function PlanExpiryBanner() {
           className="w-4 h-4 text-amber-400 theme-light:text-amber-900 shrink-0"
           aria-hidden="true"
         />
-        <p className="flex-1 min-w-0 text-zinc-200 theme-light:text-zinc-800">
+        <p className="flex-1 min-w-0 text-content">
           {isA ? (
             <>
               Gói <strong className="font-semibold">{planLabel}</strong> của bạn còn{' '}
@@ -94,7 +94,7 @@ export default function PlanExpiryBanner() {
         <button
           onClick={handleDismiss}
           aria-label={isA ? 'Đóng thông báo' : 'Dismiss'}
-          className="tap-44 shrink-0 flex items-center justify-center text-zinc-400 hover:text-white theme-light:text-zinc-500 theme-light:hover:text-zinc-900 transition rounded-lg"
+          className="tap-44 shrink-0 flex items-center justify-center text-zinc-400 hover:text-white transition rounded-lg"
         >
           <X className="w-4 h-4" />
         </button>

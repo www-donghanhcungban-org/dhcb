@@ -334,7 +334,7 @@ function QuickActionsForUser({ userId }: { userId: string }) {
             <button
               onClick={confirmTime}
               disabled={pushLoading}
-              className="mt-4 w-full bg-amber-500 hover:bg-amber-400 disabled:opacity-60 text-zinc-950 font-semibold text-sm rounded-xl py-3 transition"
+              className="mt-4 w-full bg-amber-500 hover:bg-amber-400 disabled:opacity-60 text-[#09090b] font-semibold text-sm rounded-xl py-3 transition"
             >
               {pushLoading
                 ? '…'

@@ -140,7 +140,8 @@ export default function Profile() {
   }
 
   async function handleLogout() {
-    await logout()
+    // Không chờ máy chủ: rời trang hồ sơ ngay. Chưa xác nhận được thì SignOutNotice báo.
+    void logout()
     await refresh()
     nav('/login')
   }
@@ -671,10 +672,10 @@ export default function Profile() {
               </button>
             )}
 
-            {/* Đăng xuất */}
+            {/* Đăng xuất. `mb-10`: nút cuối trang, dải "Đang học offline" cố định ở đáy không được che. */}
             <button
               onClick={handleLogout}
-              className="w-full flex items-center justify-center gap-2 py-3.5 rounded-2xl border border-red-500/25 text-red-400 theme-light:text-red-700 hover:bg-red-500/10 transition text-sm font-medium animate-fade-in"
+              className="mb-10 w-full flex items-center justify-center gap-2 py-3.5 rounded-2xl border border-red-500/25 text-red-400 theme-light:text-red-700 hover:bg-red-500/10 transition text-sm font-medium animate-fade-in"
             >
               <LogOut className="w-4 h-4" /> {T.logout}
             </button>

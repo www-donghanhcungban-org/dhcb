@@ -2,6 +2,7 @@ import type { CompanionSafetyNotice } from '@dhcb/core-contracts/companionSafety
 import CrisisSupportCard from '../../../components/CompanionStudios/CrisisSupportCard'
 import { scrollToLatest } from '../../../lib/revealSupportCard'
 import { publishSafetyNotice } from '../../../lib/safetyNotice'
+import { useGuestSafetyHandover } from '../../../lib/useGuestSafetyHandover'
 import { holdLessonAudio } from '../../../lib/lessonAudioOwnership'
 import { assistantSpeech } from '../../../lib/assistantSpeech'
 import { voiceMetrics } from '../../../lib/voiceMetricsLocal'
@@ -645,7 +646,6 @@ export default function Speaking() {
   const [loading, setLoading] = useState(false)
   const [speaking, setSpeaking] = useState(false)
   const [error, setError] = useState('')
-  const [limitHit, setLimitHit] = useState(false)
   const [muted, setMuted] = useState(false)
   const [typedInput, setTypedInput] = useState('')
   const [processing, setProcessing] = useState(false) // đang gửi audio lên server nhận diện
@@ -695,9 +695,9 @@ export default function Speaking() {
     setWordSync(null)
     setError('')
     setTypedInput('')
-    setLimitHit(false)
     setLastIdx(-1)
   }
+  useGuestSafetyHandover(session && support?.sessionId === session.id ? support.notice : null)
   const MAX_REC_MS = 60_000 // tự dừng ghi âm server sau 60s (tránh micro mở vô tận)
   const PENDING_CONFIRM_S = 2 // số giây chờ xác nhận trước khi tự gửi câu vừa ghi âm
   // Ưu tiên ghi âm gửi server (chính xác, đa trình duyệt); Web Speech chỉ là dự phòng.
@@ -999,9 +999,6 @@ export default function Speaking() {
       effectivePlan(user.plan) !== 'free' &&
       hasReachedDailyLimit(usage, effectivePlan(user.plan))
     ) {
-      // SetupScreen chỉ đọc prop `error` (banner limitHit chỉ render khi đã có session) —
-      // set cả hai để không "bấm mà không có gì xảy ra".
-      setLimitHit(true)
       setError(
         isA
           ? 'Bạn đã dùng hết lượt hôm nay. Quay lại vào ngày mai nhé!'
@@ -1106,7 +1103,13 @@ export default function Speaking() {
       effectivePlan(user.plan) !== 'free' &&
       hasReachedDailyLimit(getUsage(user.id), effectivePlan(user.plan))
     ) {
-      setLimitHit(true)
+      // Chỉ báo, không khoá: bộ đếm ở máy có thể cũ hơn máy chủ, và câu có dấu hiệu khủng hoảng vẫn phải
+      // gửi được.
+      setError(
+        isA
+          ? 'Bạn đã dùng hết lượt hôm nay. Quay lại vào ngày mai.'
+          : "You've used all sessions today. Come back tomorrow.",
+      )
       toast.error(
         isA
           ? 'Bạn đã hết lượt nhận diện giọng nói hôm nay. Có thể gõ tay để tiếp tục.'
@@ -1396,7 +1399,7 @@ export default function Speaking() {
   return (
     // Bàn phím ảo mở → dùng chiều cao vùng nhìn thấy thật thay cho `100dvh`.
     <div
-      className={`${keyboardOpen ? '' : 'h-[calc(100dvh-var(--bnav-h))]'} bg-zinc-950 flex flex-col`}
+      className={`${keyboardOpen ? '' : 'h-[calc(100dvh-var(--bnav-h)-var(--top-h))]'} bg-zinc-950 flex flex-col`}
       style={keyboardOpen ? { height: `${viewportHeight}px` } : undefined}
     >
       <Layout
@@ -1508,13 +1511,6 @@ export default function Speaking() {
                     {error}
                   </p>
                 )}
-                {limitHit && (
-                  <div className="text-center text-xs text-amber-400 theme-light:text-amber-800 bg-amber-500/10 border border-amber-500/20 rounded-xl px-4 py-3">
-                    {isA
-                      ? 'Bạn đã dùng hết lượt hôm nay. Quay lại vào ngày mai.'
-                      : "You've used all sessions today. Come back tomorrow."}
-                  </div>
-                )}
                 <div ref={bottomRef} />
               </div>
 
@@ -1536,7 +1532,7 @@ export default function Speaking() {
                   <div className="flex justify-center mb-3">
                     <button
                       onClick={endAndGrade}
-                      disabled={loading || evaluating || limitHit || isThrottled}
+                      disabled={loading || evaluating || isThrottled}
                       className="tap-44 flex items-center gap-1.5 text-xs font-medium text-zinc-400 hover:text-violet-400 border border-zinc-800/80 hover:border-violet-500/50 rounded-full px-4 py-2 transition hover:bg-zinc-800/50 disabled:opacity-50"
                     >
                       {evaluating ? (
@@ -1562,9 +1558,7 @@ export default function Speaking() {
 
                       <button
                         onClick={toggleRecord}
-                        disabled={
-                          loading || limitHit || processing || isThrottled || !!pendingConfirm
-                        }
+                        disabled={loading || processing || isThrottled || !!pendingConfirm}
                         aria-label={`${
                           recording
                             ? isA
@@ -1617,7 +1611,7 @@ export default function Speaking() {
 
                       <button
                         onClick={requestAiFollowUp}
-                        disabled={loading || limitHit || isThrottled || !!pendingConfirm}
+                        disabled={loading || isThrottled || !!pendingConfirm}
                         title={isA ? 'AI phản hồi (gợi ý tiếp)' : 'AI follow-up suggestion'}
                         aria-label={isA ? 'AI phản hồi (gợi ý tiếp)' : 'AI follow-up suggestion'}
                         className="tap-44 p-3 text-zinc-400 hover:text-amber-400 border border-zinc-800/80 hover:border-amber-500/50 rounded-xl transition hover:bg-zinc-800/50 disabled:opacity-40"
@@ -1674,7 +1668,7 @@ export default function Speaking() {
                             ? 'Gõ tiếng Anh thay vì nói...'
                             : 'Type Vietnamese instead of speaking...'
                         }
-                        disabled={loading || limitHit || isThrottled}
+                        disabled={loading || isThrottled}
                         inputMode="text"
                         className="flex-1 bg-zinc-900/80 border border-zinc-800/80 rounded-xl px-4 py-2.5 text-base sm:text-sm text-white placeholder:text-zinc-400 outline-none focus:border-sky-500/60 transition disabled:opacity-50"
                       />
@@ -1685,7 +1679,7 @@ export default function Speaking() {
                             setTypedInput('')
                           }
                         }}
-                        disabled={!typedInput.trim() || loading || limitHit || isThrottled}
+                        disabled={!typedInput.trim() || loading || isThrottled}
                         aria-label={`${isA ? 'Gửi tin nhắn' : 'Send message'}${
                           isThrottled && throttleCountdown > 0 ? ` — ${throttleCountdown}s` : ''
                         }`}
@@ -1709,7 +1703,7 @@ export default function Speaking() {
                       </button>
                       <button
                         onClick={requestAiFollowUp}
-                        disabled={loading || limitHit || isThrottled}
+                        disabled={loading || isThrottled}
                         title={isA ? 'AI phản hồi (gợi ý tiếp)' : 'AI follow-up suggestion'}
                         aria-label={isA ? 'AI phản hồi (gợi ý tiếp)' : 'AI follow-up suggestion'}
                         className="tap-44 p-3 text-zinc-400 hover:text-amber-400 border border-zinc-800/80 hover:border-amber-500/50 rounded-xl transition shrink-0 disabled:opacity-40"

@@ -6,7 +6,12 @@
 // Companion (Anthropic → Groq → Gemini). Khi KHÔNG provider nào chạy được thì vẫn dùng mẫu
 // cứng, nhưng gắn cờ `isFallback` để UI NÓI THẬT thay vì để người học tưởng đang đấu với AI.
 import { generateChatText } from './chatFallback.js'
+import { agentSafetyGuidance } from './agentSafety.js'
+import { dataTagRule, newDataNonce, tagData } from './dataTags.js'
+import type { SafetyCategory } from '@dhcb/core-contracts/companionSafety'
 import {
+  DEBATE_TURN_MAX_CHARS,
+  DebateSessionConfigSchema,
   DebatePersona,
   DebateTurn,
   DebateSessionState,
@@ -14,6 +19,9 @@ import {
   DebateRubricScore,
   LogicalFallacyType,
 } from '@dhcb/core-contracts/debateArena'
+
+/** Khớp trần `motion` của DebateSessionConfigSchema. */
+const MOTION_MAX_CHARS = 300
 
 export class DebateArenaService {
   /**
@@ -199,7 +207,9 @@ export class DebateArenaService {
   }
 
   // Dựng prompt từ CHỦ ĐỀ THẬT + các lượt gần nhất, để đối thủ AI thực sự phản biện đúng thứ
-  // người học vừa nói (đây chính là phần trước đây bị bỏ qua hoàn toàn).
+  // người học vừa nói (đây chính là phần trước đây bị bỏ qua hoàn toàn). Chữ người dùng (kiến nghị,
+  // lượt nói) chỉ đi trong tin nhắn, bọc thẻ dữ liệu; chỉ dẫn hệ thống toàn chữ của mã nguồn. Phiên đã
+  // lưu có thể cũ hơn khuôn hiện tại nên trần độ dài và trình độ được kiểm lại ở đây.
   private static buildDebatePrompt(
     session: DebateSessionState,
     speakerRole: 'affirmative' | 'negative' | 'socratic_moderator',
@@ -208,13 +218,15 @@ export class DebateArenaService {
       speakerRole === 'socratic_moderator'
         ? 'Bạn là NGƯỜI ĐIỀU PHỐI theo lối Socratic. KHÔNG bênh bên nào; đặt MỘT câu hỏi đào sâu buộc cả hai bên xét lại giả định của mình.'
         : speakerRole === 'negative'
-          ? 'Bạn tranh biện PHẢN ĐỐI (negative) kiến nghị dưới đây.'
-          : 'Bạn tranh biện ỦNG HỘ (affirmative) kiến nghị dưới đây.'
+          ? 'Bạn tranh biện PHẢN ĐỐI (negative) kiến nghị được giao.'
+          : 'Bạn tranh biện ỦNG HỘ (affirmative) kiến nghị được giao.'
 
+    const nonce = newDataNonce()
+    const level = DebateSessionConfigSchema.shape.difficulty.safeParse(session.config.difficulty)
     const system =
       `Bạn là đối thủ tranh biện học thuật trong một ứng dụng LUYỆN TIẾNG ANH. ${roleBrief}\n` +
-      `Kiến nghị (motion): "${session.config.motion}".\n` +
-      `Trình độ người học: ${session.config.difficulty}. Viết BẰNG TIẾNG ANH, 3–5 câu, ` +
+      `Kiến nghị (motion) và diễn biến trận đấu nằm ở tin nhắn. ${dataTagRule(nonce)}\n` +
+      `Trình độ người học: ${level.data ?? 'advanced_c1'}. Viết BẰNG TIẾNG ANH, 3–5 câu, ` +
       `lập luận chặt theo cấu trúc Toulmin (claim → evidence → warrant), giọng lịch sự và sắc sảo. ` +
       `PHẢI phản biện trực tiếp vào luận điểm người học vừa nêu, không nói chung chung. ` +
       `Chỉ trả về nội dung lượt nói, KHÔNG thêm nhãn hay lời dẫn.`
@@ -222,12 +234,21 @@ export class DebateArenaService {
     // Lấy tối đa 6 lượt gần nhất làm bối cảnh — đủ để bám mạch, không thổi phồng token.
     const recent = session.turns.slice(-6)
     const transcript = recent
-      .map((t) => `${t.speakerRole === 'user' ? 'Người học' : 'Đối thủ'}: ${t.content}`)
+      .map((t) =>
+        tagData(
+          t.speakerRole === 'user' ? 'nguoi_hoc' : 'doi_thu',
+          String(t.content).slice(0, DEBATE_TURN_MAX_CHARS),
+          nonce,
+        ),
+      )
       .join('\n')
 
-    const userMessage = transcript
-      ? `Diễn biến gần đây:\n${transcript}\n\nHãy viết lượt tiếp theo của bạn.`
-      : `Hãy mở màn lượt tranh biện đầu tiên của bạn về kiến nghị trên.`
+    const motion = String(session.config.motion).slice(0, MOTION_MAX_CHARS)
+    const userMessage =
+      `Kiến nghị (motion):\n${tagData('kien_nghi', motion, nonce)}\n\n` +
+      (transcript
+        ? `Diễn biến gần đây (cũ → mới):\n${transcript}\n\nHãy viết lượt tiếp theo của bạn.`
+        : `Hãy mở màn lượt tranh biện đầu tiên của bạn về kiến nghị trên.`)
 
     return { system, userMessage }
   }
@@ -238,10 +259,11 @@ export class DebateArenaService {
   private static async callDebateModel(
     session: DebateSessionState,
     speakerRole: 'affirmative' | 'negative' | 'socratic_moderator',
+    safety: SafetyCategory | undefined,
   ): Promise<string | null> {
     const { system, userMessage } = this.buildDebatePrompt(session, speakerRole)
     return generateChatText({
-      system,
+      system: safety ? system + agentSafetyGuidance(safety) : system,
       userMessage,
       maxTokens: 512,
       mode: 'debate',
@@ -252,16 +274,18 @@ export class DebateArenaService {
   /**
    * Sinh phản hồi / phản biện AI THẬT từ góc nhìn đối lập hoặc câu hỏi Socratic.
    * Rơi về mẫu cứng (kèm cờ `isFallback`) khi không provider nào dùng được.
+   * `safety`: lượt người học vừa rồi có dấu hiệu khủng hoảng → đối thủ ngừng phản biện.
    */
   static async generateAiTurn(
     session: DebateSessionState,
     speakerRole: 'affirmative' | 'negative' | 'socratic_moderator',
+    safety?: SafetyCategory,
   ): Promise<DebateTurn> {
     const now = new Date().toISOString()
     const persona = session.personas.find((p) => p.role === speakerRole) || session.personas[0]
     const turnId = `turn-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`
 
-    const aiText = await this.callDebateModel(session, speakerRole)
+    const aiText = await this.callDebateModel(session, speakerRole, safety)
     const content = aiText ?? this.fallbackTurnContent(speakerRole)
     const analysis = this.analyzeArgumentTurn(content)
 
@@ -286,7 +310,7 @@ export class DebateArenaService {
    * Đánh giá và tổng kết kết quả toàn bộ trận tranh biện
    */
   static evaluateDebateMatch(session: DebateSessionState): DebateRubricScore {
-    const userTurns = session.turns.filter((t) => t.speakerRole === 'user')
+    const userTurns = session.turns.filter((t) => t.speakerRole === 'user' && !t.isSupport)
     if (userTurns.length === 0) {
       return {
         toulminStructureScore: 70,

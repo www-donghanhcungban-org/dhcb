@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest'
 import { guideSchema, type Guide, type Offer, type Program } from '@dhcb/core-contracts/offers'
 import * as ai from '@dhcb/core-ai/anthropicClient'
+import * as health from '@dhcb/core-ai/providerHealth'
 import handler from '../api/platform/offers.js'
 import {
   buildGuides,
@@ -169,6 +170,7 @@ describe('Viết hướng dẫn bằng Sonnet', () => {
   const source = '[https://x/] Up to $250,000 in credits for eligible startups'
   it('một lượt gọi claude-sonnet-5-5 ở mức medium, kèm schema và đếm token', async () => {
     const create = vi.fn().mockResolvedValue(reply(content))
+    const recorded = vi.spyOn(health, 'recordAnthropicOutcome')
     mockClient(create)
     const guide = await writeGuide(offer('cf'), source, 'fake', '2026-12-14', now)
     expect(guide).toMatchObject({ id: 'cf', basis: hashSource(source) })
@@ -181,6 +183,7 @@ describe('Viết hướng dẫn bằng Sonnet', () => {
     })
     expect(JSON.stringify(body.messages)).toContain('Up to $250,000')
     expect(guideRoute.model).toBe('claude-sonnet-5-5')
+    expect(recorded.mock.calls).toEqual([[{ kind: 'success' }, 'offers']])
   })
   it('từ chối câu trả lời cụt hoặc số liệu không bám nguồn', async () => {
     const run = (body: unknown, stop?: string) => {

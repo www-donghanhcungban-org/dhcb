@@ -56,10 +56,11 @@ const LINK_PATTERN = /(https?:\/\/|www\.|\b[a-z0-9-]+\.(com|net|org|io|vn|xyz|ru
 
 /** Làm sạch câu mục tiêu: bỏ ký tự điều khiển, gộp khoảng trắng, cắt trần. */
 export function sanitizeGoal(raw: string): string {
-  return raw.replace(CONTROL_CHARS, '').replace(/\s+/g, ' ').trim().slice(0, GOAL_MAX)
+  return cleanLabel(raw).slice(0, GOAL_MAX)
 }
 
-function cleanLabel(raw: string): string {
+/** Bỏ ký tự điều khiển, gộp khoảng trắng; không cắt. */
+export function cleanLabel(raw: string): string {
   return raw.replace(CONTROL_CHARS, '').replace(/\s+/g, ' ').trim()
 }
 

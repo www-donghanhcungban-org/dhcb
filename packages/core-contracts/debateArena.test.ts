@@ -5,7 +5,14 @@ import {
   DebateTurnSchema,
   DebateSessionStateSchema,
   DebateRubricScoreSchema,
+  DebateSessionConfigSchema,
 } from './debateArena.js'
+import {
+  ADHOC_DEBATE_MOTION,
+  DEFAULT_DEBATE_TOPIC,
+  isOwnDebateMotion,
+  SAMPLE_DEBATE_TOPICS,
+} from './debateTopics.js'
 
 describe('DebateArena Contracts', () => {
   it('validates DebatePersonaSchema successfully', () => {
@@ -76,6 +83,18 @@ describe('DebateArena Contracts', () => {
     }
     const result = DebateSessionStateSchema.safeParse(session)
     expect(result.success).toBe(true)
+  })
+
+  it('chủ đề của mã đúng khuôn và được nhận ra; chủ đề tự đặt thì không', () => {
+    for (const topic of [DEFAULT_DEBATE_TOPIC, ...SAMPLE_DEBATE_TOPICS]) {
+      expect(DebateSessionConfigSchema.safeParse({ ...topic, userStance: 'support' }).success).toBe(
+        true,
+      )
+      expect(isOwnDebateMotion(topic.motion)).toBe(true)
+      expect(isOwnDebateMotion(`${topic.motion} thêm chữ`)).toBe(false)
+    }
+    expect(isOwnDebateMotion(ADHOC_DEBATE_MOTION)).toBe(true)
+    expect(isOwnDebateMotion('')).toBe(false)
   })
 
   it('validates DebateRubricScoreSchema', () => {

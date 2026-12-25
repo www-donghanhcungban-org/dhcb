@@ -22,6 +22,7 @@ import {
   Languages,
 } from 'lucide-react'
 import { ThemeToggle } from '@core/ThemeToggle'
+import { confirmSignOut, signOutPending } from '@core/signOut'
 import HubLogin from './pages/HubLogin'
 import { SUBJECT_CATALOG } from './subjectsCatalog.generated'
 import { buttonClass } from '@core/buttonStyles'
@@ -194,7 +195,9 @@ function useHubStats() {
   const [stats, setStats] = useState<HubStats | null>(null)
   useEffect(() => {
     let cancelled = false
-    fetch('/api/hub-stats', { credentials: 'include' })
+    // Đăng xuất chưa được máy chủ xác nhận thì hỏi như khách, không hiện tên người cũ.
+    void confirmSignOut()
+      .then(() => fetch('/api/hub-stats', { credentials: signOutPending() ? 'omit' : 'include' }))
       .then((r) => (r.ok ? r.json() : null))
       .then((data: HubStats | null) => {
         if (!cancelled && data) setStats(data)
