@@ -79,7 +79,7 @@
     "gen:stories": "node scripts/gen-stories-json.mjs",
     "gen:lesson-index": "tsx scripts/gen-lesson-index.ts",
     "gen:curriculum-index": "tsx scripts/gen-curriculum-index.ts",
-    "gen:sitemap-words": "tsx scripts/gen-dictionary-sitemap.ts",
+    "gen:sitemaps": "tsx scripts/gen-sitemaps.ts",
     "gen:prerender-home": "vitest run apps/dhcb/src/prerender/guestHomePrerender.test.tsx -u",
     "gen:subject-catalog": "tsx scripts/gen-subject-catalog.ts",
     "extract:words-cefr": "tsx scripts/archive/extract-words-cefr-subset.ts",

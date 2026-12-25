@@ -6,11 +6,22 @@
 
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
+import {
+  buildSeoPages,
+  ENGLISH,
+  isPrivatePath,
+  pageKey,
+  PROGRAMMING,
+  type SeoPage,
+  type StorySummary,
+} from './seoContent.js'
 import { siteUrl } from './siteOrigin.js'
 
-const ENGLISH = '/goc-hoc-tap/english'
 const WORD_PREFIX = `${ENGLISH}/tu-dien/`
 const SITE_NAME = 'Đồng Hành Cùng Bạn'
+// Tiền tố mà đường dẫn con PHẢI có trong sổ trang — không có nghĩa là nội dung không tồn tại.
+const CONTENT_PREFIXES = ['bai-hoc', 'bac', 'khoa-hoc', 'huong'].map((s) => `${PROGRAMMING}/${s}/`)
+const STORY_PREFIX = `${ENGLISH}/truyen/`
 
 export interface WordEntry {
   word: string
@@ -20,6 +31,13 @@ export interface WordEntry {
   ipa_en?: string
   level?: string
   base?: string
+}
+
+export interface SiteData {
+  words: Map<string, WordEntry>
+  pages: Map<string, SeoPage>
+  /** Đã nạp danh sách truyện chưa — chưa thì không được kết luận "truyện không tồn tại". */
+  hasStories: boolean
 }
 
 export function wordPagePath(word: string): string {
@@ -42,42 +60,18 @@ export function loadDictionaryWords(dir: string): Map<string, WordEntry> {
   return words
 }
 
-// Trang công khai có trong sitemap.xml/llms.txt. Mô tả bám đúng llms.txt — không hứa thêm.
-const PAGES: Record<string, { title: string; description: string }> = {
-  [ENGLISH]: {
-    title: 'Học tiếng Anh với gia sư AI',
-    description:
-      'Lộ trình CEFR A1–C2, luyện nói, viết, nghe và từ điển. AI sửa lỗi và giải thích bằng tiếng Việt.',
-  },
-  [`${ENGLISH}/lo-trinh`]: {
-    title: 'Lộ trình tiếng Anh CEFR A1–C2',
-    description: 'Học tiếng Anh theo sáu bậc CEFR: A1, A2, B1, B2, C1, C2.',
-  },
-  [`${ENGLISH}/tro-truyen`]: {
-    title: 'Trò chuyện tiếng Anh với gia sư AI',
-    description:
-      'Hội thoại tiếng Anh, sửa lỗi kèm giải thích tiếng Việt, chấm điểm kiểu IELTS Speaking cuối phiên.',
-  },
-  [`${ENGLISH}/luyen-noi`]: {
-    title: 'Luyện nói tiếng Anh song ngữ',
-    description: 'Bạn nói, AI trả lời bằng giọng tiếng Anh chuẩn và sửa lỗi bằng giọng tiếng Việt.',
-  },
-  [`${ENGLISH}/luyen-viet`]: {
-    title: 'Luyện viết tiếng Anh và chấm điểm',
-    description: 'AI chấm bài viết kiểu IELTS, chỉ lỗi và ước lượng band.',
-  },
-  [`${ENGLISH}/tu-dien`]: {
-    title: 'Từ điển Anh – Việt kèm phát âm',
-    description: 'Tra từ Anh – Việt có phiên âm, phát âm, trình độ CEFR và ví dụ song ngữ.',
-  },
-  [`${ENGLISH}/bai-hoc`]: {
-    title: 'Bài học ngữ pháp và từ vựng tiếng Anh',
-    description: 'Bài học ngữ pháp và từ vựng tiếng Anh theo trình độ.',
-  },
-  [`${ENGLISH}/cau-thong-dung`]: {
-    title: 'Câu tiếng Anh thông dụng',
-    description: 'Mẫu câu giao tiếp tiếng Anh hằng ngày.',
-  },
+export function loadStories(file: string): StorySummary[] {
+  return existsSync(file) ? (JSON.parse(readFileSync(file, 'utf8')) as StorySummary[]) : []
+}
+
+/** Nạp mọi dữ liệu trang từ một thư mục `data/` (bản build hoặc `public/`). */
+export function loadSiteData(dataDir: string): SiteData {
+  const stories = loadStories(path.join(dataDir, 'stories/index.json'))
+  return {
+    words: loadDictionaryWords(path.join(dataDir, 'dictionary')),
+    pages: buildSeoPages(stories),
+    hasStories: stories.length > 0,
+  }
 }
 
 const HTML_ESCAPES: Record<string, string> = {
@@ -103,16 +97,20 @@ function setContent(html: string, attr: string, value: string): string {
   return html.replace(re, (_m, a: string, b: string) => a + esc(value) + b)
 }
 
-/** Bỏ phần chỉ đúng với trang chủ: bản dựng sẵn, FAQ schema, hreflang. */
+/** Bỏ phần chỉ đúng với trang chủ: bản dựng sẵn và FAQ schema. */
 function stripHomeOnly(html: string): string {
   const start = html.indexOf('<div id="guest-prerender">')
   const end = html.indexOf('<div id="root">')
   const out = start >= 0 && end > start ? html.slice(0, start) + html.slice(end) : html
-  return out
-    .replace(/<script type="application\/ld\+json">[\s\S]*?<\/script>/g, (block) =>
-      block.includes('"FAQPage"') ? '' : block,
-    )
-    .replace(/<link\s+rel="alternate"\s+hreflang="[^"]*"\s+href="[^"]*"\s*\/?>/g, '')
+  return out.replace(/<script type="application\/ld\+json">[\s\S]*?<\/script>/g, (block) =>
+    block.includes('"FAQPage"') ? '' : block,
+  )
+}
+
+function linkList(links: SeoPage['links']): string {
+  if (!links?.length) return ''
+  const items = links.map((l) => `<li><a href="${esc(l.path)}">${esc(l.title)}</a></li>`)
+  return `<ul>${items.join('')}</ul>`
 }
 
 export interface RenderedPage {
@@ -123,43 +121,36 @@ export interface RenderedPage {
 export type PageResponse = { status: 301; location: string } | RenderedPage
 
 /**
- * Bộ dựng trang cho server: đọc index.html + từ điển MỘT lần lúc khởi động (deploy xong PM2 khởi
+ * Bộ dựng trang cho server: đọc index.html + dữ liệu MỘT lần lúc khởi động (deploy xong PM2 khởi
  * động lại), nên request không chạm đĩa. Trả `undefined` khi chưa có bản build — server.ts gửi
  * file như cũ.
  */
 export function createPageRenderer(distDir: string) {
   const file = path.join(distDir, 'index.html')
   const cache = existsSync(file)
-    ? {
-        html: readFileSync(file, 'utf8'),
-        words: loadDictionaryWords(path.join(distDir, 'data/dictionary')),
-      }
+    ? { html: readFileSync(file, 'utf8'), data: loadSiteData(path.join(distDir, 'data')) }
     : undefined
   return (pathname: string): PageResponse | undefined => {
     // URL từ điển đời cũ đã phát hành: chuyển hướng thật để công cụ tìm kiếm dồn về một URL.
     const legacy = /^\/tu-vung\/([^/]+)\/?$/.exec(pathname)
     if (legacy) return { status: 301, location: WORD_PREFIX + legacy[1] }
-    return cache && renderPage(cache.html, pathname, cache.words)
+    return cache && renderPage(cache.html, pathname, cache.data)
   }
 }
 
-export function renderPage(
-  indexHtml: string,
-  pathname: string,
-  words: Map<string, WordEntry>,
-): RenderedPage {
+export function renderPage(indexHtml: string, pathname: string, data: SiteData): RenderedPage {
   if (pathname === '/') return { status: 200, html: indexHtml }
   const clean = pathname.replace(/\/+$/, '')
 
   let status: RenderedPage['status'] = 200
-  let meta = PAGES[clean]
-  let body = meta ? `<h1>${esc(meta.title)}</h1><p>${esc(meta.description)}</p>` : ''
+  let meta: { title: string; description: string } | undefined
+  let body = ''
   let canonicalPath = clean
 
   if (clean.startsWith(WORD_PREFIX)) {
     let entry: WordEntry | undefined
     try {
-      entry = words.get(decodeURIComponent(clean.slice(WORD_PREFIX.length)).toLowerCase())
+      entry = data.words.get(decodeURIComponent(clean.slice(WORD_PREFIX.length)).toLowerCase())
     } catch {
       entry = undefined // mã hoá phần trăm hỏng → coi như không có từ
     }
@@ -168,8 +159,20 @@ export function renderPage(
       meta = { title: `${entry.word} nghĩa là gì? Phiên âm và ví dụ`, description: answer }
       body = `<h1>${esc(entry.word)} nghĩa là gì?</h1><p>${esc(answer)}</p>`
       canonicalPath = wordPagePath(entry.word)
-    } else if (words.size > 0) {
+    } else if (data.words.size > 0) {
       status = 404 // tránh "soft 404": từ không tồn tại mà trả 200
+    }
+  } else {
+    const found = data.pages.get(pageKey(clean))
+    if (found) {
+      meta = found
+      body = `<h1>${esc(found.title)}</h1><p>${esc(found.description)}</p>${linkList(found.links)}`
+      canonicalPath = found.path
+    } else if (
+      CONTENT_PREFIXES.some((p) => clean.startsWith(p)) ||
+      (data.hasStories && clean.startsWith(STORY_PREFIX))
+    ) {
+      status = 404
     }
   }
 
@@ -179,6 +182,9 @@ export function renderPage(
     (_m, a: string, b: string) => a + esc(url) + b,
   )
   html = setContent(html, 'property="og:url"', url)
+  if (isPrivatePath(clean) || status === 404) {
+    html = setContent(html, 'name="robots"', 'noindex, follow')
+  }
   if (meta) {
     const title = `${meta.title} | ${SITE_NAME}`
     html = html.replace(/<title>[^<]*<\/title>/, () => `<title>${esc(title)}</title>`)

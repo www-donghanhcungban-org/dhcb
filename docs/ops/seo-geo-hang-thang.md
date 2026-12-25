@@ -21,7 +21,21 @@ Với mỗi truy vấn đã chọn, mở tab **Trang** để biết URL đang hi
 
 Ghi ngày sửa và URL; 4 tuần sau so lại CTR và vị trí.
 
-## Sau đợt 0787 (làm một lần)
+## Đo GEO (câu trả lời của AI có dẫn DHCB không)
+
+Giữ nguyên bộ câu hỏi giữa các tháng. Hỏi trên ChatGPT (bật tìm kiếm), Perplexity, Google AI:
+
+1. "từ abandon nghĩa là gì"
+2. "app luyện nói tiếng Anh sửa lỗi bằng tiếng Việt"
+3. "học lập trình Python từ số 0 miễn phí tiếng Việt"
+4. "học Git cho người mới bằng tiếng Việt"
+5. "đọc truyện song ngữ Anh Việt theo trình độ"
+6. "learn Vietnamese speaking with AI"
+
+Mỗi lần ghi: ngày, công cụ, có nhắc tên không, URL được dẫn, nội dung nói về DHCB đúng hay sai.
+Số mẫu nhỏ nên chỉ so xu hướng, không kết luận từ một lần.
+
+## Sau đợt 0787/0788 (làm một lần)
 
 - Search Console → Sơ đồ trang web: gửi `https://www.donghanhcungban.org/sitemap.xml` và
   `…/sitemap-words.xml`.
