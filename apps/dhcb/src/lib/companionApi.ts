@@ -1,6 +1,7 @@
 import type { TurnHandle } from './voiceMetrics'
 // apps/dhcb/src/lib/companionApi.ts — Client API wrapper for Companion Runtime and Proposed Actions
-import { getAuthHeader, getStoredToken } from '@core/authHeader'
+import { getAuthHeader } from '@core/authHeader'
+import { onSessionChange } from '@core/sessionEpoch'
 import type { ContextPackage } from '@dhcb/core-contracts/contextPackage'
 import type { ProposedAction } from '@dhcb/core-contracts/proposedAction'
 import type { InteractiveQuestion } from '@dhcb/core-contracts/interactiveQuestion'
@@ -118,28 +119,25 @@ export async function sendCompanionMessageStream(
   if (!signal || !onLateSafety) return streamCompanionTurn(params, callbacks, options)
 
   const connection = new AbortController()
-  // Đăng xuất hay đổi tài khoản thì thẻ của người trước không được hiện. Không đọc được cờ phiên cũng
-  // coi như đã đổi.
-  const session = getStoredToken()
-  const sameSession = () => session !== null && getStoredToken() === session
+  // Đăng xuất hay đổi tài khoản, dù còn ở trang hay đã rời: thẻ của người trước không được hiện.
+  const stopWatchingSession = onSessionChange(() => connection.abort())
   let deadline: ReturnType<typeof setTimeout> | undefined
   const onLeave = () => {
-    if (sameSession()) deadline = setTimeout(() => connection.abort(), LATE_SAFETY_MS)
-    else connection.abort()
+    if (!connection.signal.aborted) deadline = setTimeout(() => connection.abort(), LATE_SAFETY_MS)
   }
   signal.addEventListener('abort', onLeave, { once: true })
 
   const lateSafety = (raw: unknown) => {
-    if (connection.signal.aborted) return // đã nhận thẻ rồi
     const safety = readSafetyNotice(raw)
     if (!safety) return
-    if (sameSession()) onLateSafety(safety)
+    onLateSafety(safety)
     connection.abort()
   }
   // Máy chủ luôn gửi thẻ trước lời đáp: đã rời đi mà lời đáp bắt đầu về thì không còn gì để chờ.
   const whileHere =
     <Args extends unknown[]>(callback?: (...args: Args) => void) =>
     (...args: Args) => {
+      if (connection.signal.aborted) return
       if (signal.aborted) connection.abort()
       else callback?.(...args)
     }
@@ -151,11 +149,12 @@ export async function sendCompanionMessageStream(
           if (!signal.aborted) callbacks.onMeta?.(meta)
         },
         onSafety: (safety) => {
+          if (connection.signal.aborted) return // đã nhận thẻ, hoặc phiên đã đổi
           if (signal.aborted) lateSafety({ safety })
           else callbacks.onSafety?.(safety)
         },
         onDone: (response) => {
-          if (signal.aborted) lateSafety(response)
+          if (signal.aborted && !connection.signal.aborted) lateSafety(response)
           whileHere(callbacks.onDone)(response)
         },
         onTool: whileHere(callbacks.onTool),
@@ -177,6 +176,7 @@ export async function sendCompanionMessageStream(
     throw signal.aborted ? loiHuy() : error
   } finally {
     clearTimeout(deadline)
+    stopWatchingSession()
     signal.removeEventListener('abort', onLeave)
   }
 }
