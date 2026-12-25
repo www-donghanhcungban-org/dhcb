@@ -39,7 +39,8 @@ beforeEach(() => {
   root = createRoot(container)
 })
 
-afterEach(() => {
+afterEach(async () => {
+  await act(async () => root.unmount())
   container.remove()
   document.body.style.overflow = ''
 })
@@ -219,6 +220,25 @@ describe('useDialogBehavior — sáu hành vi bắt buộc', () => {
       root.unmount()
     })
     // Trả về đúng giá trị TRƯỚC đó, không phải xoá trắng — nếu không trang nền mất cấu hình cuộn.
+    expect(document.body.style.overflow).toBe('auto')
+  })
+
+  it('⑥ hai hộp chồng nhau, hộp DƯỚI gỡ trước (đổi trang): đóng hộp trên xong trang cuộn được', async () => {
+    document.body.style.overflow = 'auto'
+    const both = (under: boolean, over: boolean) =>
+      act(async () => {
+        root.render(
+          <>
+            {under && <HopThoai key="duoi" onClose={() => {}} />}
+            {over && <HopThoai key="tren" onClose={() => {}} />}
+          </>,
+        )
+      })
+    await both(true, false)
+    await both(true, true)
+    await both(false, true)
+    expect(document.body.style.overflow).toBe('hidden')
+    await both(false, false)
     expect(document.body.style.overflow).toBe('auto')
   })
 

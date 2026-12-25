@@ -11,6 +11,7 @@ import { ErrorBoundary } from './components/ErrorBoundary'
 import BottomNav from './components/BottomNav'
 import LearningCompanionHost from './components/learning/LearningCompanionHost'
 import DesktopSidebar from './components/DesktopSidebar'
+import SafetyNoticeHost from './components/SafetyNoticeHost'
 import { SkipLink } from '@core/SkipLink'
 import PromoEndingBanner from './components/PromoEndingBanner'
 import PlanExpiryBanner from './components/PlanExpiryBanner'
@@ -380,6 +381,7 @@ export default function App() {
               {/* Chỉ hiện từ 1024px (`lg:`) — xem components/DesktopSidebar.tsx.
                   Ở ngoài ErrorBoundary vì tự định vị `fixed`, giống BottomNav. */}
               <DesktopSidebar />
+              <SafetyNoticeHost />
               <ErrorBoundary>
                 {/* Chừa lề trái cho DesktopSidebar — xem components/appFrame.ts. */}
                 <div className={APP_CONTENT_COLUMN_CLASS}>

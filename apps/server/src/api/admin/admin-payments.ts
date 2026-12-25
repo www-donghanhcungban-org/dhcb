@@ -19,6 +19,7 @@ import {
 import { isAdminUser } from '@dhcb/core-auth/adminAuth'
 import { grantPlanDays } from '@dhcb/core-billing/planGrant'
 import {
+  countRefunds,
   listRefunds,
   manualMatchTxnId,
   markNotNeeded,
@@ -44,7 +45,7 @@ const ActionSchema = z.discriminatedUnion('action', [
     refundId: z.string().uuid(),
     note: z.string().trim().min(1).max(REFUND_NOTE_MAX),
   }),
-  // Admin đã đối chiếu sao kê, kết luận KHÔNG phải hoàn (0773) — chỉ khoản `manual_match_review`.
+  // Admin đã đối chiếu sao kê, kết luận KHÔNG phải hoàn (0773) — chỉ khoản cần đối chiếu.
   z.object({
     action: z.literal('mark-not-needed'),
     refundId: z.string().uuid(),
@@ -282,17 +283,27 @@ export default async function handler(req: Request): Promise<Response> {
       }
       // Đơn gói cũ vẫn được cấp VIP; cấp quyền và ghi nhận thanh toán cùng commit/rollback.
       await grantPlanDays(targetUserId, 'vip', days, new Date(), client)
-      return { days } as const
+      // Khớp tay KHÔNG tự đóng dòng trong sổ: khoản đó có thể không phải khoản admin vừa khớp (0777).
+      return { days, refunds: await countRefunds(client, paymentId) } as const
     })
     if ('error' in outcome) {
       return jsonResponse({ error: outcome.error }, outcome.status, allHeaders)
     }
-    const { days } = outcome
+    const { days, refunds } = outcome
 
     return jsonResponse(
       {
         ok: true,
-        message: `Đã khớp đơn thủ công và cấp gói VIP (${days} ngày) cho ${email}`,
+        openRefunds: refunds.open,
+        refundedRefunds: refunds.refunded,
+        message:
+          `Đã khớp đơn thủ công và cấp gói VIP (${days} ngày) cho ${email}` +
+          (refunds.open > 0
+            ? `. Còn ${refunds.open} khoản của đơn này ở mục "Cần đối chiếu" chưa đóng: khoản đã được tính cho đơn (kể cả khi cộng nhiều khoản để khớp tay) thì đóng bằng "Không phải hoàn", khoản chưa được tính thì hoàn cho khách`
+            : '') +
+          (refunds.refunded > 0
+            ? `. Lưu ý: ${refunds.refunded} khoản của đơn này đã đánh dấu "Đã hoàn tiền" từ trước, hãy kiểm tra để không vừa hoàn tiền vừa cấp gói`
+            : ''),
       },
       200,
       allHeaders,

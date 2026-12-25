@@ -5,6 +5,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, useEffect } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
+import { useCompactToasts } from './compactToasts.js'
 import { ToastProvider, toastDurationMs, useToast } from './ToastProvider.js'
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -130,5 +131,83 @@ describe('ToastProvider — hẹn giờ', () => {
     ) as HTMLButtonElement
     await act(async () => close.click())
     expect(alertRegion()?.textContent).toBe('')
+  })
+})
+
+describe('ToastProvider — chế độ gọn khi trang có phần tử không được che', () => {
+  function Card() {
+    useCompactToasts()
+    return null
+  }
+  const withCards = (count: number) =>
+    act(async () =>
+      root.render(
+        <ToastProvider>
+          <Grab />
+          {Array.from({ length: count }, (_, i) => (
+            <Card key={i} />
+          ))}
+        </ToastProvider>,
+      ),
+    )
+  const shown = () =>
+    [...container.querySelectorAll('[aria-live] > div')].map((item) => item.textContent)
+  const inHeader = () =>
+    container.querySelector('[aria-live]')!.parentElement!.className.includes('top-0')
+
+  it('thông báo vào dải header khi có thẻ, về chỗ cũ khi thẻ CUỐI CÙNG gỡ đi', async () => {
+    expect(inHeader()).toBe(false)
+    await withCards(2)
+    expect(inHeader()).toBe(true)
+    await withCards(1)
+    expect(inHeader()).toBe(true)
+    await withCards(0)
+    expect(inHeader()).toBe(false)
+  })
+
+  it('thông báo không bao giờ bị ẩn: vẫn bấm đóng được', async () => {
+    await withCards(1)
+    await act(async () => api.error('Hết lượt'))
+    const item = alertRegion()!.firstElementChild!
+    expect(item.className).toContain('pointer-events-auto')
+    expect(item.className).not.toContain('opacity-0')
+    await act(async () => item.querySelector('button')!.click())
+    expect(shown()).toEqual([])
+  })
+
+  it('lỗi mới thay lỗi cũ; đóng lỗi mới thì lỗi cũ KHÔNG bật lại', async () => {
+    await withCards(1)
+    await act(async () => api.error('lỗi cũ '.repeat(60)))
+    await act(async () => api.error('lỗi mới'))
+    expect(shown()).toEqual(['lỗi mới'])
+    await act(async () => container.querySelector('button')!.click())
+    expect(shown()).toEqual([])
+  })
+
+  it('thẻ hiện lúc đang có nhiều thông báo: giữ lỗi mới nhất, kể cả khi có tin vui đến sau', async () => {
+    await act(async () => {
+      api.error('lỗi 1')
+      api.error('lỗi 2')
+      api.success('Huy hiệu mới')
+    })
+    expect(shown()).toHaveLength(3)
+    await withCards(1)
+    expect(shown()).toEqual(['lỗi 2'])
+    await act(async () => api.info('mẹo'))
+    expect(shown()).toEqual(['lỗi 2'])
+  })
+
+  it('vẫn hết giờ như thường', async () => {
+    await withCards(1)
+    await act(async () => api.error('Hết lượt'))
+    await act(async () => vi.advanceTimersByTime(9_900))
+    expect(shown()).toEqual(['Hết lượt'])
+    await act(async () => vi.advanceTimersByTime(200))
+    expect(shown()).toEqual([])
+  })
+
+  it('dùng ngoài ToastProvider thì không vỡ', async () => {
+    await act(async () => root.render(<Card />))
+    expect(container.textContent).toBe('')
   })
 })

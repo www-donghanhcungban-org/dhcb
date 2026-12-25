@@ -14,7 +14,7 @@
 // từng bước: ép nội dung sẽ biến test thành vật cản mỗi lần thêm một bước kiểm mới.
 
 import { describe, it, expect } from 'vitest'
-import { readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 const CI_YML = readFileSync(join(process.cwd(), '.github', 'workflows', 'ci.yml'), 'utf-8')
@@ -57,6 +57,18 @@ describe('.github/workflows/ci.yml — quy ước CI', () => {
 
   it('tách được job (tự bảo vệ khỏi test rỗng luôn xanh)', () => {
     expect(jobs.size).toBeGreaterThan(3)
+  })
+
+  // `vitest run a b` vẫn thoát 0 khi một đường dẫn không khớp tệp nào ⇒ đổi tên/xoá tệp mà quên
+  // sửa `ci.yml` thì test Postgres thật lặng lẽ không chạy nữa (job `unit` bỏ qua các tệp này).
+  it('mọi tệp test nêu trong job `sql-prepare` đều tồn tại', () => {
+    const commands = (jobs.get('sql-prepare') ?? '')
+      .split('\n')
+      .filter((line) => !line.trim().startsWith('#'))
+      .join('\n')
+    const paths = commands.match(/[\w./-]+\.test\.tsx?/g) ?? []
+    expect(paths.length).toBeGreaterThan(0)
+    expect(paths.filter((p) => !existsSync(join(process.cwd(), p)))).toEqual([])
   })
 
   // Luật 1 — hai tên BẤT BIẾN vì branch protection gọi đúng chúng.

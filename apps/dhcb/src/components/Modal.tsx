@@ -13,7 +13,7 @@
 //   4. Tự đưa tiêu điểm vào hộp thoại khi mở, và TRẢ tiêu điểm về nút đã mở nó khi đóng
 //   5. Bấm ra nền (backdrop) để đóng
 //   6. Khoá cuộn trang nền khi hộp thoại đang mở
-import type { ReactNode } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
 import { useDialogBehavior } from './useDialogBehavior'
@@ -38,6 +38,11 @@ export type ModalProps = {
   closeLabel?: string
   /** Dáng hộp thoại. Mặc định `center` — giữ nguyên mọi nơi đang dùng. */
   variant?: ModalVariant
+  /**
+   * Nằm trên mọi thứ, kể cả hộp thoại đang mở bằng `showModal()`: hộp đó thắng mọi z-index và khoá
+   * phần còn lại của trang, nên hộp này cũng phải mở bằng `showModal()`. Chỉ dành cho thẻ số hỗ trợ.
+   */
+  topmost?: boolean
 }
 
 export default function Modal({
@@ -47,9 +52,19 @@ export default function Modal({
   maxWidth = 'max-w-lg',
   closeLabel = 'Đóng',
   variant = 'center',
+  topmost = false,
 }: ModalProps) {
   const { dialogProps, titleId, backdropProps } = useDialogBehavior(onClose)
   const laSheet = variant === 'sheet'
+  const topLayer = useRef<HTMLDialogElement>(null)
+  // Phải đứng SAU useDialogBehavior: showModal() dời tiêu điểm, mà hook cần kịp nhớ phần tử đang có
+  // tiêu điểm để trả lại lúc đóng.
+  useEffect(() => {
+    const layer = topLayer.current
+    if (!layer || layer.open) return
+    layer.showModal()
+    layer.querySelector('button')?.focus()
+  }, [])
 
   const noiDung = (
     // Lớp nền: bấm vào ĐÚNG lớp này (không phải phần tử con) thì đóng.
@@ -61,6 +76,8 @@ export default function Modal({
     >
       <div
         {...dialogProps}
+        // Trong <dialog> gốc thì vai trò và tên đã ở thẻ đó, không khai hộp thoại thứ hai.
+        {...(topmost && { role: undefined, 'aria-modal': undefined, 'aria-labelledby': undefined })}
         className={
           laSheet
             ? // Tấm đáy: bo góc trên, cao tối đa 85dvh, chừa lề an toàn của máy có thanh gạt.
@@ -108,5 +125,27 @@ export default function Modal({
   // + `aria-modal` vẫn thế, và test nên tìm bằng vai trò (`getByRole`) chứ không bằng
   // `container.querySelector` — xem `Modal.test.tsx`.
   // `document.body` chắc chắn có ở mọi nơi component này chạy (trình duyệt + jsdom).
-  return createPortal(noiDung, document.body)
+  return createPortal(
+    topmost ? (
+      <dialog
+        ref={topLayer}
+        aria-labelledby={titleId}
+        // Escape khi tiêu điểm nằm ngoài khung: để nơi gọi gỡ hộp, không cho trình duyệt tự đóng.
+        onCancel={(e) => {
+          e.preventDefault()
+          onClose()
+        }}
+        // Trình duyệt vẫn tự đóng được (Escape hai lần liền) → báo nơi gọi gỡ theo.
+        onClose={(e) => {
+          if (!e.currentTarget.open) onClose()
+        }}
+        className="m-0 h-full max-h-none w-full max-w-none bg-transparent text-content backdrop:bg-transparent"
+      >
+        {noiDung}
+      </dialog>
+    ) : (
+      noiDung
+    ),
+    document.body,
+  )
 }

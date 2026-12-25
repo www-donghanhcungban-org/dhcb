@@ -25,6 +25,8 @@ const NEEDED: AdminRefundRow = {
   refundedAt: null,
   refundedBy: null,
   refundNote: null,
+  orderAmountVnd: 99_000,
+  orderStatus: 'cancelled',
 }
 const DONE: AdminRefundRow = {
   ...NEEDED,
@@ -44,8 +46,8 @@ function respond(body: unknown, status = 200) {
   return Promise.resolve(new Response(JSON.stringify(body), { status }))
 }
 
-async function render() {
-  await act(async () => root.render(<AdminRefundQueue />))
+async function render(refreshKey = 0) {
+  await act(async () => root.render(<AdminRefundQueue refreshKey={refreshKey} />))
   await act(async () => {})
 }
 
@@ -264,6 +266,160 @@ describe('AdminRefundQueue', () => {
       )
       expect(container.querySelector('details')?.textContent).toContain('Khớp sao kê ngày 9')
       expect(container.querySelector('details')?.textContent).not.toContain('Đã hoàn lúc')
+    })
+  })
+
+  describe('khoản chuyển thiếu / chuyển muộn (0777)', () => {
+    const UNDERPAID: AdminRefundRow = {
+      ...NEEDED,
+      reason: 'underpaid_review',
+      amountVnd: 10_000,
+      orderStatus: 'pending',
+    }
+    const LATE: AdminRefundRow = { ...UNDERPAID, id: DONE.id, reason: 'late_review' }
+    const PAID_WARNING = 'Đơn này đã có một khoản được xác nhận'
+    const button = (name: string) =>
+      Array.from(container.querySelectorAll('button')).find((b) => b.textContent === name)!
+
+    it('nằm ở "Cần đối chiếu", nhãn riêng từng lý do, hiện tiền về so với tiền đơn và trạng thái đơn', async () => {
+      fetchMock.mockReturnValueOnce(
+        respond({
+          refunds: [UNDERPAID, LATE, { ...LATE, id: 'x', amountVnd: 99_000 }],
+        }),
+      )
+      await render()
+      expect(container.querySelector('h4')?.textContent).toBe('Cần hoàn tiền (0)')
+      expect(container.querySelector('h5')?.textContent).toBe('Cần đối chiếu (3)')
+      const items = Array.from(container.querySelectorAll('[data-refund-review] li')).map(
+        (li) => li.textContent ?? '',
+      )
+      expect(items[0]).toContain('10.000 đ')
+      expect(items[0]).toContain('99.000 đ (khoản về thiếu 89.000 đ)')
+      expect(items[0]).toContain('Chờ trả')
+      expect(items[0]).toContain('Khách chuyển thiếu')
+      expect(items[1]).toContain('sau hạn trả')
+      expect(items[1]).toContain('khoản về thiếu 89.000 đ')
+      expect(items[2]).toContain('99.000 đ (khoản về đủ)')
+      expect(container.textContent).not.toContain(PAID_WARNING)
+    })
+
+    it.each(['Không phải hoàn', 'Đã hoàn tiền'])(
+      'đơn đã được trả ⇒ cảnh báo ngay tại dòng và trong bước xác nhận "%s"',
+      async (open) => {
+        fetchMock.mockReturnValueOnce(respond({ refunds: [{ ...UNDERPAID, orderStatus: 'paid' }] }))
+        await render()
+        const input = container.querySelector<HTMLInputElement>('[data-refund-review] input')!
+        const warning = document.getElementById(input.getAttribute('aria-describedby') ?? '')
+        expect(warning?.textContent).toContain(PAID_WARNING)
+        act(() => {
+          Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(
+            input,
+            'abc',
+          )
+          input.dispatchEvent(new Event('input', { bubbles: true }))
+        })
+        await act(async () => button(open).click())
+        const group = container.querySelector('[role="group"]')!
+        // Nằm trong nhãn của nhóm ⇒ trình đọc màn hình đọc khi tiêu điểm vào nút xác nhận.
+        const label = document.getElementById(group.getAttribute('aria-labelledby') ?? '')
+        expect(label?.textContent).toContain(PAID_WARNING)
+      },
+    )
+
+    /** Gõ ghi chú vào khoản đầu tiên rồi mở bước xác nhận; trả về nhãn của bước đó. */
+    async function openConfirm(name: string): Promise<string> {
+      const input = container.querySelector<HTMLInputElement>('[data-refund-review] input')!
+      act(() => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'a')
+        input.dispatchEvent(new Event('input', { bubbles: true }))
+      })
+      await act(async () => button(name).click())
+      const group = container.querySelector('[role="group"]')!
+      return document.getElementById(group.getAttribute('aria-labelledby') ?? '')?.textContent ?? ''
+    }
+
+    // Khách chuyển 50.000 rồi bù 49.000, admin khớp tay từ CẢ HAI: tiêu chí phải là "đã được tính cho đơn
+    // chưa". Hỏi "có phải một khoản khác không" thì admin hoàn nhầm khoản thứ hai cho đơn đã cấp gói.
+    it('hai khoản thiếu cộng đủ, đơn đã khớp tay ⇒ không dòng nào bảo hoàn chỉ vì có khoản khác', async () => {
+      fetchMock.mockReturnValueOnce(
+        respond({
+          refunds: [
+            { ...UNDERPAID, amountVnd: 50_000, orderStatus: 'paid' },
+            { ...UNDERPAID, id: DONE.id, amountVnd: 49_000, orderStatus: 'paid' },
+          ],
+        }),
+      )
+      await render()
+      const items = Array.from(container.querySelectorAll('[data-refund-review] li'))
+      expect(items).toHaveLength(2)
+      for (const li of items) {
+        const warning = li.querySelector('p')?.textContent ?? ''
+        expect(warning).toContain(PAID_WARNING)
+        expect(warning).toContain(
+          'Nếu khoản này đã được tính cho đơn (kể cả khi cộng nhiều khoản để khớp tay)',
+        )
+        expect(warning).toContain('không phải hoàn')
+        expect(warning).toContain('Chưa được tính thì phải hoàn')
+        expect(warning).not.toMatch(/một khoản khác|chính là khoản này/)
+      }
+    })
+
+    it.each([
+      ['Không phải hoàn', 'Chỉ tiếp tục khi khoản này đã được tính cho đơn.'],
+      ['Đã hoàn tiền', 'Chỉ tiếp tục khi khoản này chưa được tính cho đơn.'],
+    ])('đơn đã được trả ⇒ bước "%s" hỏi khoản đã được tính cho đơn chưa', async (name, want) => {
+      fetchMock.mockReturnValueOnce(respond({ refunds: [{ ...UNDERPAID, orderStatus: 'paid' }] }))
+      await render()
+      const label = await openConfirm(name)
+      expect(label).toContain(want)
+      expect(label).not.toMatch(/một khoản khác|chính là khoản này/)
+    })
+
+    it.each([
+      ['pending', 'Khách chưa được cấp gói cho đơn này.'],
+      ['failed', 'Khách chưa được cấp gói cho đơn này.'],
+      ['cancelled', 'Đơn này đã huỷ, không cấp gói được nữa: khoản này phải hoàn cho khách.'],
+      ['expired', 'Tài khoản của đơn này đã xoá, không cấp gói được nữa: khoản này phải hoàn cho'],
+    ] as const)(
+      'đơn %s ⇒ bước "Không phải hoàn" nhắc hậu quả; bước "Đã hoàn tiền" thì không',
+      async (orderStatus, want) => {
+        fetchMock.mockReturnValueOnce(respond({ refunds: [{ ...UNDERPAID, orderStatus }] }))
+        await render()
+        expect(await openConfirm('Không phải hoàn')).toContain(want)
+        await act(async () => button('Quay lại').click())
+        await act(async () => button('Đã hoàn tiền').click())
+        expect(container.querySelector('[role="group"]')?.textContent).not.toContain(want)
+      },
+    )
+
+    it('khoản đã đóng không còn cảnh báo; khoản chắc chắn phải hoàn cũng không', async () => {
+      fetchMock.mockReturnValueOnce(
+        respond({
+          refunds: [
+            { ...NEEDED, reason: 'duplicate_payment', orderStatus: 'paid' },
+            { ...DONE, reason: 'late_review', status: 'not_needed', orderStatus: 'paid' },
+          ],
+        }),
+      )
+      await render()
+      expect(container.textContent).not.toContain(PAID_WARNING)
+      expect(container.querySelector('h5')).toBeNull()
+    })
+
+    it('đổi refreshKey (vừa khớp tay một đơn) ⇒ tải lại, trạng thái đơn mới, ghi chú đang gõ còn nguyên', async () => {
+      fetchMock
+        .mockReturnValueOnce(respond({ refunds: [UNDERPAID] }))
+        .mockReturnValueOnce(respond({ refunds: [{ ...UNDERPAID, orderStatus: 'paid' }] }))
+      await render()
+      const input = container.querySelector<HTMLInputElement>('input')!
+      act(() => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'dở')
+        input.dispatchEvent(new Event('input', { bubbles: true }))
+      })
+      await render(1)
+      expect(fetchMock).toHaveBeenCalledTimes(2)
+      expect(container.textContent).toContain(PAID_WARNING)
+      expect(container.querySelector('input')?.value).toBe('dở')
     })
   })
 

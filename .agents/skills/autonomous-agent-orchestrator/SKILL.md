@@ -33,7 +33,8 @@ mọi tác tử trong sản phẩm — giữ nguyên khi mở rộng.
 
 ## 1b. LỚP AN TOÀN KHỦNG HOẢNG — ĐANG CHẠY THẬT (changelog 0614, 2026-10-11)
 
-`packages/core-personal/safetyGuard.ts` chạy TRƯỚC khi sinh câu trả lời ở MỖI lượt Companion: tầng
+`packages/core-ai/safetyGuard.ts` (`core-personal` xuất lại) chạy TRƯỚC khi sinh câu trả lời ở MỖI lượt
+Companion và mỗi lượt `/api/agent` có chữ người học (`packages/core-ai/agentSafety.ts`, 0774): tầng
 từ khoá tất định (tự hại / bị bạo hành, xâm hại — có dấu, không dấu không nhập nhằng, tiếng Anh) +
 tầng Claude Haiku (route `safety`, JSON Schema chặt, nhận ≤ 3 lượt người dùng gần đây). Mức cao
 hơn thắng; Haiku hỏng thì về từ khoá — lớp này **không bao giờ mở vì AI hỏng**.

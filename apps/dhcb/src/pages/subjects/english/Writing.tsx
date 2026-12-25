@@ -4,7 +4,7 @@ import { duongDanMonTiengAnh } from '../../../lib/subjectsHost'
 import { PenLine, Send, RotateCcw, ChevronDown, Trophy } from 'lucide-react'
 import { usePageTitle } from '../../../lib/usePageTitle'
 import Layout from '../../../components/Layout'
-import { saveWritingSub, getUsage, incrementUsage, getDirection } from '../../../lib/storage'
+import { saveWritingSub, incrementUsage, getDirection } from '../../../lib/storage'
 import { addMistakes, scheduleMistakeSync } from '../../../lib/mistakes'
 import { checkNewAchievements, achievementMessage } from '../../../lib/achievements'
 import { useAuth } from '../../../context/useAuth'
@@ -12,11 +12,10 @@ import { useToast } from '@core/ToastProvider'
 import { useCloudSync } from '../../../lib/useCloudSync'
 import { useApiThrottle } from '../../../lib/useApiThrottle'
 import { callClaude, parseJson, hasNumberFields } from '../../../lib/ai'
+import { publishSafetyNotice } from '../../../lib/safetyNotice'
 import { writingSystemPrompt, writingUserMessage } from '../../../prompts'
 import { useOnboarding } from '../../../lib/onboarding'
 import type { WritingSubmission, Direction } from '../../../types'
-import { effectivePlan } from '../../../lib/promo'
-import { hasReachedDailyLimit } from '../../../lib/appSettings'
 import { useEdgeAi } from '../../../lib/edgeAi/useEdgeAi.js'
 import { useIsDesktopViewport } from '../../../lib/useIsDesktopViewport'
 import { MAIN_CONTENT_ID, PageShell } from '@core/PageShell'
@@ -306,22 +305,13 @@ export default function Writing() {
       )
       return
     }
-    const usage = getUsage(user.id)
-    // Hạn mức là TỔNG lượt AI/ngày (GĐ1) — chặn sớm theo tổng bộ đếm local. Gói Free giữ
-    // nguyên cách cũ: để server tự chặn (cổng thật luôn ở packages/core-billing/usage.ts).
-    if (
-      effectivePlan(user.plan) !== 'free' &&
-      hasReachedDailyLimit(usage, effectivePlan(user.plan))
-    ) {
-      setError(
-        isA ? 'Bạn đã dùng hết lượt chấm bài hôm nay.' : "You've used all grading sessions today.",
-      )
-      return
-    }
+    // Không chặn theo bộ đếm ở máy: hết lượt thì bài vẫn phải tới server, nơi đọc dấu hiệu khủng hoảng
+    // và trả số hỗ trợ kèm báo hết lượt.
     setLoading(true)
     setError('')
     const sys = writingSystemPrompt(dir, onboarding?.ageGroup)
     const userMsg = writingUserMessage(dir, essayPrompt, essay)
+    let flagged = false
     try {
       const raw = await callClaude(
         [{ role: 'user', content: userMsg }],
@@ -330,6 +320,12 @@ export default function Writing() {
         'writing',
         'grade',
         'writing_eval',
+        {
+          onSafety: (n) => {
+            flagged = true
+            publishSafetyNotice(n)
+          },
+        },
       )
       const data = parseJson<FeedbackData>(raw)
       if (
@@ -360,22 +356,27 @@ export default function Writing() {
       }
       saveWritingSub(sub)
       // Thu lỗi vào SỔ LỖI CÁ NHÂN để ôn lại sau (đề xuất A — mistakes.ts).
-      addMistakes(
-        user.id,
-        (data.errors ?? []).map((e) => ({
-          wrong: e.original,
-          corrected: e.corrected,
-          explanation: e.explanation,
-          source: 'writing' as const,
-          dir,
-        })),
-      )
-      scheduleMistakeSync(user.id)
+      // Lời tâm sự lúc khó khăn không phải câu sai để ôn lại.
+      if (!flagged) {
+        addMistakes(
+          user.id,
+          (data.errors ?? []).map((e) => ({
+            wrong: e.original,
+            corrected: e.corrected,
+            explanation: e.explanation,
+            source: 'writing' as const,
+            dir,
+          })),
+        )
+        scheduleMistakeSync(user.id)
+      }
       setResult(sub)
       incrementUsage(user.id, 'writingCount')
       throttle() // Rate limit sau lần gọi thành công
       // Huy hiệu mới (kỹ năng — ② M2) — bài viết vừa được chấm + lưu.
-      for (const a of checkNewAchievements(user.id)) toast.success(achievementMessage(a, isA))
+      // Lượt có thẻ hỗ trợ thì không báo; lần kiểm kế tiếp sẽ báo.
+      if (!flagged)
+        for (const a of checkNewAchievements(user.id)) toast.success(achievementMessage(a, isA))
     } catch (e) {
       const m = thongDiepLoiThanThien(
         e,
@@ -383,7 +384,8 @@ export default function Writing() {
         isA ? 'vi' : 'en',
       )
       setError(m)
-      toast.error(m)
+      // Thẻ mở ở hộp chung, che cả thông báo nổi: lỗi nằm trong trang, đóng hộp là thấy.
+      if (!flagged) toast.error(m)
     }
     setLoading(false)
   }

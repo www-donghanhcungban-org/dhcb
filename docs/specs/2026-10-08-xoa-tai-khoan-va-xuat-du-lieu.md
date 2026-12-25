@@ -190,8 +190,9 @@ type AccountExport = {
 `programming.lesson_progress` · `programming.path_artifacts` · `programming.path_progress` ·
 `programming.project_files` · `programming.project_snapshots` · `programming.spec_enrollment` ·
 `programming.spec_stage_progress` · `public.achievement_claims` · `public.companion_invites`
-(learner) · `public.companion_links` (learner + watcher) · `public.daily_plan_completions` ·
-`public.daily_usage` · `public.email_reminders` · `public.email_verifications` ·
+(learner) · `public.companion_links` (learner + watcher) · `public.companion_pending_usage` (luôn
+trước `daily_usage`, cùng thứ tự khoá với `finish_companion_usage` — `0778`) ·
+`public.daily_plan_completions` · `public.daily_usage` · `public.email_reminders` · `public.email_verifications` ·
 `public.entitlements` · `public.exam_plans` · `public.free_daily_credit` · `public.friendships`
 (a + b) · `public.identities` · `public.password_resets` · `public.push_subscriptions` ·
 `public.quest_claims` · `public.referrals` (referee) · `public.sessions` ·

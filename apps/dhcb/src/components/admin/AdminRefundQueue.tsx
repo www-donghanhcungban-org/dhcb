@@ -1,6 +1,6 @@
 // AdminRefundQueue — "Cần hoàn tiền": tiền SePay về cho đơn người dùng ĐÃ HUỶ, của tài khoản ĐÃ XOÁ
-// (changelog 0546) hoặc đơn ĐÃ TRẢ bằng giao dịch khác (0773). Khoản về đơn admin khớp tay nằm riêng
-// ở "Cần đối chiếu": chưa rõ là khoản đầu hay khoản thừa nên không khẳng định phải hoàn.
+// (changelog 0546) hoặc đơn ĐÃ TRẢ bằng giao dịch khác (0773). Khoản về đơn admin khớp tay, khoản
+// chuyển thiếu và khoản chuyển muộn (0777) nằm riêng ở "Cần đối chiếu": chưa khẳng định phải hoàn.
 // Webhook không cấp gói cho các khoản này; admin hoàn tiền ngoài hệ thống (tra sao kê theo mã tham
 // chiếu) rồi bấm "Đã hoàn tiền" + ghi chú. Khoản cần đối chiếu có thêm cách đóng "Không phải hoàn". Dòng
 // CSDL chỉ chuyển được một chiều (needed → refunded hoặc not_needed) nên đó chính là bản ghi kiểm toán.
@@ -12,6 +12,7 @@ import { getAuthHeader } from '@core/authHeader'
 import { buttonClass } from '@core/buttonStyles'
 import {
   AdminRefundListSchema,
+  isRefundReviewReason,
   REFUND_NOTE_MAX,
   type AdminRefundRow,
 } from '@dhcb/core-contracts/paymentCancel'
@@ -22,7 +23,28 @@ const REASON_LABEL: Record<AdminRefundRow['reason'], string> = {
   account_deleted: 'Tài khoản đã xoá',
   duplicate_payment: 'Khách chuyển trùng: đơn đã trả bằng giao dịch khác',
   manual_match_review: 'Đơn đã khớp tay: chưa rõ khoản này là khoản đầu hay chuyển trùng',
+  underpaid_review: 'Khách chuyển thiếu so với số tiền đơn',
+  late_review: 'Tiền về sau hạn trả của đơn quá 24 giờ',
 }
+
+const ORDER_STATUS_LABEL: Record<AdminRefundRow['orderStatus'], string> = {
+  pending: 'Chờ trả',
+  paid: 'Đã trả',
+  failed: 'Thất bại',
+  expired: 'Quá hạn',
+  cancelled: 'Người dùng huỷ',
+}
+
+const vnd = (amount: number) => `${amount.toLocaleString('vi-VN')} đ`
+
+/** "99.000 đ (khoản về thiếu 89.000 đ)" — admin không phải tự trừ. */
+function orderAmountText({ amountVnd, orderAmountVnd }: AdminRefundRow): string {
+  const diff = amountVnd - orderAmountVnd
+  const compared = diff === 0 ? 'đủ' : diff < 0 ? `thiếu ${vnd(-diff)}` : `thừa ${vnd(diff)}`
+  return `${vnd(orderAmountVnd)} (khoản về ${compared})`
+}
+
+const ORDER_PAID_WARNING = 'Đơn này đã có một khoản được xác nhận.'
 
 type CloseAction = 'mark-refunded' | 'mark-not-needed'
 
@@ -32,18 +54,33 @@ const REVIEW_ACTIONS: Array<{
   label: string
   confirmLabel: string
   consequence: string
+  /**
+   * Câu in đậm theo trạng thái đơn. Đơn đã trả thì tiêu chí là "khoản này đã được TÍNH cho đơn chưa", không
+   * phải "có một khoản khác không": khách chuyển thiếu rồi bù thì nhiều khoản cùng được tính cho một đơn.
+   */
+  notice: Partial<Record<AdminRefundRow['orderStatus'], string>>
 }> = [
   {
     action: 'mark-not-needed',
     label: 'Không phải hoàn',
     confirmLabel: 'Xác nhận không phải hoàn',
     consequence: 'Khoản này sẽ được ghi là đã đối chiếu, không phải hoàn.',
+    notice: {
+      paid: `${ORDER_PAID_WARNING} Chỉ tiếp tục khi khoản này đã được tính cho đơn.`,
+      pending: 'Khách chưa được cấp gói cho đơn này.',
+      failed: 'Khách chưa được cấp gói cho đơn này.',
+      cancelled: 'Đơn này đã huỷ, không cấp gói được nữa: khoản này phải hoàn cho khách.',
+      // Đơn chỉ sang `expired` khi chủ đơn xoá tài khoản (accountErasureService).
+      expired:
+        'Tài khoản của đơn này đã xoá, không cấp gói được nữa: khoản này phải hoàn cho khách.',
+    },
   },
   {
     action: 'mark-refunded',
     label: 'Đã hoàn tiền',
     confirmLabel: 'Xác nhận đã hoàn tiền',
     consequence: 'Khoản này sẽ được ghi là đã chuyển trả cho khách.',
+    notice: { paid: `${ORDER_PAID_WARNING} Chỉ tiếp tục khi khoản này chưa được tính cho đơn.` },
   },
 ]
 
@@ -60,7 +97,8 @@ function RefundItem({ row, onMarked }: { row: AdminRefundRow; onMarked: () => vo
   // Nút vừa mở bước xác nhận — "Quay lại" thì trả tiêu điểm về đúng nút đó.
   const returnTo = useRef<CloseAction | null>(null)
   const actionRefs = useRef<Partial<Record<CloseAction, HTMLButtonElement | null>>>({})
-  const isReview = row.reason === 'manual_match_review'
+  const isReview = isRefundReviewReason(row.reason)
+  const warnOrderPaid = isReview && row.status === 'needed' && row.orderStatus === 'paid'
 
   useEffect(() => {
     if (confirming) {
@@ -107,7 +145,13 @@ function RefundItem({ row, onMarked }: { row: AdminRefundRow; onMarked: () => vo
 
   // [nhãn, giá trị, là mã (chữ đơn cách để đọc/đối chiếu từng ký tự)]
   const fields: Array<[string, string, boolean]> = [
-    ['Số tiền về', `${row.amountVnd.toLocaleString('vi-VN')} đ`, false],
+    ['Số tiền về', vnd(row.amountVnd), false],
+    ...(isReview
+      ? ([
+          ['Số tiền đơn', orderAmountText(row), false],
+          ['Trạng thái đơn', ORDER_STATUS_LABEL[row.orderStatus], false],
+        ] satisfies Array<[string, string, boolean]>)
+      : []),
     ['Mã giao dịch SePay', row.providerTxnId, true],
     ['Mã tham chiếu ngân hàng', row.referenceCode ?? '—', true],
     ['Ngân hàng', row.gateway ?? '—', false],
@@ -133,6 +177,15 @@ function RefundItem({ row, onMarked }: { row: AdminRefundRow; onMarked: () => vo
           </div>
         ))}
       </dl>
+      {warnOrderPaid && (
+        <p
+          id={`${uid}-paid`}
+          className="rounded-lg border-2 border-warm-500 p-2 text-xs font-semibold text-content"
+        >
+          {ORDER_PAID_WARNING} Nếu khoản này đã được tính cho đơn (kể cả khi cộng nhiều khoản để
+          khớp tay) thì không phải hoàn. Chưa được tính thì phải hoàn.
+        </p>
+      )}
       {row.status !== 'needed' ? (
         <p className="text-xs text-content">
           {row.status === 'refunded' ? 'Đã hoàn' : 'Đã đối chiếu, không phải hoàn'} lúc{' '}
@@ -152,6 +205,7 @@ function RefundItem({ row, onMarked }: { row: AdminRefundRow; onMarked: () => vo
             onChange={(e) => setNote(e.target.value)}
             maxLength={REFUND_NOTE_MAX}
             disabled={busy || confirming !== null}
+            aria-describedby={warnOrderPaid ? `${uid}-paid` : undefined}
             className="w-full rounded-lg border border-line-strong bg-surface-card px-3 py-2 text-sm text-content"
           />
           {error && (
@@ -192,6 +246,9 @@ function RefundItem({ row, onMarked }: { row: AdminRefundRow; onMarked: () => vo
               className="space-y-2 rounded-lg border border-line-strong p-3"
             >
               <p id={`${uid}-confirm`} className="text-xs text-content">
+                {pending.notice[row.orderStatus] && (
+                  <strong>{pending.notice[row.orderStatus]} </strong>
+                )}
                 {pending.consequence} Ghi xong thì không sửa và không mở lại được.
               </p>
               <div className="flex flex-wrap gap-2">
@@ -226,7 +283,8 @@ function RefundItem({ row, onMarked }: { row: AdminRefundRow; onMarked: () => vo
   )
 }
 
-export default function AdminRefundQueue() {
+/** `refreshKey` đổi ⇒ tải lại (vừa khớp tay một đơn: trạng thái đơn trong danh sách đã cũ). */
+export default function AdminRefundQueue({ refreshKey = 0 }: { refreshKey?: number }) {
   const titleId = useId()
   const titleRef = useRef<HTMLHeadingElement>(null)
   const [rows, setRows] = useState<AdminRefundRow[] | null>(null)
@@ -250,7 +308,7 @@ export default function AdminRefundQueue() {
   useEffect(() => {
     // Hoãn sang microtask — không setState đồng bộ trong thân effect (react-hooks 7).
     void Promise.resolve().then(load)
-  }, [load])
+  }, [load, refreshKey])
 
   /** Khoản vừa đóng rời khỏi danh sách đang mở ⇒ đưa tiêu điểm về tiêu đề, không để rơi về đầu trang. */
   const reloadAfterClose = () => {
@@ -275,8 +333,8 @@ export default function AdminRefundQueue() {
   if (!rows || rows.length === 0) return null
 
   const open = rows.filter((r) => r.status === 'needed')
-  const needed = open.filter((r) => r.reason !== 'manual_match_review')
-  const review = open.filter((r) => r.reason === 'manual_match_review')
+  const needed = open.filter((r) => !isRefundReviewReason(r.reason))
+  const review = open.filter((r) => isRefundReviewReason(r.reason))
   const closedGroups = [
     { label: 'Đã hoàn', rows: rows.filter((r) => r.status === 'refunded') },
     {
@@ -310,10 +368,10 @@ export default function AdminRefundQueue() {
         <div data-refund-review className="space-y-2">
           <h5 className="text-sm font-semibold text-content">Cần đối chiếu ({review.length})</h5>
           <p className="text-xs text-content">
-            Đơn đã được admin khớp tay nên chưa rõ khoản này là khoản đầu hay khách chuyển trùng.
-            Đối chiếu sao kê trước. Nếu đây chính là khoản đã khớp tay thì ghi chú rồi bấm “Không
-            phải hoàn”. Nếu là khoản thừa thì chuyển trả cho khách trước, rồi mới bấm “Đã hoàn
-            tiền”.
+            Tiền về cho đơn đã khớp tay, tiền chuyển thiếu hoặc chuyển muộn. Hệ thống KHÔNG cấp gói
+            và không cộng dồn các khoản thiếu. Đối chiếu sao kê trước. Nếu khoản này đã được dùng để
+            khớp tay đơn thì ghi chú rồi bấm “Không phải hoàn”. Nếu phải trả lại thì chuyển trả cho
+            khách trước, rồi mới bấm “Đã hoàn tiền”.
           </p>
           <ul className="space-y-2">
             {review.map((r) => (
