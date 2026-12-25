@@ -74,8 +74,11 @@ Trước khi chạy bất kỳ thay đổi nào, thực hiện snapshot toàn b�
 Thấy dòng `Dump xong: …` mới làm tiếp. Không thấy thì sửa lỗi `pg_dump`, xoá file `.part` rồi chạy lại.
 
 ```bash
-set -a; . /root/.dhcb-cron-env; set +a
-npm run backup:r2 -- --require-encryption
+# Giữ nguyên cặp ngoặc: bỏ nó đi thì passphrase theo shell này vào môi trường app ở Phase 2.
+(
+  set -a; . /root/.dhcb-cron-env; set +a
+  cd /var/www/dhcb && npm run backup:r2 -- --require-encryption
+)
 ```
 
 _Xác nhận log có dòng `Upload dhcb_truoc-deploy-….sql.gz.enc … xong.` và `✅ Hoàn tất`._
@@ -129,6 +132,20 @@ Nếu phát hiện lỗi nghiêm trọng sau khi triển khai:
 
 ### 1. Rollback Code & PM2
 
+⚠️ **Lùi về commit trước changelog 0776** (kiểm: `git show <commit-id>:scripts/lib/backupCrypto.ts` báo không
+có tệp) thì `restore:r2` của commit đó không đọc được bản `.enc` và báo nhầm là file hỏng. Nếu có thể phải
+khôi phục cơ sở dữ liệu, tải và giải mã **trước khi** `git checkout`:
+
+```bash
+(
+  set -a; . /root/.dhcb-cron-env; set +a
+  npm run restore:r2 -- --download --key <tên-file> --out /root/truoc-khi-lui.sql.gz
+)
+```
+
+Sau đó ở mục 2 thay `--key <tên-file>` bằng `--from-file /root/truoc-khi-lui.sql.gz`. Dump rõ còn trong
+`/var/backups` cũng dùng được với `--from-file`. Xong việc thì xoá `/root/truoc-khi-lui.sql.gz`.
+
 ```bash
 git checkout <commit-id-trước-đó>
 npm ci
@@ -144,8 +161,10 @@ npm run restore:r2 -- --list
 
 # Khôi phục đúng bản đã chọn — XOÁ và tạo lại database `dhcb`. Bản .enc cần ENV_BACKUP_PASSPHRASE;
 # cần RESTORE_PSQL_URL (chi tiết: docs/ke-hoach-khoi-phuc-su-co-server.md mục 3.9).
-set -a; . /root/.dhcb-cron-env; set +a
-npm run restore:r2 -- --restore-into dhcb --key <tên-file> --yes
+(
+  set -a; . /root/.dhcb-cron-env; set +a
+  npm run restore:r2 -- --restore-into dhcb --key <tên-file> --yes
+)
 ```
 
 ---

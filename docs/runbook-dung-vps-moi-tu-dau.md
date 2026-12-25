@@ -303,13 +303,24 @@ cd /var/www/dhcb
 RESTORE_PSQL_URL=postgresql://postgres:MAT_KHAU_SUPERUSER@localhost:5432/postgres \
   npm run restore:r2 -- --list
 
-# Bản đuôi .sql.gz.enc cần passphrase (bản tạo trước lần đổi passphrase thì dùng passphrase cũ)
-read -rs ENV_BACKUP_PASSPHRASE && export ENV_BACKUP_PASSPHRASE
+```
 
+Bản đuôi `.sql.gz.enc` cần passphrase (bản tạo trước lần đổi passphrase thì dùng passphrase cũ). Dán cả
+khối dưới, **kể cả cặp ngoặc** (nó giữ passphrase khỏi lọt vào `pm2 start` ở Bước 11). Khi hiện
+`Passphrase:` thì gõ hoặc dán passphrase rồi Enter, màn hình không hiện chữ:
+
+```bash
 # Khôi phục thật — backup tự tạo lại toàn bộ schema, KHÔNG cần migrate:pg trước
-RESTORE_PSQL_URL=postgresql://postgres:MAT_KHAU_SUPERUSER@localhost:5432/postgres \
-  npm run restore:r2 -- --restore-into dhcb --yes
+(
+  read -rsp 'Passphrase: ' ENV_BACKUP_PASSPHRASE; echo; export ENV_BACKUP_PASSPHRASE
+  RESTORE_PSQL_URL=postgresql://postgres:MAT_KHAU_SUPERUSER@localhost:5432/postgres \
+    npm run restore:r2 -- --restore-into dhcb --yes
+)
+```
 
+Lệnh trên báo `✅` rồi mới làm tiếp:
+
+```bash
 # Xác nhận dữ liệu thật, không phải bảng rỗng
 sudo -u postgres psql dhcb -c "select count(*) from public.users;"
 
@@ -458,7 +469,7 @@ sudo -u postgres crontab -e
 Crontab của `postgres`:
 
 ```cron
-0 3 * * * pg_dump dhcb | gzip > /var/backups/dhcb_$(date +\%Y\%m\%d).sql.gz && find /var/backups -name 'dhcb_*.sql.gz' -mtime +7 -delete
+0 3 * * * bash -c 'set -o pipefail; f=/var/backups/dhcb_$(date +\%Y\%m\%d).sql.gz; if pg_dump dhcb | gzip > "$f.part" && gzip -t "$f.part" && mv "$f.part" "$f"; then echo "Dump xong: $f"; find /var/backups -name "dhcb_*.sql.gz" -mtime +7 -delete; else echo "Dump LỖI: $f"; rm -f "$f.part"; exit 1; fi' >> /var/backups/pg-dump.log 2>&1
 0 4 * * 0 bash /var/www/dhcb/scripts/verify-pg-backup.sh >> /var/log/pg-restore-test.log 2>&1
 ```
 
@@ -475,7 +486,9 @@ Crontab của **root** (`sudo crontab -e`) — chỉ root đọc được file p
 > nên bí mật sẽ lộ trong những tình huống hoàn toàn bình thường (dán output đi hỏi, chụp
 > màn hình). Passphrase này giải mã được **toàn bộ `.env`** và **cơ sở dữ liệu** từ bản backup trên R2.
 
-Chạy tay hai dòng của root một lần, rồi kiểm passphrase **lấy từ nơi cất ngoài máy chủ** mở được bản
+Chạy tay dòng `pg_dump` một lần (lệnh ở `docs/setup-postgresql-vps.md` mục 7) tới khi thấy `Dump xong: …`.
+Rồi chạy tay phần lệnh hai dòng của root trong một cặp ngoặc `( … )`, xem mỗi log có dòng `✅`, và kiểm
+passphrase **lấy từ nơi cất ngoài máy chủ** mở được bản
 vừa tạo (lệnh ở cuối **Bước 2b** của `docs/deploy-vps-ubuntu.md`). Log báo thành công không chứng minh
 điều đó: shell có thể đã đọc sai passphrase trong file.
 

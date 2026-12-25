@@ -28,11 +28,7 @@ Xác nhận biến môi trường đã có trong `.env` (không commit vào git)
 DATABASE`.
 
 Bản sao đuôi `.sql.gz.enc` cần thêm passphrase. Biến này **không** đặt trong `.env`; lấy từ nơi cất
-ngoài máy chủ (để kiểm luôn rằng bản cất đó đúng) rồi nhập cho phiên shell hiện tại:
-
-```bash
-read -rs ENV_BACKUP_PASSPHRASE && export ENV_BACKUP_PASSPHRASE
-```
+ngoài máy chủ (để kiểm luôn rằng bản cất đó đúng). Lệnh ở bước 4 sẽ hỏi.
 
 ## Bước 2 — Liệt kê backup có sẵn (không đụng gì)
 
@@ -56,8 +52,14 @@ Lưu 3 con số này ra một chỗ (ghi tay hoặc `> /tmp/counts-before.txt`).
 
 ## Bước 4 — Chạy nhánh phá huỷ NHẮM VÀO DATABASE TẠM
 
+Dán cả khối, kể cả cặp ngoặc (nó giữ passphrase khỏi nằm lại trong shell). Khi hiện `Passphrase:` thì gõ
+hoặc dán passphrase rồi Enter, màn hình không hiện chữ:
+
 ```bash
-npm run restore:r2 -- --restore-into dhcb_restore_test --yes
+(
+  read -rsp 'Passphrase: ' ENV_BACKUP_PASSPHRASE; echo; export ENV_BACKUP_PASSPHRASE
+  npm run restore:r2 -- --restore-into dhcb_restore_test --yes
+)
 ```
 
 Kỳ vọng thấy log tuần tự: tải file về thư mục tạm `.restore-*` → giải mã và xác thực (bản

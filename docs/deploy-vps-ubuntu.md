@@ -166,7 +166,7 @@ FEATURE_STATUS_CRON_KEY='<khoa-that-khop-.env>'
 Rồi trong crontab, nạp file đó thay vì viết giá trị ra:
 
 ```cron
-5 3 * * * set -a; . /root/.dhcb-cron-env; set +a; cd /var/www/dhcb && BACKUP_DIR=/var/backups/pg npm run backup:r2 -- --require-encryption >> /var/log/pg-backup-r2.log 2>&1
+5 3 * * * set -a; . /root/.dhcb-cron-env; set +a; cd /var/www/dhcb && npm run backup:r2 -- --require-encryption >> /var/log/pg-backup-r2.log 2>&1
 10 3 * * * set -a; . /root/.dhcb-cron-env; set +a; cd /var/www/dhcb && npm run backup:env >> /var/log/env-backup-r2.log 2>&1
 15 3 * * * set -a; . /root/.dhcb-cron-env; set +a; cd /var/www/dhcb && npm run backup:system >> /var/log/system-backup-r2.log 2>&1
 0 0,12 * * * . /root/.dhcb-cron-env && curl -s -X POST -H "x-cron-key: $FEATURE_STATUS_CRON_KEY" https://en-vi.donghanhcungban.org/api/admin-feature-status >/dev/null 2>&1
@@ -177,7 +177,20 @@ Rồi trong crontab, nạp file đó thay vì viết giá trị ra:
 > biến nạp sau đó được export, `set +a` tắt lại. (Dòng `curl` không cần vì chính shell thay biến.)
 > Cron cũ còn viết `. /root/.dhcb-cron-env && cd …` thì sửa theo mẫu này.
 >
+> `backup:r2` đọc dump từ `/var/backups`, đúng nơi cron `pg_dump` ghi ra. Chỉ đặt `BACKUP_DIR` khi cron
+> `pg_dump` của bạn thật sự ghi chỗ khác.
+>
 > Các dòng này nằm trong crontab của **root** (`sudo crontab -e`): user khác không đọc được file.
+
+**Sửa cron xong thì chạy tay một lần**, đừng chờ tới đêm: lỗi của cron chỉ nằm trong tệp log.
+
+```bash
+(
+  set -a; . /root/.dhcb-cron-env; set +a
+  cd /var/www/dhcb && npm run backup:r2 -- --require-encryption >> /var/log/pg-backup-r2.log 2>&1
+)
+tail -n 5 /var/log/pg-backup-r2.log   # phải có dòng "✅ Hoàn tất"
+```
 
 Kiểm quyền file (phải là `-rw-------`):
 
@@ -186,14 +199,37 @@ sudo ls -l /root/.dhcb-cron-env
 ```
 
 **Kiểm passphrase đã cất** (làm sau lượt `backup:r2` đầu tiên và mỗi lần đổi passphrase). Dùng chuỗi
-lấy từ nơi cất **ngoài máy chủ**, không nạp từ file trên:
+lấy từ nơi cất **ngoài máy chủ**, không nạp từ file trên. Dán cả khối kể cả cặp ngoặc; khi hiện
+`Passphrase:` thì gõ hoặc dán passphrase rồi Enter, màn hình không hiện chữ:
+
+```bash
+(
+  cd /var/www/dhcb || exit 1
+  read -rsp 'Passphrase: ' ENV_BACKUP_PASSPHRASE; echo; export ENV_BACKUP_PASSPHRASE
+  npm run restore:r2 -- --download --out /root/thu-giai-ma.sql.gz   # phải thấy "Đã giải mã và xác thực"
+  rm -f /root/thu-giai-ma.sql.gz
+)
+```
+
+**Nếu lỡ `export` passphrase rồi chạy `deploy.sh` hoặc `pm2` trong cùng shell:** passphrase đã nằm trong môi
+trường của app và trong `~/.pm2/dump.pm2` dạng rõ, và `pm2 reload` **không** gỡ nó ra. Thoát hẳn phiên SSH,
+đăng nhập lại (shell mới không còn biến đó), rồi:
 
 ```bash
 cd /var/www/dhcb
-read -rs ENV_BACKUP_PASSPHRASE && export ENV_BACKUP_PASSPHRASE
-npm run restore:r2 -- --download --out /root/thu-giai-ma.sql.gz   # phải thấy "Đã giải mã và xác thực"
-rm /root/thu-giai-ma.sql.gz; unset ENV_BACKUP_PASSPHRASE
+pm2 delete dhcb                    # app ngừng vài giây
+pm2 start ecosystem.config.cjs
+pm2 save
+rm -f ~/.pm2/dump.pm2.bak          # bản lưu trước đó cũng chứa passphrase
+
+# Kiểm: cả hai lệnh phải không in ra gì (chỉ in tên tệp, không in giá trị)
+grep -l ENV_BACKUP_PASSPHRASE ~/.pm2/dump.pm2*
+grep -lz '^ENV_BACKUP_PASSPHRASE=' /proc/[0-9]*/environ 2>/dev/null
 ```
+
+Lệnh cuối còn in ra dòng nào thì tiến trình đó vẫn giữ passphrase; thường là daemon PM2 được khởi động từ
+shell cũ. Khi đó chạy `pm2 kill && pm2 resurrect` (mọi app trên máy dừng vài giây) rồi kiểm lại. Nếu output
+`pm2 jlist`, `pm2 env` hay tệp dump đã ra khỏi máy chủ thì coi như lộ, làm tiếp phần dưới.
 
 **Nếu lỡ để lộ passphrase** (dán vào chat, chụp màn hình, commit nhầm): bản cũ trên R2 vẫn mã hoá bằng
 passphrase cũ, đổi khoá không làm chúng an toàn trở lại. Làm đúng thứ tự:

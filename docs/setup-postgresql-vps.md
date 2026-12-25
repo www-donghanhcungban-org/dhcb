@@ -89,7 +89,19 @@ lâu dài):
 ```bash
 sudo -u postgres crontab -e
 # Thêm dòng (chạy 3h sáng mỗi ngày):
-0 3 * * * pg_dump dhcb | gzip > /var/backups/dhcb_$(date +\%Y\%m\%d).sql.gz && find /var/backups -name 'dhcb_*.sql.gz' -mtime +7 -delete
+0 3 * * * bash -c 'set -o pipefail; f=/var/backups/dhcb_$(date +\%Y\%m\%d).sql.gz; if pg_dump dhcb | gzip > "$f.part" && gzip -t "$f.part" && mv "$f.part" "$f"; then echo "Dump xong: $f"; find /var/backups -name "dhcb_*.sql.gz" -mtime +7 -delete; else echo "Dump LỖI: $f"; rm -f "$f.part"; exit 1; fi' >> /var/backups/pg-dump.log 2>&1
+```
+
+Dòng này ghi ra `.part`, kiểm gzip, đổi tên, rồi **mới** dọn bản cũ. `pg_dump` lỗi thì không có dump rỗng
+mang tên bản lành và bản cũ còn nguyên. Mẫu cũ (`pg_dump … | gzip > ….sql.gz && find … -delete`) lấy mã
+thoát của `gzip` nên lỗi của `pg_dump` bị nuốt: crontab còn dòng đó thì thay cả dòng. Giữ nguyên `bash -c`
+(`sh` của cron không có `pipefail` ở mọi bản) và dấu `\%` (cron coi `%` trần là xuống dòng).
+
+Lưu crontab xong thì chạy tay một lần, thấy `Dump xong: …` mới coi là đạt (trong shell, `\%` viết là `%`):
+
+```bash
+sudo -u postgres bash -c "cd /; $(sudo -u postgres crontab -l | grep '^0 3 .*pg_dump' | cut -d' ' -f6- | sed 's/\\%/%/g')"
+sudo tail -n 3 /var/backups/pg-dump.log
 ```
 
 > `/var/backups` cần tồn tại và ghi được bởi user `postgres`:
@@ -126,11 +138,16 @@ lên Cloudflare R2 (dùng lại tài khoản R2 đã có cho audio — xem `.env
 ```bash
 # .env: thêm R2_BACKUP_BUCKET (bucket MỚI, KHÁC R2_BUCKET của audio), để PRIVATE trên
 # Cloudflare Dashboard (KHÔNG bật Public access — file chứa toàn bộ dữ liệu người dùng).
-# Nạp ENV_BACKUP_PASSPHRASE (mục 7.3) cho phiên shell hiện tại, không gõ thẳng vào lệnh:
-set -a; . /root/.dhcb-cron-env; set +a
-npm run backup:r2 -- --require-encryption --dry-run   # xem trước
-npm run backup:r2 -- --require-encryption             # chạy thật
+# Nạp ENV_BACKUP_PASSPHRASE (mục 7.3) chỉ trong cặp ngoặc, không để nó ở lại shell đang ngồi:
+(
+  set -a; . /root/.dhcb-cron-env; set +a
+  npm run backup:r2 -- --require-encryption --dry-run   # xem trước
+  npm run backup:r2 -- --require-encryption             # chạy thật
+)
 ```
+
+⚠️ **Giữ nguyên cặp ngoặc.** Bỏ nó đi thì passphrase nằm lại trong shell, và lệnh `pm2` chạy sau đó chép
+nó vào môi trường của app lẫn `~/.pm2/dump.pm2`. Đã lỡ thì gỡ theo `docs/deploy-vps-ubuntu.md` **Bước 2b**.
 
 **Mã hoá.** Có `ENV_BACKUP_PASSPHRASE` (dùng chung với `backup:env`/`backup:system`), script mã hoá
 AES-256-GCM theo luồng rồi chỉ đưa lên `<tên>.sql.gz.enc`; bản rõ không rời máy chủ.
@@ -147,7 +164,7 @@ AES-256-GCM theo luồng rồi chỉ đưa lên `<tên>.sql.gz.enc`; bản rõ k
   hỏng và chưa dọn bản hết hạn. Xoá hoặc tạo lại file đó rồi chạy lại.
 
 Thêm vào cron, chạy NGAY SAU giờ `pg_dump` (mục 7) để backup mới nhất luôn được đẩy lên R2 kịp
-thời:
+thời. Dump chưa xong lúc 3h05 thì còn đuôi `.part`, đêm sau mới được đưa lên:
 
 ```bash
 sudo crontab -e   # crontab của ROOT — user postgres không đọc được /root/.dhcb-cron-env
@@ -156,7 +173,8 @@ sudo crontab -e   # crontab của ROOT — user postgres không đọc được 
 ```
 
 `set -a` là bắt buộc, lý do ở `docs/deploy-vps-ubuntu.md` **Bước 2b**. Nếu crontab của `postgres` còn
-dòng `backup:r2` cũ thì xoá dòng đó, kẻo mỗi đêm vẫn có một lượt chạy không passphrase.
+dòng `backup:r2` cũ thì xoá dòng đó, kẻo mỗi đêm vẫn có một lượt chạy không passphrase. Sửa cron xong thì
+chạy tay phần lệnh của dòng đó một lần rồi xem log có `✅ Hoàn tất`.
 
 An toàn chạy lại nhiều lần — file đã có trên R2 (đúng kích thước) sẽ tự bỏ qua, nên nếu R2 lỗi
 vài ngày, lần chạy kế tiếp tự bù các ngày còn thiếu. Mặc định giữ 30 ngày trên R2
@@ -272,13 +290,14 @@ export ENV_BACKUP_PASSPHRASE='passphrase-that-cua-ban'   # nháy ĐƠN: nháy k�
 loi=0
 npm run backup:r2 -- --require-encryption || loi=1
 npm run backup:env || loi=1
-pm2 save || loi=1
+env -u ENV_BACKUP_PASSPHRASE pm2 save || loi=1   # không trao passphrase cho PM2
 npm run backup:system || loi=1
 exit $loi
 ```
 
 Script này đã `export` passphrase nên `backup:r2` tự mã hoá. File không nằm trong git, nên chủ dự án
-sửa tay hai chỗ: thêm `--require-encryption`, và thay `set -e` bằng `|| loi=1` như trên. Với `set -e`,
+sửa tay ba chỗ: thêm `--require-encryption`, thay `set -e` bằng `|| loi=1`, và thêm `env -u …` trước
+`pm2 save` như trên. Với `set -e`,
 một dump hỏng làm `backup:env` và `backup:system` bị bỏ luôn đêm đó. Passphrase có ký tự `$` mà đang nằm
 trong nháy kép thì đổi sang nháy đơn cũng là **đổi passphrase**: làm theo **Bước 2b** của
 `docs/deploy-vps-ubuntu.md`, bản cũ chỉ mở được bằng chuỗi đã bị cắt.
@@ -290,14 +309,13 @@ sudo crontab -l
 # 10 3 * * * /root/backup-all.sh >> /var/log/backup-all.log 2>&1
 
 sudo -u postgres crontab -l
-# 0 3 * * * pg_dump dhcb | gzip > /var/backups/dhcb_$(date +\%Y\%m\%d).sql.gz && find /var/backups -name 'dhcb_*.sql.gz' -mtime +7 -delete
+# 0 3 * * * pg_dump dhcb | gzip > …   ← mẫu CŨ, thay bằng dòng ở đầu mục 7
 # 0 4 * * 0 bash /var/www/dhcb/scripts/verify-pg-backup.sh >> /var/log/pg-restore-test.log 2>&1
 ```
 
 `pg_dump` (user `postgres`, 3:00) chạy trước, `/root/backup-all.sh` (user `root`, 3:10) chạy sau —
-khoảng cách 10 phút không bảo đảm tệp đã ghi xong. Để tránh đẩy tệp dở dang, nên dùng Bash
-với `set -o pipefail`, ghi vào tệp tạm đuôi `.part` cùng thư mục, chạy `gzip -t`, sau đó
-đổi tên thành `.sql.gz` khi mọi bước thành công. Chỉ dọn bản cũ sau khi xác nhận có bản mới.
+khoảng cách 10 phút không bảo đảm tệp đã ghi xong. Dòng cron ở đầu mục 7 xử lý việc đó: `pipefail`, ghi
+vào `.part`, `gzip -t`, đổi tên, rồi mới dọn bản cũ.
 Lệnh `backup:r2` kiểm tra gzip và đối chiếu kích thước với R2 trước khi dọn. Kiểm tra
 này chưa xác nhận được tính đầy đủ của dữ liệu SQL. `verify-pg-backup.sh`
 (test khôi phục vào DB tạm) vẫn chạy riêng, chủ nhật hàng tuần, không đổi.

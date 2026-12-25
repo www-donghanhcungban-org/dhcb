@@ -402,10 +402,18 @@ tài liệu khác (`docs/deploy-vps-ubuntu.md`) vẫn ghi IP cũ tới khi có n
    ```bash
    cd /var/www/dhcb
    npm run restore:r2 -- --list                       # xem các bản backup có sẵn
-   # Bản đuôi .enc cần passphrase LÚC bản đó được tạo. `read -rs` để nó không nằm trong lịch sử lệnh:
-   read -rs ENV_BACKUP_PASSPHRASE && export ENV_BACKUP_PASSPHRASE
-   RESTORE_PSQL_URL='postgresql://postgres:MẬT-KHẨU-SUPERUSER@localhost:5432/postgres' \
-     npm run restore:r2 -- --restore-into dhcb --yes
+   ```
+
+   Bản đuôi `.enc` cần passphrase **lúc bản đó được tạo**. Dán cả khối dưới, kể cả cặp ngoặc (nó giữ
+   passphrase khỏi lọt vào `pm2 start` ở bước 3). Khi hiện `Passphrase:` thì gõ hoặc dán passphrase rồi
+   Enter, màn hình không hiện chữ:
+
+   ```bash
+   (
+     read -rsp 'Passphrase: ' ENV_BACKUP_PASSPHRASE; echo; export ENV_BACKUP_PASSPHRASE
+     RESTORE_PSQL_URL='postgresql://postgres:MẬT-KHẨU-SUPERUSER@localhost:5432/postgres' \
+       npm run restore:r2 -- --restore-into dhcb --yes
+   )
    ```
 
    - Script tự nhận bản mã hoá (`.sql.gz.enc`) hay bản rõ cũ (`.sql.gz`) theo nội dung file. Bản mã
