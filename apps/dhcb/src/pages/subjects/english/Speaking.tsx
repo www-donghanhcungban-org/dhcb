@@ -1397,7 +1397,7 @@ export default function Speaking() {
   return (
     // Bàn phím ảo mở → dùng chiều cao vùng nhìn thấy thật thay cho `100dvh`.
     <div
-      className={`${keyboardOpen ? '' : 'h-[calc(100dvh-var(--bnav-h))]'} bg-zinc-950 flex flex-col`}
+      className={`${keyboardOpen ? '' : 'h-[calc(100dvh-var(--bnav-h)-var(--top-h))]'} bg-zinc-950 flex flex-col`}
       style={keyboardOpen ? { height: `${viewportHeight}px` } : undefined}
     >
       <Layout

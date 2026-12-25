@@ -1,6 +1,12 @@
 import { useState, useEffect, useCallback, useRef, type ReactNode } from 'react'
 import { AuthContext } from './authContext'
-import { getCurrentUser, getCurrentUserVerified, SessionVerificationError } from '../lib/auth'
+import {
+  confirmSignOut,
+  getCurrentUser,
+  getCurrentUserVerified,
+  SessionVerificationError,
+  signOutPending,
+} from '../lib/auth'
 import { preloadBrowseChunks } from '../lib/preloadBrowse'
 import { resetPreload } from '../lib/preloadState'
 import { getStoredToken, clearStoredToken, SESSION_MARKER_KEY } from '@core/authHeader'
@@ -92,7 +98,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       })
       // Đăng xuất và 401 đều xoá dấu phiên. Không có người dùng mà dấu còn đó là máy chủ hoặc mạng
       // lỗi: giữ người đang dùng. Chưa có ai (vừa mở trang) thì vào như khách, không kẹt màn tải.
-      const unsure = !u && wasLoggedIn.current && !signedOutElsewhere.current && !!getStoredToken()
+      const signedOut = signedOutElsewhere.current || signOutPending() || !getStoredToken()
+      const unsure = !u && wasLoggedIn.current && !signedOut
       if (!unsure) await applyUser(u, isCurrent)
       if ('error' in failed) throw failed.error
     } finally {
@@ -135,7 +142,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     mounted.current = true
     // Gọi qua then() để mọi setState chạy trong callback bất đồng bộ
     // (luật react-hooks/set-state-in-effect — không setState đồng bộ trong effect).
-    void Promise.resolve()
+    // Lần đăng xuất trước chưa tới máy chủ thì gửi nốt rồi mới mở trang (tối đa 8 giây), để các
+    // yêu cầu của trang khách không mang theo cookie phiên cũ.
+    void confirmSignOut()
       .then(refresh)
       .catch(() => undefined)
 
@@ -146,11 +155,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (marker && e.newValue === null) signedOutElsewhere.current = true
       if (marker || e.key === 'gsa_session_token_v1') refresh().catch(() => undefined)
     }
+    // Đăng xuất ở tên miền con khác, hoặc khi localStorage bị chặn, thì không có sự kiện `storage`.
+    function onVisible() {
+      if (!document.hidden && wasLoggedIn.current && signOutPending()) refresh()
+    }
     window.addEventListener('storage', onStorage)
+    document.addEventListener('visibilitychange', onVisible)
     return () => {
       mounted.current = false
       generation.current += 1
       window.removeEventListener('storage', onStorage)
+      document.removeEventListener('visibilitychange', onVisible)
     }
   }, [refresh])
 

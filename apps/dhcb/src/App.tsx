@@ -6,6 +6,7 @@ import { AuthProvider } from './context/AuthProvider'
 import DataPrecacheGate from './components/DataPrecacheGate'
 import { ToastProvider } from '@core/ToastProvider'
 import { useAuth } from './context/useAuth'
+import { useLang } from './context/useLang'
 import { usePersonKey } from './lib/usePersonKey'
 import { CardListSkeleton } from './components/Skeleton'
 import { ErrorBoundary } from './components/ErrorBoundary'
@@ -14,9 +15,11 @@ import LearningCompanionHost from './components/learning/LearningCompanionHost'
 import DesktopSidebar from './components/DesktopSidebar'
 import SafetyNoticeHost from './components/SafetyNoticeHost'
 import { SkipLink } from '@core/SkipLink'
+import { SignOutNotice } from '@core/SignOutNotice'
 import PromoEndingBanner from './components/PromoEndingBanner'
 import PlanExpiryBanner from './components/PlanExpiryBanner'
 import GuestBanner from './components/GuestBanner'
+import TopStrip from './components/TopStrip'
 import { lazyWithRetry } from './lib/lazyWithRetry'
 import {
   normalizeLegacySubjectsPath,
@@ -186,14 +189,16 @@ function AllowGuest({ children }: { children: React.ReactNode }) {
     <>
       {/* Khách: nhắc tiến độ đang ở máy này + mời đăng ký. Hai banner kia chỉ có nghĩa với
           người đã đăng nhập (khuyến mãi, hạn gói) nên khách không thấy. */}
-      {isGuest ? (
-        <GuestBanner />
-      ) : (
-        <>
-          <PromoEndingBanner />
-          <PlanExpiryBanner />
-        </>
-      )}
+      <TopStrip name="banner">
+        {isGuest ? (
+          <GuestBanner />
+        ) : (
+          <>
+            <PromoEndingBanner />
+            <PlanExpiryBanner />
+          </>
+        )}
+      </TopStrip>
       {/* Tài khoản rời đi ngay trên trang (đăng xuất ở thẻ trình duyệt khác) thì dựng lại trang, để
           chữ đang gõ và kết quả của người trước không nằm lại cho người sau. */}
       <Fragment key={personKey}>{children}</Fragment>
@@ -216,11 +221,13 @@ function RequireAccount({ children }: { children: React.ReactNode }) {
   if (!user.onboarded) return <Navigate to="/onboarding" replace />
   return (
     <>
-      {/* Chỉ hiện cho user đã đăng nhập + đã onboard — banner báo trước sắp hết
-          khuyến mãi, không cần thiết ở landing/login/onboarding. */}
-      <PromoEndingBanner />
-      {/* Banner "còn X ngày dùng gói VIP" (trial hoặc gói trả phí sắp hết hạn) */}
-      <PlanExpiryBanner />
+      <TopStrip name="banner">
+        {/* Chỉ hiện cho user đã đăng nhập + đã onboard — banner báo trước sắp hết
+            khuyến mãi, không cần thiết ở landing/login/onboarding. */}
+        <PromoEndingBanner />
+        {/* Banner "còn X ngày dùng gói VIP" (trial hoặc gói trả phí sắp hết hạn) */}
+        <PlanExpiryBanner />
+      </TopStrip>
       {children}
     </>
   )
@@ -288,6 +295,15 @@ function GuestPrerenderGuard() {
     if (!shown || pathname !== '/' || (!loading && !isGuest)) releaseGuestPrerender()
   }, [pathname, loading, isGuest])
   return null
+}
+
+function PendingSignOut() {
+  const { lang } = useLang()
+  return (
+    <TopStrip name="sign-out">
+      <SignOutNotice lang={lang} />
+    </TopStrip>
+  )
 }
 
 // Trang `/`: khách chỉ tải GuestHomePage; người đã đăng nhập mới tải Home (nặng). Chọn ở ĐÂY
@@ -389,6 +405,7 @@ export default function App() {
               <ErrorBoundary>
                 {/* Chừa lề trái cho DesktopSidebar — xem components/appFrame.ts. */}
                 <div className={APP_CONTENT_COLUMN_CLASS}>
+                  <PendingSignOut />
                   <Suspense fallback={<PageLoading />}>
                     <Routes>
                       <Route path="/login" element={<Login />} />

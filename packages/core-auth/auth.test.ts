@@ -360,6 +360,15 @@ describe('/api/auth — action logout', () => {
     const resp = await handler(req)
     expect(resp.status).toBe(200)
     expect(authService.revokeSession).toHaveBeenCalledWith('valid-token')
+    // Trình duyệt chỉ coi là đã đăng xuất khi thấy đúng thân này (packages/core-ui/signOut.ts).
+    expect(await resp.json()).toEqual({ ok: true })
+  })
+
+  it('CSDL lỗi khi thu hồi → không báo đã xong', async () => {
+    authService.revokeSession.mockRejectedValueOnce(new Error('db down'))
+    const req = makeRequest({ action: 'logout' })
+    req.headers.set('Cookie', 'session_token=valid-token')
+    await expect(handler(req)).rejects.toThrow('db down')
   })
 
   it('KHÔNG có cookie → vẫn trả 200, không gọi revokeSession', async () => {
