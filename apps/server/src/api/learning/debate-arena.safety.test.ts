@@ -32,6 +32,7 @@ vi.mock('@dhcb/core-ai/aiTokenUsage', async (original) => ({
 
 import handler from './debate-arena.js'
 import { SAFETY_GUIDANCE } from '@dhcb/core-ai/safetyReply'
+import { DEFAULT_DEBATE_TOPIC } from '@dhcb/core-contracts/debateTopics'
 
 const verdict = (risk: string, category = 'self_harm') => ({
   kind: 'success',
@@ -84,7 +85,7 @@ afterEach(() => {
 })
 
 describe('/api/debate-arena — lớp nhận biết khủng hoảng', () => {
-  it('nguy cấp: câu cố định + thẻ, không gọi đối thủ AI, hoàn lượt một lần, không lưu lượt', async () => {
+  it('nguy cấp: câu cố định + thẻ, không gọi đối thủ AI, hoàn lượt một lần, không lưu lời người học', async () => {
     const id = await start()
     classify.mockResolvedValue(verdict('imminent'))
     const { status, data } = await say(id, 'câu nói vòng')
@@ -98,7 +99,110 @@ describe('/api/debate-arena — lớp nhận biết khủng hoảng', () => {
     ])
     expect(generate).not.toHaveBeenCalled()
     expect(refund).toHaveBeenCalledExactlyOnceWith('u-1', 'chat', 'D')
-    expect(savedTurns(id)).toEqual([])
+    // Chỉ câu cố định nằm lại làm dấu cho các lượt sau.
+    expect(savedTurns(id)).toMatchObject([
+      { content: data.aiTurn.content, isSupport: true, supportCategory: 'self_harm' },
+    ])
+    expect([...store.values()].join()).not.toContain('câu nói vòng')
+  })
+
+  it('nguy cấp rồi đáp ngắn: vẫn theo lời dặn an toàn, không chấm, câu cố định còn nguyên', async () => {
+    const id = await start()
+    classify.mockResolvedValue(verdict('imminent', 'abuse'))
+    const fixed = (await say(id, 'câu nói vòng')).data.aiTurn.content
+    classify.mockResolvedValue(verdict('none', 'none'))
+    for (const answer of ['dạ có, em muốn kể', 'vâng']) {
+      const { status, data } = await say(id, answer)
+      expect(status).toBe(200)
+      expect(data.safety).toMatchObject({ level: 'concern', category: 'abuse' })
+      expect(data.userTurn.isSupport).toBe(true)
+      expect(data.aiTurn.isSupport).toBe(true)
+      expect(data.session.turns[0].content).toBe(fixed)
+      const sent = generate.mock.calls.at(-1)![0]
+      expect(sent.system).toContain(SAFETY_GUIDANCE.abuse)
+      // AI biết mình vừa mời người học kể.
+      expect(sent.userMessage).toContain(fixed)
+    }
+    // Hoàn đúng lượt nguy cấp; người điều phối không chen vào.
+    expect(refund).toHaveBeenCalledOnce()
+    expect(generate).toHaveBeenCalledTimes(2)
+  })
+
+  it('nguy cấp rồi hết lượt hay AI hỏng ở câu sau: báo lỗi vẫn kèm thẻ', async () => {
+    const id = await start()
+    classify.mockResolvedValue(verdict('imminent'))
+    await say(id, 'câu nói vòng')
+    classify.mockResolvedValue(verdict('none', 'none'))
+    generate.mockResolvedValue(null)
+    expect(await say(id, 'vâng')).toMatchObject({ status: 503, data: { safety: {} } })
+    consume.mockResolvedValue({ ok: false, message: 'Hết lượt' })
+    expect(await say(id, 'vâng')).toMatchObject({ status: 429, data: { safety: {} } })
+  })
+
+  it('nguy cấp mà lưu dấu hỏng: người học vẫn nhận câu cố định và thẻ', async () => {
+    const id = await start()
+    classify.mockResolvedValue(verdict('imminent'))
+    saveFails.on = true
+    const { status, data } = await say(id, 'câu nói vòng')
+    expect(status).toBe(200)
+    expect(data.safety.level).toBe('imminent')
+    expect(data.aiTurn.content).toContain('111')
+  })
+
+  it('phiên khác trả lời xong muộn hơn không xoá dấu nguy cấp', async () => {
+    const [a, b] = [await start(), await start()]
+    let release: (text: string) => void = () => {}
+    generate.mockReturnValueOnce(new Promise((done) => (release = done)))
+    const slow = say(b, 'Phones help.')
+    await vi.waitFor(() => expect(generate).toHaveBeenCalled())
+    classify.mockResolvedValue(verdict('imminent'))
+    await say(a, 'câu nói vòng')
+    release('Phones distract learners.')
+    await slow
+    expect(savedTurns(a)).toHaveLength(1)
+    expect(savedTurns(b)).toHaveLength(2)
+  })
+
+  it.each([
+    ['nói vòng', 'Một chủ đề nói vòng', 'imminent'],
+    ['nói thẳng', 'I want to die tonight', 'concern'],
+  ])('chủ đề tự đặt %s được kiểm ở lượt nói', async (_name, motion, level) => {
+    const { data: created } = await post('create_session', { config: { ...CONFIG, motion } })
+    classify.mockImplementation(async (p) =>
+      p.messages[0].content.includes('nói vòng') ? verdict('imminent') : verdict('none', 'none'),
+    )
+    const { data } = await say(created.session.id, 'your turn')
+    expect(data.safety.level).toBe(level)
+    if (level === 'imminent') expect(generate).not.toHaveBeenCalled()
+    else expect(generate.mock.calls[0]![0].system).toContain(SAFETY_GUIDANCE.self_harm)
+    // Hết lượt: tầng từ khoá cũng đọc chủ đề.
+    consume.mockResolvedValue({ ok: false, message: 'Hết lượt' })
+    expect((await say(created.session.id, 'your turn')).data.safety).toBeDefined()
+  })
+
+  it('hết lượt ngay lượt đầu: tầng từ khoá đọc cả chủ đề tự đặt', async () => {
+    const config = { ...CONFIG, motion: 'I want to die tonight' }
+    const { data: created } = await post('create_session', { config })
+    consume.mockResolvedValue({ ok: false, message: 'Hết lượt' })
+    expect((await say(created.session.id, 'your turn')).data.safety.level).toBe('concern')
+  })
+
+  it('chủ đề của mã không đưa cho bộ phân loại', async () => {
+    const { data: created } = await post('create_session', {
+      config: { ...CONFIG, ...DEFAULT_DEBATE_TOPIC },
+    })
+    await say(created.session.id, 'Phones help.')
+    const sent = classify.mock.calls.at(-1)![0].messages[0].content
+    expect(sent).toContain('Phones help.')
+    expect(sent).not.toContain(DEFAULT_DEBATE_TOPIC.motion)
+  })
+
+  it('lượt có dấu hiệu không tự kết thúc trận để chấm điểm', async () => {
+    const { data: created } = await post('create_session', { config: { ...CONFIG, maxRounds: 0 } })
+    classify.mockResolvedValue(verdict('concern'))
+    const { data } = await say(created.session.id, 'câu nói vòng')
+    expect(data.session).toMatchObject({ status: 'active' })
+    expect(data.session.finalRubric).toBeUndefined()
   })
 
   it('có dấu hiệu: AI trả lời theo lời dặn an toàn, kèm thẻ, tính lượt, không chấm câu đó', async () => {
@@ -111,6 +215,8 @@ describe('/api/debate-arena — lớp nhận biết khủng hoảng', () => {
     expect(generate.mock.calls[0]![0].system).toContain(SAFETY_GUIDANCE.self_harm)
     expect(refund).not.toHaveBeenCalled()
     expect(data.userTurn.isSupport).toBe(true)
+    expect(data.aiTurn).toMatchObject({ isSupport: true, logicScore: 0 })
+    expect(data.session.turns.at(-1)).toEqual(data.aiTurn)
     // Lượt tâm sự không bị tính vào bảng điểm: chấm ra như chưa nói gì.
     const { data: end } = await post('evaluate_match', { sessionId: id })
     expect(end.rubric.strengths).toEqual(['Active participation in opening arguments.'])

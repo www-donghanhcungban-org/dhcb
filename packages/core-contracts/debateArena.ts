@@ -1,6 +1,7 @@
 // packages/core-contracts/debateArena.ts — V5 Flagship AI Debate Arena & Socratic Multi-Agent Contracts.
 import { z } from 'zod'
 import { IsoDateTimeSchema, UuidSchema } from './shared.js'
+import { SafetyCategorySchema } from './companionSafety.js'
 
 export const DebatePersonaRoleSchema = z.enum([
   'affirmative',
@@ -64,6 +65,9 @@ export const DebateTurnSchema = z.object({
   isFallback: z.boolean().optional(),
   // Lượt có thẻ số hỗ trợ (lớp nhận biết khủng hoảng): UI không hiện điểm, bảng điểm không tính.
   isSupport: z.boolean().optional(),
+  // Chỉ ở câu cố định mức nguy cấp: dấu để các lượt sau của phiên vẫn theo lời dặn an toàn. Lời
+  // người học ở lượt đó không được lưu.
+  supportCategory: SafetyCategorySchema.optional(),
 })
 export type DebateTurn = z.infer<typeof DebateTurnSchema>
 

@@ -9,13 +9,19 @@ import {
 } from '@dhcb/core-auth/security'
 import { checkAndConsumeUsage, refundUsage } from '@dhcb/core-billing/usage'
 import { DebateArenaService } from '@dhcb/core-ai/debateArenaService'
+import { keywordSafetyNotice } from '@dhcb/core-ai/safetyGuard'
 import {
   assessLearnerSafety,
   IMMINENT_SAFETY_TEXT,
   withKeywordSafety,
   withSafetyNotice,
 } from '@dhcb/core-ai/learnerSafety'
-import type { CompanionSafetyNotice } from '@dhcb/core-contracts/companionSafety'
+import { buildSafetyNotice, type CompanionSafetyNotice } from '@dhcb/core-contracts/companionSafety'
+import {
+  ADHOC_DEBATE_MOTION,
+  isOwnDebateMotion,
+  SAMPLE_DEBATE_TOPICS,
+} from '@dhcb/core-contracts/debateTopics'
 import {
   DEBATE_TURN_MAX_CHARS,
   DebateSessionConfigSchema,
@@ -55,6 +61,15 @@ const UNSCORED = {
   logicScore: 0,
   persuasionScore: 0,
 } satisfies Partial<DebateTurn>
+
+/**
+ * Phiên từng có lượt nguy cấp thì mọi lượt sau coi như có dấu hiệu, kể cả câu đáp ngắn "dạ có": bộ
+ * phân loại không còn thấy câu trước vì lời người học lúc đó không được lưu.
+ */
+function sessionNotice(session: DebateSessionState): CompanionSafetyNotice | null {
+  const mark = session.turns.filter((t) => t.supportCategory).at(-1)?.supportCategory
+  return mark ? buildSafetyNotice('concern', mark) : null
+}
 
 type SessionBook = Record<string, DebateSessionState>
 
@@ -115,33 +130,11 @@ export default async function handler(req: Request): Promise<Response> {
       return jsonResponse({ success: true, session }, 200)
     }
 
-    // Trả về danh sách chủ đề tranh biện mẫu
-    const sampleTopics = [
-      {
-        topicId: 'ai-ethics',
-        motion: 'AI systems must undergo mandatory ethical auditing before deployment.',
-        category: 'technology',
-        difficulty: 'advanced_c1',
-      },
-      {
-        topicId: 'ubi-economic',
-        motion: 'Universal Basic Income is essential in an automated economy.',
-        category: 'economics',
-        difficulty: 'advanced_c1',
-      },
-      {
-        topicId: 'remote-work',
-        motion: 'Full remote work is more beneficial for long-term career growth than office work.',
-        category: 'education',
-        difficulty: 'intermediate_b2',
-      },
-    ]
-
-    return jsonResponse({ success: true, topics: sampleTopics }, 200)
+    return jsonResponse({ success: true, topics: SAMPLE_DEBATE_TOPICS }, 200)
   }
 
   if (req.method === 'POST') {
-    let said = ''
+    let toCheck = ''
     let notice: CompanionSafetyNotice | null = null
     try {
       const body = await req.json()
@@ -154,7 +147,7 @@ export default async function handler(req: Request): Promise<Response> {
 
         const session = DebateArenaService.createDebateSession(personId, config.data)
         await saveSession(personId, await readSessions(personId), session)
-        // Chưa gọi AI ở bước này: chủ đề tự đặt chỉ qua tầng từ khoá.
+        // Chưa gọi AI ở bước này: chủ đề tự đặt chỉ qua tầng từ khoá, kiểm đủ ở mỗi lượt nói.
         return jsonResponse(withKeywordSafety({ success: true, session }, config.data.motion), 200)
       }
 
@@ -165,40 +158,44 @@ export default async function handler(req: Request): Promise<Response> {
         }
         const { sessionId } = parsed.data
         // Lớp an toàn đọc trọn lượt nói; phần lưu và gửi AI có trần.
-        said = parsed.data.content
-        const content = said.slice(0, DEBATE_TURN_MAX_CHARS)
+        toCheck = parsed.data.content
+        const content = toCheck.slice(0, DEBATE_TURN_MAX_CHARS)
 
-        const book = await readSessions(personId)
-        let session = book[sessionId]
+        let session = (await readSessions(personId))[sessionId]
         if (!session) {
           // Khởi tạo fallback nếu session hết hạn
           session = DebateArenaService.createDebateSession(personId, {
             topicId: 'adhoc-debate',
-            motion: 'Debate motion',
+            motion: ADHOC_DEBATE_MOTION,
             category: 'technology',
             userStance: 'support',
             difficulty: 'advanced_c1',
             maxRounds: 4,
           })
           session.id = sessionId
-          book[sessionId] = session
         }
+        notice = sessionNotice(session)
+        // Chủ đề tự đặt cũng là chữ người dùng và tới AI ở mọi lượt.
+        const motion = String(session.config.motion)
+        if (!isOwnDebateMotion(motion)) toCheck += `\n${motion}`
 
         // 1. Trừ lượt như chế độ 'chat' TRƯỚC khi gọi model (server authoritative), hoàn lại nếu
         // không dùng được AI.
         const gate = await checkAndConsumeUsage(personId, 'chat')
         if (!gate.ok) {
           logSecurityEvent('USAGE_LIMIT', clientIp, { path: '/api/debate-arena' })
-          return jsonResponse(withKeywordSafety({ error: gate.message }, said), 429)
+          const refused = notice ?? keywordSafetyNotice(toCheck)
+          return jsonResponse(withSafetyNotice({ error: gate.message }, refused), 429)
         }
 
         // 2. Lớp nhận biết khủng hoảng, chung với /api/agent (learnerSafety.ts), rồi phân tích lượt.
-        notice = await assessLearnerSafety({
-          message: said,
+        const assessed = await assessLearnerSafety({
+          message: toCheck,
           recentUserTurns: session.turns
             .filter((t) => t.speakerRole === 'user')
             .map((t) => String(t.content)),
         })
+        notice = assessed ?? notice
         const userTurn: DebateTurn = {
           id: `turn-u-${Date.now()}`,
           speakerId: personId,
@@ -212,8 +209,8 @@ export default async function handler(req: Request): Promise<Response> {
         const opponentRole = session.config.userStance === 'support' ? 'negative' : 'affirmative'
 
         if (notice?.level === 'imminent') {
-          // Câu cố định, không gọi AI, hoàn lượt. Không lưu, như Bạn Đồng Hành: lời tâm sự lúc nguy
-          // cấp không thành dữ liệu nằm lại, cũng không thành bối cảnh cho đối thủ ở lượt sau.
+          // Câu cố định, không gọi AI, hoàn lượt. Lời người học không lưu, như Bạn Đồng Hành: tâm sự
+          // lúc nguy cấp không thành dữ liệu nằm lại. Chỉ lưu câu cố định, xem `sessionNotice`.
           await refundUsage(personId, 'chat', gate.day).catch(() => {})
           const persona = session.personas.find((p) => p.role === opponentRole)
           const aiTurn: DebateTurn = {
@@ -223,7 +220,14 @@ export default async function handler(req: Request): Promise<Response> {
             speakerName: persona?.name ?? 'Debater AI',
             speakerRole: opponentRole,
             content: IMMINENT_SAFETY_TEXT,
+            supportCategory: notice.category,
           }
+          const marked = { ...session, turns: [...session.turns, aiTurn] }
+          marked.updatedAt = aiTurn.timestamp
+          // Lưu hỏng thì vẫn phải đưa câu cố định. Đọc lại sổ vì bộ phân loại có thể mất vài giây.
+          await readSessions(personId)
+            .then((latest) => saveSession(personId, latest, marked))
+            .catch(() => console.error('[debate-arena] không lưu được phiên'))
           const turns = [...session.turns, userTurn, aiTurn]
           return jsonResponse(
             withSafetyNotice(
@@ -235,11 +239,12 @@ export default async function handler(req: Request): Promise<Response> {
         }
 
         session.turns.push(userTurn)
-        const aiTurn = await DebateArenaService.generateAiTurn(
+        const reply = await DebateArenaService.generateAiTurn(
           session,
           opponentRole,
           notice?.category,
         )
+        const aiTurn: DebateTurn = notice ? { ...reply, ...UNSCORED } : reply
         // Không gọi được AI (thiếu key / provider lỗi) → KHÔNG được tính tiền lượt đó.
         if (aiTurn.isFallback) {
           await refundUsage(personId, 'chat', gate.day).catch(() => {})
@@ -247,7 +252,7 @@ export default async function handler(req: Request): Promise<Response> {
           if (notice) return jsonResponse(withSafetyNotice({ error: MSG_AI_DOWN }, notice), 503)
         }
         // Lượt thường mà AI hỏng: người học nhận mẫu cứng, cờ isFallback nói thật với UI.
-        session.turns.push(notice ? { ...aiTurn, ...UNSCORED } : aiTurn)
+        session.turns.push(aiTurn)
 
         // 3. Nếu sang vòng mới, moderator có thể đưa ra câu hỏi gợi mở (trừ lượt tâm sự)
         if (!notice && session.turns.length >= 4 && session.turns.length % 4 === 0) {
@@ -256,14 +261,15 @@ export default async function handler(req: Request): Promise<Response> {
           session.currentRound += 1
         }
 
-        // 4. Nếu đạt số round tối đa, kết thúc và chấm điểm
-        if (session.currentRound > session.config.maxRounds) {
+        // 4. Nếu đạt số round tối đa, kết thúc và chấm điểm (cũng trừ lượt tâm sự)
+        if (!notice && session.currentRound > session.config.maxRounds) {
           session.status = 'completed'
           session.finalRubric = DebateArenaService.evaluateDebateMatch(session)
         }
 
         session.updatedAt = new Date().toISOString()
-        await saveSession(personId, book, session)
+        // Đọc lại sổ: AI trả lời mất vài giây, phiên khác có thể vừa lưu dấu nguy cấp.
+        await saveSession(personId, await readSessions(personId), session)
 
         return jsonResponse(
           withSafetyNotice({ success: true, userTurn, aiTurn, session }, notice),
@@ -294,7 +300,7 @@ export default async function handler(req: Request): Promise<Response> {
       const body = (await failed.json()) as object
       // Lỗi máy chủ giữa chừng không được làm mất thẻ đã kết luận.
       return jsonResponse(
-        notice ? withSafetyNotice(body, notice) : withKeywordSafety(body, said),
+        notice ? withSafetyNotice(body, notice) : withKeywordSafety(body, toCheck),
         failed.status,
       )
     }

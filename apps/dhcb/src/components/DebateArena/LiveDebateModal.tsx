@@ -2,8 +2,10 @@ import { useState, useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { useDialogBehavior } from '../useDialogBehavior'
 import type { DebateSessionState, DebateTurn } from '@dhcb/core-contracts/debateArena'
+import { DEFAULT_DEBATE_TOPIC } from '@dhcb/core-contracts/debateTopics'
 import {
   createDebateSessionApi,
+  keepLocalTurns,
   submitDebateTurnApi,
   evaluateDebateMatchApi,
 } from '../../lib/debateArenaApi.js'
@@ -27,12 +29,8 @@ export default function LiveDebateModal({ onClose }: LiveDebateModalProps) {
     async function init() {
       try {
         const newSession = await createDebateSessionApi({
-          topicId: 'ai-ethics-1',
-          motion:
-            'This house believes that AI development should require mandatory government ethical auditing.',
-          category: 'technology',
+          ...DEFAULT_DEBATE_TOPIC,
           userStance: 'support',
-          difficulty: 'advanced_c1',
           maxRounds: 3,
         })
         setSession(newSession)
@@ -63,7 +61,7 @@ export default function LiveDebateModal({ onClose }: LiveDebateModalProps) {
         sessionId: session.id,
         content,
       })
-      setSession(res.session)
+      setSession({ ...res.session, turns: keepLocalTurns(session.turns, res.session.turns) })
     } catch (err) {
       // Lượt hỏng không được lưu ở server: nói rõ và trả lại câu để gửi lại.
       setTurnError(err instanceof Error ? err.message : 'Chưa gửi được lượt này.')
@@ -72,6 +70,11 @@ export default function LiveDebateModal({ onClose }: LiveDebateModalProps) {
       setIsSubmitting(false)
     }
   }
+
+  // Lượt tâm sự không được chấm, nên chưa có lượt tranh biện nào thì chưa có gì để tổng kết.
+  const canEvaluate =
+    session?.status !== 'completed' &&
+    session?.turns.some((t) => t.speakerRole === 'user' && !t.isSupport)
 
   const handleEvaluate = async () => {
     if (!session) return
@@ -296,7 +299,7 @@ export default function LiveDebateModal({ onClose }: LiveDebateModalProps) {
               onChange={(e) => setInputTurn(e.target.value)}
               placeholder="Nhập luận điểm của bạn bằng tiếng Anh (ví dụ: It is paramount that...)"
               disabled={isSubmitting || session?.status === 'completed'}
-              className="flex-1 px-4 py-2.5 rounded-2xl bg-zinc-900 border border-white/10 focus:border-indigo-500 focus:outline-none text-xs sm:text-sm text-white placeholder-zinc-500 disabled:opacity-50"
+              className="min-w-0 flex-1 px-4 py-2.5 rounded-2xl bg-zinc-900 border border-white/10 focus:border-indigo-500 focus:outline-none text-xs sm:text-sm text-white placeholder-zinc-500 disabled:opacity-50"
             />
             <button
               type="submit"
@@ -305,12 +308,12 @@ export default function LiveDebateModal({ onClose }: LiveDebateModalProps) {
             >
               {isSubmitting ? '...' : 'Gửi'}
             </button>
-            {session && session.turns.length >= 2 && session.status !== 'completed' && (
+            {canEvaluate && (
               <button
                 type="button"
                 onClick={handleEvaluate}
                 disabled={isSubmitting}
-                className="px-3.5 py-2.5 rounded-2xl bg-white/10 hover:bg-white/20 text-xs text-zinc-300 font-semibold transition"
+                className="shrink-0 px-3.5 py-2.5 rounded-2xl bg-white/10 hover:bg-white/20 text-xs text-zinc-300 font-semibold transition"
               >
                 Tổng kết
               </button>

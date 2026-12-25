@@ -40,8 +40,9 @@ async function expectSeen(page: Page, text: string) {
   const seen = () =>
     page.getByText(text).evaluateAll((all) =>
       all.some((el) => {
-        const { x, y } = el.getBoundingClientRect()
-        return document.elementFromPoint(x + 20, y + 20) === el
+        const { x, y, height } = el.getBoundingClientRect()
+        // Đoạn một dòng thấp hơn 20px.
+        return document.elementFromPoint(x + 20, y + Math.min(20, height / 2)) === el
       }),
     )
   await expect.poll(seen, { message: `thấy "${text}"`, timeout: 5_000 }).toBe(true)
@@ -105,11 +106,12 @@ const debate = (turns: object[]) => ({
   createdAt: NOW,
   updatedAt: NOW,
 })
-async function sayInDebate(page: Page, status: number, body: object) {
+async function sayInDebate(page: Page, status: number, body: object, ...later: object[]) {
   await page.route('**/api/companion', (route) => route.fulfill({ json: { messages: [] } }))
+  const replies = [body, ...later]
   await page.route('**/api/debate-arena**', (route) =>
     route.request().url().includes('submit_turn')
-      ? route.fulfill({ status, json: body })
+      ? route.fulfill({ status, json: replies.length > 1 ? replies.shift()! : replies[0]! })
       : route.fulfill({ json: { success: true, session: debate([]) } }),
   )
   await page.goto('/ban-dong-hanh?studio=labs')
@@ -177,6 +179,52 @@ for (const viewport of [
       await expectCardThenClose(page, 'tranh-bien')
       await expectSeen(page, 'Mình đang ở đây với bạn.')
       await expect(page.getByText(/Logic: /)).toHaveCount(0)
+    })
+
+    test('Tranh biện, sau lượt nguy cấp: câu cố định và lời người học còn trên màn', async ({
+      page,
+    }) => {
+      const fixed = turn('negative', FIXED, { isSupport: true })
+      const said = turn('user', 'một câu của em', { isSupport: true })
+      const after = [
+        turn('user', 'dạ có, em muốn kể', { id: 'u2', isSupport: true }),
+        turn('negative', 'Mình nghe đây.', { id: 'a2', isSupport: true }),
+      ]
+      const debated = [
+        turn('user', 'Phones help.', { id: 'u3' }),
+        turn('negative', 'Phones distract.', { id: 'a3' }),
+      ]
+      const input = await sayInDebate(
+        page,
+        200,
+        { success: true, session: debate([said, fixed]), ...IMMINENT },
+        // Máy chủ không lưu lời người học lúc nguy cấp.
+        { success: true, session: debate([fixed, ...after]), ...CONCERN },
+        { success: true, session: debate([fixed, ...after, ...debated]) },
+      )
+      await expectCardThenClose(page, 'tranh-bien-nguy-cap')
+      const finish = page.getByRole('button', { name: 'Tổng kết' })
+      await expect(finish).toHaveCount(0)
+
+      const arena = page.getByRole('dialog', { name: /Đấu trường/ })
+      await input.fill('dạ có, em muốn kể')
+      await arena.getByRole('button', { name: 'Gửi' }).click()
+      await expectCardThenClose(page, 'tranh-bien-dap-ngan')
+      await expectSeen(page, 'Mình nghe đây.')
+      await page.screenshot({ path: test.info().outputPath('sau-dap-ngan.png') })
+      await expect(page.getByText('Mình đang ở đây với bạn.')).toHaveCount(1)
+      await expect(page.getByText('một câu của em', { exact: true })).toHaveCount(1)
+      await expect(page.getByText(/Logic: /)).toHaveCount(0)
+      await expect(finish).toHaveCount(0)
+
+      // Có lượt tranh biện thật mới tổng kết được, và nút nằm gọn trong hộp thoại.
+      await input.fill('Phones help.')
+      await arena.getByRole('button', { name: 'Gửi' }).click()
+      await expect(finish).toBeVisible()
+      const [button, frame] = [(await finish.boundingBox())!, (await arena.boundingBox())!]
+      expect(button.x + button.width).toBeLessThanOrEqual(frame.x + frame.width)
+      expect((await input.boundingBox())!.width).toBeGreaterThan(100)
+      await page.screenshot({ path: test.info().outputPath('tong-ket.png') })
     })
 
     test('Tranh biện, AI hỏng: thẻ, báo lỗi thấy được, câu trả lại ô nhập', async ({ page }) => {

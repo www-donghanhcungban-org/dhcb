@@ -51,6 +51,21 @@ export async function createDebateSessionApi(
   return data.session
 }
 
+/**
+ * Ghép phiên máy chủ vừa trả với các lượt đang hiện. Máy chủ không lưu lời người học ở lượt nguy cấp,
+ * nên lượt đó chỉ còn ở máy: giữ nguyên chỗ để câu vừa tâm sự không biến mất trước mắt họ.
+ */
+export function keepLocalTurns(shown: DebateTurn[], fromServer: DebateTurn[]): DebateTurn[] {
+  const merged = [...fromServer]
+  let next = 0
+  for (const turn of shown) {
+    const at = merged.findIndex((t) => t.id === turn.id)
+    if (at >= 0) next = at + 1
+    else if (turn.isSupport) merged.splice(next++, 0, turn)
+  }
+  return merged
+}
+
 export async function submitDebateTurnApi(params: { sessionId: string; content: string }): Promise<{
   userTurn: DebateTurn
   aiTurn: DebateTurn
