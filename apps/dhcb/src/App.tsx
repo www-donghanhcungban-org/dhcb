@@ -6,6 +6,7 @@ import { AuthProvider } from './context/AuthProvider'
 import DataPrecacheGate from './components/DataPrecacheGate'
 import { ToastProvider } from '@core/ToastProvider'
 import { useAuth } from './context/useAuth'
+import { useLang } from './context/useLang'
 import { CardListSkeleton } from './components/Skeleton'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import BottomNav from './components/BottomNav'
@@ -13,6 +14,7 @@ import LearningCompanionHost from './components/learning/LearningCompanionHost'
 import DesktopSidebar from './components/DesktopSidebar'
 import SafetyNoticeHost from './components/SafetyNoticeHost'
 import { SkipLink } from '@core/SkipLink'
+import { SignOutNotice } from '@core/SignOutNotice'
 import PromoEndingBanner from './components/PromoEndingBanner'
 import PlanExpiryBanner from './components/PlanExpiryBanner'
 import GuestBanner from './components/GuestBanner'
@@ -286,6 +288,10 @@ function GuestPrerenderGuard() {
   return null
 }
 
+function PendingSignOut() {
+  return <SignOutNotice lang={useLang().lang} />
+}
+
 // Trang `/`: khách chỉ tải GuestHomePage; người đã đăng nhập mới tải Home (nặng). Chọn ở ĐÂY
 // (trước khi nạp chunk) — để Home tự rẽ nhánh thì khách vẫn phải tải trọn chunk Home rồi mới vẽ.
 function HomeRoute() {
@@ -385,6 +391,7 @@ export default function App() {
               <ErrorBoundary>
                 {/* Chừa lề trái cho DesktopSidebar — xem components/appFrame.ts. */}
                 <div className={APP_CONTENT_COLUMN_CLASS}>
+                  <PendingSignOut />
                   <Suspense fallback={<PageLoading />}>
                     <Routes>
                       <Route path="/login" element={<Login />} />

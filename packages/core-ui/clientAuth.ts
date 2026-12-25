@@ -6,6 +6,9 @@
 // nhưng API dạng hàm nên chỉ kéo đúng phần dùng (~7 kB). Đo 2026-10-10 — xem changelog đợt này.
 import * as z from 'zod/mini'
 import { setStoredToken, clearStoredToken, getAuthHeader, getStoredToken } from './authHeader.js'
+import { confirmSignOut, signOutPending, startSession } from './signOut.js'
+
+export { confirmSignOut, logout, signOutPending } from './signOut.js'
 
 // GĐ1 2026-09-12 (docs/specs/2026-09-12-gd1-xoa-goi-pro.md): chỉ còn Free + VIP.
 // PHẢI khớp packages/core-billing/plan.ts (server là nguồn sự thật) và apps/dhcb/src/types.ts.
@@ -121,22 +124,22 @@ export async function callAuthApi(
   return parsed.success ? parsed.data : null
 }
 
+/** Mọi đường đăng nhập/đăng ký đi qua đây: có phiên mới thì lần đăng xuất dở dang hết hiệu lực. */
+async function signIn(body: Record<string, unknown>): Promise<AppUser | null> {
+  const result = await startSession(() => callAuthApi(body))
+  return result?.user ?? null
+}
+
 export async function register(
   email: string,
   name: string,
   password: string,
 ): Promise<AppUser | null> {
-  const result = await callAuthApi({ action: 'register', email, name, password })
-  if (!result) return null
-  setStoredToken()
-  return result.user
+  return signIn({ action: 'register', email, name, password })
 }
 
 export async function login(email: string, password: string): Promise<AppUser | null> {
-  const result = await callAuthApi({ action: 'login', email, password })
-  if (!result) return null
-  setStoredToken()
-  return result.user
+  return signIn({ action: 'login', email, password })
 }
 
 // ── Google OAuth (Google Identity Services) ───────────────────────────────────────────
@@ -218,16 +221,10 @@ export async function loginWithGoogle(): Promise<AppUser | null> {
             resolve(null)
             return
           }
-          void callAuthApi({ action: 'google-token', accessToken: resp.access_token })
-            .then((result) => {
-              if (!result) {
-                resolve(null)
-                return
-              }
-              setStoredToken()
-              resolve(result.user)
-            })
-            .catch(reject)
+          void signIn({ action: 'google-token', accessToken: resp.access_token }).then(
+            resolve,
+            reject,
+          )
         },
         error_callback: (err) => {
           console.warn('[auth] Google OAuth error_callback:', err)
@@ -379,15 +376,13 @@ export async function handleOAuthRedirectCallback(): Promise<AppUser | null> {
   if (!expectedState || returnedState !== expectedState) return null
 
   try {
-    const result = await callAuthApi({ action: 'google-token', accessToken })
-    if (!result) return null
-
-    setStoredToken()
+    const user = await signIn({ action: 'google-token', accessToken })
+    if (!user) return null
 
     const cleanUrl = window.location.pathname
     window.history.replaceState({}, document.title, cleanUrl)
 
-    return result.user
+    return user
   } catch (err) {
     console.error('[auth] Lỗi xử lý Google OAuth Redirect Callback:', err)
     return null
@@ -447,16 +442,10 @@ export async function loginWithFacebook(): Promise<AppUser | null> {
           resolve(null)
           return
         }
-        void callAuthApi({ action: 'facebook', accessToken: resp.authResponse.accessToken })
-          .then((result) => {
-            if (!result) {
-              resolve(null)
-              return
-            }
-            setStoredToken()
-            resolve(result.user)
-          })
-          .catch(reject)
+        void signIn({ action: 'facebook', accessToken: resp.authResponse.accessToken }).then(
+          resolve,
+          reject,
+        )
       },
       { scope: 'email' },
     )
@@ -521,14 +510,11 @@ export async function loginWithApple(): Promise<AppUser | null> {
   const last = resp.user?.name?.lastName
   const name = [first, last].filter(Boolean).join(' ').trim() || undefined
 
-  const result = await callAuthApi({
+  return signIn({
     action: 'apple',
     idToken: resp.authorization.id_token,
     ...(name ? { name } : {}),
   })
-  if (!result) return null
-  setStoredToken()
-  return result.user
 }
 
 // ── Microsoft Sign In ──────────────────────────────────────────────────────────────────
@@ -577,23 +563,15 @@ export async function loginWithMicrosoft(): Promise<AppUser | null> {
   await app.initialize()
 
   const resp = await app.loginPopup({ scopes: ['openid', 'profile', 'email'] })
-  const result = await callAuthApi({ action: 'microsoft', idToken: resp.idToken })
-  if (!result) return null
-  setStoredToken()
-  return result.user
+  return signIn({ action: 'microsoft', idToken: resp.idToken })
 }
 
-// ── Đăng xuất & Lấy thông tin user hiện tại ─────────────────────────────────────────────
-export async function logout(): Promise<void> {
-  await callAuthApi({ action: 'logout' }).catch(() => undefined)
-  clearStoredToken()
-}
-
+// ── Lấy thông tin user hiện tại (đăng xuất: signOut.ts) ─────────────────────────────────
 /** Nạp cờ UI từ cookie SSO mà không đọc hay nhận token bí mật. */
 async function adoptSessionFromCookie(): Promise<AppUser | null> {
   try {
     const data = await callAuthApi({ action: 'session-from-cookie' })
-    if (!data) return null
+    if (!data || signOutPending()) return null // vừa bấm đăng xuất trong lúc chờ
     setStoredToken()
     return data.user
   } catch {
@@ -602,6 +580,11 @@ async function adoptSessionFromCookie(): Promise<AppUser | null> {
 }
 
 export async function getCurrentUser(): Promise<AppUser | null> {
+  if (signOutPending()) {
+    clearStoredToken() // tên miền con khác có thể còn dấu phiên của riêng nó
+    void confirmSignOut()
+    return null
+  }
   if (!getStoredToken()) {
     const adopted = await adoptSessionFromCookie()
     if (!adopted) return null
@@ -627,6 +610,7 @@ export async function getCurrentUser(): Promise<AppUser | null> {
     isAdmin?: boolean
     isFounder?: boolean
   }
+  if (signOutPending()) return null
   return { ...profile, createdAt: Date.now() }
 }
 
@@ -651,6 +635,7 @@ const verifiedUserSchema = z.object({
 })
 
 export async function getCurrentUserVerified(): Promise<AppUser> {
+  if (signOutPending()) throw new SessionVerificationError('unauthorized')
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), 15_000)
   try {
@@ -662,6 +647,7 @@ export async function getCurrentUserVerified(): Promise<AppUser> {
     if (!resp.ok) throw new SessionVerificationError(resp.status === 401 ? 'unauthorized' : 'http')
     const parsed = verifiedUserSchema.safeParse(await resp.json())
     if (!parsed.success) throw new SessionVerificationError('invalid-response')
+    if (signOutPending()) throw new SessionVerificationError('unauthorized')
     return { ...parsed.data, createdAt: Date.now() }
   } finally {
     clearTimeout(timer)

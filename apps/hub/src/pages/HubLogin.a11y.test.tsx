@@ -11,6 +11,8 @@ import HubLogin from './HubLogin'
 
 const loginMock = vi.fn()
 const registerMock = vi.fn()
+const currentUser = vi.fn(() => Promise.resolve<unknown>(null))
+const logoutMock = vi.fn(() => new Promise<void>(() => {}))
 
 vi.mock('@core/clientAuth', () => ({
   isValidNewPassword: (p: string) => p.length >= 15,
@@ -24,8 +26,8 @@ vi.mock('@core/clientAuth', () => ({
   loginWithApple: vi.fn(),
   loginWithMicrosoft: vi.fn(),
   preloadOAuthProviders: vi.fn(),
-  getCurrentUser: () => Promise.resolve(null),
-  logout: vi.fn(),
+  getCurrentUser: () => currentUser(),
+  logout: () => logoutMock(),
   getSafeRedirectUrl: (u: string) => u,
 }))
 vi.mock('@core/ThemeToggle', () => ({ ThemeToggle: () => null }))
@@ -171,5 +173,25 @@ describe('Google là nhà cung cấp đăng nhập duy nhất hiển thị', () 
       expect(host.querySelector('input[type="email"]')).not.toBeNull()
       expect(host.querySelector('input[type="password"]')).not.toBeNull()
     }
+  })
+})
+
+describe('HubLogin — đăng xuất', () => {
+  it('máy chủ chưa trả lời: tên người cũ biến mất ngay, form đăng nhập dùng được', async () => {
+    host = document.createElement('div')
+    document.body.append(host)
+    root = createRoot(host)
+    currentUser.mockResolvedValueOnce({ name: 'Mẹ Lan', email: 'me@example.com', plan: 'free' })
+    await mountForm()
+    expect(host.textContent).toContain('Mẹ Lan')
+    const button = [...host.querySelectorAll('button')].find((b) =>
+      b.textContent?.includes('Đăng xuất'),
+    )!
+    await click(button)
+    expect(logoutMock).toHaveBeenCalledTimes(1)
+    expect(host.textContent).not.toContain('Mẹ Lan')
+    expect(host.querySelector<HTMLButtonElement>('button[type="submit"]')?.disabled).toBe(false)
+    act(() => root.unmount())
+    host.remove()
   })
 })

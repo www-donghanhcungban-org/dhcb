@@ -27,6 +27,7 @@ import {
   getSafeRedirectUrl,
   type AppUser,
 } from '@core/clientAuth'
+import { SignOutNotice } from '@core/SignOutNotice'
 import { ThemeToggle } from '@core/ThemeToggle'
 import { buttonClass } from '@core/buttonStyles'
 
@@ -191,14 +192,9 @@ export default function HubLogin() {
     }
   }
 
-  async function handleLogout() {
-    setLoading(true)
-    try {
-      await logout()
-      setCurrentUser(null)
-    } finally {
-      setLoading(false)
-    }
+  function handleLogout() {
+    void logout() // hiệu lực ngay; chưa xác nhận được thì SignOutNotice báo
+    setCurrentUser(null)
   }
 
   const labelCls = 'block text-xs font-medium text-zinc-300 mb-1'
@@ -242,6 +238,10 @@ export default function HubLogin() {
         <p className="text-zinc-300 text-xs sm:text-sm mt-1">
           Một tài khoản cho cả nền tảng — Học tập, Ghi chú và mọi môn học
         </p>
+      </div>
+
+      <div className="w-full max-w-sm mb-4 empty:hidden">
+        <SignOutNotice lang="vi" />
       </div>
 
       {/* Card container */}
