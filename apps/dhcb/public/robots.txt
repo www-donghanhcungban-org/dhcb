@@ -11,6 +11,8 @@ Disallow: /admin/
 Disallow: /.env*
 Disallow: /node_modules/
 Disallow: /*.json$
+# Dữ liệu bài học/từ điển mà trang cần để hiển thị (luật dài hơn thắng luật chặn ở trên).
+Allow: /data/*.json$
 
 # Tài liệu khám phá cho tác tử AI + hai điểm cuối công khai chỉ-đọc (chặn `/api/` và `/*.json$`
 # ở trên sẽ làm chúng không đọc được; luật `Allow` dài hơn thì thắng — RFC 9309).

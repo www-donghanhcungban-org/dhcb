@@ -1,7 +1,12 @@
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { createPageRenderer, renderPage, type WordEntry } from './seoPages.js'
+import { buildSeoPages } from './seoContent.js'
+import { createPageRenderer, renderPage as render, type WordEntry } from './seoPages.js'
+
+const SEO_PAGES = buildSeoPages([{ id: 'ft-x', titleEn: 'The Fox', titleVi: 'Cáo', level: 'A2' }])
+const renderPage = (html: string, pathname: string, words: Map<string, WordEntry>) =>
+  render(html, pathname, { words, pages: SEO_PAGES, hasStories: true })
 
 // index.html THẬT — khuôn thẻ đổi mà bộ thay thế không theo kịp thì test đỏ.
 const INDEX = readFileSync(path.resolve(__dirname, '../../dhcb/index.html'), 'utf8').replace(
@@ -36,6 +41,7 @@ describe('renderPage', () => {
     expect(html).not.toContain('Trang chủ dựng sẵn')
     expect(html).not.toContain('"FAQPage"')
     expect(html).not.toContain('hreflang="en"')
+    expect(html).toMatch(/name="robots"\s+content="index, follow"/)
     expect(html).toContain('<div id="root"></div>')
   })
 
@@ -50,6 +56,28 @@ describe('renderPage', () => {
     const { html } = renderPage(INDEX, '/ghi-chu', WORDS)
     expect(canonicalOf(html)).toBe(`${WWW}/ghi-chu`)
     expect(html).not.toContain('<noscript><main>')
+  })
+
+  it('trang riêng tư gắn noindex', () => {
+    expect(renderPage(INDEX, '/tien-do', WORDS).html).toMatch(/content="noindex, follow"/)
+  })
+
+  it('truyện thiếu mô tả trên URL vẫn ra canonical đủ, trang mục có liên kết', () => {
+    const story = renderPage(INDEX, '/goc-hoc-tap/english/truyen/ft-x', WORDS).html
+    expect(canonicalOf(story)).toBe(`${WWW}/goc-hoc-tap/english/truyen/ft-x--the-fox`)
+    const list = renderPage(INDEX, '/goc-hoc-tap/english/truyen', WORDS).html
+    expect(list).toContain('<a href="/goc-hoc-tap/english/truyen/ft-x--the-fox">')
+  })
+
+  it('nội dung không tồn tại → 404 và noindex', () => {
+    for (const url of [
+      '/goc-hoc-tap/programming/bai-hoc/khong-co',
+      '/goc-hoc-tap/english/truyen/x',
+    ]) {
+      const res = renderPage(INDEX, url, WORDS)
+      expect(res.status).toBe(404)
+      expect(res.html).toMatch(/content="noindex, follow"/)
+    }
   })
 
   it('từ không tồn tại hoặc mã hoá hỏng → 404', () => {
