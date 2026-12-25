@@ -148,6 +148,7 @@ beforeEach(() => {
   agent.mockReset()
   edge.user.plan = 'free'
   edge.limitReached = false
+  edge.stt = false
   vi.stubGlobal('fetch', (url: string) =>
     url === '/api/agent' ? agent() : Promise.resolve(Response.json({})),
   )
@@ -438,6 +439,54 @@ describe('Chat', () => {
     expect(box.textContent).toContain('Bạn đã dùng hết lượt.')
   })
 
+  const LIMIT = 'Bạn đã dùng hết lượt hôm nay. Thử lại vào ngày mai nhé.'
+  it('máy chủ báo hết lượt: hiện đúng lý do, không nói lỗi kết nối, không mời thử lại', async () => {
+    await openAndSay(Response.json({ error: { message: LIMIT } }, { status: 429 }))
+    expect(box.querySelector('[role="alert"]')?.textContent).toBe(LIMIT)
+    expect(box.textContent).not.toContain('Không tải được dữ liệu')
+    expect(box.textContent).not.toContain('lỗi kết nối')
+    expect([...box.querySelectorAll('button')].map((b) => b.textContent)).not.toContain('Thử lại')
+    await waitThrottle()
+    expect(box.querySelector<HTMLInputElement>('#message-input')!.disabled).toBe(false)
+  })
+
+  it('lỗi khác thì vẫn có nút Thử lại như cũ', async () => {
+    await openAndSay(Response.json({ error: { message: 'AI đang bận' } }, { status: 502 }))
+    expect(box.querySelector('[role="alert"]')?.textContent).toContain('AI đang bận')
+    await clickButton(/^Thử lại/)
+  })
+
+  const openOld = () => clickButton(/tin nhắn/)
+  it('hết lượt theo bộ đếm ở máy lúc bắt đầu: mở hội thoại cũ vẫn gõ và gửi được', async () => {
+    await open()
+    await clickButton(/^Hội thoại mới/)
+    edge.user.plan = 'vip'
+    edge.limitReached = true
+    agent.mockClear()
+    await clickButton(/^Bắt đầu hội thoại/)
+    expect(box.textContent).toContain('Bạn đã dùng hết lượt hôm nay.')
+    expect(agent).not.toHaveBeenCalled()
+    await openOld()
+    expect(box.textContent).not.toContain('Bạn đã dùng hết lượt hôm nay.')
+    agent.mockResolvedValueOnce(limited())
+    await say()
+    expect(agent).toHaveBeenCalledTimes(1)
+    expect(box.querySelector('a[href="tel:111"]')).not.toBeNull()
+  })
+
+  it('lỗi lúc bắt đầu không theo vào hội thoại cũ', async () => {
+    await open()
+    await clickButton(/^Hội thoại mới/)
+    agent.mockResolvedValueOnce(
+      Response.json({ error: { message: 'AI đang bận' } }, { status: 502 }),
+    )
+    await clickButton(/^Bắt đầu hội thoại/)
+    expect(box.textContent).toContain('AI đang bận')
+    await openOld()
+    expect(box.textContent).toContain('Hi!')
+    expect(box.textContent).not.toContain('AI đang bận')
+  })
+
   async function openToGrade() {
     await open()
     for (let i = 0; i < 3; i++) {
@@ -547,6 +596,34 @@ describe('Speaking', () => {
     expect(box.querySelector('a[href="tel:111"]')).not.toBeNull()
     expect(box.textContent).toContain('Bạn đã dùng hết lượt.')
     expect(edge.toast.error).toHaveBeenCalledWith('Bạn đã dùng hết lượt.')
+  })
+
+  it('hết lượt theo bộ đếm ở máy lúc bắt đầu, sang ngày có lượt lại: phiên mới gõ được', async () => {
+    await mount(<Speaking />)
+    edge.user.plan = 'vip'
+    edge.limitReached = true
+    await clickButton(/^Bắt đầu luyện nói/)
+    expect(box.textContent).toContain('Bạn đã dùng hết lượt hôm nay.')
+    edge.limitReached = false
+    agent.mockResolvedValueOnce(text('{"speech":"Hi!","feedback":"","corrected":""}'))
+    await clickButton(/^Bắt đầu luyện nói/)
+    await waitThrottle()
+    expect(box.querySelector<HTMLInputElement>('#speaking-input')!.disabled).toBe(false)
+    expect(box.textContent).not.toContain('Bạn đã dùng hết lượt hôm nay.')
+  })
+
+  it('hết lượt theo bộ đếm ở máy lúc bấm micro: báo trong trang, không khoá nút nào', async () => {
+    edge.stt = true
+    await open()
+    edge.user.plan = 'vip'
+    edge.limitReached = true
+    await clickButton(/^Bắt đầu ghi âm/)
+    expect(box.textContent).toContain('Bạn đã dùng hết lượt hôm nay.')
+    expect(startListening).not.toHaveBeenCalled()
+    edge.limitReached = false
+    await clickButton(/^Bắt đầu ghi âm/)
+    expect(startListening).toHaveBeenCalledTimes(1)
+    expect(box.textContent).not.toContain('Bạn đã dùng hết lượt hôm nay.')
   })
 
   it('concern: dù AI có sửa lỗi, câu cũng không vào sổ lỗi', async () => {

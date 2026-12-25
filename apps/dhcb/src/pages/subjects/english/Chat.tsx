@@ -5,7 +5,7 @@ import { publishSafetyNotice } from '../../../lib/safetyNotice'
 import { assistantSpeech } from '../../../lib/assistantSpeech'
 import { buttonClass, buttonVariantClass } from '@core/buttonStyles'
 import { Fragment, useState, useRef, useEffect, useLayoutEffect, useMemo } from 'react'
-import { thongDiepLoiThanThien } from '../../../lib/friendlyError'
+import { laBaoHetLuot, thongDiepLoiThanThien } from '../../../lib/friendlyError'
 import { duongDanMonTiengAnh } from '../../../lib/subjectsHost'
 import { useSearchParams } from 'react-router-dom'
 import { usePageTitle } from '../../../lib/usePageTitle'
@@ -517,7 +517,6 @@ export default function Chat() {
   const [input, setInput] = useState('')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
-  const [limitHit, setLimitHit] = useState(false)
   const [lastIdx, setLastIdx] = useState(-1)
   const [throttleCountdown, setThrottleCountdown] = useState(0)
   const [evaluation, setEvaluation] = useState<EvaluationResult | null>(null)
@@ -570,9 +569,6 @@ export default function Chat() {
       effectivePlan(user.plan) !== 'free' &&
       hasReachedDailyLimit(usage, effectivePlan(user.plan))
     ) {
-      // SetupScreen chỉ đọc prop `error` (banner limitHit chỉ render khi đã có session) —
-      // set cả hai để không "bấm mà không có gì xảy ra".
-      setLimitHit(true)
       setError(
         isA
           ? 'Bạn đã dùng hết lượt hôm nay. Quay lại vào ngày mai nhé!'
@@ -865,7 +861,10 @@ export default function Chat() {
                 {prevSessions.map((s) => (
                   <button
                     key={s.id}
-                    onClick={() => setSession(s)}
+                    onClick={() => {
+                      setSession(s)
+                      setError('') // lỗi của lần bắt đầu, không phải của hội thoại này
+                    }}
                     className="w-full text-left glass rounded-xl px-4 py-3 mb-2 hover:bg-zinc-800/60 transition group"
                   >
                     <div className="flex items-center justify-between">
@@ -923,14 +922,16 @@ export default function Chat() {
                 {loading && <TypingDots />}
                 {/* Lỗi gọi AI: hiện bảng lỗi kèm nút "Thử lại" thay vì một dòng chữ chết —
                   câu vừa gõ được gửi lại chứ không bắt học viên gõ tay. */}
-                {error && !limitHit && (
+                {error && !laBaoHetLuot(error) && (
                   <LoadError message={error} onRetry={retryLastSend} retrying={loading} />
                 )}
-                {limitHit && (
-                  <div className="text-center text-xs text-amber-400 theme-light:text-amber-800 bg-amber-500/10 border border-amber-500/20 rounded-xl px-4 py-3">
-                    {isA
-                      ? 'Bạn đã dùng hết lượt hôm nay. Quay lại vào ngày mai nhé!'
-                      : "You've used all your sessions today. Come back tomorrow!"}
+                {/* Hết lượt không phải lỗi kết nối, và gửi lại ngay cũng không được. */}
+                {error && laBaoHetLuot(error) && (
+                  <div
+                    role="alert"
+                    className="text-center text-xs text-amber-400 theme-light:text-amber-800 bg-amber-500/10 border border-amber-500/20 rounded-xl px-4 py-3"
+                  >
+                    {error}
                   </div>
                 )}
                 <div ref={bottomRef} />
@@ -950,7 +951,6 @@ export default function Chat() {
                     setSession(null)
                     setEvaluating(false)
                     setError('')
-                    setLimitHit(false)
                   }}
                   className="tap-44 flex items-center justify-center p-2.5 text-zinc-400 hover:text-zinc-300 border border-zinc-800/80 hover:border-zinc-700 rounded-xl transition shrink-0 hover:bg-zinc-800/50"
                   title={isA ? 'Hội thoại mới' : 'New session'}
@@ -962,7 +962,7 @@ export default function Chat() {
                 {userTurns >= MIN_TURNS_TO_GRADE && (
                   <button
                     onClick={endAndGrade}
-                    disabled={loading || evaluating || limitHit || isThrottled}
+                    disabled={loading || evaluating || isThrottled}
                     className="tap-44 flex items-center justify-center p-2.5 text-zinc-400 hover:text-violet-400 border border-zinc-800/80 hover:border-violet-500/50 rounded-xl transition shrink-0 hover:bg-zinc-800/50 disabled:opacity-50"
                     title={isA ? 'Kết thúc & chấm điểm' : 'End & grade conversation'}
                     aria-label={isA ? 'Kết thúc & chấm điểm' : 'End & grade conversation'}
@@ -998,14 +998,14 @@ export default function Chat() {
                     }
                   }}
                   placeholder={isA ? 'Nhập tiếng Anh...' : 'Type in Vietnamese...'}
-                  disabled={loading || evaluating || limitHit || isThrottled}
+                  disabled={loading || evaluating || isThrottled}
                   inputMode="text"
                   className="flex-1 min-w-0 bg-zinc-900/80 border border-zinc-800/80 rounded-xl px-4 py-2.5 text-base sm:text-sm text-white placeholder:text-zinc-400 outline-none focus:border-accent-500/60 focus:bg-zinc-900 transition disabled:opacity-50"
                 />
 
                 <button
                   onClick={() => sendMessage()}
-                  disabled={!input.trim() || loading || evaluating || limitHit || isThrottled}
+                  disabled={!input.trim() || loading || evaluating || isThrottled}
                   className={`${buttonVariantClass('primary')} tap-44 flex items-center justify-center p-2.5 rounded-xl shrink-0 relative disabled:opacity-40`}
                   aria-label={`${isA ? 'Gửi tin nhắn' : 'Send message'}${
                     isThrottled && throttleCountdown > 0 ? ` — ${throttleCountdown}s` : ''
@@ -1021,7 +1021,7 @@ export default function Chat() {
 
                 <button
                   onClick={requestAiFollowUp}
-                  disabled={loading || evaluating || limitHit || isThrottled}
+                  disabled={loading || evaluating || isThrottled}
                   className="tap-44 flex items-center justify-center p-2.5 text-zinc-400 hover:text-amber-400 border border-zinc-800/80 hover:border-amber-500/50 rounded-xl transition shrink-0 hover:bg-zinc-800/50 disabled:opacity-40"
                   title={isA ? 'AI phản hồi (gợi ý tiếp)' : 'AI follow-up suggestion'}
                   aria-label={isA ? 'AI phản hồi (gợi ý tiếp)' : 'AI follow-up suggestion'}
