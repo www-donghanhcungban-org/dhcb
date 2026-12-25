@@ -19,9 +19,12 @@ sửa cả hai và các lỗi hiển thị còn lại của lượt rà cuối.
   - Khách dùng thử vẫn thấy thẻ của lượt mình. Trình duyệt chặn bộ nhớ vẫn đúng vì số hiệu nằm trong bộ nhớ trang.
   - Chat bỏ hội thoại đang mở khi đổi người dùng; trước đây hội thoại của người trước còn trên màn.
   - Phiên đổi mà vẫn ở màn đó rồi gửi câu mới có thẻ: thẻ mới hiện bình thường, vì số hiệu phiên ghi theo từng thẻ.
-- **Đổi người dùng thì trang cho khách xem được dựng lại** (`AllowGuest` ở `apps/dhcb/src/App.tsx`). Trước đây đăng xuất ở thẻ
+- **Tài khoản rời đi thì trang cho khách xem được dựng lại** (`apps/dhcb/src/lib/usePersonKey.ts`). Trước đây đăng xuất ở thẻ
   trình duyệt khác thì chữ người trước đang gõ còn trong ô nhập của bài kiểm chặng, Luyện viết, Chạy thử mã, phỏng vấn
-  ngược, Giải thích AI và Hồ sơ bằng chứng. Vẫn là người đó, hoặc vẫn là khách đó, thì không mất chữ nào.
+  ngược, Giải thích AI và Hồ sơ bằng chứng. Vẫn là người đó, vẫn là khách đó, hoặc khách
+  đăng nhập ở thẻ khác thì không mất chữ nào, bài đang chờ chấm vẫn nhận kết quả.
+- **Máy chủ lỗi khi hỏi lại phiên thì giữ người đang dùng**, không biến họ thành khách. Chỉ đăng xuất hoặc 401 mới là hết phiên.
+  Lỗi mạng lúc vừa mở trang thì vào như khách; trước đây kẹt ở màn tải.
 - **Thẻ về muộn vẫn hiện, ở hộp chung.** Rời lượt không ngắt kết nối ngay nữa mà nghe thêm, chỉ để nhận thẻ
   (`onLateSafety` ở `apps/dhcb/src/lib/companionApi.ts`). Áp dụng cho cả luồng trả lời lẫn phản hồi lỗi kèm thẻ.
   - Có thẻ, hoặc AI bắt đầu trả lời (máy chủ luôn gửi thẻ trước lời đáp), là ngắt ngay. Trần 30 giây tính từ lúc rời:

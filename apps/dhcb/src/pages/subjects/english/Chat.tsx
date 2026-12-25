@@ -9,6 +9,7 @@ import { laBaoHetLuot, thongDiepLoiThanThien } from '../../../lib/friendlyError'
 import { duongDanMonTiengAnh } from '../../../lib/subjectsHost'
 import { useSearchParams } from 'react-router-dom'
 import { usePageTitle } from '../../../lib/usePageTitle'
+import { usePersonKey } from '../../../lib/usePersonKey'
 import { Send, Plus, ChevronDown, Sparkles, Award } from 'lucide-react'
 import Layout from '../../../components/Layout'
 import KaraokeText from '../../../components/KaraokeText'
@@ -482,10 +483,9 @@ function currentTimeMs(): number {
 }
 
 // ── Main Chat page ────────────────────────────────────────────────────────────
-/** Đổi người dùng (đăng xuất ở thẻ trình duyệt khác) thì bỏ hội thoại và thẻ hỗ trợ đang mở. */
+/** Tài khoản rời đi (đăng xuất ở thẻ trình duyệt khác) thì bỏ hội thoại và thẻ hỗ trợ đang mở. */
 export default function Chat() {
-  const user = useAuth().user! // RequireAuth đã đảm bảo có user trước khi vào trang
-  return <ChatFor key={user.id} />
+  return <ChatFor key={usePersonKey()} />
 }
 
 function ChatFor() {

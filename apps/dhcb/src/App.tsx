@@ -6,6 +6,7 @@ import { AuthProvider } from './context/AuthProvider'
 import DataPrecacheGate from './components/DataPrecacheGate'
 import { ToastProvider } from '@core/ToastProvider'
 import { useAuth } from './context/useAuth'
+import { usePersonKey } from './lib/usePersonKey'
 import { CardListSkeleton } from './components/Skeleton'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import BottomNav from './components/BottomNav'
@@ -175,6 +176,7 @@ function PageLoading() {
 // đó thật sự không đọc/ghi dữ liệu riêng của một con người cụ thể.
 function AllowGuest({ children }: { children: React.ReactNode }) {
   const { user, loading, isGuest } = useAuth()
+  const personKey = usePersonKey()
   if (loading) return <PageLoading />
   // `user` chỉ còn null trong khoảnh khắc trước lần refresh đầu — AuthProvider luôn cấp user
   // khách khi không có phiên.
@@ -192,9 +194,9 @@ function AllowGuest({ children }: { children: React.ReactNode }) {
           <PlanExpiryBanner />
         </>
       )}
-      {/* Đổi người dùng ngay trên trang (đăng xuất ở thẻ trình duyệt khác) thì dựng lại trang, để
+      {/* Tài khoản rời đi ngay trên trang (đăng xuất ở thẻ trình duyệt khác) thì dựng lại trang, để
           chữ đang gõ và kết quả của người trước không nằm lại cho người sau. */}
-      <Fragment key={user.id}>{children}</Fragment>
+      <Fragment key={personKey}>{children}</Fragment>
     </>
   )
 }

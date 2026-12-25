@@ -890,6 +890,59 @@ for (const viewport of PHONES) {
       await expectNumbersTappable(page)
     })
 
+    const signedInAs = (page: Page) => page.getByRole('button', { name: /^E2E User/ }).first()
+
+    test('khách đang chờ chấm bài rồi đăng nhập ở thẻ khác: bài và kết quả còn nguyên', async ({
+      page,
+    }) => {
+      await page.addInitScript(() => localStorage.removeItem('gsa_session_present_v1'))
+      await page.route('**/api/auth', (route) => route.fulfill({ json: { authenticated: false } }))
+      const answer = await holdReply(page, '**/api/agent', {
+        status: 502,
+        json: { error: { message: BUSY } },
+      })
+      await submitEssay(page)
+      await expect(signedInAs(page)).toHaveCount(0)
+      await changeSession(page, 'session:moi')
+      await expect(signedInAs(page)).toBeAttached()
+      await expect(page.locator('#essay-input')).toHaveValue(/cooperation/)
+      answer()
+      await expect(page.getByRole('main').getByText(BUSY)).toBeVisible()
+      await expect(page.locator('#essay-input')).toHaveValue(/cooperation/)
+    })
+
+    test('khách đang trò chuyện rồi đăng nhập ở thẻ khác: hội thoại và chữ đang gõ còn', async ({
+      page,
+    }) => {
+      await page.addInitScript(() => localStorage.removeItem('gsa_session_present_v1'))
+      await page.route('**/api/auth', (route) => route.fulfill({ json: { authenticated: false } }))
+      await openChat(page)
+      await expect(page.locator('#message-input')).toBeEnabled({ timeout: 10_000 })
+      await page.locator('#message-input').fill('câu dở dang')
+      await changeSession(page, 'session:moi')
+      await expect(signedInAs(page)).toBeAttached()
+      await expect(page.locator('#message-input')).toHaveValue('câu dở dang')
+      await expect(page.getByText('Hello!')).toBeVisible()
+    })
+
+    test('máy chủ lỗi khi hỏi lại phiên: bài đang viết còn; đăng xuất thì vẫn mất', async ({
+      page,
+    }) => {
+      await page.goto('/luyen-viet')
+      await page.locator('#essay-input').fill('bài của em')
+      await expect(signedInAs(page)).toBeAttached()
+      await page.route(/\/api\/auth/, (route) => route.fulfill({ status: 503, json: {} }))
+      const asked = page.waitForResponse(/action=me/)
+      await changeSession(page, 'session:moi')
+      await asked
+      await page.waitForTimeout(300)
+      await expect(signedInAs(page)).toBeAttached()
+      await expect(page.locator('#essay-input')).toHaveValue('bài của em')
+      await changeSession(page, null)
+      await expect(signedInAs(page)).toHaveCount(0)
+      await expect(page.locator('#essay-input')).toHaveValue('')
+    })
+
     for (const [screen, open, box] of [
       ['Bài kiểm chặng', openQuizTalk, 'textarea[placeholder^="Giải thích lại"]'],
       ['Chat', openChat, '#message-input'],
