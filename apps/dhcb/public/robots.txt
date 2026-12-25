@@ -60,8 +60,8 @@ User-agent: MJ12bot
 Disallow: /
 
 # Sitemap location for search engines
-Sitemap: https://en-vi.donghanhcungban.org/sitemap.xml
-Sitemap: https://en-vi.donghanhcungban.org/sitemap-words.xml
+Sitemap: https://www.donghanhcungban.org/sitemap.xml
+Sitemap: https://www.donghanhcungban.org/sitemap-words.xml
 
 # Danh mục tài nguyên cho tác tử AI (ARD, mục 6.1 của đặc tả)
 Agentmap: https://www.donghanhcungban.org/.well-known/ai-catalog.json

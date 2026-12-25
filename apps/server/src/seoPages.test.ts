@@ -1,0 +1,89 @@
+import { readFileSync } from 'node:fs'
+import path from 'node:path'
+import { describe, expect, it } from 'vitest'
+import { createPageRenderer, renderPage, type WordEntry } from './seoPages.js'
+
+// index.html THẬT — khuôn thẻ đổi mà bộ thay thế không theo kịp thì test đỏ.
+const INDEX = readFileSync(path.resolve(__dirname, '../../dhcb/index.html'), 'utf8').replace(
+  '<div id="root"></div>',
+  '<div id="guest-prerender"><div><h1>Trang chủ dựng sẵn</h1></div></div><div id="root"></div>',
+)
+const WORDS = new Map<string, WordEntry>([
+  [
+    'apple',
+    { word: 'apple', vi: 'quả táo', ex_en: 'An apple.', ex_vi: 'Một quả táo.', level: 'A1' },
+  ],
+  ['x<y', { word: 'x<y', vi: '"$&" <script>' }],
+])
+const WWW = 'https://www.donghanhcungban.org'
+const DICT = '/goc-hoc-tap/english/tu-dien'
+const canonicalOf = (html: string) => /rel="canonical" href="([^"]*)"/.exec(html)?.[1]
+
+describe('renderPage', () => {
+  it('trang chủ giữ nguyên', () => {
+    expect(renderPage(INDEX, '/', WORDS)).toEqual({ status: 200, html: INDEX })
+  })
+
+  it('trang từ: tiêu đề, canonical, câu trả lời trực tiếp; bỏ phần của trang chủ', () => {
+    const { status, html } = renderPage(INDEX, `${DICT}/Apple`, WORDS)
+    expect(status).toBe(200)
+    expect(html).toContain(
+      '<title>apple nghĩa là gì? Phiên âm và ví dụ | Đồng Hành Cùng Bạn</title>',
+    )
+    expect(canonicalOf(html)).toBe(`${WWW}${DICT}/apple`)
+    expect(html).toContain('<h1>apple nghĩa là gì?</h1>')
+    expect(html).toContain('nghĩa là: quả táo.')
+    expect(html).not.toContain('Trang chủ dựng sẵn')
+    expect(html).not.toContain('"FAQPage"')
+    expect(html).not.toContain('hreflang="en"')
+    expect(html).toContain('<div id="root"></div>')
+  })
+
+  it('trang công khai: mô tả riêng', () => {
+    const { html } = renderPage(INDEX, '/goc-hoc-tap/english/luyen-viet/', WORDS)
+    expect(html).toContain('<title>Luyện viết tiếng Anh và chấm điểm | Đồng Hành Cùng Bạn</title>')
+    expect(canonicalOf(html)).toBe(`${WWW}/goc-hoc-tap/english/luyen-viet`)
+    expect(html).toMatch(/name="description"\s+content="AI chấm bài viết/)
+  })
+
+  it('trang khác: chỉ canonical theo đường dẫn', () => {
+    const { html } = renderPage(INDEX, '/ghi-chu', WORDS)
+    expect(canonicalOf(html)).toBe(`${WWW}/ghi-chu`)
+    expect(html).not.toContain('<noscript><main>')
+  })
+
+  it('từ không tồn tại hoặc mã hoá hỏng → 404', () => {
+    expect(renderPage(INDEX, `${DICT}/khongco`, WORDS).status).toBe(404)
+    expect(renderPage(INDEX, `${DICT}/%E0%A4%A`, WORDS).status).toBe(404)
+  })
+
+  it('chưa nạp được từ điển thì không trả 404 oan', () => {
+    expect(renderPage(INDEX, `${DICT}/apple`, new Map()).status).toBe(200)
+  })
+
+  it('escape dữ liệu và đường dẫn', () => {
+    const word = renderPage(INDEX, `${DICT}/x%3Cy`, WORDS).html
+    expect(word).toContain('&quot;$&amp;&quot; &lt;script&gt;')
+    const other = renderPage(INDEX, '/a"><script>alert(1)</script>', WORDS).html
+    expect(other).not.toContain('<script>alert(1)')
+  })
+})
+
+describe('createPageRenderer', () => {
+  const root = path.resolve(__dirname, '../../dhcb')
+
+  it('chuyển hướng URL từ điển cũ, giữ nguyên mã hoá', () => {
+    expect(createPageRenderer(root)('/tu-vung/ice%20cream')).toEqual({
+      status: 301,
+      location: `${DICT}/ice%20cream`,
+    })
+  })
+
+  it('chưa có bản build thì nhường server gửi file', () => {
+    expect(createPageRenderer(path.join(root, 'khong-co'))('/ghi-chu')).toBeUndefined()
+  })
+
+  it('đọc index.html từ thư mục build', () => {
+    expect(createPageRenderer(root)('/ghi-chu')).toMatchObject({ status: 200 })
+  })
+})
