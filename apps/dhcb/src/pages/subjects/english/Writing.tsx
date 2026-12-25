@@ -4,7 +4,7 @@ import { duongDanMonTiengAnh } from '../../../lib/subjectsHost'
 import { PenLine, Send, RotateCcw, ChevronDown, Trophy } from 'lucide-react'
 import { usePageTitle } from '../../../lib/usePageTitle'
 import Layout from '../../../components/Layout'
-import { saveWritingSub, getUsage, incrementUsage, getDirection } from '../../../lib/storage'
+import { saveWritingSub, incrementUsage, getDirection } from '../../../lib/storage'
 import { addMistakes, scheduleMistakeSync } from '../../../lib/mistakes'
 import { checkNewAchievements, achievementMessage } from '../../../lib/achievements'
 import { useAuth } from '../../../context/useAuth'
@@ -16,8 +16,6 @@ import { publishSafetyNotice } from '../../../lib/safetyNotice'
 import { writingSystemPrompt, writingUserMessage } from '../../../prompts'
 import { useOnboarding } from '../../../lib/onboarding'
 import type { WritingSubmission, Direction } from '../../../types'
-import { effectivePlan } from '../../../lib/promo'
-import { hasReachedDailyLimit } from '../../../lib/appSettings'
 import { useEdgeAi } from '../../../lib/edgeAi/useEdgeAi.js'
 import { useIsDesktopViewport } from '../../../lib/useIsDesktopViewport'
 import { MAIN_CONTENT_ID, PageShell } from '@core/PageShell'
@@ -307,18 +305,8 @@ export default function Writing() {
       )
       return
     }
-    const usage = getUsage(user.id)
-    // Hạn mức là TỔNG lượt AI/ngày (GĐ1) — chặn sớm theo tổng bộ đếm local. Gói Free giữ
-    // nguyên cách cũ: để server tự chặn (cổng thật luôn ở packages/core-billing/usage.ts).
-    if (
-      effectivePlan(user.plan) !== 'free' &&
-      hasReachedDailyLimit(usage, effectivePlan(user.plan))
-    ) {
-      setError(
-        isA ? 'Bạn đã dùng hết lượt chấm bài hôm nay.' : "You've used all grading sessions today.",
-      )
-      return
-    }
+    // Không chặn theo bộ đếm ở máy: hết lượt thì bài vẫn phải tới server, nơi đọc dấu hiệu khủng hoảng
+    // và trả số hỗ trợ kèm báo hết lượt.
     setLoading(true)
     setError('')
     const sys = writingSystemPrompt(dir, onboarding?.ageGroup)
@@ -396,7 +384,7 @@ export default function Writing() {
         isA ? 'vi' : 'en',
       )
       setError(m)
-      // Lượt có thẻ hỗ trợ: lời máy chủ đã nằm trong trang, thông báo nổi chỉ che mất thẻ.
+      // Thẻ mở ở hộp chung, che cả thông báo nổi: lỗi nằm trong trang, đóng hộp là thấy.
       if (!flagged) toast.error(m)
     }
     setLoading(false)

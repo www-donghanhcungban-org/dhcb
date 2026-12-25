@@ -28,6 +28,7 @@ vi.mock('./anthropicClient.js', () => ({ callAnthropicText: vi.fn() }))
 // đúng lượt gọi gia sư. Chỗ nối với lớp thật do ai.safety.test.ts canh.
 vi.mock('./safetyGuard.js', () => ({
   assessSafety: async () => ({ level: 'none', category: 'none', source: 'none' }),
+  keywordSafetyNotice: () => null,
 }))
 
 import handler from './ai.js'

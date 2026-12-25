@@ -21,6 +21,20 @@ import { useCallback, useEffect, useId, useRef } from 'react'
 const FOCUSABLE =
   'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])'
 
+// Khoá cuộn trang nền theo SỐ hộp đang mở: các hộp chồng nhau có thể đóng không theo thứ tự (đổi trang
+// gỡ hộp dưới trước), nên mỗi hộp tự nhớ và trả giá trị cũ thì trang mới kẹt ở `hidden`.
+let openDialogs = 0
+let pageOverflow = ''
+function lockPageScroll(): () => void {
+  if (openDialogs++ === 0) {
+    pageOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+  }
+  return () => {
+    if (--openDialogs === 0) document.body.style.overflow = pageOverflow
+  }
+}
+
 export type UseDialogBehaviorResult = {
   /** Gắn vào khung hộp thoại: `<div {...dialogProps}>`. */
   dialogProps: {
@@ -75,11 +89,10 @@ export function useDialogBehavior(onClose: () => void, open = true): UseDialogBe
     ;(first ?? panel)?.focus({ preventScroll: true })
 
     // Khoá cuộn nền: nếu không, cuộn chuột trên hộp thoại sẽ kéo trang phía sau.
-    const prevOverflow = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
+    const unlock = lockPageScroll()
 
     return () => {
-      document.body.style.overflow = prevOverflow
+      unlock()
 
       // Trả tiêu điểm về nút đã mở hộp thoại — NHƯNG chỉ khi nút đó còn nằm trong DOM.
       // `focus()` trên phần tử đã bị gỡ là lệnh KHÔNG LÀM GÌ, và khi đó tiêu điểm rơi về

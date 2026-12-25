@@ -45,7 +45,7 @@ import {
   getAnthropicRoute,
   isClientAiTask,
 } from './aiConfig.js'
-import { assessSafety } from './safetyGuard.js'
+import { assessSafety, keywordSafetyNotice } from './safetyGuard.js'
 import { IMMINENT_SAFETY_REPLY } from './safetyReply.js'
 import { agentSafetyGuidance, extractLearnerText } from './agentSafety.js'
 import { buildSafetyNotice } from '@dhcb/core-contracts/companionSafety'
@@ -211,24 +211,6 @@ export default async function handler(req: Request): Promise<Response> {
     )
   }
 
-  // Chọn nhà cung cấp AI: Anthropic → Groq → Gemini (2026-10-09, chủ dự án chốt: Claude là AI
-  // chính, chọn model theo nhiệm vụ; Groq miễn phí + Gemini làm dự phòng khi Claude lỗi).
-  // Cần ít nhất một trong ba key.
-  const geminiKey = process.env.GEMINI_API_KEY
-  const groqKey = hasGroqKey()
-  const anthropicKey = process.env.ANTHROPIC_API_KEY
-  if (!geminiKey && !groqKey && !anthropicKey) {
-    return jsonResponse(
-      {
-        error: {
-          message: 'Server chưa cấu hình GEMINI_API_KEY, GROQ_API_KEY hoặc ANTHROPIC_API_KEY',
-        },
-      },
-      500,
-      allHeaders,
-    )
-  }
-
   // Giới hạn kích thước request — tránh gửi nội dung khổng lồ
   const rawText = await req.text()
   if (rawText.length > MAX_BODY_BYTES) {
@@ -258,26 +240,12 @@ export default async function handler(req: Request): Promise<Response> {
   const sanitizedMessages = parsedBody.data.messages
   const maxTokens = parsedBody.data.max_tokens
 
-  // ── Giới hạn lượt dùng ở SERVER (theo gói Free/Pro) ──────────────────────────
   // mode do client gửi: 'chat' | 'writing' | 'speaking' (mặc định 'chat').
-  // Server đếm authoritative trong daily_usage → client không tự vượt giới hạn được.
   const mode = parsedBody.data.mode
   const outputSchemaName = parsedBody.data.output_schema
   const task = resolveTask(parsedBody.data.task, mode, outputSchemaName)
-  const gate = await checkAndConsumeActorUsage(actor, mode, clientIp)
-  if (!gate.ok) {
-    logSecurityEvent('USAGE_LIMIT', clientIp, { path: '/api/agent', mode })
-    // `guestTrialExhausted` để giao diện hiện lời mời ĐĂNG KÝ (khách) thay vì lời nhắn
-    // "mai quay lại" / mời nâng cấp gói (người đã đăng nhập) — hai tình huống khác hẳn nhau.
-    return jsonResponse(
-      { error: { message: gate.message }, guestTrialExhausted: gate.guestTrialExhausted },
-      429,
-      allHeaders,
-    )
-  }
 
-  // ── Lớp nhận biết khủng hoảng (safetyGuard.ts, chung với Bạn Đồng Hành) ───────
-  // Chạy trước mọi nhà cung cấp AI, trên chữ của người học. Bộ phân loại hỏng thì còn tầng từ khoá.
+  // Chữ của người học trong yêu cầu này, cho lớp nhận biết khủng hoảng.
   // Đọc bản client gửi, trước khi cắt độ dài: phần bị cắt vẫn được kiểm.
   const { messages: clientMessages, system: clientSystem } = rawBody as {
     messages?: unknown
@@ -289,6 +257,44 @@ export default async function handler(req: Request): Promise<Response> {
     task,
     outputSchema: outputSchemaName,
   })
+  // Từ chối trước khi gọi AI: không có mô hình nào đọc câu này nữa, nên tầng từ khoá phải tự báo thẻ.
+  const reject = (body: Record<string, unknown>, status: number) => {
+    const safety = keywordSafetyNotice(learner.message)
+    return jsonResponse(safety ? { ...body, safety } : body, status, allHeaders)
+  }
+
+  // Chọn nhà cung cấp AI: Anthropic → Groq → Gemini (2026-10-09, chủ dự án chốt: Claude là AI
+  // chính, chọn model theo nhiệm vụ; Groq miễn phí + Gemini làm dự phòng khi Claude lỗi).
+  // Cần ít nhất một trong ba key.
+  const geminiKey = process.env.GEMINI_API_KEY
+  const groqKey = hasGroqKey()
+  const anthropicKey = process.env.ANTHROPIC_API_KEY
+  if (!geminiKey && !groqKey && !anthropicKey) {
+    return reject(
+      {
+        error: {
+          message: 'Server chưa cấu hình GEMINI_API_KEY, GROQ_API_KEY hoặc ANTHROPIC_API_KEY',
+        },
+      },
+      500,
+    )
+  }
+
+  // ── Giới hạn lượt dùng ở SERVER (theo gói Free/Pro) ──────────────────────────
+  // Server đếm authoritative trong daily_usage → client không tự vượt giới hạn được.
+  const gate = await checkAndConsumeActorUsage(actor, mode, clientIp)
+  if (!gate.ok) {
+    logSecurityEvent('USAGE_LIMIT', clientIp, { path: '/api/agent', mode })
+    // `guestTrialExhausted` để giao diện hiện lời mời ĐĂNG KÝ (khách) thay vì lời nhắn
+    // "mai quay lại" / mời nâng cấp gói (người đã đăng nhập) — hai tình huống khác hẳn nhau.
+    return reject(
+      { error: { message: gate.message }, guestTrialExhausted: gate.guestTrialExhausted },
+      429,
+    )
+  }
+
+  // ── Lớp nhận biết khủng hoảng (safetyGuard.ts, chung với Bạn Đồng Hành) ───────
+  // Chạy trước mọi nhà cung cấp AI, trên chữ của người học. Bộ phân loại hỏng thì còn tầng từ khoá.
   // Bộ phân loại cũng gọi Claude nên dùng chung trần đồng thời với lời gọi gia sư.
   const safety = !learner.message
     ? null

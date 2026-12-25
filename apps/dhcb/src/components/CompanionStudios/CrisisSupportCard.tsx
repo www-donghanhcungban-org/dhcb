@@ -1,6 +1,7 @@
 import type { Ref } from 'react'
 import { LifeBuoy, Phone } from 'lucide-react'
 import type { CompanionSafetyNotice } from '@dhcb/core-contracts/companionSafety'
+import { useCompactToasts } from '@core/ToastProvider'
 import { formatPhone } from './formatPhone'
 
 interface CrisisSupportCardProps {
@@ -19,6 +20,7 @@ interface CrisisSupportCardProps {
  * đang khó khăn cần số đúng và một câu nói tử tế, không cần bị doạ.
  */
 export default function CrisisSupportCard({ notice, ref }: CrisisSupportCardProps) {
+  useCompactToasts()
   const heading =
     notice.level === 'imminent'
       ? 'Hãy gọi một người thật ngay bây giờ'
@@ -31,7 +33,6 @@ export default function CrisisSupportCard({ notice, ref }: CrisisSupportCardProp
   return (
     <section
       ref={ref}
-      // ToastProvider ẩn thông báo nổi khi nó chồng lên phần tử mang dấu này.
       data-support-card
       aria-label="Hỗ trợ khẩn cấp"
       className="mt-4 pt-3.5 border-t border-zinc-800/80 space-y-3"

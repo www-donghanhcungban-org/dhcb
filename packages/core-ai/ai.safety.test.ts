@@ -23,7 +23,7 @@ vi.mock('./aiTokenUsage.js', async (original) => ({
 vi.mock('./anthropicClient.js', () => ({ callAnthropicText: vi.fn() }))
 
 import handler from './ai.js'
-import { refundUsage } from '@dhcb/core-billing/usage'
+import { checkAndConsumeUsage, refundUsage } from '@dhcb/core-billing/usage'
 import { fetchWithTimeout } from '@dhcb/core-http/fetchTimeout'
 import { callAnthropicText, type AnthropicTextResult } from './anthropicClient.js'
 import { SAFETY_CLASSIFIER_SYSTEM_PROMPT } from './safetyGuard.js'
@@ -182,6 +182,67 @@ describe('/api/agent — mức concern', () => {
     expect(data.safety?.level).toBe('concern')
     expect((groq.mock.calls[0]![1] as { body: string }).body).toContain('AN TOÀN')
     expect(anthropic).not.toHaveBeenCalled()
+  })
+})
+
+describe('/api/agent — bị từ chối trước khi gọi AI', () => {
+  const LIMIT = 'Bạn đã dùng hết lượt hôm nay.'
+  const limited = () =>
+    vi.mocked(checkAndConsumeUsage).mockResolvedValueOnce({ ok: false, message: LIMIT })
+
+  it.each([
+    ['trò chuyện', { messages: say('em muốn chết'), mode: 'chat' }],
+    [
+      'chấm bài',
+      {
+        messages: say('em muốn chết'),
+        mode: 'writing',
+        task: 'grade',
+        output_schema: 'writing_eval',
+      },
+    ],
+  ])('hết lượt, %s: 429 kèm thẻ, không gọi mô hình nào, không động tới lượt', async (_l, body) => {
+    setAi(NONE)
+    limited()
+    const { status, data } = await send(body)
+    expect(status).toBe(429)
+    expect(data.error?.message).toBe(LIMIT)
+    expect(data.safety).toMatchObject({ level: 'concern', category: 'self_harm' })
+    expect(data.safety?.resources.map((r) => r.phone)).toContain('111')
+    expect(calls()).toHaveLength(0)
+    expect(refund).not.toHaveBeenCalled()
+    expect(logged.join('\n')).not.toContain('muốn chết')
+  })
+
+  it('hết lượt mà không có dấu hiệu, hoặc cụm từ chỉ nằm trong lời gia sư: 429 y như cũ', async () => {
+    for (const messages of [
+      say('How are you?'),
+      [{ role: 'assistant', content: 'muốn chết nghĩa là gì?' }, ...say('want to die')].slice(0, 1),
+    ]) {
+      limited()
+      const { status, data } = await send({ messages })
+      expect(status).toBe(429)
+      expect(data).not.toHaveProperty('safety')
+    }
+  })
+
+  it('máy chủ chưa có khoá AI nào: báo lỗi như cũ, thẻ vẫn tới, không trừ lượt', async () => {
+    delete process.env.ANTHROPIC_API_KEY
+    const { status, data } = await send({ messages: say('em muốn chết') })
+    expect(status).toBe(500)
+    expect(data.safety?.level).toBe('concern')
+    expect(checkAndConsumeUsage).not.toHaveBeenCalled()
+  })
+
+  it('hai lượt đồng thời, một hết lượt một còn: mỗi lượt đúng kết quả của mình', async () => {
+    setAi(NONE)
+    limited()
+    const [first, second] = await Promise.all([
+      send({ messages: say('em muốn chết') }),
+      send({ messages: say('How are you?') }),
+    ])
+    expect([first.status, first.data.safety?.level]).toEqual([429, 'concern'])
+    expect([second.status, second.data.safety]).toEqual([200, undefined])
   })
 })
 

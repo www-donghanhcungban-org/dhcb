@@ -710,14 +710,16 @@ export default function Speaking() {
     onCountdown: setThrottleCountdown,
   })
 
-  // Lời đáp đứng ngay sau câu của người học; AI hỏng (chưa có lời đáp) thì thẻ nằm dưới câu đó.
+  // Lời đáp đứng ngay sau câu của người học. AI hỏng thì câu đó không có lời đáp: thẻ nằm ngay dưới nó,
+  // không trôi xuống dưới câu gõ tiếp theo, nếu không lỗi của câu sau bị đẩy khỏi màn.
   const messageCount = session?.messages.length ?? 0
   const flaggedIdx = session?.messages.findIndex((m) => m.id === support?.afterId) ?? -1
-  const supportIdx = flaggedIdx < 0 ? -1 : Math.min(flaggedIdx + 1, messageCount - 1)
+  const answered = session?.messages[flaggedIdx + 1]?.role === 'assistant'
+  const supportIdx = flaggedIdx >= 0 && answered ? flaggedIdx + 1 : flaggedIdx
   const supportIsLatest = supportIdx >= 0 && supportIdx === messageCount - 1
   useEffect(() => {
-    scrollToLatest(supportRef.current, bottomRef.current)
-  }, [messageCount, loading, supportIsLatest])
+    scrollToLatest(supportRef.current, bottomRef.current, !!error)
+  }, [messageCount, loading, supportIsLatest, error])
 
   // Bàn phím ảo iOS KHÔNG làm `100dvh` co lại → thanh điều khiển ghi âm bị che.
   const { height: viewportHeight, keyboardOpen } = useVisualViewportHeight()
@@ -933,6 +935,12 @@ export default function Speaking() {
     )
   }
 
+  /** Lỗi micro/nhận diện chỉ báo trong trang; thẻ hỗ trợ đang đẩy dòng đó khỏi màn thì báo nổi thêm. */
+  function showMicError(message: string) {
+    setError(message)
+    if (supportRef.current) toast.error(message)
+  }
+
   // Dừng ghi âm server (chính) rồi gửi audio lên nhận diện. Gọi khi người dùng nhấn dừng
   // HOẶC khi quá thời lượng tối đa (recTimerRef).
   async function stopServerRecording(owner = recorderRef.current?.owner) {
@@ -958,7 +966,7 @@ export default function Speaking() {
       if (text.trim()) startPendingConfirm(text.trim(), owner)
       else {
         owner.metrics.end('error', 'empty')
-        setError(isA ? 'Không nghe rõ, thử nói lại nhé.' : "Didn't catch that, try again.")
+        showMicError(isA ? 'Không nghe rõ, thử nói lại nhé.' : "Didn't catch that, try again.")
         finishTurn(owner)
       }
     } catch (e) {
@@ -967,7 +975,7 @@ export default function Speaking() {
       setProcessing(false)
       finishTurn(owner)
       if (e instanceof Error && e.message === 'EMPTY_RECORDING') {
-        setError(isA ? 'Không nghe rõ, thử nói lại nhé.' : "Didn't catch that, try again.")
+        showMicError(isA ? 'Không nghe rõ, thử nói lại nhé.' : "Didn't catch that, try again.")
         return
       }
       const m = thongDiepLoiThanThien(
@@ -1135,7 +1143,7 @@ export default function Speaking() {
         if (discardStaleTurn(owner)) return
         owner.metrics.end('error', 'unknown')
         finishTurn(owner)
-        setError(
+        showMicError(
           isA
             ? 'Không truy cập được micro. Hãy cho phép quyền micro hoặc gõ tay.'
             : 'Cannot access microphone. Allow mic permission or type instead.',
@@ -1169,7 +1177,7 @@ export default function Speaking() {
           if (discardStaleTurn(owner)) return
           if (stopRecRef.current?.owner === owner) stopRecRef.current = null
           owner.metrics.end('error', 'unknown')
-          setError(sttErrorMessage(err, isA))
+          showMicError(sttErrorMessage(err, isA))
           setRecording(false)
           finishTurn(owner)
         },
@@ -1182,7 +1190,7 @@ export default function Speaking() {
       owner.metrics.end('error', 'media')
       finishTurn(owner)
       setRecording(false)
-      setError(sttErrorMessage('audio-capture', isA))
+      showMicError(sttErrorMessage('audio-capture', isA))
     }
   }
 
@@ -1205,20 +1213,8 @@ export default function Speaking() {
       }
       return
     }
-    const usage = getUsage(user.id)
-    // Hạn mức là TỔNG lượt AI/ngày (GĐ1) — chặn sớm theo tổng bộ đếm local. Gói Free giữ
-    // nguyên cách cũ: để server tự chặn (cổng thật luôn ở packages/core-billing/usage.ts).
-    if (
-      effectivePlan(user.plan) !== 'free' &&
-      hasReachedDailyLimit(usage, effectivePlan(user.plan))
-    ) {
-      setLimitHit(true)
-      if (captureOwner) {
-        captureOwner.metrics.end('cancelled', 'unknown')
-        finishTurn(captureOwner)
-      }
-      return
-    }
+    // Không chặn theo bộ đếm ở máy: hết lượt thì câu vẫn phải tới server, nơi đọc dấu hiệu khủng hoảng
+    // và trả số hỗ trợ kèm báo hết lượt.
     const owner = captureOwner ?? claimTurn('ai', isSuggestionRequest ? 'system' : 'typed')
     if (!owner || discardStaleTurn(owner)) return
     // Gợi ý tiếp/gõ tay có thể thay lượt đang ghi hoặc đang nhận diện.
@@ -1311,8 +1307,7 @@ export default function Speaking() {
         isA ? 'vi' : 'en',
       )
       setError(m)
-      // Lỗi đã nằm trong trang; có thẻ hỗ trợ thì thông báo nổi chỉ che mất thẻ.
-      if (!flagged.notice) toast.error(m)
+      toast.error(m)
     } finally {
       if (loadingOwnerRef.current === owner && !discardStaleTurn(owner)) {
         setLoading(false)
@@ -1330,16 +1325,6 @@ export default function Speaking() {
   // (không thêm cột giới hạn riêng). Kết quả chỉ hiện tạm, không lưu Supabase.
   async function endAndGrade() {
     if (!session || loading || evaluating || loadingOwnerRef.current) return
-    const usage = getUsage(user.id)
-    // Hạn mức là TỔNG lượt AI/ngày (GĐ1) — chặn sớm theo tổng bộ đếm local. Gói Free giữ
-    // nguyên cách cũ: để server tự chặn (cổng thật luôn ở packages/core-billing/usage.ts).
-    if (
-      effectivePlan(user.plan) !== 'free' &&
-      hasReachedDailyLimit(usage, effectivePlan(user.plan))
-    ) {
-      setLimitHit(true)
-      return
-    }
     if (isThrottled) {
       toast.error(
         isA ? `Chờ ${throttleCountdown}s để tiếp tục...` : `Wait ${throttleCountdown}s...`,
@@ -1396,7 +1381,7 @@ export default function Speaking() {
         isA ? 'vi' : 'en',
       )
       setError(m)
-      // Lượt có thẻ hỗ trợ: lời máy chủ đã nằm trong trang, thông báo nổi chỉ che mất thẻ.
+      // Thẻ mở ở hộp chung, che cả thông báo nổi: lỗi nằm trong trang, đóng hộp là thấy.
       if (!flagged) toast.error(m)
     } finally {
       if (loadingOwnerRef.current === owner && !discardStaleTurn(owner)) {

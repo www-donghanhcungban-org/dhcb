@@ -36,6 +36,7 @@ vi.mock('./components/Layout', () => ({ default: () => null }))
 vi.mock('./context/useAuth', () => ({ useAuth: () => ({ user: edge.user }) }))
 vi.mock('@core/ToastProvider', () => ({
   useToast: () => edge.toast,
+  useCompactToasts: () => {},
 }))
 vi.mock('@core/authHeader', async (original) => ({
   ...(await original<typeof import('@core/authHeader')>()),
@@ -93,6 +94,10 @@ const SCORES = JSON.stringify({
   strengths: [],
   suggestions: [],
 })
+
+/** Hết lượt ở câu có dấu hiệu khủng hoảng. */
+const limited = () =>
+  Response.json({ error: { message: 'Bạn đã dùng hết lượt.' }, ...CONCERN }, { status: 429 })
 
 async function settle() {
   await act(async () => {
@@ -347,12 +352,28 @@ describe('Chat', () => {
     expect(scrolled.at(-1)).toEqual({ card: true, how: { block: 'start', behavior: 'auto' } })
   })
 
-  it('lượt có thẻ mà AI hỏng: lỗi nằm trong trang, không có thông báo nổi', async () => {
+  it('lượt có thẻ mà AI hỏng: lỗi ở trong trang và ở thông báo nổi (thẻ đẩy lỗi khỏi màn nhỏ)', async () => {
     await openAndSay(
       Response.json({ error: { message: 'AI đang bận' }, ...CONCERN }, { status: 502 }),
     )
     expect(box.textContent).toContain('AI đang bận')
-    expect(edge.toast.error).not.toHaveBeenCalled()
+    expect(edge.toast.error).toHaveBeenCalledWith('AI đang bận')
+    expect(scrolled.at(-1)).toEqual(CARD_TOP)
+  })
+
+  it('lượt sau cũng hỏng mà không có thẻ: thẻ ở lại dưới câu của nó, trang cuộn tới lỗi mới', async () => {
+    await openAndSay(
+      Response.json({ error: { message: 'AI đang bận' }, ...CONCERN }, { status: 502 }),
+    )
+    agent.mockResolvedValueOnce(
+      Response.json({ error: { message: 'Máy chủ nghỉ' } }, { status: 502 }),
+    )
+    await typeAndSend('#message-input', 'câu thường', /^Gửi tin nhắn/)
+    const html = box.textContent!
+    expect(html.indexOf('Bạn không đơn độc')).toBeLessThan(html.indexOf('câu thường'))
+    expect(html.indexOf('câu thường')).toBeLessThan(html.indexOf('Máy chủ nghỉ'))
+    expect(html).not.toContain('AI đang bận')
+    expect(scrolled.at(-1)?.card).toBe(false)
   })
 
   describe('Thử lại sau lượt có thẻ mà AI hỏng', () => {
@@ -360,7 +381,7 @@ describe('Chat', () => {
     const failed = () =>
       Response.json({ error: { message: 'AI đang bận' }, ...CONCERN }, { status: 502 })
 
-    it('thẻ còn trong lúc chờ và cả khi mất mạng; câu không nhân đôi, không báo nổi', async () => {
+    it('thẻ còn trong lúc chờ và cả khi mất mạng; câu không nhân đôi', async () => {
       await openAndSay(failed())
       await waitThrottle()
       let drop!: (e: Error) => void
@@ -373,7 +394,6 @@ describe('Chat', () => {
       expect(box.querySelector('a[href="tel:111"]')).not.toBeNull()
       expect(box.textContent!.split('câu của em')).toHaveLength(2)
       expect(getChatSessions('u1')[0]!.messages).toHaveLength(2)
-      expect(edge.toast.error).not.toHaveBeenCalled()
     })
 
     it('lần sau thành công mà không kèm thẻ: thẻ cũ ở dưới lời đáp, câu không vào sổ lỗi', async () => {
@@ -388,18 +408,35 @@ describe('Chat', () => {
       expect(getUsage('u1').chatCount).toBe(2)
     })
 
-    it('đã hết lượt trong ngày: câu và thẻ đều còn', async () => {
+    it('đã hết lượt trong ngày: câu, thẻ và báo hết lượt đều có', async () => {
       await openAndSay(failed())
       await waitThrottle()
-      edge.user.plan = 'vip'
-      edge.limitReached = true
-      await mount(<Chat />)
-      agent.mockClear()
+      agent.mockResolvedValueOnce(
+        Response.json({ error: { message: 'Bạn đã dùng hết lượt.' } }, { status: 429 }),
+      )
       await clickButton(/^Thử lại/)
-      expect(agent).not.toHaveBeenCalled()
       expect(cards()).toBe(1)
       expect(box.textContent).toContain('câu của em')
+      expect(box.textContent).toContain('Bạn đã dùng hết lượt.')
     })
+
+    it('câu thường: gửi lại thành công thì nhận xét vẫn vào sổ lỗi', async () => {
+      await openAndSay(Response.json({ error: { message: 'AI đang bận' } }, { status: 502 }))
+      await waitThrottle()
+      agent.mockResolvedValueOnce(text('Great.\n✅ Nhận xét: thiếu mạo từ'))
+      await clickButton(/^Thử lại/)
+      expect(addMistake).toHaveBeenCalledTimes(1)
+    })
+  })
+
+  it('gói trả phí hết lượt theo bộ đếm ở máy: câu vẫn tới máy chủ, thẻ và báo hết lượt đều hiện', async () => {
+    await open()
+    edge.user.plan = 'vip'
+    edge.limitReached = true
+    agent.mockResolvedValueOnce(limited())
+    await say()
+    expect(box.querySelector('a[href="tel:111"]')).not.toBeNull()
+    expect(box.textContent).toContain('Bạn đã dùng hết lượt.')
   })
 
   async function openToGrade() {
@@ -502,13 +539,15 @@ describe('Speaking', () => {
     expect(getUsage('u1').speakingCount).toBe(1)
   })
 
-  it('lượt có thẻ mà AI hỏng: thẻ và lỗi nằm trong trang, không có thông báo nổi', async () => {
-    await openAndSay(
-      Response.json({ error: { message: 'AI đang bận' }, ...CONCERN }, { status: 502 }),
-    )
+  it('gói trả phí hết lượt: câu vẫn tới máy chủ, thẻ và báo hết lượt đều hiện', async () => {
+    await open()
+    edge.user.plan = 'vip'
+    edge.limitReached = true
+    agent.mockResolvedValueOnce(limited())
+    await say()
     expect(box.querySelector('a[href="tel:111"]')).not.toBeNull()
-    expect(box.textContent).toContain('AI đang bận')
-    expect(edge.toast.error).not.toHaveBeenCalled()
+    expect(box.textContent).toContain('Bạn đã dùng hết lượt.')
+    expect(edge.toast.error).toHaveBeenCalledWith('Bạn đã dùng hết lượt.')
   })
 
   it('concern: dù AI có sửa lỗi, câu cũng không vào sổ lỗi', async () => {
@@ -584,6 +623,14 @@ describe('Luyện viết', () => {
     expect(edge.toast.error).not.toHaveBeenCalled()
   })
 
+  it('gói trả phí hết lượt: bài vẫn tới máy chủ, có thẻ và báo hết lượt', async () => {
+    edge.user.plan = 'vip'
+    edge.limitReached = true
+    await submitEssay(limited())
+    expect(getSafetyNotice()?.level).toBe('concern')
+    expect(box.textContent).toContain('Bạn đã dùng hết lượt.')
+  })
+
   it('bài thường: không thẻ, lỗi vẫn vào sổ như cũ', async () => {
     await submitEssay(text(RESULT))
     expect(getSafetyNotice()).toBeNull()
@@ -635,6 +682,14 @@ describe('Thử thách 1 phút', () => {
     expect(saved()).toHaveLength(0)
   })
 
+  it('gói trả phí hết lượt: bài vẫn tới máy chủ, có thẻ và báo hết lượt', async () => {
+    edge.user.plan = 'vip'
+    edge.limitReached = true
+    await submitTyped(limited())
+    expect(dialogs()).toEqual(['Hỗ trợ khẩn cấp'])
+    expect(box.textContent).toContain('Bạn đã dùng hết lượt.')
+  })
+
   it('bài thường: vẫn ăn mừng như cũ', async () => {
     await submitTyped(text(FEEDBACK))
     expect(dialogs()).toEqual(['Đã xong phiên học'])
@@ -670,6 +725,26 @@ describe('Giải thích lại sau bài kiểm', () => {
     expect(scrolled.at(-1)).toEqual(CARD_TOP)
   })
 
+  it('hết lượt: báo lỗi đứng ngay trên thẻ, cùng khối được cuộn tới; gửi lại hỏng thẻ vẫn còn', async () => {
+    const answer = await answerQuestion()
+    await answer(limited())
+    const order = () => [
+      box.textContent!.indexOf('Bạn đã dùng hết lượt.'),
+      box.textContent!.indexOf('Bạn không đơn độc'),
+    ]
+    expect(order()[0]).toBeGreaterThan(-1)
+    expect(order()[0]).toBeLessThan(order()[1]!)
+    expect(scrolled.at(-1)).toEqual(CARD_TOP)
+    const again = pendingAgent()
+    await clickButton(/^Gửi/)
+    expect(box.querySelector('a[href="tel:111"]')).not.toBeNull()
+    const before = scrolled.length
+    await again(Response.json({ error: { message: 'AI đang bận' } }, { status: 502 }))
+    expect(box.querySelector('a[href="tel:111"]')).not.toBeNull()
+    expect(box.textContent).toContain('AI đang bận')
+    expect(scrolled.length).toBeGreaterThan(before)
+  })
+
   it('thu gọn bài kiểm trong lúc chờ → thẻ vào hộp chung, không mất', async () => {
     const answer = await answerQuestion()
     await clickButton(/Thu gọn/)
@@ -698,6 +773,14 @@ describe('Phỏng vấn ngược', () => {
     expect(box.textContent).toContain('Hãy gọi 111')
     expect(box.textContent).not.toContain('Không chấm được')
     expect(getSafetyNotice()?.level).toBe('imminent')
+  })
+
+  it('gói trả phí hết lượt: có thẻ, báo đúng là hết lượt chứ không phải "thử lại"', async () => {
+    edge.limitReached = true
+    await gradeWith(limited())
+    expect(getSafetyNotice()?.level).toBe('concern')
+    expect(box.textContent).toContain('Bạn đã dùng hết lượt.')
+    expect(box.textContent).not.toContain('Không chấm được')
   })
 
   it('concern mà AI trả sai khuôn: vẫn câu báo lỗi chung, không lộ chuỗi kỹ thuật', async () => {
