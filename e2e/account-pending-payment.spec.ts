@@ -102,6 +102,8 @@ for (const theme of ['blue-sky', 'dark-blue'] as const) {
       refundedAt: null,
       refundedBy: null,
       refundNote: null,
+      orderAmountVnd: 99000,
+      orderStatus: 'cancelled',
     }
     const posted: unknown[] = []
     await page.route('**/api/admin-payments**', (route) => {
@@ -170,6 +172,8 @@ for (const theme of ['blue-sky', 'dark-blue'] as const) {
       refundedAt: null as string | null,
       refundedBy: null as string | null,
       refundNote: null as string | null,
+      orderAmountVnd: 99000,
+      orderStatus: 'paid',
     }
     const posted: unknown[] = []
     await page.route('**/api/admin-payments**', (route) => {
@@ -219,5 +223,127 @@ for (const theme of ['blue-sky', 'dark-blue'] as const) {
       { action: 'mark-not-needed', refundId: review.id, note: 'Khớp sao kê' },
     ])
     expect(await axe()).toEqual([])
+  })
+}
+
+// Changelog 0777: khoản chuyển thiếu/muộn. Khớp tay đơn không tự đóng dòng trong sổ: admin được nhắc, và
+// danh sách tải lại để hiện cảnh báo "đơn đã có một khoản được xác nhận".
+for (const theme of ['blue-sky', 'dark-blue'] as const) {
+  test(`admin: khoản thiếu/muộn ở "Cần đối chiếu", khớp tay xong được nhắc và cảnh báo, 360px (${theme})`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 360, height: 800 })
+    await mockLogin(page, 'vi', theme, { isAdmin: true })
+    let orderStatus = 'pending'
+    const base = {
+      paymentId: PENDING.id,
+      paymentCode: PENDING.paymentCode,
+      provider: 'sepay',
+      gateway: 'Vietcombank',
+      referenceCode: 'MBVCB.3278907688',
+      receivingAccount: '0123499999',
+      transactionDate: '2026-12-25 09:15:00',
+      receivedAt: new Date(now).toISOString(),
+      status: 'needed',
+      refundedAt: null,
+      refundedBy: null,
+      refundNote: null,
+      orderAmountVnd: 99000,
+    }
+    const posted: unknown[] = []
+    await page.route('**/api/admin-payments**', (route) => {
+      const req = route.request()
+      if (req.method() === 'POST') {
+        posted.push(req.postDataJSON())
+        orderStatus = 'paid'
+        return route.fulfill({
+          json: {
+            ok: true,
+            openRefunds: 1,
+            message:
+              'Đã khớp đơn thủ công. Còn 1 khoản của đơn này ở mục "Cần đối chiếu" chưa đóng.',
+          },
+        })
+      }
+      if (new URL(req.url()).searchParams.get('view') === 'refunds') {
+        return route.fulfill({
+          json: {
+            refunds: [
+              {
+                ...base,
+                id: '44444444-4444-4444-8444-444444444444',
+                providerTxnId: '92706',
+                amountVnd: 50000,
+                reason: 'underpaid_review',
+                orderStatus,
+              },
+              {
+                ...base,
+                id: '55555555-5555-4555-8555-555555555555',
+                paymentCode: 'DHCB8L3N0RSV',
+                providerTxnId: '92707',
+                amountVnd: 99000,
+                reason: 'late_review',
+                orderStatus: 'pending',
+              },
+            ],
+          },
+        })
+      }
+      return route.fulfill({
+        json: {
+          payments: [
+            {
+              ...PENDING,
+              userId: 'u1',
+              userEmail: 'khach@example.test',
+              userName: 'Khách',
+              provider: 'sepay',
+              providerTxnId: null,
+              status: orderStatus,
+              paidAt: null,
+              cancelledAt: null,
+            },
+          ],
+        },
+      })
+    })
+    await page.goto('/admin-s?tab=grant-plan', { waitUntil: 'domcontentloaded' })
+    const queue = page.getByRole('region', { name: /Cần hoàn tiền/ })
+    await expect(queue.getByRole('heading', { name: 'Cần đối chiếu (2)' })).toBeVisible({
+      timeout: 30_000,
+    })
+    await expect(queue).toContainText('khoản về thiếu 49.000 đ')
+    await expect(queue).toContainText('khoản về đủ')
+    const warning = queue.getByText('Đơn này đã có một khoản được xác nhận')
+    await expect(warning).toHaveCount(0)
+
+    await page.getByRole('button', { name: 'Khớp đơn tay' }).click()
+    await page.getByRole('button', { name: 'Xác nhận & Cấp gói' }).click()
+    await expect(page.getByRole('status').filter({ hasText: 'Còn 1 khoản' })).toBeVisible()
+    await expect(warning).toHaveCount(1)
+    expect(posted).toEqual([
+      { action: 'manual-match', paymentId: PENDING.id, email: 'khach@example.test' },
+    ])
+
+    // Chỉ bàn phím: ghi chú → "Đã hoàn tiền" → bước xác nhận nhắc lại cảnh báo.
+    const row = queue.getByRole('listitem').filter({ hasText: '92706' })
+    await row.getByLabel(/Ghi chú đối chiếu/).focus()
+    await page.keyboard.type('Đối chiếu')
+    await page.keyboard.press('Tab')
+    await page.keyboard.press('Tab')
+    await page.keyboard.press('Enter')
+    await expect(row.getByRole('button', { name: 'Xác nhận đã hoàn tiền' })).toBeFocused()
+    await expect(row.getByRole('group')).toContainText('Đơn này đã có một khoản được xác nhận')
+    expect(posted).toHaveLength(1)
+
+    await freezeAnimations(page)
+    const { violations } = await new AxeBuilder({ page })
+      .include('section:has(> h4)')
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
+      .analyze()
+    expect(violations.map((v) => `${v.id}: ${v.nodes.length}`)).toEqual([])
+    // 360px: khối không tràn ngang.
+    expect(await queue.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
   })
 }
