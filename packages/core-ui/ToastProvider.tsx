@@ -55,10 +55,14 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([])
   const [compactHolders, setCompactHolders] = useState(0)
   const compact = compactHolders > 0
-  // Dải gọn chỉ đủ chỗ cho MỘT thông báo: giữ lỗi mới nhất, không có lỗi thì giữ cái mới nhất. Cái bị
+  // Dải gọn chỉ đủ chỗ cho MỘT thông báo: giữ cái mới nhất, riêng thông tin chung thì nhường lỗi. Cái bị
   // thay thì bỏ hẳn, không để dành: báo lỗi cũ bật lại muộn còn tệ hơn không báo.
   if (compact && toasts.length > 1)
-    setToasts([toasts.filter((t) => t.kind === 'error').at(-1) ?? toasts.at(-1)!])
+    setToasts([
+      toasts.reduce((shown, next) =>
+        shown.kind === 'error' && next.kind === 'info' ? shown : next,
+      ),
+    ])
 
   const holdCompact = useCallback(() => {
     setCompactHolders((n) => n + 1)
