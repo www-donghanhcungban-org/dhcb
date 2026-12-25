@@ -49,7 +49,6 @@ delivery_phase: harden
 # kiểm tải có ngưỡng trong CI (perf — k6 chỉ chạy tay, `docs/research/kien-truc-va-ha-tang.md` mục [4]).
 attack: ''
 perf: ''
-# claude_min_version: ""   # doctor cảnh báo khi Claude Code thấp hơn (LOOP-HARNESS-026)
 # ai_attribution: ""    # forbid = guard chặn commit/PR ghi tên model hay URL phiên AI (LOOP-HARNESS-027)
 # pr_title_check: ""    # off = không đòi tiêu đề PR `<type>(scope): mô tả` ≤ 100 ký tự
 
@@ -85,3 +84,8 @@ harness_permissions: own
 # Khoá mới của khung (bản 3.40.0) — bật bằng cách bỏ "# "; vắng khoá = hành vi cũ
 merge_actor: session # chủ dự án chốt: phiên tự merge sau `merge-check` (CLAUDE.md mục 11); khung 3.40 mặc định `steward`
 # tmp_prefix: "" # `xt.py tmp-clean` chỉ dọn <thư mục tạm>/<tiền tố>* của dự án này (vd xw-); trống ở dự án đích (có .xtemplates/) = `tmp-clean` từ chối (exit 2) — `xt-` là tiền tố của chính khung, khai riêng của dự án (D-729, AUD-HAR-725)
+
+# Khoá mới của khung (bản 3.50.0) — bật bằng cách bỏ "# "; vắng khoá = hành vi cũ
+# install.py điền mức hook của khung cần; doctor cảnh báo khi thiếu hoặc Claude Code thấp hơn (LOOP-HARNESS-026)
+claude_min_version: 2.1.332
+# deploy_env_pass: "" # tên biến môi trường mà lệnh `xt.py deploy` cần; dự án chưa khai deploy_envs (deploy bằng scripts/deploy.sh)

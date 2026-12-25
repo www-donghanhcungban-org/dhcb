@@ -3,7 +3,15 @@
 // `codemap impact` khi sửa file dùng chung). Hook là mã chạy thật trên máy người dùng ở mọi
 // phiên — sai một regex là chặn oan lệnh hợp lệ hoặc để lọt lệnh nguy hiểm, nên mỗi nhánh có ca.
 import { execFileSync, spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
@@ -159,9 +167,10 @@ describe.runIf(hasJq || process.env.CI)('shared-file-reminder.sh', () => {
 describe.runIf(hasJq || process.env.CI)(
   'mọi hook đọc hết stdin trước khi thoát (không EPIPE)',
   () => {
-    // `_*.sh` (vd `_lib.sh`) là thư viện để `source`, không phải hook nhận stdin.
+    // `_*.sh` (vd `_lib.sh`) là thư viện để `source`, không phải hook nhận stdin. `fence.sh` của khung X-Templates
+    // cũng vậy: hook guard đọc hết stdin rồi mới `source` nó. Ca ngay dưới canh nó không bị nối thành hook.
     const hooks = readdirSync(resolve(ROOT, '.claude/hooks')).filter(
-      (f) => f.endsWith('.sh') && !f.startsWith('_'),
+      (f) => f.endsWith('.sh') && !f.startsWith('_') && f !== 'fence.sh',
     )
     const emptyProject = mkdtempSync(join(tmpdir(), 'hook-epipe-'))
     afterAll(() => rmSync(emptyProject, { recursive: true, force: true }))
@@ -170,6 +179,12 @@ describe.runIf(hasJq || process.env.CI)(
       transcript_path: '',
       tool_name: 'Edit',
       tool_input: { command: 'ls', file_path: '/khong-ton-tai/x.ts', pad: 'x'.repeat(200_000) },
+    })
+
+    it('fence.sh chỉ được `source`, không nối vào settings.json', () => {
+      const settings = readFileSync(resolve(ROOT, '.claude/settings.json'), 'utf8')
+      expect(settings).toContain('pre-bash-guard.sh')
+      expect(settings).not.toContain('fence.sh')
     })
 
     it('có hook để kiểm', () => {

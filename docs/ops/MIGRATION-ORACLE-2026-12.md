@@ -14,7 +14,7 @@ mà là instance Oracle khác, alias SSH `4x24`:
 
 | Mục                      | Giá trị                                                                                              |
 | ------------------------ | ---------------------------------------------------------------------------------------------------- |
-| IP                       | `129.221.254.229`                                                                                    |
+| IP                       | không ghi ở repo công khai; xem console Oracle                                                       |
 | Hệ điều hành / kiến trúc | Oracle Linux 9.8, `aarch64`, 4 CPU, 22 GiB RAM, đĩa 30G                                              |
 | User                     | `opc` (dùng `dnf`, `firewalld`; không có `apt`/`ufw`)                                                |
 | Dịch vụ                  | Node 24, PM2 (4 worker cluster), nginx, PostgreSQL, Redis, `fail2ban` đều chạy                       |
