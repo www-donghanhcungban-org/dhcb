@@ -20,9 +20,11 @@ for (const theme of ['blue-sky', 'dark-blue'] as const) {
         {
           kind: 'primary_ai',
           title: 'AI chính (Claude)',
-          problem: 'Khoá AI chính bị từ chối. Người dùng đang được trả lời bằng AI dự phòng.',
+          problem:
+            'AI chính từ chối khoá ở lượt lỗi gần nhất. Nơi bị lỗi: trò chuyện, luyện nói và tranh biện; Bạn Đồng Hành, chấm bài và góp ý mã.',
           action: 'Tạo khoá mới ở trang quản lý Anthropic rồi nạp lại ứng dụng.',
           openedAt: new Date().toISOString(),
+          lastBadAt: new Date().toISOString(),
         },
       ],
     }
@@ -35,6 +37,7 @@ for (const theme of ['blue-sky', 'dark-blue'] as const) {
       timeout: 30_000,
     })
     await expect(region.getByText(/Việc cần làm: Tạo khoá mới/)).toBeVisible()
+    await expect(region.getByText(/Lỗi lần cuối lúc/)).toBeVisible()
     await expect(region.getByText(/Lần kiểm cuối/)).toBeVisible()
     await expect(region.getByText(/chưa có người nhận/)).toBeVisible()
     await freezeAnimations(page)

@@ -23,8 +23,8 @@ export type HealthProvider = 'anthropic' | 'groq' | 'gemini'
  * hết · error: mọi lỗi khác (sai tên model, body hỏng…), chỉ hết khi có lượt chạy được.
  */
 export type CallOutcome = 'ok' | 'key' | 'permission' | 'credit' | 'transient' | 'error'
-/** Bậc model Claude; '' = nhà cung cấp không chia bậc. */
-export type HealthTier = AnthropicTier | ''
+/** Bậc model Claude; `probe` = lời gọi kiểm khoá miễn phí; '' = nhà cung cấp không chia bậc. */
+export type HealthTier = AnthropicTier | 'probe' | ''
 
 export const OUTCOME_BUCKET_MS = 5 * 60_000
 /** Ghi CSDL hỏng thì giữ số đếm lại chờ lần sau, nhưng không giữ quá mức này. */

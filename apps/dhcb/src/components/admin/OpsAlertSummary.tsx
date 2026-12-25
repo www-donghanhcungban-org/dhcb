@@ -14,6 +14,8 @@ export interface OpsAlertStatus {
     problem: string
     action: string
     openedAt: string | null
+    /** Giờ của lượt lỗi cuối. */
+    lastBadAt: string | null
     settling?: boolean
   }[]
 }
@@ -41,7 +43,9 @@ export default function OpsAlertSummary({ status }: { status: OpsAlertStatus | n
           </p>
           <p className="mt-1">{incident.problem}</p>
           <p className="mt-1">Việc cần làm: {incident.action}</p>
-          <p className="mt-1">Phát hiện lúc {when(incident.openedAt)}</p>
+          <p className="mt-1">
+            Phát hiện lúc {when(incident.openedAt)}. Lỗi lần cuối lúc {when(incident.lastBadAt)}.
+          </p>
           {incident.settling && (
             <p className="mt-1">Lần kiểm gần nhất đã tốt. Đang chờ yên đủ lâu mới đóng.</p>
           )}

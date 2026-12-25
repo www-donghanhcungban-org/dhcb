@@ -19,8 +19,8 @@ create schema if not exists platform;
 create table if not exists platform.ai_call_outcomes (
   bucket   timestamptz not null,
   provider text not null check (provider in ('anthropic', 'groq', 'gemini')),
-  -- Bậc model Claude; '' = nhà cung cấp không chia bậc. Xét riêng từng bậc để bậc này không che bậc kia.
-  tier     text not null default '' check (tier in ('', 'fast', 'smart', 'offers')),
+  -- Bậc model Claude; 'probe' = lời gọi kiểm khoá miễn phí; '' = nhà cung cấp không chia bậc. Xét riêng từng bậc để bậc này không che bậc kia.
+  tier     text not null default '' check (tier in ('', 'fast', 'smart', 'offers', 'probe')),
   outcome  text not null
            check (outcome in ('ok', 'key', 'permission', 'credit', 'transient', 'error')),
   calls    integer not null check (calls > 0),
@@ -42,14 +42,17 @@ create table if not exists platform.ops_incidents (
   kind                 text primary key check (kind in ('primary_ai', 'all_ai', 'ai_budget', 'backup')),
   is_open              boolean not null default false,
   reason               text,
+  -- Các bậc model đã gây sự cố và chưa hồi phục (chỉ loại primary_ai).
+  tiers                text[] not null default '{}',
   opened_at            timestamptz,
+  -- Giờ của lượt lỗi cuối, không phải giờ kiểm.
   last_bad_at          timestamptz,
   last_good_at         timestamptz,
   last_checked_at      timestamptz not null,
   resolved_at          timestamptz,
   last_notified_at     timestamptz,
-  -- Các lý do đã báo từ thư bắt đầu/nhắc gần nhất: mỗi lý do chỉ báo một lần.
-  notified_reasons     text[] not null default '{}',
+  -- Nội dung đã báo, mỗi thư một phần tử, tính từ thư nhắc gần nhất: không báo lại điều đã báo.
+  notified             text[] not null default '{}',
   resolved_notified_at timestamptz,
   -- Số lần tái phát liên tiếp trong 24 giờ sau hồi phục: càng nhiều thì càng phải yên lâu mới đóng.
   repeats              smallint not null default 0,

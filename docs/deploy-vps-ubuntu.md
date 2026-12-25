@@ -625,10 +625,13 @@ Thêm dòng (khoá đọc từ `/root/.dhcb-cron-env` — xem Bước 2b, KHÔNG
 
 ## Cảnh báo sự cố qua thư
 
-Ứng dụng tự kiểm mỗi 5 phút và gửi thư khi: AI chính bị từ chối hoặc lỗi nhiều kéo dài, mọi AI hỏng, vượt
+Ứng dụng tự kiểm mỗi 5 phút và gửi thư khi: AI chính bị từ chối khoá, hoặc lỗi kéo dài từ 30 phút, mọi AI hỏng, vượt
 `AI_DAILY_BUDGET_USD`, hoặc bản sao lưu trên R2 quá cũ. **Không cần cron.** Mỗi sự cố có một thư khi bắt đầu, nhắc lại
-mỗi 24 giờ nếu chưa xong, và một thư khi hồi phục. Sự cố hay tái phát thì thư hồi phục đến muộn hơn (chờ yên 2, 8 rồi
-24 giờ thay vì 30 phút).
+tối đa mỗi 24 giờ khi còn lỗi mới, và một thư khi hồi phục. Sự cố hay tái phát thì thư hồi phục đến muộn hơn (chờ yên
+2, 8 rồi 24 giờ thay vì 30 phút).
+
+**Sửa xong thì tự dùng thử đúng tính năng ghi trong thư một lần** (ví dụ nhắn một câu cho Bạn Đồng Hành). Ứng dụng chỉ
+coi là đã hết khi có một lượt chạy được ở đúng nhóm đó, rồi mới gửi thư hồi phục.
 
 **1. Kiểm bốn thứ trong `.env` trên máy chủ:**
 

@@ -117,7 +117,15 @@ describe('/api/admin-feature-status', () => {
       .mockResolvedValueOnce({ rows: [{ last_finished_at: new Date('2026-12-25T01:00:00.000Z') }] })
       .mockResolvedValueOnce({
         rows: [
-          { kind: 'primary_ai', isOpen: true, reason: 'key', openedAt: '2026-12-25T00:00:00.000Z' },
+          {
+            kind: 'primary_ai',
+            isOpen: true,
+            reason: 'key',
+            tiers: ['smart'],
+            openedAt: '2026-12-25T00:00:00.000Z',
+            lastBadAt: '2026-12-25T00:30:00.000Z',
+            lastGoodAt: null,
+          },
           { kind: 'backup', isOpen: false, reason: 'stale', openedAt: null },
         ],
       })
@@ -126,7 +134,10 @@ describe('/api/admin-feature-status', () => {
     expect(alerts.lastCheckedAt).toBe('2026-12-25T01:00:00.000Z')
     expect(alerts.recipientCount).toBe(1)
     expect(alerts.open.map((i: { kind: string }) => i.kind)).toEqual(['primary_ai'])
-    expect(alerts.open[0].problem).toContain('bị từ chối')
+    expect(alerts.open[0].problem).toBe(
+      'AI chính từ chối khoá ở lượt lỗi gần nhất. Nơi bị lỗi: Bạn Đồng Hành, chấm bài và góp ý mã.',
+    )
+    expect(alerts.open[0]).toMatchObject({ lastBadAt: '2026-12-25T00:30:00.000Z', settling: false })
     // Chỉ số lượng, không lộ địa chỉ người nhận.
     expect(JSON.stringify(alerts)).not.toContain('chu@example.test')
     vi.unstubAllEnvs()

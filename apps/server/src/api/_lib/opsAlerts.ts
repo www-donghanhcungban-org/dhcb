@@ -11,7 +11,11 @@
 
 import { randomUUID } from 'node:crypto'
 import type { Pool } from 'pg'
-import type { HealthProvider } from '@dhcb/core-ai/providerHealth'
+import {
+  flushProviderOutcomes,
+  recordProviderOutcome,
+  type HealthProvider,
+} from '@dhcb/core-ai/providerHealth'
 import { getDailyBudgetUsd, getDailyCostUsd } from '@dhcb/core-ai/aiTokenUsage'
 import { hasGroqKey } from '@dhcb/core-ai/groqKeyPool'
 import { vnDateStr } from '@dhcb/core-db/date'
@@ -22,22 +26,20 @@ import { anthropicModelsStatus } from './featureStatusChecks.js'
 import {
   INCIDENT_TITLES,
   OUTCOME_LOOKBACK_MS,
-  REASON_TEXT,
   assessAllAi,
   assessBackup,
   assessBudget,
   assessPrimaryAi,
   composeMail,
+  describeIncident,
   dueNotice,
   isSettling,
   markNotified,
   nextIncident,
-  withoutSettledFailures,
   type Assessment,
   type BackupProbe,
   type Incident,
   type IncidentKind,
-  type KeyProbe,
   type Notice,
   type OutcomeRow,
 } from './opsAlertRules.js'
@@ -137,17 +139,17 @@ function backupMaxAgeHours(): number {
   return Number.isFinite(value) && value > 0 ? value : DEFAULT_BACKUP_MAX_AGE_HOURS
 }
 
-async function probePrimaryKey(deps: OpsAlertDeps): Promise<KeyProbe> {
+/**
+ * Lời gọi kiểm khoá miễn phí, ghi cùng chỗ với lượt thật dưới nhóm `probe`. Chỉ hai câu trả lời nói lên
+ * điều gì về KHOÁ: 401 và 2xx. Mọi thứ khác (403 với khoá bị giới hạn, 5xx, rớt mạng) thì bỏ qua.
+ */
+async function probePrimaryKey(pool: Pool, deps: OpsAlertDeps, now: Date): Promise<void> {
   const apiKey = process.env.ANTHROPIC_API_KEY
-  if (!apiKey) return 'unknown'
-  try {
-    const status = await deps.probeKey(apiKey)
-    if (status === 401) return 'key'
-    if (status === 403) return 'permission'
-    return status >= 200 && status < 300 ? 'valid' : 'unknown'
-  } catch {
-    return 'unknown'
-  }
+  const status = apiKey ? await deps.probeKey(apiKey).catch(() => 0) : 401
+  if (status === 401) recordProviderOutcome('anthropic', 'key', 'probe', now.getTime())
+  else if (status >= 200 && status < 300)
+    recordProviderOutcome('anthropic', 'ok', 'probe', now.getTime())
+  await flushProviderOutcomes(pool)
 }
 
 function configuredProviders(): HealthProvider[] {
@@ -170,6 +172,7 @@ async function assessAll(
   previous: Map<IncidentKind, Incident>,
   now: Date,
 ): Promise<Record<IncidentKind, Assessment | null>> {
+  await probePrimaryKey(pool, deps, now)
   const { rows } = await pool.query<OutcomeRow>(
     `select provider, tier, outcome, bucket, calls, last_at as "lastAt"
        from platform.ai_call_outcomes where last_at >= $1`,
@@ -181,25 +184,21 @@ async function assessAll(
   const backup = previous.get('backup')
   const backupDue =
     !backup || now.getTime() - backup.lastCheckedAt.getTime() >= BACKUP_CHECK_INTERVAL_MS
-  const [probe, spent, backupProbe] = await Promise.all([
-    probePrimaryKey(deps),
+  const [spent, backupProbe] = await Promise.all([
     getDailyCostUsd(vnDateStr(now)),
     backupDue ? deps.probeBackup().catch((): BackupProbe => ({ kind: 'error' })) : null,
   ])
   return {
     primary_ai: assessPrimaryAi({
       configured: providers.includes('anthropic'),
-      rows: withoutSettledFailures(rows, primary),
-      probe,
-      openReason: primary?.isOpen ? primary.reason : null,
+      rows,
+      openTiers: primary?.isOpen ? primary.tiers : [],
       now,
     }),
     all_ai: assessAllAi({
       configured: providers,
-      rows: withoutSettledFailures(rows, all),
-      probe,
-      openReason: all?.isOpen ? all.reason : null,
-      now,
+      rows,
+      openLastBadAt: all?.isOpen ? all.lastBadAt : null,
     }),
     ai_budget: assessBudget(spent, getDailyBudgetUsd()),
     backup: backupProbe
@@ -217,10 +216,10 @@ async function assessAll(
 
 async function readIncidents(pool: Pick<Pool, 'query'>): Promise<Incident[]> {
   const { rows } = await pool.query<Incident>(
-    `select kind, is_open as "isOpen", reason, opened_at as "openedAt", last_bad_at as "lastBadAt",
+    `select kind, is_open as "isOpen", reason, tiers, opened_at as "openedAt", last_bad_at as "lastBadAt",
             last_good_at as "lastGoodAt", last_checked_at as "lastCheckedAt",
             resolved_at as "resolvedAt", last_notified_at as "lastNotifiedAt",
-            notified_reasons as "notifiedReasons", resolved_notified_at as "resolvedNotifiedAt",
+            notified, resolved_notified_at as "resolvedNotifiedAt",
             repeats
        from platform.ops_incidents order by kind`,
   )
@@ -244,16 +243,16 @@ async function saveIncidents(pool: Pool, owner: string, incidents: Incident[]): 
       await client.query(
         `insert into platform.ops_incidents
            (kind, is_open, reason, opened_at, last_bad_at, last_good_at, last_checked_at,
-            resolved_at, last_notified_at, notified_reasons, resolved_notified_at, repeats)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+            resolved_at, last_notified_at, notified, resolved_notified_at, repeats, tiers)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
          on conflict (kind) do update set
            is_open = excluded.is_open, reason = excluded.reason, opened_at = excluded.opened_at,
            last_bad_at = excluded.last_bad_at, last_good_at = excluded.last_good_at,
            last_checked_at = excluded.last_checked_at, resolved_at = excluded.resolved_at,
            last_notified_at = excluded.last_notified_at,
-           notified_reasons = excluded.notified_reasons,
+           notified = excluded.notified,
            resolved_notified_at = excluded.resolved_notified_at,
-           repeats = excluded.repeats`,
+           repeats = excluded.repeats, tiers = excluded.tiers`,
         [
           i.kind,
           i.isOpen,
@@ -264,9 +263,10 @@ async function saveIncidents(pool: Pool, owner: string, incidents: Incident[]): 
           i.lastCheckedAt,
           i.resolvedAt,
           i.lastNotifiedAt,
-          i.notifiedReasons,
+          i.notified,
           i.resolvedNotifiedAt,
           i.repeats,
+          i.tiers,
         ],
       )
     await client.query('commit')
@@ -319,7 +319,7 @@ export async function runOpsAlertCheck(
   }
   if (!(await saveIncidents(pool, owner, incidents))) return null
 
-  const notices = incidents.flatMap((i) => dueNotice(i, now) ?? [])
+  const notices = incidents.flatMap((i) => dueNotice(i) ?? [])
   let mail: MailOutcome = 'none'
   if (notices.length > 0)
     mail =
@@ -392,6 +392,8 @@ export interface OpsAlertStatus {
     problem: string
     action: string
     openedAt: Date | null
+    /** Giờ của lượt lỗi cuối. */
+    lastBadAt: Date | null
     /** Đã chạy lại được, đang chờ đủ yên để đóng. */
     settling: boolean
   }[]
@@ -414,8 +416,9 @@ export async function getOpsAlertStatus(pool: Pick<Pool, 'query'>): Promise<OpsA
             {
               kind: i.kind,
               title: INCIDENT_TITLES[i.kind],
-              ...REASON_TEXT[i.reason],
+              ...describeIncident(i),
               openedAt: i.openedAt,
+              lastBadAt: i.lastBadAt,
               settling: isSettling(i),
             },
           ]

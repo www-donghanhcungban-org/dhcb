@@ -25,6 +25,7 @@ describe('OpsAlertSummary', () => {
     problem: 'Khoá bị từ chối.',
     action: 'Thay khoá.',
     openedAt: '2026-12-25T09:00:00Z',
+    lastBadAt: '2026-12-25T09:55:00Z',
     settling: false,
   }
 
@@ -39,6 +40,8 @@ describe('OpsAlertSummary', () => {
     const out = html({ ...FINE, open: [incident] })
     expect(out).toContain('Sự cố đang mở: AI chính (Claude)')
     expect(out).toContain('Thay khoá.')
+    expect(out).toContain('Lỗi lần cuối lúc')
+    expect(out).toContain(new Date(incident.lastBadAt).toLocaleString('vi-VN'))
     expect(out).not.toContain('Không có sự cố đang mở')
   })
 

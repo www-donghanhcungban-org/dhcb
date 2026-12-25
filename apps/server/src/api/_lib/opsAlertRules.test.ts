@@ -1,16 +1,17 @@
 import { describe, expect, it } from 'vitest'
 import {
   INCIDENT_KINDS,
+  OUTCOME_LOOKBACK_MS,
   REASON_TEXT,
   assessAllAi,
   assessBackup,
   assessBudget,
   assessPrimaryAi,
   composeMail,
+  describeIncident,
   dueNotice,
   markNotified,
   nextIncident,
-  withoutSettledFailures,
   type Assessment,
   type Incident,
   type IncidentReason,
@@ -31,238 +32,345 @@ function row(
 ): OutcomeRow {
   return { provider, tier, outcome, bucket: ago(minutesAgo), lastAt: ago(minutesAgo), calls }
 }
-const smart = (outcome: OutcomeRow['outcome'], minutesAgo: number, calls = 1) =>
-  row('anthropic', outcome, minutesAgo, calls, 'smart')
+const bad = (reason: IncidentReason, more: { at?: Date; tiers?: OutcomeRow['tier'][] } = {}) =>
+  ({ state: 'bad', reason, ...more }) satisfies Assessment
 
-const primary = (rows: OutcomeRow[], over: Partial<Parameters<typeof assessPrimaryAi>[0]> = {}) =>
-  assessPrimaryAi({ configured: true, rows, probe: 'valid', openReason: null, now: NOW, ...over })
-const bad = (reason: IncidentReason): Assessment => ({ state: 'bad', reason })
+// ── Mô phỏng cả vòng đời: lượt gọi thật + lời gọi kiểm mỗi 5 phút → thư ─────────────────────────
 
-describe('AI chính', () => {
-  it('khoá bị từ chối: lời gọi miễn phí thấy ngay, không cần lượt thật', () => {
-    expect(primary([], { probe: 'key' })).toEqual(bad('key'))
-    expect(primary([row('anthropic', 'ok', 1)], { probe: 'key' })).toEqual(bad('key'))
-    expect(primary([], { probe: 'permission' })).toEqual(bad('permission'))
-  })
+type Tier = OutcomeRow['tier']
+type Outcome = OutcomeRow['outcome']
+type Call = [minute: number, tier: Tier, outcome: Outcome, calls?: number]
+const DAY = 1440
+const REAL: Tier[] = ['fast', 'smart', 'offers']
 
-  it('lời gọi miễn phí trả 403 lẻ trong khi lượt thật vẫn chạy tốt thì không báo', () => {
-    expect(primary([row('anthropic', 'ok', 5)], { probe: 'permission' })).toEqual({ state: 'ok' })
-    expect(primary([row('anthropic', 'ok', 61)], { probe: 'permission' })).toEqual(
-      bad('permission'),
+/** Một lượt mỗi `step` phút trong [from, to). */
+const every = (step: number, from: number, to: number, tier: Tier, outcome: Outcome): Call[] => {
+  const calls: Call[] = []
+  for (let m = from; m < to; m += step) calls.push([m, tier, outcome])
+  return calls
+}
+
+function simulate(
+  calls: Call[],
+  minutes: number,
+  probe: (minute: number) => 'ok' | 'key' | null = () => 'ok',
+) {
+  let incident: Incident | undefined
+  const mails: string[] = []
+  const texts: string[] = []
+  const rows: OutcomeRow[] = []
+  const add = (at: number, tier: Tier, outcome: Outcome, n = 1) => {
+    // Đúng cách CSDL cộng dồn: một dòng cho mỗi khung 5 phút, chỉ còn giờ của lượt cuối.
+    const bucket = later(Math.floor(at / 5) * 5)
+    const found = rows.find(
+      (r) => r.tier === tier && r.outcome === outcome && r.bucket.getTime() === bucket.getTime(),
     )
+    if (found) {
+      found.calls += n
+      found.lastAt = later(at)
+    } else rows.push({ provider: 'anthropic', tier, outcome, bucket, lastAt: later(at), calls: n })
+  }
+  const queue = [...calls].sort((a, b) => a[0] - b[0])
+  for (let m = 0; m <= minutes; m += 5) {
+    while (queue[0] && queue[0][0] <= m) add(...queue.shift()!)
+    const probed = probe(m)
+    if (probed) add(m, 'probe', probed)
+    const now = later(m)
+    const assessment = assessPrimaryAi({
+      configured: true,
+      rows: rows.filter((r) => r.lastAt.getTime() >= now.getTime() - OUTCOME_LOOKBACK_MS),
+      openTiers: incident?.isOpen ? incident.tiers : [],
+      now,
+    })
+    incident = nextIncident('primary_ai', incident, assessment, now)
+    const notice = dueNotice(incident)
+    if (!notice) continue
+    mails.push(`${m}:${notice.type}`)
+    texts.push(composeMail([notice], 'x').text)
+    incident = markNotified(notice, now)
+  }
+  return { mails, texts, incident: incident! }
+}
+const dead = () => 'key' as const
+const types = (mails: string[]) => mails.map((m) => m.split(':')[1])
+/** Số thư trong khoảng 24 giờ nhiều thư nhất. */
+const busiestDay = (mails: string[]) => {
+  const at = mails.map((m) => Number(m.split(':')[0]))
+  return Math.max(0, ...at.map((t) => at.filter((x) => x >= t && x < t + DAY).length))
+}
+
+describe('AI chính — bất biến', () => {
+  // (a) Hỏng kéo dài thì luôn có thư, và còn lỗi mới thì còn nhắc.
+  it.each<[string, Call[], ((m: number) => 'ok' | 'key' | null)?]>([
+    ['401 mà lời gọi kiểm vẫn trả 200', every(20, 0, 3 * DAY, 'fast', 'key')],
+    ['401 mà không gọi kiểm được', every(20, 0, 3 * DAY, 'fast', 'key'), () => null],
+    ['hết số dư', every(20, 0, 3 * DAY, 'smart', 'credit')],
+    ['thiếu quyền', every(20, 0, 3 * DAY, 'smart', 'permission')],
+    ['sai tên model, 4 lượt mỗi giờ', every(15, 0, 3 * DAY, 'fast', 'error')],
+    ['hết giờ, một buổi ngắn mỗi 3 giờ', every(180, 0, 3 * DAY, 'fast', 'transient')],
+    [
+      'loại lỗi xen kẽ',
+      [...every(40, 0, 3 * DAY, 'fast', 'key'), ...every(40, 20, 3 * DAY, 'fast', 'transient')],
+    ],
+    [
+      'một nhóm hỏng, nhóm khác đông và chạy tốt',
+      [...every(1, 0, 3 * DAY, 'fast', 'ok'), ...every(30, 0, 3 * DAY, 'smart', 'error')],
+    ],
+    [
+      '60% lỗi xen lượt được, nhóm khác chạy tốt',
+      [
+        ...every(1, 0, 3 * DAY, 'fast', 'ok'),
+        ...every(10, 0, 3 * DAY, 'smart', 'ok'),
+        ...every(6, 3, 3 * DAY, 'smart', 'error'),
+      ],
+    ],
+    ['khoá chết mà không ai dùng', [], dead],
+  ])('(a) %s: có thư và còn nhắc', (_name, calls, probe) => {
+    const { mails, incident } = simulate(calls, 3 * DAY, probe)
+    expect(mails[0]).toMatch(/:start$/)
+    expect(types(mails).filter((t) => t === 'reminder').length).toBeGreaterThanOrEqual(1)
+    expect(types(mails)).not.toContain('resolved')
+    expect(incident.isOpen).toBe(true)
   })
 
-  it('thiếu hẳn khoá cũng là sự cố', () => {
-    expect(primary([], { configured: false })).toEqual(bad('missing_key'))
+  it('(a) khoá bị từ chối ở cả lượt thật lẫn lời gọi kiểm: báo ngay lượt kiểm đó', () => {
+    expect(simulate([[62, 'smart', 'key']], 70, (m) => (m < 60 ? 'ok' : 'key')).mails).toEqual([
+      '65:start',
+    ])
+    // Không ai dùng thì chờ lời gọi kiểm bị từ chối đủ lâu.
+    expect(simulate([], 100, (m) => (m < 60 ? 'ok' : 'key')).mails).toEqual(['90:start'])
   })
 
-  it('không gọi kiểm được thì dùng lượt thật bị 401', () => {
-    expect(primary([row('anthropic', 'key', 3)], { probe: 'unknown' })).toEqual(bad('key'))
+  // (b) Hết thì đóng, một thư hồi phục, không nhắc nữa.
+  const outage = (outcome: Outcome) => every(5, 0, 60, 'fast', outcome)
+  it.each<[string, Call[]]>([
+    ['401', outage('key')],
+    ['hết số dư', outage('credit')],
+    ['lỗi khác', outage('error')],
+    ['nhóm khác có một lượt lỗi lẻ không ai dùng lại', [[1, 'smart', 'error'], ...outage('error')]],
+    [
+      'nhóm khác có vài lượt lỗi lẻ',
+      [[1, 'offers', 'key'], [9, 'offers', 'error'], ...outage('key')],
+    ],
+  ])('(b) %s, rồi chạy lại được: đóng và thôi nhắc', (_name, broken) => {
+    const { mails, incident } = simulate(
+      [...broken, ...every(30, 70, 4 * DAY, 'fast', 'ok')],
+      4 * DAY,
+    )
+    expect(types(mails)).toEqual(['start', 'resolved'])
+    expect(Number(mails[1]!.split(':')[0])).toBeLessThan(180)
+    expect(incident.isOpen).toBe(false)
   })
 
-  it.each(['credit', 'permission'] as const)(
-    '%s: khoá vẫn hợp lệ với lời gọi miễn phí nhưng lượt thật bị từ chối → xấu',
-    (reason) => {
-      expect(primary([row('anthropic', reason, 3)])).toEqual(bad(reason))
-      // Có lượt thật chạy được SAU đó mới hết.
-      expect(primary([row('anthropic', reason, 3), row('anthropic', 'ok', 1)])).toEqual({
-        state: 'ok',
-      })
+  it('(b) hồi phục rồi mà vẫn có 2% lượt lỗi lẻ (lúc đông người): vẫn đóng được', () => {
+    const { mails } = simulate(
+      [
+        ...outage('error'),
+        ...every(1, 60, DAY, 'fast', 'ok'),
+        ...every(50, 71, DAY, 'fast', 'error'),
+      ],
+      DAY,
+    )
+    expect(types(mails)).toEqual(['start', 'resolved'])
+  })
+
+  it('(b)(f) đã sửa mà chưa ai dùng lại: không nhắc, không khoe hồi phục; quá 7 ngày thì đóng im', () => {
+    const fixed = simulate(outage('key'), 6 * DAY)
+    expect(types(fixed.mails)).toEqual(['start'])
+    expect(fixed.incident.isOpen).toBe(true)
+    const old = simulate(outage('key'), 8 * DAY)
+    expect(types(old.mails)).toEqual(['start'])
+    expect(old.incident.isOpen).toBe(false)
+  })
+
+  it('(b) nhóm chưa gây sự cố không giữ sự cố, nhóm đã gây thì phải tự nó chạy lại được', () => {
+    const calls: Call[] = [...outage('error'), ...every(10, 0, DAY, 'smart', 'ok')]
+    const waiting = simulate(calls, DAY)
+    expect(waiting.incident).toMatchObject({ isOpen: true, tiers: ['fast'] })
+    expect(types(waiting.mails)).toEqual(['start'])
+    expect(simulate([...calls, [300, 'fast', 'ok']], DAY).mails).toContain('300:resolved')
+  })
+
+  // (c) + (f): không có thư nào.
+  it.each<[string, Call[], ((m: number) => 'ok' | 'key' | null)?]>([
+    ['không ai dùng', []],
+    ['không ai dùng, không gọi kiểm được', [], () => null],
+    ['lời gọi kiểm bị từ chối đúng một lần', [], (m) => (m === 100 ? 'key' : 'ok')],
+    [
+      '40 lượt lỗi trong vài phút',
+      [
+        [10, 'fast', 'transient', 20],
+        [14, 'fast', 'transient', 20],
+      ],
+    ],
+    [
+      'một lượt mỗi loại lỗi',
+      [
+        [10, 'fast', 'key'],
+        [40, 'fast', 'credit'],
+        [90, 'fast', 'permission'],
+      ],
+    ],
+    ['4 lượt lỗi lẻ trải cả ngày', every(300, 0, 1200, 'smart', 'error')],
+    ['lỗi 40%', [...every(10, 0, DAY, 'fast', 'error'), ...every(6, 1, DAY, 'fast', 'ok')]],
+    [
+      // Cùng khung 5 phút: 9 lượt lỗi, một lượt được, một lượt lỗi. Chỉ chắc hai lượt lỗi liền nhau.
+      'lượt được chen giữa khung 5 phút',
+      [
+        [10, 'fast', 'error', 9],
+        [11, 'fast', 'ok', 30],
+        [12, 'fast', 'error'],
+        [50, 'fast', 'error'],
+      ],
+    ],
+  ])('(c)(f) %s: không gửi thư', (_name, calls, probe) => {
+    const { mails, incident } = simulate(calls, 2 * DAY, probe)
+    expect(mails).toEqual([])
+    expect(incident.isOpen).toBe(false)
+  })
+
+  it.each([35, 60, 130, 300, 500, 900])(
+    '(d) chập chờn, đổi loại lỗi và nhóm liên tục, yên %i phút mỗi lần: tối đa 8 thư trong 24 giờ',
+    (up) => {
+      const kinds: Outcome[] = ['key', 'credit', 'permission', 'error', 'transient']
+      for (const down of [35, 120, 300]) {
+        const calls: Call[] = []
+        for (let m = 0; m < 3 * DAY; m += 5) {
+          const hour = Math.floor(m / 60)
+          if (m % (down + up) >= down) REAL.forEach((t) => calls.push([m, t, 'ok']))
+          else calls.push([m, REAL[hour % 3]!, kinds[hour % 5]!, 3])
+        }
+        const count = busiestDay(simulate(calls, 3 * DAY).mails)
+        expect(count).toBeGreaterThan(0)
+        expect(count).toBeLessThanOrEqual(8)
+      }
     },
   )
 
-  it('AI dự phòng chạy tốt không che được AI chính bị từ chối', () => {
-    expect(primary([row('anthropic', 'credit', 5), row('groq', 'ok', 1, 50)])).toEqual(
-      bad('credit'),
+  it('(e) thư nêu đúng nhóm hỏng, giờ lỗi cuối thật, và không khẳng định khi mới chỉ kiểm khoá', () => {
+    // NOW là 17:00 giờ Việt Nam; lỗi cuối 17:55, chạy lại được 19:10.
+    const { texts, mails } = simulate(
+      [...every(5, 0, 60, 'smart', 'error'), [130, 'smart', 'ok']],
+      300,
     )
+    expect(mails).toEqual(['30:start', '130:resolved'])
+    expect(texts[0]).toContain('Nơi bị lỗi: Bạn Đồng Hành, chấm bài và góp ý mã.')
+    expect(texts[0]).toContain('lỗi lần cuối lúc 17:30')
+    expect(texts[0]).not.toContain('trò chuyện')
+    expect(texts[1]).toContain('Đã có lượt chạy được sau lượt lỗi cuối ở: Bạn Đồng Hành')
+    expect(texts[1]).toContain('lỗi lần cuối lúc 17:55')
+    expect(texts[1]).toContain('đóng sự cố lúc 19:10')
+    const probeOnly = simulate([], 200, (m) => (m < 60 ? 'key' : 'ok')).texts
+    expect(probeOnly).toHaveLength(2)
+    expect(probeOnly[1]).toContain('AI chính đã chấp nhận khoá.')
+    expect(probeOnly[1]).not.toContain('lượt chạy được')
   })
 
-  it('tỉ lệ lỗi cao phải đủ lượt VÀ kéo dài', () => {
-    const errors = [row('anthropic', 'error', 30, 3), row('anthropic', 'error', 5, 3)]
-    expect(primary([...errors, row('anthropic', 'ok', 1, 6)])).toEqual(bad('high_error_rate'))
-    expect(primary([...errors, row('anthropic', 'ok', 1, 7)])).toEqual({ state: 'ok' })
-    // Một đợt lỗi chớp nhoáng, dù nhiều lượt.
-    expect(primary([row('anthropic', 'error', 5, 40), row('anthropic', 'ok', 1)])).toEqual({
-      state: 'ok',
-    })
-    // Quá ít lượt.
-    expect(primary([row('anthropic', 'error', 30), row('anthropic', 'error', 5)])).toEqual({
-      state: 'unknown',
-    })
-    // Có lượt được ở giữa thì lỗi trước đó không cộng dồn.
-    expect(
-      primary([
-        row('anthropic', 'error', 90, 9),
-        row('anthropic', 'ok', 80),
-        row('anthropic', 'error', 5, 2),
-      ]).state,
-    ).toBe('unknown')
+  it('(e) thư hồi phục nêu cả lượt lỗi lẻ xảy ra trong lúc chờ đủ yên', () => {
+    const { mails, texts } = simulate(
+      [...outage('error'), [62, 'fast', 'ok', 50], [70, 'fast', 'error'], [75, 'fast', 'ok']],
+      200,
+    )
+    expect(mails).toEqual(['30:start', '85:resolved'])
+    expect(texts[1]).toContain('lỗi lần cuối lúc 18:10')
   })
 
-  it('chuỗi hỏng liền không lượt nào được: báo dù lưu lượng thấp hoặc đến theo buổi ngắn', () => {
-    // Bốn lượt mỗi giờ.
-    const slow = [80, 65, 50, 35, 20].map((m) => row('anthropic', 'error', m))
-    expect(primary(slow, { probe: 'unknown' })).toEqual(bad('high_error_rate'))
-    expect(primary(slow.slice(1)).state).toBe('unknown')
-    // Hai buổi học ngắn cách nhau 90 phút.
-    expect(primary([row('anthropic', 'error', 92, 6), row('anthropic', 'error', 2, 6)])).toEqual(
-      bad('high_error_rate'),
-    )
-    // Một buổi duy nhất thì chưa đủ kéo dài.
-    expect(primary([row('anthropic', 'error', 10, 6), row('anthropic', 'error', 2, 6)]).state).toBe(
-      'unknown',
-    )
-    // Rất thưa: mỗi ngày một lượt.
-    const daily = [0, 1, 2, 3, 4].map((d) => row('anthropic', 'error', d * 1440 + 1))
-    expect(primary(daily)).toEqual(bad('high_error_rate'))
-  })
-
-  it('một bậc model hỏng hẳn không bị bậc kia chạy tốt che mất', () => {
-    const rows = [
-      row('anthropic', 'ok', 40, 80),
-      row('anthropic', 'ok', 1, 80),
-      smart('error', 40, 20),
-      smart('error', 1, 20),
+  it('(e) nhóm mới hỏng thêm thì báo thêm một thư; lỗi cả khoá thì không báo từng nhóm', () => {
+    const more = (outcome: Outcome): Call[] => [
+      ...every(10, 0, 600, 'offers', outcome),
+      ...every(10, 200, 600, 'smart', outcome),
     ]
-    expect(primary(rows)).toEqual(bad('high_error_rate'))
-    // Lưu lượng thấp cũng vậy, và thiếu quyền dùng đúng một model cũng vậy.
-    expect(
-      primary([row('anthropic', 'ok', 1), ...[95, 70, 50, 30, 10].map((m) => smart('error', m))]),
-    ).toEqual(bad('high_error_rate'))
-    expect(primary([smart('permission', 9), row('anthropic', 'ok', 1, 50)])).toEqual(
-      bad('permission'),
-    )
-    // Hết số dư là của cả tài khoản: bậc nào chạy được cũng chứng minh đã hết.
-    expect(primary([smart('credit', 9), row('anthropic', 'ok', 1)])).toEqual({ state: 'ok' })
-  })
-
-  it('bậc hỏng chưa có lượt nào được thì bậc kia chạy tốt không phải là hồi phục', () => {
-    const rows = [row('anthropic', 'ok', 1, 9), smart('error', 200, 3)]
-    expect(primary(rows, { openReason: 'high_error_rate' })).toEqual({ state: 'unknown' })
-    expect(primary([...rows, smart('ok', 2)], { openReason: 'high_error_rate' })).toEqual({
-      state: 'ok',
-    })
-    expect(primary(rows)).toEqual({ state: 'ok' })
-  })
-
-  it('lỗi mạng/quá tải đã yên 2 giờ và khoá gọi được thì hết; lỗi cấu hình thì phải có lượt được', () => {
-    const outage = (outcome: OutcomeRow['outcome'], end: number) => [
-      row('anthropic', outcome, end + 40, 5),
-      row('anthropic', outcome, end, 5),
-    ]
-    const open = { openReason: 'high_error_rate' as const }
-    expect(primary(outage('transient', 119), open)).toEqual(bad('high_error_rate'))
-    expect(primary(outage('transient', 120), open)).toEqual({ state: 'ok' })
-    expect(primary(outage('transient', 120), { ...open, probe: 'unknown' })).toEqual(
-      bad('high_error_rate'),
-    )
-    expect(primary(outage('error', 600), open)).toEqual(bad('high_error_rate'))
-  })
-
-  it('không có lượt nào → chưa biết, KHÔNG phải hồi phục', () => {
-    expect(primary([])).toEqual({ state: 'unknown' })
-    expect(primary([], { openReason: 'credit' })).toEqual({ state: 'unknown' })
-  })
-
-  it('đã thay khoá: lời gọi miễn phí xác nhận được thì hồi phục dù chưa có lượt thật', () => {
-    const rows = [row('anthropic', 'key', 10, 20)]
-    expect(primary(rows, { openReason: 'key' })).toEqual({ state: 'ok' })
-    expect(primary([], { openReason: 'missing_key' })).toEqual({ state: 'ok' })
+    const errors = simulate(more('error'), 600)
+    expect(errors.mails).toEqual(['40:start', '240:start'])
+    expect(errors.texts[1]).toContain('Bạn Đồng Hành')
+    expect(simulate(more('permission'), 600).mails).toEqual(['40:start', '240:start'])
+    expect(simulate(more('credit'), 600).mails).toEqual(['40:start'])
   })
 })
 
-describe('lượt hỏng đã khép lại', () => {
-  const closed = {
-    ...nextIncident('primary_ai', undefined, bad('high_error_rate'), ago(300)),
-    isOpen: false,
-    resolvedAt: ago(60),
-  }
+describe('AI chính — đánh giá một lượt', () => {
+  const primary = (rows: OutcomeRow[], over: Partial<Parameters<typeof assessPrimaryAi>[0]> = {}) =>
+    assessPrimaryAi({ configured: true, rows, openTiers: [], now: NOW, ...over })
+  const errors = (count: number, step: number) =>
+    Array.from({ length: count }, (_, i) => row('anthropic', 'error', i * step + 1))
 
-  it('lượt hỏng trước lần đóng không mở lại sự cố, trừ khi nhóm đó lại hỏng mà chưa hề chạy được', () => {
-    const old = [row('anthropic', 'transient', 240, 5), row('anthropic', 'key', 240)]
-    expect(withoutSettledFailures(old, closed)).toEqual([])
-    expect(withoutSettledFailures(old, undefined)).toEqual(old)
-    const again = [...old, smart('transient', 200), row('anthropic', 'transient', 5)]
-    expect(withoutSettledFailures(again, closed)).toEqual([old[0], again[3]])
+  it('đúng ngưỡng: 5 lượt liền trải 30 phút', () => {
+    expect(primary(errors(5, 7.5))).toEqual(bad('high_error_rate', { at: ago(1), tiers: ['fast'] }))
+    expect(primary(errors(4, 20)).state).toBe('ok')
+    expect(primary(errors(5, 7)).state).toBe('ok')
   })
 
-  it('AI chính hết giờ 100% suốt 8 ngày, 3 giờ mới có một buổi: không bị coi là đã hồi phục', () => {
-    let incident: Incident | undefined
-    const mails: string[] = []
-    const rows: OutcomeRow[] = []
-    for (let m = 0; m < 8 * 1440; m += 5) {
-      const now = later(m)
-      if (m % 180 === 0) rows.push(row('anthropic', 'transient', -m, 6, 'smart'))
-      const assessment = primary(withoutSettledFailures(rows, incident), {
-        openReason: incident?.isOpen ? incident.reason : null,
-        now,
-      })
-      incident = nextIncident('primary_ai', incident, assessment, now)
-      const notice = dueNotice(incident, now)
-      if (!notice) continue
-      mails.push(`${Math.floor(m / 1440)}:${notice.type}`)
-      incident = markNotified(notice, now)
-    }
-    expect(incident?.isOpen).toBe(true)
-    expect(mails.filter((x) => x.endsWith('resolved')).length).toBeLessThanOrEqual(1)
-    expect(mails).toContain('7:reminder')
+  it('đúng ngưỡng: 50% của một giờ, tính riêng từng nhóm', () => {
+    const faults = [row('anthropic', 'error', 35, 3), row('anthropic', 'error', 5, 3)]
+    expect(primary([...faults, row('anthropic', 'ok', 1, 6)]).state).toBe('bad')
+    expect(primary([...faults, row('anthropic', 'ok', 1, 7)]).state).toBe('ok')
+    expect(
+      primary([...faults, row('anthropic', 'ok', 1), row('anthropic', 'ok', 1, 99, 'smart')]).state,
+    ).toBe('bad')
+    // Ra khỏi khoảng một giờ thì thôi tính.
+    expect(primary([...faults, row('anthropic', 'ok', 1)], { now: later(26) }).state).toBe('ok')
+  })
+
+  it('thiếu khoá là sự cố ngay; điền lại thì phải có lời gọi kiểm hoặc lượt thật chạy được', () => {
+    const missing = row('anthropic', 'key', 5, 1, 'probe')
+    expect(primary([missing], { configured: false })).toEqual(
+      bad('missing_key', { at: NOW, tiers: ['probe'] }),
+    )
+    expect(primary([missing], { openTiers: ['probe'] }).state).toBe('unknown')
+    for (const tier of ['probe', 'smart'] as const)
+      expect(
+        primary([missing, row('anthropic', 'ok', 1, 1, tier)], { openTiers: ['probe'] }),
+      ).toEqual({ state: 'ok', at: ago(5) })
+  })
+
+  it('401 cũ ở một nhóm mà nhóm khác đã chạy được sau đó: lời gọi kiểm lỗi một lần không mở sự cố', () => {
+    const rows = [
+      row('anthropic', 'key', 500, 1, 'smart'),
+      row('anthropic', 'ok', 3),
+      row('anthropic', 'key', 0, 1, 'probe'),
+    ]
+    expect(primary(rows).state).toBe('ok')
+  })
+
+  it('AI dự phòng chạy tốt không nói gì về AI chính', () => {
+    expect(primary([...errors(5, 10), row('groq', 'ok', 0, 50)]).state).toBe('bad')
   })
 })
 
 describe('mọi AI', () => {
-  const all = (rows: OutcomeRow[], configured = ['anthropic', 'groq'] as const) =>
-    assessAllAi({ configured: [...configured], rows, probe: 'valid', openReason: null, now: NOW })
+  const all = (rows: OutcomeRow[], over: Partial<Parameters<typeof assessAllAi>[0]> = {}) =>
+    assessAllAi({ configured: ['anthropic', 'groq'], rows, openLastBadAt: null, ...over })
+  const both = [
+    row('anthropic', 'key', 14),
+    row('anthropic', 'key', 4),
+    row('groq', 'error', 13),
+    row('groq', 'error', 3),
+  ]
 
-  it('mọi bên đều hỏng ≥ 2 lần sau lượt được gần nhất → xấu', () => {
-    const rows = [
-      row('groq', 'ok', 20),
-      row('anthropic', 'key', 4, 2),
-      row('groq', 'error', 14),
-      row('groq', 'error', 3),
-    ]
-    expect(all(rows)).toEqual(bad('all_failing'))
-    expect(all([...rows, row('groq', 'ok', 1)])).toEqual({ state: 'ok' })
+  it('mọi bên đều hỏng ≥ 2 lần trải ≥ 10 phút sau lượt được gần nhất → xấu', () => {
+    expect(all([row('groq', 'ok', 20), ...both])).toEqual(bad('all_failing', { at: ago(3) }))
+    expect(all([...both, row('groq', 'ok', 1)])).toEqual({ state: 'ok' })
+    expect(all([...both, row('groq', 'ok', 8)]).state).toBe('ok')
   })
 
-  it('một bên chưa hỏng, hoặc mới hỏng một lần → chưa kết luận', () => {
-    expect(all([row('anthropic', 'key', 4, 9)]).state).toBe('unknown')
-    expect(all([row('anthropic', 'key', 4, 9), row('groq', 'error', 3)]).state).toBe('unknown')
-  })
-
-  it('hỏng chớp nhoáng (bấm lại vài lần lúc rớt mạng) không phải là toàn bộ AI hỏng', () => {
-    const blip = [row('anthropic', 'transient', 5, 4), row('groq', 'error', 5, 4)]
-    expect(all(blip)).toEqual({ state: 'unknown' })
-    // Bên chính hết số dư, bên dự phòng chỉ nghẽn vài phút: vẫn chưa phải.
-    expect(
-      all([row('anthropic', 'credit', 60, 9), row('groq', 'error', 9, 5), row('groq', 'error', 5)]),
-    ).toEqual({ state: 'unknown' })
-    // Mọi bên bị từ chối vì khoá/số dư thì không cần chờ kéo dài.
-    expect(all([row('anthropic', 'credit', 5, 2), row('groq', 'key', 5, 2)])).toEqual(
-      bad('all_failing'),
+  it('một bên chưa hỏng, hỏng một lần, hoặc chỉ chớp nhoáng → chưa kết luận', () => {
+    expect(all(both.slice(0, 2)).state).toBe('unknown')
+    expect(all(both.slice(0, 3)).state).toBe('unknown')
+    expect(all(both, { configured: ['anthropic', 'groq', 'gemini'] }).state).toBe('unknown')
+    expect(all([row('anthropic', 'transient', 5, 4), row('groq', 'error', 5, 4)]).state).toBe(
+      'unknown',
     )
   })
 
-  it('rớt mạng kéo dài rồi yên, khoá gọi được trở lại → cho đóng dù chưa ai dùng', () => {
-    const outage = (end: number) =>
-      (['anthropic', 'groq'] as const).flatMap((p) => [
-        row(p, p === 'groq' ? 'error' : 'transient', end + 15),
-        row(p, p === 'groq' ? 'error' : 'transient', end),
-      ])
-    expect(all(outage(30))).toEqual(bad('all_failing'))
-    expect(all(outage(121))).toEqual({ state: 'ok' })
+  it('lời gọi kiểm khoá và mục Ưu đãi không chứng minh người dùng nhận được trả lời', () => {
+    for (const tier of ['probe', 'offers'] as const)
+      expect(all([...both, row('anthropic', 'ok', 1, 1, tier)]).state).toBe('bad')
   })
 
-  it('không cấu hình AI nào → xấu; điền khoá lại và gọi được → hết', () => {
-    const none = { rows: [], probe: 'unknown' as const, openReason: null, now: NOW }
-    expect(assessAllAi({ ...none, configured: [] })).toEqual(bad('no_provider'))
-    expect(
-      assessAllAi({
-        ...none,
-        configured: ['anthropic'],
-        probe: 'valid',
-        openReason: 'no_provider',
-      }),
-    ).toEqual({ state: 'ok' })
+  it('không cấu hình AI nào → xấu; điền khoá lại thì phải có lượt chạy được mới hết', () => {
+    expect(all([], { configured: [] })).toEqual(bad('no_provider'))
+    expect(all([row('groq', 'ok', 90)], { openLastBadAt: ago(60) }).state).toBe('unknown')
+    expect(all([row('groq', 'ok', 30)], { openLastBadAt: ago(60) }).state).toBe('ok')
   })
 })
 
@@ -304,7 +412,7 @@ describe('vòng đời sự cố và thư', () => {
     for (const [at, assessment, mailOk = true] of steps) {
       const now = later(at)
       incident = nextIncident('primary_ai', incident, assessment, now)
-      const notice = dueNotice(incident, now)
+      const notice = dueNotice(incident)
       if (notice && mailOk) {
         mails.push(`${at}:${notice.type}`)
         incident = markNotified(notice, now)
@@ -331,13 +439,15 @@ describe('vòng đời sự cố và thư', () => {
     expect(mails).toEqual(['0:start', '1440:reminder', '1475:resolved'])
   })
 
-  it('chưa biết thì sự cố vẫn mở và vẫn nhắc', () => {
+  it('chưa có bằng chứng mới thì sự cố vẫn mở nhưng không nhắc; có lỗi mới thì nhắc', () => {
     const { mails, incident } = play([
       [0, KEY],
       [600, UNKNOWN],
       [1500, UNKNOWN],
+      [1505, bad('key', { at: later(5) })],
+      [1600, KEY],
     ])
-    expect(mails).toEqual(['0:start', '1500:reminder'])
+    expect(mails).toEqual(['0:start', '1600:reminder'])
     expect(incident.isOpen).toBe(true)
   })
 
@@ -347,11 +457,6 @@ describe('vòng đời sự cố và thư', () => {
     expect(play(steps).mails).toEqual(['0:start'])
   })
 
-  /** Số thư trong khoảng 24 giờ nhiều thư nhất. */
-  const busiestDay = (mails: string[]) => {
-    const at = mails.map((m) => Number(m.split(':')[0]))
-    return Math.max(...at.map((t) => at.filter((x) => x >= t && x < t + 1440).length))
-  }
   /** Lặp trong `days` ngày: một lượt kiểm xấu rồi tốt suốt `quiet` phút. */
   const flap = (quiet: number, days: number) => {
     const steps: [number, Assessment][] = []
@@ -406,6 +511,48 @@ describe('vòng đời sự cố và thư', () => {
     ).toEqual(['0:start', '60:start'])
   })
 
+  it('lượt lỗi cũ trước lần đóng không mở lại sự cố', () => {
+    const { mails, incident } = play([
+      [0, KEY],
+      [40, OK],
+      [45, bad('high_error_rate', { at: later(20) })],
+    ])
+    expect(mails).toEqual(['0:start', '40:resolved'])
+    expect(incident.isOpen).toBe(false)
+  })
+
+  it('đang chờ đủ yên thì không gửi thư đầu hay thư đổi lý do', () => {
+    expect(
+      play([
+        [0, KEY, false],
+        [10, OK],
+        [40, OK],
+      ]).mails,
+    ).toEqual(['40:resolved'])
+    const settling = nextIncident(
+      'primary_ai',
+      { ...play([[0, KEY]]).incident, reason: 'credit', lastBadAt: later(90) },
+      OK,
+      later(95),
+    )
+    expect(dueNotice(settling)).toBeNull()
+    expect(dueNotice({ ...settling, lastGoodAt: null })?.type).toBe('start')
+  })
+
+  it('đổi lý do liên tục: nhiều nhất 3 thư giữa hai lần nhắc; thư nhắc cho báo lại', () => {
+    const reasons = ['key', 'credit', 'all_failing', 'no_provider', 'missing_key'] as const
+    const steps: [number, Assessment][] = []
+    for (let m = 0; m < 1700; m += 5) steps.push([m, bad(reasons[Math.floor(m / 60) % 5]!)])
+    expect(play(steps).mails).toEqual([
+      '0:start',
+      '60:start',
+      '120:start',
+      '1560:reminder',
+      '1620:start',
+      '1680:start',
+    ])
+  })
+
   it('lý do đổi qua đổi lại: mỗi lý do chỉ báo một lần giữa hai thư nhắc', () => {
     const steps: [number, Assessment][] = []
     for (let m = 0; m < 1440; m += 5) steps.push([m, Math.floor(m / 60) % 2 ? bad('credit') : KEY])
@@ -455,7 +602,7 @@ describe('vòng đời sự cố và thư', () => {
         [30, bad('credit')],
         [60, bad('credit')],
         [65, bad('credit')],
-        [130, bad('high_error_rate')],
+        [130, KEY],
       ]).mails,
     ).toEqual(['0:start', '60:start'])
   })
@@ -486,7 +633,22 @@ describe('nội dung thư', () => {
       expect(text).toContain(REASON_TEXT[reason].action)
       expect(text).toContain('17:00')
       expect(text).toContain('https://vd.test/admin')
+      // Không có số liệu nào cho biết AI dự phòng đang trả lời được.
+      expect(text).not.toContain('đang được trả lời')
     }
+  })
+
+  it('nêu mọi nhóm đang hỏng; thiếu khoá thì hỏng tất cả nên không kê', () => {
+    const at = { ...incident('high_error_rate'), tiers: ['fast', 'offers'] as Tier[] }
+    expect(describeIncident(at).problem).toMatch(/trò chuyện.*; mục Ưu đãi/)
+    expect(describeIncident({ ...at, reason: 'missing_key' }).problem).not.toContain('Nơi bị lỗi')
+  })
+
+  it('thư hồi phục của loại khác không nói về nhóm model', () => {
+    const text = (kind: Incident['kind']) =>
+      composeMail([{ type: 'resolved', incident: { ...incident('key'), kind } }], 'x').text
+    expect(text('all_ai')).toContain('Đã có lượt AI chạy được.')
+    expect(text('backup')).toContain('Lần kiểm gần nhất đã đạt.')
   })
 
   it('nhiều sự cố cùng lượt gộp một thư', () => {

@@ -8,13 +8,15 @@ có sẵn chỉ ghi vào CSDL và nhật ký, không gửi cho ai, và chỉ ch�
 
 ## Đã làm
 
-- **Máy chủ tự kiểm mỗi 5 phút**, không cần cron. Báo bốn loại sự cố: AI chính bị từ chối (khoá, quyền, số dư) hoặc
-  lỗi nhiều kéo dài; mọi AI hỏng; vượt `AI_DAILY_BUDGET_USD`; bản sao lưu trên R2 quá 36 giờ, không có, hoặc không
+- **Máy chủ tự kiểm mỗi 5 phút**, không cần cron. Báo bốn loại sự cố: AI chính thiếu khoá, bị từ chối
+  khoá hoặc lỗi kéo dài; mọi AI hỏng; vượt `AI_DAILY_BUDGET_USD`; bản sao lưu trên R2 quá 36 giờ, không có, hoặc không
   kiểm được.
-- **Thư:** một khi bắt đầu, nhắc tối đa mỗi 24 giờ, một khi hồi phục. Gửi hỏng thì thử lại, giãn dần. Sự cố tái phát
+- **Thư:** một khi bắt đầu, nhắc tối đa mỗi 24 giờ và chỉ khi còn lỗi mới, một khi hồi phục. Thư nêu nhóm tính năng nào
+  hỏng và giờ lỗi cuối. Gửi hỏng thì thử lại, giãn dần. Sự cố tái phát
   liên tục thì phải yên lâu hơn mới đóng (30 phút, 2, 8, rồi 24 giờ), để không thành bão thư.
-- **Lưu lượng thấp vẫn thấy:** AI chính hỏng liền ≥ 5 lượt trải ≥ 30 phút là báo, dù mỗi buổi học cách nhau vài giờ.
-  Xét riêng model nhanh, model thông minh và mục Ưu đãi, nên nhóm này chạy tốt không che nhóm kia hỏng.
+- **Một luật cho mọi loại lỗi của AI chính:** mỗi nhóm (model nhanh, model thông minh, mục Ưu đãi, lời gọi kiểm khoá)
+  xét riêng. Hỏng khi có ≥ 5 lượt lỗi liền trải ≥ 30 phút, hoặc ≥ 50% lỗi trong một giờ. Lượt thật và lời gọi kiểm cùng
+  bị từ chối khoá thì báo ngay. Chỉ nhóm đã hỏng mới giữ sự cố, và nó phải tự có lượt chạy được mới hết.
 - **Kết quả lượt gọi AI thật** được đếm ở chính hàm gọi, cho mọi lượt sinh văn bản của Claude (kể cả mục Ưu đãi chạy
   nền), Groq và Gemini, rồi cộng dồn vào CSDL. Nhờ vậy thấy được lỗi hết số dư mà lời gọi kiểm miễn phí không thấy.
   Không đếm giọng nói, embedding và nhận diện ảnh.
@@ -26,7 +28,9 @@ có sẵn chỉ ghi vào CSDL và nhật ký, không gửi cho ai, và chỉ ch�
 
 - Khoá và trạng thái đặt trong PostgreSQL, giành lượt theo hạn thời gian thay vì giữ khoá phiên: không chiếm kết nối
   lúc chờ máy chủ thư, tiến trình chết thì tiến trình khác làm tiếp.
-- Không có dữ liệu mới thì giữ nguyên sự cố. Im lặng không phải là hồi phục.
+- Không có dữ liệu mới thì giữ nguyên sự cố nhưng không nhắc. Im lặng không phải là hồi phục, cũng không phải là còn hỏng.
+- Lời gọi kiểm khoá không xoá được lỗi của lượt thật: khoá được chấp nhận mà lượt thật vẫn bị từ chối thì vẫn báo.
+- Lỗi AI phải kéo dài 30 phút mới báo (trừ khoá chắc chắn bị từ chối): chậm hơn một chút, đổi lại không báo lỗi lẻ.
 - Có thể trùng một thư nếu tiến trình chết ngay sau khi gửi; chọn trùng thay vì mất.
 
 ## Triển khai và đường lùi
@@ -36,16 +40,18 @@ Migration chỉ thêm bảng. Lùi mã là đủ. Bật và thử: mục "Cảnh
 ## Còn treo
 
 - Cả máy chủ, PostgreSQL hoặc đường gửi thư chết thì không có thư, vì bộ kiểm nằm trong ứng dụng.
+- Một nhiệm vụ hỏng hẳn vẫn có thể bị nhiệm vụ khác cùng nhóm model che, khi tỉ lệ lỗi chung dưới 50%.
 - `.env.example` chưa có dòng `OPS_ALERT_EMAIL`; biến này tuỳ chọn, bỏ trống thì gửi tới email admin.
 
 ## Kiểm chứng
 
-- PostgreSQL 17.10 thật ở máy (CI chạy bản 16): `opsAlerts.integration.test.ts` 21/21, gồm bốn lượt chạy cùng lúc
+- PostgreSQL 17.10 thật ở máy (CI chạy bản 16): `opsAlerts.integration.test.ts` 24/24, gồm bốn lượt chạy cùng lúc
   lặp 20 lần chỉ một thư, gửi chậm quá hạn không trùng, tiến trình chết giữa chừng. `check:sql` exit 0. Áp migration
   hai lần không lỗi.
-- Mô phỏng 8 ngày AI chính hỏng (buổi ngắn mỗi 90 phút; 4 lượt mỗi giờ; chỉ model thông minh hỏng): mỗi ca một thư
-  bắt đầu trong tối đa 1,5 giờ và một thư nhắc mỗi ngày. Nguồn chập chờn chu kỳ 40 phút: 3 thư trong 24 giờ.
-- Phá thử 33 chốt: cả 33 làm test đỏ.
-- Hai tiến trình máy chủ đã build chạy cùng lúc với PostgreSQL thật và máy thư giả ở máy: đúng một thư; nhận lệnh dừng
+- `opsAlertRules.test.ts` 69/69: mô phỏng nhiều ngày cho từng điều luôn phải đúng (a)–(f) trong đặc tả.
+- Mô phỏng ngẫu nhiên 1.200 lần × 3 ngày, ba nhóm bật tắt tuỳ ý: nhiều nhất 7 thư trong 24 giờ; không thư nào nói sai
+  tình trạng lúc gửi.
+- Phá thử các chốt của luật và phần nối CSDL: chốt nào cũng làm test đỏ.
+- Bản trước khi đơn giản hoá luật: hai tiến trình máy chủ đã build chạy cùng lúc với PostgreSQL thật và máy thư giả ở máy: đúng một thư; nhận lệnh dừng
   thì ghi nốt số đếm rồi thoát.
 - `e2e/admin-ops-alerts.spec.ts` hai theme, 1440px và 390px, kèm kiểm axe; đã xem ảnh chụp.

@@ -15,6 +15,7 @@ import {
   recordAnthropicOutcome,
   recordProviderOutcome,
   resetProviderOutcomes,
+  type CallOutcome,
 } from '@dhcb/core-ai/providerHealth'
 import { getOpsAlertStatus, opsAlertRecipients, runOpsAlertCheck } from './opsAlerts.js'
 import type { BackupProbe } from './opsAlertRules.js'
@@ -84,10 +85,24 @@ describe.skipIf(!DATABASE_URL)('cảnh báo sự cố (Postgres thật)', () => 
     )
     await a.query(`update platform.ai_call_outcomes set bucket = bucket + interval '1000 years'`)
   }
+  /** Một lượt thật ở nhóm trò chuyện, ghi thẳng xuống CSDL. */
+  async function realCall(outcome: CallOutcome) {
+    recordProviderOutcome('anthropic', outcome, 'fast')
+    await flushProviderOutcomes(a)
+  }
+  /** Khoá chết: lượt thật và lời gọi kiểm cùng bị từ chối. */
+  async function keyDies() {
+    deps.probeKey.mockResolvedValue(401)
+    await realCall('key')
+  }
+  async function keyWorks() {
+    deps.probeKey.mockResolvedValue(200)
+    await realCall('ok')
+  }
   const subjects = () => sendMail.mock.calls.map((c) => (c[0] as { subject: string }).subject)
 
   it('khoá AI bị từ chối: một thư bắt đầu, nhắc sau 24 giờ, một thư hồi phục', async () => {
-    deps.probeKey.mockResolvedValue(401)
+    await keyDies()
     expect(await runOpsAlertCheck(a, deps)).toEqual({ open: ['primary_ai'], mail: 'sent' })
     expect(await runOpsAlertCheck(a, deps)).toBeNull() // chưa tới lượt kế
 
@@ -97,8 +112,8 @@ describe.skipIf(!DATABASE_URL)('cảnh báo sự cố (Postgres thật)', () => 
     await passTime(24 * 60)
     expect((await runOpsAlertCheck(b, deps))?.mail).toBe('sent')
 
-    deps.probeKey.mockResolvedValue(200)
     await passTime(6)
+    await keyWorks()
     await runOpsAlertCheck(a, deps)
     expect((await getOpsAlertStatus(a)).open).toMatchObject([
       { kind: 'primary_ai', settling: true },
@@ -115,7 +130,7 @@ describe.skipIf(!DATABASE_URL)('cảnh báo sự cố (Postgres thật)', () => 
   })
 
   it('nhiều tiến trình cùng tới lượt: chỉ một tiến trình kiểm và gửi, lặp 20 lần', async () => {
-    deps.probeKey.mockResolvedValue(401)
+    await keyDies()
     for (let i = 0; i < 20; i++) {
       await a.query('truncate platform.ops_incidents')
       await a.query('update platform.ops_alert_runner set next_run_at = now()')
@@ -127,7 +142,7 @@ describe.skipIf(!DATABASE_URL)('cảnh báo sự cố (Postgres thật)', () => 
   })
 
   it('đang gửi thư chậm thì tiến trình khác không gửi trùng, kể cả khi quá 10 phút', async () => {
-    deps.probeKey.mockResolvedValue(401)
+    await keyDies()
     let accept: (result: { status: string }) => void = () => {}
     sendMail.mockImplementationOnce(() => new Promise((resolve) => (accept = resolve)))
     const slow = runOpsAlertCheck(a, deps)
@@ -163,7 +178,7 @@ describe.skipIf(!DATABASE_URL)('cảnh báo sự cố (Postgres thật)', () => 
   })
 
   it('gửi hỏng: giãn cách rồi thử lại tới khi được, không đánh dấu đã gửi', async () => {
-    deps.probeKey.mockResolvedValue(401)
+    await keyDies()
     sendMail.mockResolvedValueOnce({ status: 'error' }).mockRejectedValueOnce(new Error('x'))
     expect((await runOpsAlertCheck(a, deps))?.mail).toBe('failed')
     await passTime(6)
@@ -177,7 +192,10 @@ describe.skipIf(!DATABASE_URL)('cảnh báo sự cố (Postgres thật)', () => 
     expect(sendMail).toHaveBeenCalledTimes(3)
   })
 
-  it('hai tiến trình cộng số đếm cùng lúc không mất lượt; lượt thật bị từ chối mở sự cố', async () => {
+  it('hai tiến trình cộng số đếm cùng lúc không mất lượt; hết số dư kéo dài thì mở sự cố', async () => {
+    recordProviderOutcome('anthropic', 'credit', 'smart')
+    await flushProviderOutcomes(a)
+    await passTime(31)
     const flushes: Promise<void>[] = []
     for (let i = 0; i < 40; i++) {
       recordProviderOutcome('anthropic', 'credit', 'smart')
@@ -190,7 +208,7 @@ describe.skipIf(!DATABASE_URL)('cảnh báo sự cố (Postgres thật)', () => 
         group by outcome order by outcome`,
     )
     expect(rows).toEqual([
-      { outcome: 'credit', calls: 40 },
+      { outcome: 'credit', calls: 41 },
       { outcome: 'ok', calls: 40 },
     ])
     expect((await runOpsAlertCheck(a, deps))?.open).toEqual(['primary_ai'])
@@ -199,15 +217,25 @@ describe.skipIf(!DATABASE_URL)('cảnh báo sự cố (Postgres thật)', () => 
     expect(text).not.toContain('khoa-gia')
   })
 
-  it('mọi AI hỏng: hai sự cố gộp trong một thư', async () => {
-    for (let i = 0; i < 2; i++) {
-      recordProviderOutcome('anthropic', 'key', 'fast')
-      recordProviderOutcome('groq', 'credit')
-    }
+  it('mọi AI hỏng: hai sự cố gộp trong một thư; thêm AI mới chưa ai dùng thì chưa phải là hết', async () => {
+    recordProviderOutcome('groq', 'ok')
     deps.probeKey.mockResolvedValue(401)
-    await flushProviderOutcomes(a)
+    for (let i = 0; i < 2; i++) {
+      await passTime(11)
+      recordProviderOutcome('groq', 'credit')
+      await realCall('key')
+    }
     expect((await runOpsAlertCheck(a, deps))?.open.sort()).toEqual(['all_ai', 'primary_ai'])
     expect(subjects()).toEqual(['[DHCB] 2 thông báo vận hành'])
+    vi.stubEnv('GEMINI_API_KEY', 'khoa-gia')
+    await passTime(40)
+    expect((await runOpsAlertCheck(a, deps))?.open.sort()).toEqual(['all_ai', 'primary_ai'])
+    recordProviderOutcome('gemini', 'ok')
+    await flushProviderOutcomes(a)
+    await passTime(6)
+    // Hai loại đóng riêng: AI dự phòng chạy được không nói gì về AI chính.
+    expect(await runOpsAlertCheck(a, deps)).toEqual({ open: ['primary_ai'], mail: 'sent' })
+    expect(subjects()[1]).toBe('[DHCB] ĐÃ HỒI PHỤC: Toàn bộ AI')
   })
 
   it('vượt ngân sách AI trong ngày', async () => {
@@ -266,17 +294,17 @@ describe.skipIf(!DATABASE_URL)('cảnh báo sự cố (Postgres thật)', () => 
   })
 
   it('tái phát ngay sau hồi phục: qua khởi động lại vẫn nhớ, lần sau phải yên lâu hơn mới đóng', async () => {
-    const step = async (status: number, minutes: number) => {
-      deps.probeKey.mockResolvedValue(status)
+    const step = async (change: () => Promise<void>, minutes: number) => {
+      await change()
       const run = await runOpsAlertCheck(a, deps)
       await passTime(minutes)
       return run
     }
-    await step(401, 31)
-    expect(await step(200, 6)).toEqual({ open: [], mail: 'sent' })
-    expect(await step(401, 31)).toEqual({ open: ['primary_ai'], mail: 'sent' })
-    expect(await step(200, 90)).toEqual({ open: ['primary_ai'], mail: 'none' })
-    expect(await step(200, 6)).toEqual({ open: [], mail: 'sent' })
+    await step(keyDies, 31)
+    expect(await step(keyWorks, 6)).toEqual({ open: [], mail: 'sent' })
+    expect(await step(keyDies, 31)).toEqual({ open: ['primary_ai'], mail: 'sent' })
+    expect(await step(keyWorks, 90)).toEqual({ open: ['primary_ai'], mail: 'none' })
+    expect(await step(keyWorks, 6)).toEqual({ open: [], mail: 'sent' })
   })
 
   it('AI chính hỏng 100% mà mỗi 90 phút mới có một buổi ngắn: vẫn có thư', async () => {
@@ -289,33 +317,76 @@ describe.skipIf(!DATABASE_URL)('cảnh báo sự cố (Postgres thật)', () => 
     expect(subjects()).toEqual(['[DHCB] SỰ CỐ: AI chính (Claude)'])
   })
 
-  it('sự cố đã đóng nhờ kiểm khoá: lượt hỏng cũ không mở lại khi lần kiểm sau không gọi được', async () => {
-    recordProviderOutcome('anthropic', 'key', 'fast')
-    await flushProviderOutcomes(a)
-    deps.probeKey.mockResolvedValue(401)
+  it('lượt thật bị từ chối khoá nhiều giờ mà lời gọi kiểm vẫn trả 200: vẫn có thư', async () => {
+    for (let i = 0; i < 5; i++) {
+      await realCall('key')
+      await passTime(10)
+    }
+    expect(await runOpsAlertCheck(a, deps)).toEqual({ open: ['primary_ai'], mail: 'sent' })
+    const [incident] = (await getOpsAlertStatus(a)).open
+    expect(incident).toMatchObject({ kind: 'primary_ai', settling: false })
+    expect(incident!.problem).toContain('trò chuyện')
+    // Giờ lỗi cuối là giờ của lượt lỗi, không phải giờ kiểm.
+    expect(Date.now() - incident!.lastBadAt!.getTime()).toBeGreaterThan(9 * 60_000)
+  })
+
+  it('đã thay khoá mà chưa ai dùng lại: không nhắc; có người dùng được thì đóng', async () => {
+    await keyDies()
     await runOpsAlertCheck(a, deps)
     deps.probeKey.mockResolvedValue(200)
-    await passTime(31)
-    expect((await runOpsAlertCheck(a, deps))?.open).toEqual([])
-    deps.probeKey.mockRejectedValue(new Error('x'))
+    await passTime(25 * 60)
+    expect(await runOpsAlertCheck(a, deps)).toEqual({ open: ['primary_ai'], mail: 'none' })
     await passTime(6)
-    expect((await runOpsAlertCheck(a, deps))?.open).toEqual([])
+    await realCall('ok')
+    expect(await runOpsAlertCheck(a, deps)).toEqual({ open: [], mail: 'sent' })
+    expect(subjects()[1]).toContain('ĐÃ HỒI PHỤC')
+  })
+
+  it('không ai dùng AI: khoá chết vẫn được báo sau 30 phút, khoá tốt lại thì tự đóng', async () => {
+    const mails: string[] = []
+    for (let i = 0; i < 16; i++) {
+      deps.probeKey.mockResolvedValue(i < 8 ? 401 : 200)
+      mails.push((await runOpsAlertCheck(a, deps))!.mail)
+      await passTime(6)
+    }
+    expect(mails.indexOf('sent')).toBe(5)
+    expect(subjects()).toEqual([
+      '[DHCB] SỰ CỐ: AI chính (Claude)',
+      '[DHCB] ĐÃ HỒI PHỤC: AI chính (Claude)',
+    ])
+  })
+
+  it('thiếu khoá AI chính: báo ngay; điền lại khoá tốt thì hết dù chưa có lượt thật', async () => {
+    await keyWorks()
+    await runOpsAlertCheck(a, deps)
+    await passTime(6)
+    vi.stubEnv('ANTHROPIC_API_KEY', '')
+    expect(await runOpsAlertCheck(a, deps)).toEqual({ open: ['primary_ai'], mail: 'sent' })
+    expect(deps.probeKey).toHaveBeenCalledTimes(1)
+    vi.stubEnv('ANTHROPIC_API_KEY', 'khoa-gia')
+    deps.probeKey.mockRejectedValueOnce(new Error('x'))
+    await passTime(31)
+    expect(await runOpsAlertCheck(a, deps)).toEqual({ open: ['primary_ai'], mail: 'none' })
+    await passTime(6)
+    expect(await runOpsAlertCheck(a, deps)).toEqual({ open: [], mail: 'sent' })
   })
 
   it('có Gemini chưa hỏng thì không báo toàn bộ AI hỏng', async () => {
     vi.stubEnv('GEMINI_API_KEY', 'khoa-gia')
-    for (let i = 0; i < 2; i++) {
-      recordProviderOutcome('anthropic', 'credit', 'fast')
+    for (let i = 0; i < 5; i++) {
       recordProviderOutcome('groq', 'key')
+      await realCall('credit')
+      await passTime(8)
     }
-    await flushProviderOutcomes(a)
     expect((await runOpsAlertCheck(a, deps))?.open).toEqual(['primary_ai'])
   })
 
-  it('lời gọi kiểm bị 403 và không có lượt thật → thiếu quyền', async () => {
+  it('lời gọi kiểm bị 403 (khoá bị giới hạn) không nói lên gì về lượt thật: không báo', async () => {
     deps.probeKey.mockResolvedValue(403)
-    expect((await runOpsAlertCheck(a, deps))?.open).toEqual(['primary_ai'])
-    expect((sendMail.mock.calls[0]![0] as { text: string }).text).toContain('không có quyền')
+    for (let i = 0; i < 8; i++) {
+      expect(await runOpsAlertCheck(a, deps)).toEqual({ open: [], mail: 'none' })
+      await passTime(6)
+    }
   })
 
   it('gửi được thì lần hỏng sau lại chờ từ 10 phút; chờ lâu nhất 320 phút', async () => {
@@ -326,7 +397,7 @@ describe.skipIf(!DATABASE_URL)('cảnh báo sự cố (Postgres thật)', () => 
              from platform.ops_alert_runner`,
         )
       ).rows[0]!.m
-    deps.probeKey.mockResolvedValue(401)
+    await keyDies()
     sendMail.mockResolvedValue({ status: 'error' })
     const waits: number[] = []
     for (let i = 0; i < 8; i++) {
@@ -346,7 +417,7 @@ describe.skipIf(!DATABASE_URL)('cảnh báo sự cố (Postgres thật)', () => 
   it('chưa có người nhận: vẫn mở sự cố cho /admin, có người nhận thì gửi ngay lượt sau', async () => {
     vi.stubEnv('OPS_ALERT_EMAIL', '')
     vi.stubEnv('ADMIN_USER_IDS', '')
-    deps.probeKey.mockResolvedValue(401)
+    await keyDies()
     expect((await runOpsAlertCheck(a, deps))?.mail).toBe('no_recipient')
     const status = await getOpsAlertStatus(a)
     expect(status.open).toMatchObject([{ kind: 'primary_ai', settling: false }])
@@ -383,6 +454,9 @@ describe.skipIf(!DATABASE_URL)('cảnh báo sự cố (Postgres thật)', () => 
     recordProviderOutcome('groq', 'ok')
     await flushProviderOutcomes(a)
     await runOpsAlertCheck(a, deps)
-    expect((await a.query('select 1 from platform.ai_call_outcomes')).rowCount).toBe(1)
+    const { rowCount } = await a.query(
+      `select 1 from platform.ai_call_outcomes where provider = 'groq'`,
+    )
+    expect(rowCount).toBe(1)
   })
 })
