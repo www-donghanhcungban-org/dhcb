@@ -59,7 +59,7 @@ function VoiceSupportCard({ messages }: { messages: ChatMessage[] }) {
   if (!flagged?.safety) return null
   return (
     // Chừa chỗ cho thanh đầu trang dính ở mép trên.
-    <div ref={ref} className="w-full max-w-lg scroll-mt-16">
+    <div ref={ref} className="w-full max-w-lg scroll-below-header">
       <CrisisSupportCard notice={flagged.safety} />
     </div>
   )

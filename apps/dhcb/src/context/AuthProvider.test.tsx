@@ -143,6 +143,82 @@ describe('AuthProvider refreshVerified', () => {
     },
   )
 
+  describe('máy chủ lỗi khi hỏi lại phiên', () => {
+    const KEY = 'gsa_session_present_v1'
+    /** 5xx: getCurrentUser trả null và để nguyên dấu phiên; mất mạng: ném lỗi. */
+    const fail = (how: '5xx' | 'mạng') =>
+      how === '5xx'
+        ? calls.read.mockResolvedValue(null)
+        : calls.read.mockRejectedValue(new TypeError('Failed to fetch'))
+    const refresh = () => act(async () => void (await context.refresh().catch(() => undefined)))
+    /** Thẻ khác đổi dấu phiên; `now` là giá trị trong bộ nhớ lúc thẻ này đọc. */
+    const elsewhere = async (newValue: string | null, now = newValue) => {
+      if (now) localStorage.setItem(KEY, now)
+      else localStorage.removeItem(KEY)
+      await act(async () => {
+        // Trình duyệt tự nuốt lỗi của lời gọi trong sự kiện; ở đây chỉ cần kết quả.
+        window.dispatchEvent(new StorageEvent('storage', { key: KEY, newValue }))
+      })
+    }
+
+    it.each(['5xx', 'mạng'] as const)('%s: vẫn là người đó', async (how) => {
+      fail(how)
+      await refresh()
+      expect(context.user?.id).toBe('u1')
+      expect(context.loading).toBe(false)
+    })
+
+    it('5xx sau khi thẻ khác đổi dấu phiên: vẫn là người đó', async () => {
+      fail('5xx')
+      await elsewhere('session:moi')
+      expect(context.user?.id).toBe('u1')
+    })
+
+    it.each(['5xx', 'mạng'] as const)('%s lúc mở trang: vào như khách, không kẹt', async (how) => {
+      act(() => root.unmount())
+      fail(how)
+      root = createRoot(container)
+      await act(async () =>
+        root.render(
+          <AuthProvider>
+            <Consumer />
+          </AuthProvider>,
+        ),
+      )
+      expect(context.loading).toBe(false)
+      expect(context.isGuest).toBe(true)
+    })
+
+    it('đăng xuất ở thẻ này hoặc thẻ khác: thoát dù máy chủ lỗi', async () => {
+      fail('5xx')
+      localStorage.removeItem(KEY)
+      await refresh()
+      expect(context.isGuest).toBe(true)
+      calls.read.mockResolvedValue(USER)
+      await elsewhere('session:u1')
+      expect(context.user?.id).toBe('u1')
+      fail('5xx')
+      await elsewhere(null)
+      expect(context.isGuest).toBe(true)
+    })
+
+    it.each(['5xx', 'mạng'] as const)(
+      '%s: thẻ khác đăng xuất rồi người khác đăng nhập ngay, không giữ người cũ',
+      async (how) => {
+        fail(how)
+        // Thẻ này đọc bộ nhớ thì đã thấy dấu phiên của người mới.
+        await elsewhere(null, 'session:u2').catch(() => undefined)
+        expect(context.isGuest).toBe(true)
+        // Vào lại được rồi thì lỗi sau đó lại giữ người đang dùng.
+        calls.read.mockResolvedValue({ ...USER, id: 'u2' })
+        await refresh()
+        fail(how)
+        await refresh()
+        expect(context.user?.id).toBe('u2')
+      },
+    )
+  })
+
   it('verified success cập nhật cùng user và trả hồ sơ server', async () => {
     calls.verified.mockResolvedValue({ ...USER, onboarded: true })
     await act(async () =>
