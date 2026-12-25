@@ -235,6 +235,11 @@ async function seedUser(pool: Pool, tag: string): Promise<Seeded> {
     [h, u],
   )
   await q(
+    `insert into public.companion_pending_usage (turn_id, user_id, day, subject)
+     values (gen_random_uuid(), $1, '2026-10-08', 'english') returning turn_id as id`,
+    [u],
+  )
+  await q(
     `insert into public.daily_plan_completions (user_id, action_kind, planner_version, source, evidence) values ($1, 'srs_review', 'v1', 'progress_merge', '{"reviewedCardCount":1}') returning id`,
     [u],
   )
@@ -356,6 +361,42 @@ async function seedUser(pool: Pool, tag: string): Promise<Seeded> {
 
   return { userId: u, email, helperId: h, personId, paymentPendingId, paymentPaidId, messageId }
 }
+
+/** Đợi tới khi có phiên đang chờ khoá ở câu SQL khớp `pattern`, hoặc việc kia đã xong. */
+async function waitUntilBlockedOrDone(
+  pool: Pool,
+  pattern: string,
+  done: () => boolean,
+): Promise<void> {
+  for (let i = 0; i < 200 && !done(); i++) {
+    const { rowCount } = await pool.query(
+      `select 1 from pg_stat_activity
+        where datname = current_database() and wait_event_type = 'Lock' and query ilike $1`,
+      [pattern],
+    )
+    if (rowCount) return
+    await new Promise((resolve) => setTimeout(resolve, 10))
+  }
+}
+
+/** Một người dùng có đúng một lượt Companion đang chờ kết thúc (đã trừ vào bộ đếm ngày). */
+async function seedPendingTurn(pool: Pool): Promise<{ userId: string; turnId: string }> {
+  const userId = await insertUser(pool, `acct-0778-${rand()}@example.test`)
+  const turnId = randomUUID()
+  await pool.query(
+    `insert into public.daily_usage (user_id, day, subject, chat_count)
+     values ($1, '2026-10-08', 'english', 1)`,
+    [userId],
+  )
+  await pool.query(
+    `insert into public.companion_pending_usage (turn_id, user_id, day, subject)
+     values ($1, $2, '2026-10-08', 'english')`,
+    [turnId, userId],
+  )
+  return { userId, turnId }
+}
+
+const FINISH_SQL = 'select public.finish_companion_usage($1, $2, true) as done'
 
 /** Số dòng của người dùng ở MỌI (bảng, cột) khai báo — khoá `bảng.cột`. */
 async function countByUser(
@@ -720,6 +761,78 @@ describe.skipIf(!DATABASE_URL)('xoá tài khoản + xuất dữ liệu (Postgres
       [accountSubjectHash(e.userId)],
     )
     expect(log.rowCount).toBe(1)
+  })
+
+  // ── Lượt Companion kết thúc ĐÚNG LÚC đang xoá tài khoản (migration 0098) ─────
+
+  it('hoàn lượt Companion chen giữa lúc đang xoá ⇒ không deadlock, xoá xong, không còn dòng chờ', async () => {
+    const { userId, turnId } = await seedPendingTurn(pool)
+    cleanupUsers.push(userId)
+    let finishing: Promise<PromiseSettledResult<boolean>> | undefined
+
+    // Pool bọc: ngay sau câu xoá ĐẦU TIÊN chạm bộ đếm/dòng chờ, cho hàm hoàn lượt chạy ở kết nối khác.
+    const interleaved = {
+      connect: async (): Promise<PoolClient> => {
+        const client = await pool.connect()
+        const realQuery = client.query.bind(client) as (
+          sql: string,
+          params?: unknown[],
+        ) => Promise<unknown>
+        const patched = Object.create(client) as PoolClient
+        Object.assign(patched, {
+          query: async (sql: string, params?: unknown[]) => {
+            const result = await realQuery(sql, params)
+            if (!finishing && /^delete from public\.(daily|companion_pending)_usage /.test(sql)) {
+              let settled = false
+              finishing = Promise.allSettled([
+                pool.query<{ done: boolean }>(FINISH_SQL, [userId, turnId]),
+              ]).then(([r]) => {
+                settled = true
+                return r.status === 'fulfilled'
+                  ? { status: 'fulfilled', value: r.value.rows[0]?.done === true }
+                  : r
+              })
+              await waitUntilBlockedOrDone(pool, '%finish_companion_usage%', () => settled)
+            }
+            return result
+          },
+          release: () => client.release(),
+        })
+        return patched
+      },
+    } as unknown as Pool
+
+    const [deleted] = await Promise.allSettled([deleteAccount(interleaved, userId)])
+    // Dòng chờ đã xoá cùng tài khoản ⇒ hàm hoàn không còn gì để làm, và không bên nào bị
+    // Postgres huỷ vì deadlock.
+    await expect(finishing).resolves.toEqual({ status: 'fulfilled', value: false })
+    expect(deleted).toMatchObject({
+      status: 'fulfilled',
+      value: {
+        tableCounts: { 'public.companion_pending_usage.user_id': { action: 'delete', rows: 1 } },
+      },
+    })
+  })
+
+  it('đang hoàn lượt (chưa commit) thì xoá tài khoản ⇒ chờ rồi xoá trọn', async () => {
+    const { userId, turnId } = await seedPendingTurn(pool)
+    cleanupUsers.push(userId)
+    const holder = await pool.connect()
+    try {
+      await holder.query('begin')
+      await holder.query(FINISH_SQL, [userId, turnId])
+      let settled = false
+      const deleting = deleteAccount(pool, userId).finally(() => {
+        settled = true
+      })
+      await waitUntilBlockedOrDone(pool, 'delete from public.%', () => settled)
+      await holder.query('commit')
+      await expect(deleting).resolves.toMatchObject({
+        tableCounts: { 'public.companion_pending_usage.user_id': { action: 'delete', rows: 0 } },
+      })
+    } finally {
+      holder.release()
+    }
   })
 
   // ── 0545: sổ chống lạm dụng quyền lợi một-lần ──────────────────────────────
