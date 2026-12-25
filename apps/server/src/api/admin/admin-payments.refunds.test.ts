@@ -1,5 +1,7 @@
 // Test /api/admin-payments phần hàng chờ hoàn tiền + đơn người dùng tự huỷ (changelog 0546).
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { RefundReasonSchema, RefundStatusSchema } from '@dhcb/core-contracts/paymentCancel'
 import handler from './admin-payments.js'
 
 vi.mock('@dhcb/core-db/pgPool', () => {
@@ -31,7 +33,7 @@ vi.mock('@dhcb/core-billing/planGrant', () => ({
 }))
 
 import { getPgPool } from '@dhcb/core-db/pgPool'
-import { validateAuth, logSecurityEvent } from '@dhcb/core-auth/security'
+import { checkRateLimit, validateAuth, logSecurityEvent } from '@dhcb/core-auth/security'
 import { grantPlanDays } from '@dhcb/core-billing/planGrant'
 
 const REFUND_ID = 'b0eebc99-9c0b-4ef8-bb6d-6bb9bd380a22'
@@ -86,7 +88,9 @@ describe('GET ?view=refunds', () => {
       status: 'needed',
     })
     const sql = String(queryMock.mock.calls[0]?.[0])
-    expect(sql).toContain('order by r.status asc, r.received_at desc') // 'needed' < 'refunded'
+    expect(sql).toContain(
+      "order by r.status asc, (r.reason = 'manual_match_review') asc, r.received_at desc",
+    )
   })
 
   it('không phải admin → 403, không đọc CSDL', async () => {
@@ -94,6 +98,24 @@ describe('GET ?view=refunds', () => {
     const res = await handler(new Request('http://localhost/api/admin-payments?view=refunds'))
     expect(res.status).toBe(403)
     expect(queryMock).not.toHaveBeenCalled()
+  })
+})
+
+describe('lý do hoàn tiền — CSDL và hợp đồng khớp nhau', () => {
+  it('CHECK ở migration 0099 liệt kê đúng các lý do của RefundReasonSchema', () => {
+    const sql = readFileSync('postgres/migrations/0099_payment_refunds_duplicate.sql', 'utf8')
+    const list = /^\s*check \(reason in \(([^)]*)\)\)/m.exec(sql)?.[1] ?? ''
+    const inDb = [...list.matchAll(/'([a-z_]+)'/g)].map((m) => m[1])
+    expect(inDb.sort()).toEqual([...RefundReasonSchema.options].sort())
+  })
+
+  it('CHECK trạng thái ở migration 0099 liệt kê đúng RefundStatusSchema; needed xếp đầu theo chữ cái', () => {
+    const sql = readFileSync('postgres/migrations/0099_payment_refunds_duplicate.sql', 'utf8')
+    const list = /^\s*check \(status in \(([^)]*)\)\)/m.exec(sql)?.[1] ?? ''
+    const inDb = [...list.matchAll(/'([a-z_]+)'/g)].map((m) => m[1])
+    expect(inDb.sort()).toEqual([...RefundStatusSchema.options].sort())
+    // listRefunds dựa vào `status asc` để đưa việc chưa xử lý lên đầu.
+    expect(inDb[0]).toBe('needed')
   })
 })
 
@@ -154,6 +176,82 @@ describe('POST mark-refunded', () => {
     vi.mocked(validateAuth).mockResolvedValueOnce({ userId: 'u1' })
     const res = await handler(post({ action: 'mark-refunded', refundId: REFUND_ID, note: 'x' }))
     expect(res.status).toBe(403)
+    expect(queryMock).not.toHaveBeenCalled()
+  })
+})
+
+describe('POST mark-not-needed — đã đối chiếu, không phải hoàn', () => {
+  const closedAt = new Date('2026-10-09T08:00:00Z')
+  const closeIt = (note = 'Khớp sao kê') =>
+    handler(post({ action: 'mark-not-needed', refundId: REFUND_ID, note }))
+
+  it('đóng dòng, ghi admin + ghi chú, log kiểm toán riêng (không lẫn với đã hoàn)', async () => {
+    queryMock.mockResolvedValueOnce({ rows: [{ refunded_at: closedAt }], rowCount: 1 })
+    const res = await closeIt('  Khớp sao kê  ')
+    expect(res.status).toBe(200)
+    expect(await res.json()).toMatchObject({
+      ok: true,
+      alreadyClosed: false,
+      closedAt: closedAt.toISOString(),
+    })
+    expect(queryMock.mock.calls[0]?.[1]).toEqual([REFUND_ID, 'a1', 'Khớp sao kê'])
+    expect(vi.mocked(logSecurityEvent).mock.calls).toEqual([
+      ['PAYMENT_REFUND_NOT_NEEDED', undefined, { refundId: REFUND_ID, admin: 'a1' }].map((v) =>
+        v === undefined ? expect.anything() : v,
+      ),
+    ])
+  })
+
+  it('bấm lại → 200 alreadyClosed, không ghi đè, không log lại', async () => {
+    queryMock
+      .mockResolvedValueOnce({ rows: [], rowCount: 0 })
+      .mockResolvedValueOnce({ rows: [{ status: 'not_needed', refunded_at: closedAt }] })
+    const res = await closeIt()
+    expect(res.status).toBe(200)
+    expect(await res.json()).toMatchObject({
+      alreadyClosed: true,
+      closedAt: closedAt.toISOString(),
+    })
+    expect(logSecurityEvent).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    { label: 'khoản chắc chắn phải hoàn', row: { status: 'needed', refunded_at: null } },
+    { label: 'khoản đã hoàn', row: { status: 'refunded', refunded_at: closedAt } },
+  ])('$label → 409, không log', async ({ row }) => {
+    queryMock
+      .mockResolvedValueOnce({ rows: [], rowCount: 0 })
+      .mockResolvedValueOnce({ rows: [row] })
+    expect((await closeIt()).status).toBe(409)
+    expect(logSecurityEvent).not.toHaveBeenCalled()
+  })
+
+  it('ngược lại: đánh dấu đã hoàn một khoản đã đóng "không phải hoàn" → 409, không log', async () => {
+    queryMock
+      .mockResolvedValueOnce({ rows: [], rowCount: 0 })
+      .mockResolvedValueOnce({ rows: [{ status: 'not_needed', refunded_at: closedAt }] })
+    const res = await handler(post({ action: 'mark-refunded', refundId: REFUND_ID, note: 'x' }))
+    expect(res.status).toBe(409)
+    expect(logSecurityEvent).not.toHaveBeenCalled()
+  })
+
+  it('không có khoản này → 404', async () => {
+    queryMock.mockResolvedValueOnce({ rows: [], rowCount: 0 }).mockResolvedValueOnce({ rows: [] })
+    expect((await closeIt()).status).toBe(404)
+  })
+
+  it.each(['   ', 'x'.repeat(501)])('ghi chú rỗng/quá dài → 400, không đụng CSDL', async (note) => {
+    expect((await closeIt(note)).status).toBe(400)
+    expect(queryMock).not.toHaveBeenCalled()
+  })
+
+  it('không phải admin → 403; chưa đăng nhập → 401; quá giới hạn tần suất → 429; đều không đụng CSDL', async () => {
+    vi.mocked(validateAuth).mockResolvedValueOnce({ userId: 'u1' })
+    expect((await closeIt()).status).toBe(403)
+    vi.mocked(validateAuth).mockResolvedValueOnce(null)
+    expect((await closeIt()).status).toBe(401)
+    vi.mocked(checkRateLimit).mockResolvedValueOnce(false)
+    expect((await closeIt()).status).toBe(429)
     expect(queryMock).not.toHaveBeenCalled()
   })
 })

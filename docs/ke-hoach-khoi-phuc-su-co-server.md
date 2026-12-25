@@ -16,7 +16,7 @@
 
 | Mục                     | Giá trị                                                                                        |
 | ----------------------- | ---------------------------------------------------------------------------------------------- |
-| VPS IP                  | `103.118.29.58` (VPS 3 vCPU / 3GB RAM)                                                         |
+| VPS IP                  | `<ip-may-chu>` (VPS 3 vCPU / 3GB RAM)                                                          |
 | Domain                  | `donghanhcungban.org` (Hub), `en-vi.donghanhcungban.org` (English App)                         |
 | Thư mục app             | `/var/www/dhcb`                                                                                |
 | PM2 process             | `dhcb` (port **3001**, 3 workers cluster)                                                      |
@@ -39,14 +39,14 @@ Làm trên **máy cá nhân của bạn** (không phải trên VPS) — mở fil
 ```ssh-config
 # Host trơn — dùng vào VPS bình thường + chạy lệnh lẻ
 Host vps
-    HostName 103.118.29.58
-    User root
+    HostName <ip-may-chu>
+    User <user>
     IdentityFile ~/.ssh/id_ed25519
 
 # Host tự cd vào thư mục app khi đăng nhập tương tác
 Host dhcb
-    HostName 103.118.29.58
-    User root
+    HostName <ip-may-chu>
+    User <user>
     IdentityFile ~/.ssh/id_ed25519
     RequestTTY yes
     RemoteCommand cd /var/www/dhcb && exec $SHELL -l
@@ -134,7 +134,7 @@ khoá; phần kỹ thuật nhạy cảm tóm ở mức "đã đóng đường X"
 curl -i https://en-vi.donghanhcungban.org/api/health
 
 # 2. SSH vào VPS được không? (IP lấy ở Phần 0 — đổi VPS thì sửa CẢ hai chỗ)
-ssh root@103.118.29.58
+ssh <user>@<ip-may-chu>
 
 # --- Nếu SSH được, chạy tiếp trên VPS: ---
 
@@ -574,7 +574,7 @@ báo lỗi**; hễ xác minh pass thì dừng, không cần chạy tiếp các b
 
 2. Nếu dòng lỗi là `dial tcp ***:22: i/o timeout` → secret `VPS_HOST` đang trỏ IP cũ:
    - Vào **Settings → Secrets and variables → Actions** → sửa secret `VPS_HOST` = IP hiện
-     tại của VPS (vd `103.118.29.58`).
+     tại của VPS (vd `<ip-may-chu>`).
    - Nếu user SSH cũng đổi, sửa luôn secret `VPS_USER`.
    - Quay lại bước 6 (rerun) để xác minh.
 
