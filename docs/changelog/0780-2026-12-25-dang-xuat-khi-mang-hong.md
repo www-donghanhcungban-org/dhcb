@@ -52,5 +52,4 @@ Hoàn tác PR. Cờ còn sót trong trình duyệt không ảnh hưởng gì t�
 - `signOut.test.ts`: máy chủ giả giữ cookie như trình duyệt. Tám kiểu hỏng, phạm vi và hạn của cờ, hai cửa sổ, tải lại trang, đăng nhập ngay, đăng nhập dở,
   bấm đăng xuất khi đang hỏi phiên, ba mức chặn bộ nhớ. Phá 18 chỗ trong mã, test đều đỏ.
 - `e2e/sign-out-offline.spec.ts`: cookie HttpOnly thật; ngoại tuyến, chậm, 500, hai thẻ, đăng nhập ở thẻ kia; Chat bấm được ở 360x640 và 390x844
-  khi có một hoặc cả hai dải. Trên mã cũ
-  ca tải lại trang mở thẳng hồ sơ của tài khoản vừa thoát.
+  khi có một hoặc cả hai dải. Các ca chính đỏ trên mã cũ.
