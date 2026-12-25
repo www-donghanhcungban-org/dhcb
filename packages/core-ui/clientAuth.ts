@@ -591,12 +591,18 @@ export async function getCurrentUser(): Promise<AppUser | null> {
     if (!getStoredToken()) return adopted
   }
 
+  const marker = getStoredToken()
   const resp = await fetch('/api/auth?action=me', {
     headers: getAuthHeader(),
     credentials: 'include',
   })
   if (!resp.ok) {
-    if (resp.status === 401) clearStoredToken()
+    if (resp.status === 401) {
+      // Trong lúc chờ đã có người đăng nhập: 401 là của phiên cũ, hỏi lại cho phiên mới.
+      const now = getStoredToken()
+      if (now && now !== marker) return getCurrentUser()
+      clearStoredToken()
+    }
     return null
   }
   const profile = (await resp.json()) as {
