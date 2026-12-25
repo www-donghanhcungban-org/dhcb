@@ -61,7 +61,7 @@ warmUpRedis()
 import { attachChatWebSocketServer } from '@dhcb/core-chat/wsHandler'
 import { attachLocationWebSocketServer } from '@dhcb/core-location/wsLocation'
 import { purgeExpiredPositions } from '@dhcb/core-location/locationService'
-import { attachGeminiLiveWebSocketServer } from '@dhcb/core-ai/wsGeminiLiveHandler'
+import { rejectLiveVoiceUpgrades } from './closedLiveVoice.js'
 import { sendReminders, isLeakedVapidPublicKey } from './api/core/push.js'
 import { downgradeExpiredPlans } from './api/_lib/planExpiry.js'
 import { purgeOldSyncReceipts } from './api/_lib/syncReceipt.js'
@@ -583,7 +583,7 @@ const server = app.listen(PORT, () => {
 // packages/core-chat/wsHandler.ts.
 attachChatWebSocketServer(server)
 attachLocationWebSocketServer(server)
-attachGeminiLiveWebSocketServer(server)
+rejectLiveVoiceUpgrades(server)
 
 // Tắt êm (graceful shutdown): PM2 gửi SIGINT khi stop/reload. Ngừng nhận kết nối mới,
 // đóng ngay kết nối keep-alive đang rảnh, chờ request đang chạy xong rồi thoát.
