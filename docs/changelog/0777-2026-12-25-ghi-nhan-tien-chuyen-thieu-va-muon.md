@@ -17,8 +17,11 @@ log. Từ đợt này mỗi khoản có một dòng trong sổ `payment_refunds`
   cần đối chiếu. Danh sách ba lý do này trong mã có một nơi: `REFUND_REVIEW_REASONS`
   (`packages/core-contracts/paymentCancel.ts`), có test canh khớp với CHECK.
 - **/admin, nhóm "Cần đối chiếu":** nhãn riêng từng lý do; số tiền đơn kèm phần thiếu hoặc thừa; trạng thái đơn.
-  Đơn đã được trả thì cảnh báo "Đơn này đã có một khoản được xác nhận" tại dòng và trong bước xác nhận.
-- **Khớp tay** trả thêm `openRefunds` và nhắc admin còn bao nhiêu khoản của đơn chưa đóng; danh sách tự tải lại.
+  Đơn đã được trả thì cảnh báo "Đơn này đã có một khoản được xác nhận" tại dòng và trong bước xác nhận,
+  và hỏi khoản này đã được tính cho đơn chưa (khách chuyển thiếu rồi bù thì nhiều khoản cùng được tính). Đơn chờ
+  trả, đã huỷ hoặc của tài khoản đã xoá thì bước "Không phải hoàn" nhắc hậu quả.
+- **Khớp tay** trả thêm `openRefunds`, `refundedRefunds`; nhắc admin còn bao nhiêu khoản của đơn chưa đóng và bao
+  nhiêu khoản đã hoàn cho khách từ trước. Danh sách tự tải lại.
 - Cập nhật đặc tả `docs/specs/2026-10-09-huy-don-cho-de-xoa-tai-khoan.md` (mục ⑧, chờ chủ dự án duyệt khi merge),
   README migration và skill `financial-security-sentinel` (cả bản gương).
 
@@ -39,12 +42,15 @@ log. Từ đợt này mỗi khoản có một dòng trong sổ `payment_refunds`
 - Khoản thiếu/muộn về TRƯỚC đợt này không được bổ sung tự động; muốn tìm lại phải đối chiếu sao kê hoặc log.
 - Tiền về KHÔNG có mã đơn hoặc sai mã vẫn chỉ có trong log (`SEPAY_WEBHOOK_UNMATCHED`), ngoài phạm vi đợt này.
 - Trạng thái đơn trên /admin là lúc tải danh sách. Trang mở lâu thì tải lại trước khi đóng một khoản.
+- Lời nhắc "đơn có khoản đã hoàn" chỉ hiện SAU khi khớp tay, chưa hiện trước khi bấm "Xác nhận & Cấp gói".
+- SePay gửi lặp cùng một giao dịch song song đúng mốc hết ân hạn: đơn có thể được trả bằng giao dịch đó mà sổ vẫn
+  có dòng `late_review` cùng mã. Dòng có cảnh báo đơn đã trả; admin so mã giao dịch rồi đóng "Không phải hoàn".
 
 ## Kiểm chứng
 
 - Test viết trước, đỏ trên mã cũ rồi xanh: `payment-webhook.test.ts`, `paymentRefunds.test.ts`,
   `AdminRefundQueue.test.tsx`, `admin-payments.refunds.test.ts`.
-- PostgreSQL 17.10 thật ở máy (CI chạy bản 16): `payment-cancel.integration.test.ts` 37/37, gồm khoản thiếu đua
+- PostgreSQL 17.10 thật ở máy (CI chạy bản 16): `payment-cancel.integration.test.ts` 39/39, gồm khoản thiếu đua
   với khoản đủ, với lệnh huỷ, với khớp tay, khoản muộn đua với xoá tài khoản. `check:sql` exit 0.
 - Migration `0100` áp trên CSDL đang ở `0099` có dữ liệu: dòng cũ không đổi, áp lại giữ nguyên ràng buộc, chờ
   khoá 5 giây rồi bỏ, đường lùi trong tệp chạy được. Test tích hợp của bản trước đợt này 23/23 trên lược đồ mới.

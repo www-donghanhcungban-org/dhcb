@@ -86,7 +86,9 @@ dòng cũ trong DB được đọc thành `vip` tới hết `plan_expires_at`. G
      `packages/core-contracts/paymentCancel.ts`: `manual_match_review`, `underpaid_review`,
      `late_review`), CHECK của CSDL canh. Ba cột `refunded_*`/`refund_note` dùng chung cho hai cách đóng
      ⇒ tính tiền đã hoàn phải lọc `status = 'refunded'`.
-   - Khớp tay KHÔNG tự đóng dòng nào; API trả `openRefunds` để nhắc admin đóng nốt.
+   - Khớp tay KHÔNG tự đóng dòng nào; API trả `openRefunds` để nhắc admin đóng nốt, `refundedRefunds`
+     để báo có khoản đã hoàn. Tiêu chí hoàn: khoản đã được TÍNH cho đơn chưa (thiếu rồi bù ⇒ nhiều
+     khoản cùng được tính), không phải "đơn đã có khoản khác".
    - Mã giao dịch đang là `provider_txn_id` của một đơn khác ⇒ chỉ log
      `SEPAY_PAYMENT_TXN_OF_OTHER_ORDER`, không ghi sổ (trừ `cancelled_by_user`, `account_deleted`).
    - Tiền về KHÔNG có mã đơn hoặc sai mã vẫn chỉ có trong log (`SEPAY_WEBHOOK_UNMATCHED`).

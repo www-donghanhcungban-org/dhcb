@@ -294,9 +294,12 @@ LATE/INSUFFICIENT của đơn `pending`" ở ①.
 - **`GET /api/admin-payments?view=refunds`** trả thêm `orderAmountVnd` và `orderStatus` (đọc lúc liệt kê).
 - **/admin:** mỗi khoản cần đối chiếu có nhãn lý do riêng, số tiền đơn kèm phần thiếu hoặc thừa, và trạng
   thái đơn. Đơn đã được trả thì có cảnh báo "Đơn này đã có một khoản được xác nhận" tại dòng và trong bước
-  xác nhận.
+  xác nhận. Tiêu chí hoàn là khoản này đã được TÍNH cho đơn chưa: khách chuyển thiếu rồi bù, admin khớp tay
+  từ cả hai khoản, thì cả hai đều không phải hoàn. Bước "Không phải hoàn" còn nhắc khi khách chưa được cấp
+  gói (đơn chờ trả) hoặc không thể cấp nữa (đơn đã huỷ, tài khoản đã xoá).
 - **Khớp tay** không tự đóng dòng nào, vì khoản trong sổ có thể không phải khoản admin vừa khớp. Phản hồi
-  thêm `openRefunds` (số khoản của đơn chưa đóng), thông báo nhắc admin, danh sách tự tải lại.
+  thêm `openRefunds` (số khoản của đơn chưa đóng) và `refundedRefunds` (số khoản đã hoàn cho khách), thông
+  báo nhắc admin cả hai, danh sách tự tải lại.
 
 **Ngoài phạm vi:**
 
