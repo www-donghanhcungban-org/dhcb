@@ -63,7 +63,7 @@ export default function ChatPage() {
       >
         <h1 className="sr-only">Tin nhắn</h1>
         {/* Khung chat 2 cột trên desktop, 1 cột trên mobile */}
-        <div className="flex-1 flex w-full rounded-none sm:rounded-2xl border-0 sm:border border-white/10 bg-zinc-900/40 backdrop-blur-md overflow-hidden shadow-2xl h-[calc(100dvh-3.5rem-var(--bnav-h))] sm:h-[calc(100dvh-5.5rem-var(--bnav-h))]">
+        <div className="flex-1 flex w-full rounded-none sm:rounded-2xl border-0 sm:border border-white/10 bg-zinc-900/40 backdrop-blur-md overflow-hidden shadow-2xl h-[calc(100dvh-3.5rem-var(--bnav-h)-var(--top-h))] sm:h-[calc(100dvh-5.5rem-var(--bnav-h)-var(--top-h))]">
           {/* Cột danh sách phòng */}
           <div
             className={`w-full sm:w-auto h-full sm:flex ${

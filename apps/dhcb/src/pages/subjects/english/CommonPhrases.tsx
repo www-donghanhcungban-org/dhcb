@@ -320,7 +320,7 @@ export default function CommonPhrases() {
   if (selected) {
     const c = getColor(selected.color)
     return (
-      <div className="h-[calc(100dvh-var(--bnav-h))] overflow-hidden bg-zinc-950 flex flex-col">
+      <div className="h-[calc(100dvh-var(--bnav-h)-var(--top-h))] overflow-hidden bg-zinc-950 flex flex-col">
         <Layout backTo={duongDanMonTiengAnh()} title={selected.starter} back />
         <main
           id={MAIN_CONTENT_ID}
@@ -367,7 +367,7 @@ export default function CommonPhrases() {
   const shown = sorted.slice(0, visible)
 
   return (
-    <div className="bg-zinc-950 flex flex-col h-[calc(100dvh-var(--bnav-h))] sm:h-auto sm:block sm:min-h-dvh">
+    <div className="bg-zinc-950 flex flex-col h-[calc(100dvh-var(--bnav-h)-var(--top-h))] sm:h-auto sm:block sm:min-h-dvh">
       <Layout backTo={duongDanMonTiengAnh()} back title={T.phrasesPageTitle} />
 
       {/* <div> chứ không phải <main>: landmark <main> do PageShell render bên trong. */}
