@@ -11,11 +11,16 @@ interface CrisisSupportCardProps {
   ref?: Ref<HTMLElement>
 }
 
-/** Phiên đổi trong lúc thẻ còn trên trang (đăng xuất ở thẻ trình duyệt khác) thì gỡ ngay, ở mọi màn. */
+/**
+ * Phiên đổi trong lúc thẻ còn trên trang (đăng xuất ở thẻ trình duyệt khác) thì gỡ ngay, ở mọi màn.
+ * Màn dùng lại đúng khối này cho thẻ của câu sau, nên số hiệu phiên ghi lại theo từng `notice`.
+ */
 export default function CrisisSupportCard(props: CrisisSupportCardProps) {
-  const [shownIn] = useState(sessionEpoch)
+  const { notice } = props
   const now = useSyncExternalStore(onSessionChange, sessionEpoch, sessionEpoch)
-  return now === shownIn ? <Card {...props} /> : null
+  const [shown, setShown] = useState({ notice, epoch: now })
+  if (shown.notice !== notice) setShown({ notice, epoch: now })
+  return now === shown.epoch ? <Card {...props} /> : null
 }
 
 /**

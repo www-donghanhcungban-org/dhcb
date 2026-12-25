@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useLayoutEffect } from 'react'
+import { Fragment, Suspense, lazy, useEffect, useLayoutEffect } from 'react'
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom'
 import { LangProvider } from './context/LangProvider'
 import { AppThemeProvider as ThemeProvider } from './context/AppThemeProvider'
@@ -192,7 +192,9 @@ function AllowGuest({ children }: { children: React.ReactNode }) {
           <PlanExpiryBanner />
         </>
       )}
-      {children}
+      {/* Đổi người dùng ngay trên trang (đăng xuất ở thẻ trình duyệt khác) thì dựng lại trang, để
+          chữ đang gõ và kết quả của người trước không nằm lại cho người sau. */}
+      <Fragment key={user.id}>{children}</Fragment>
     </>
   )
 }

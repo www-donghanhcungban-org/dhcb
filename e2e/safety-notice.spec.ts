@@ -866,6 +866,60 @@ for (const viewport of PHONES) {
       })
     }
 
+    // Thẻ trình duyệt khác đổi phiên (localStorage + sự kiện) trong lúc màn này đang mở.
+    const changeSession = (page: Page, marker: string | null) =>
+      page.evaluate((value) => {
+        const key = 'gsa_session_present_v1'
+        if (value) localStorage.setItem(key, value)
+        else localStorage.removeItem(key)
+        window.dispatchEvent(new StorageEvent('storage', { key, newValue: value }))
+      }, marker)
+
+    test('Bài kiểm chặng: đăng nhập lại ở thẻ khác rồi gửi câu mới, thẻ của câu mới vẫn hiện', async ({
+      page,
+    }) => {
+      await openQuizTalk(page)
+      await mockAgent(page, 502, { error: { message: BUSY }, ...CONCERN })
+      await explainInQuiz(page, 'một câu')
+      await expect(page.locator(CARD)).toBeVisible()
+      await changeSession(page, 'session:moi')
+      await expect(page.locator(CARD)).toHaveCount(0)
+      // Vẫn là người đó: chữ đang gõ còn nguyên.
+      await expect(page.getByPlaceholder('Giải thích lại bằng lời của bạn…')).toHaveValue('một câu')
+      await explainInQuiz(page, 'câu nữa')
+      await expectNumbersTappable(page)
+    })
+
+    for (const [screen, open, box] of [
+      ['Bài kiểm chặng', openQuizTalk, 'textarea[placeholder^="Giải thích lại"]'],
+      ['Chat', openChat, '#message-input'],
+      ['Luyện nói', openSpeaking, 'main input[inputmode="text"]'],
+      ['Luyện viết', (page: Page) => page.goto('/luyen-viet'), '#essay-input'],
+      [
+        'Chạy thử mã',
+        (page: Page) => page.goto('/goc-hoc-tap/programming/chay-thu'),
+        'main textarea >> nth=0',
+      ],
+    ] as const)
+      test(`${screen}: đăng xuất ở thẻ khác thì chữ người trước đang gõ không còn trên màn`, async ({
+        page,
+      }) => {
+        await open(page)
+        const input = page.locator(box)
+        await expect(input).toBeEnabled({ timeout: 10_000 })
+        await input.fill('chữ của người trước')
+        await page.route('**/api/auth', (route) => route.fulfill({ status: 401, json: {} }))
+        await changeSession(page, null)
+        const left = () =>
+          page
+            .locator('input, textarea')
+            .evaluateAll(
+              (all) =>
+                all.filter((el) => (el as HTMLInputElement).value === 'chữ của người trước').length,
+            )
+        await expect.poll(left).toBe(0)
+      })
+
     test('Bạn Đồng Hành: thẻ về lúc hộp Minh bạch ngữ cảnh đang mở vẫn bấm được', async ({
       page,
     }) => {

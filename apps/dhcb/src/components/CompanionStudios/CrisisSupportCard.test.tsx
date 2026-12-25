@@ -6,11 +6,36 @@ import React from 'react'
 import { buildSafetyNotice } from '@dhcb/core-contracts/companionSafety'
 import CrisisSupportCard from './CrisisSupportCard'
 import { formatPhone } from './formatPhone'
+import { act } from 'react'
+import { createRoot } from 'react-dom/client'
+import { markSessionChanged } from '@core/sessionEpoch'
 
 describe('formatPhone', () => {
   it('giãn số 10 chữ số cho dễ đọc, giữ nguyên số ngắn', () => {
     expect(formatPhone('0963061414')).toBe('096 306 1414')
     expect(formatPhone('111')).toBe('111')
+  })
+})
+
+describe('CrisisSupportCard khi phiên đổi', () => {
+  it('gỡ thẻ cũ; thẻ của câu mới ở cùng chỗ vẫn hiện, rồi lại gỡ khi phiên đổi lần nữa', () => {
+    Reflect.set(globalThis, 'IS_REACT_ACT_ENVIRONMENT', true)
+    const box = document.createElement('div')
+    const root = createRoot(box)
+    const old = buildSafetyNotice('concern', 'self_harm')
+    const show = (notice: typeof old) =>
+      act(() => root.render(<CrisisSupportCard notice={notice} />))
+    const cards = () => box.querySelectorAll('[data-support-card]').length
+    show(old)
+    expect(cards()).toBe(1)
+    act(markSessionChanged)
+    show(old) // màn vẽ lại với đúng thẻ cũ
+    expect(cards()).toBe(0)
+    show(buildSafetyNotice('concern', 'self_harm'))
+    expect(cards()).toBe(1)
+    act(markSessionChanged)
+    expect(cards()).toBe(0)
+    act(() => root.unmount())
   })
 })
 

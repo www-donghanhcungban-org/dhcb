@@ -18,6 +18,10 @@ sửa cả hai và các lỗi hiển thị còn lại của lượt rà cuối.
   - Lượt `/api/agent` có thẻ mà phiên đã đổi thì bỏ cả lời đáp, để câu đó không vào Sổ lỗi như câu thường.
   - Khách dùng thử vẫn thấy thẻ của lượt mình. Trình duyệt chặn bộ nhớ vẫn đúng vì số hiệu nằm trong bộ nhớ trang.
   - Chat bỏ hội thoại đang mở khi đổi người dùng; trước đây hội thoại của người trước còn trên màn.
+  - Phiên đổi mà vẫn ở màn đó rồi gửi câu mới có thẻ: thẻ mới hiện bình thường, vì số hiệu phiên ghi theo từng thẻ.
+- **Đổi người dùng thì trang cho khách xem được dựng lại** (`AllowGuest` ở `apps/dhcb/src/App.tsx`). Trước đây đăng xuất ở thẻ
+  trình duyệt khác thì chữ người trước đang gõ còn trong ô nhập của bài kiểm chặng, Luyện viết, Chạy thử mã, phỏng vấn
+  ngược, Giải thích AI và Hồ sơ bằng chứng. Vẫn là người đó, hoặc vẫn là khách đó, thì không mất chữ nào.
 - **Thẻ về muộn vẫn hiện, ở hộp chung.** Rời lượt không ngắt kết nối ngay nữa mà nghe thêm, chỉ để nhận thẻ
   (`onLateSafety` ở `apps/dhcb/src/lib/companionApi.ts`). Áp dụng cho cả luồng trả lời lẫn phản hồi lỗi kèm thẻ.
   - Có thẻ, hoặc AI bắt đầu trả lời (máy chủ luôn gửi thẻ trước lời đáp), là ngắt ngay. Trần 30 giây tính từ lúc rời:
@@ -60,5 +64,6 @@ Hoàn tác PR. Không đổi máy chủ, không đổi dữ liệu.
 - `safetyNotice.mounted.test.tsx`: bốn cách đổi phiên, với thẻ đang mở và thẻ về sau; khách dùng thử; Chat.
 - `e2e/safety-notice.spec.ts` thêm ở 360x640 và 390x844: ba cách rời lượt, bài kiểm và màn giọng nói khi có dải ngoại
   tuyến, trợ giúp trong bài gặp lỗi khi chưa có và đã có thẻ, Chat nhận thẻ kèm lỗi lúc hộp trợ giúp đang mở rồi đóng
-  hết sau 12 giây, đăng xuất đang chờ, đăng xuất ở thẻ trình duyệt khác, dải ngoại tuyến trước và sau báo lỗi, dùng bàn
+  hết sau 12 giây, đăng xuất đang chờ, đăng xuất ở thẻ trình duyệt khác, chữ đang gõ ở năm màn khi đổi người dùng, câu mới sau khi
+  đăng nhập lại, dải ngoại tuyến trước và sau báo lỗi, dùng bàn
   phím, hộp Minh bạch ngữ cảnh, luồng đứt giữa chừng.
