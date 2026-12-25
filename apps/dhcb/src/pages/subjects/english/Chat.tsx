@@ -510,7 +510,7 @@ export default function Chat() {
   const [session, setSession] = useState<ChatSession | null>(null)
   // Thẻ số hỗ trợ của phiên này: chỉ ở bộ nhớ, không lưu vào lịch sử.
   const [support, setSupport] = useState<{
-    sessionId: string
+    chatId: string
     afterId: string
     notice: CompanionSafetyNotice
   } | null>(null)
@@ -680,7 +680,7 @@ export default function Chat() {
           flagged.card = true
           // Đã rời trang hoặc rời phiên này → hiện ở hộp chung thay vì mất thẻ.
           const stillHere = mountedRef.current && openChatRef.current === updated.id
-          if (stillHere) setSupport({ sessionId: updated.id, afterId: userMsg.id, notice: n })
+          if (stillHere) setSupport({ chatId: updated.id, afterId: userMsg.id, notice: n })
           else publishSafetyNotice(n)
         },
       })
@@ -912,7 +912,7 @@ export default function Chat() {
                       }
                     />
                     {/* Ngay dưới lời đáp cho câu có dấu hiệu khó khăn. */}
-                    {support?.sessionId === session.id && i === supportIdx && (
+                    {support?.chatId === session.id && i === supportIdx && (
                       <CrisisSupportCard
                         ref={supportIsLatest ? supportRef : null}
                         notice={support.notice}
