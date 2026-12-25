@@ -8,6 +8,7 @@ export const originals = [
 export const collection = [
   {
     name: 'Bạch Kim',
+    voice: 'female',
     gesture: {
       tempo: 0.91,
       leftHanded: false,
@@ -22,6 +23,7 @@ export const collection = [
   },
   {
     name: 'Samurai',
+    voice: 'male',
     gesture: {
       tempo: 0.96,
       leftHanded: false,
@@ -36,6 +38,7 @@ export const collection = [
   },
   {
     name: 'Lục Diệp',
+    voice: 'male',
     gesture: {
       tempo: 1.04,
       leftHanded: true,
@@ -50,6 +53,7 @@ export const collection = [
   },
   {
     name: 'Ngân Hà Bạc',
+    voice: 'female',
     gesture: {
       tempo: 0.99,
       leftHanded: true,
@@ -64,6 +68,7 @@ export const collection = [
   },
   {
     name: 'Đại Dương',
+    voice: 'female',
     gesture: {
       tempo: 0.89,
       leftHanded: false,
@@ -78,6 +83,7 @@ export const collection = [
   },
   {
     name: 'Học Giả',
+    voice: 'male',
     gesture: {
       tempo: 0.93,
       leftHanded: false,
@@ -92,6 +98,7 @@ export const collection = [
   },
   {
     name: 'Kỹ Sư',
+    voice: 'male',
     gesture: {
       tempo: 1.03,
       leftHanded: true,
@@ -106,6 +113,7 @@ export const collection = [
   },
   {
     name: 'Sen Ngọc',
+    voice: 'female',
     gesture: {
       tempo: 0.88,
       leftHanded: false,
@@ -120,6 +128,7 @@ export const collection = [
   },
   {
     name: 'Lăng Kính',
+    voice: 'female',
     gesture: {
       tempo: 1.06,
       leftHanded: true,
@@ -134,6 +143,7 @@ export const collection = [
   },
   {
     name: 'Hắc Tinh',
+    voice: 'male',
     gesture: {
       tempo: 0.9,
       leftHanded: true,
@@ -148,6 +158,7 @@ export const collection = [
   },
   {
     name: 'Hồng Ngọc',
+    voice: 'female',
     gesture: {
       tempo: 1.02,
       leftHanded: false,
@@ -162,6 +173,7 @@ export const collection = [
   },
   {
     name: 'Sa Mạc',
+    voice: 'female',
     gesture: {
       tempo: 0.94,
       leftHanded: false,
@@ -176,6 +188,7 @@ export const collection = [
   },
   {
     name: 'Dung Nham',
+    voice: 'male',
     gesture: {
       tempo: 0.93,
       leftHanded: true,
@@ -190,6 +203,7 @@ export const collection = [
   },
   {
     name: 'Chỉ Huy',
+    voice: 'male',
     gesture: {
       tempo: 0.97,
       leftHanded: false,
@@ -204,6 +218,7 @@ export const collection = [
   },
   {
     name: 'Bạch Ngọc',
+    voice: 'female',
     gesture: {
       tempo: 0.95,
       leftHanded: true,
@@ -218,6 +233,7 @@ export const collection = [
   },
   {
     name: 'Ngân Hà',
+    voice: 'female',
     gesture: {
       tempo: 0.87,
       leftHanded: true,
@@ -232,6 +248,7 @@ export const collection = [
   },
   {
     name: 'Băng Tinh',
+    voice: 'female',
     gesture: {
       tempo: 0.92,
       leftHanded: false,
@@ -246,6 +263,7 @@ export const collection = [
   },
   {
     name: 'Thái Dương',
+    voice: 'male',
     gesture: {
       tempo: 0.98,
       leftHanded: false,
@@ -260,6 +278,7 @@ export const collection = [
   },
   {
     name: 'Lam Quang',
+    voice: 'male',
     gesture: {
       tempo: 1.01,
       leftHanded: true,
@@ -274,6 +293,7 @@ export const collection = [
   },
   {
     name: 'Hổ Phách',
+    voice: 'male',
     gesture: {
       tempo: 0.92,
       leftHanded: true,
@@ -288,6 +308,7 @@ export const collection = [
   },
   {
     name: 'Phong',
+    voice: 'male',
     gesture: {
       tempo: 1.04,
       leftHanded: false,
@@ -302,6 +323,7 @@ export const collection = [
   },
   {
     name: 'Tử Quang',
+    voice: 'female',
     gesture: {
       tempo: 1.12,
       leftHanded: false,
@@ -316,6 +338,7 @@ export const collection = [
   },
   {
     name: 'Bắc Cực',
+    voice: 'male',
     gesture: {
       tempo: 0.89,
       leftHanded: true,
@@ -330,6 +353,7 @@ export const collection = [
   },
   {
     name: 'Bạc Hà',
+    voice: 'female',
     gesture: {
       tempo: 0.91,
       leftHanded: false,
@@ -344,6 +368,7 @@ export const collection = [
   },
   {
     name: 'Neon',
+    voice: 'female',
     gesture: {
       tempo: 1.09,
       leftHanded: true,
@@ -358,6 +383,7 @@ export const collection = [
   },
   {
     name: 'Thép',
+    voice: 'male',
     gesture: {
       tempo: 0.96,
       leftHanded: false,
@@ -372,6 +398,7 @@ export const collection = [
   },
   {
     name: 'Mầm Xanh',
+    voice: 'female',
     gesture: {
       tempo: 0.88,
       leftHanded: true,

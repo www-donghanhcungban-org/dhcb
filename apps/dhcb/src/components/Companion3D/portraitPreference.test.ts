@@ -1,5 +1,10 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { readPreference, writePreference } from './portraitPreference'
+import {
+  portraitVoice,
+  readPreference,
+  suggestedPortrait,
+  writePreference,
+} from './portraitPreference'
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -48,4 +53,13 @@ it('giữ chế độ đã lưu khi mẫu bán thân bị xoá', () => {
     )
     expect(readPreference('u', undefined, false)).toEqual({ mode: 'minimal', portrait: 'Robot' })
   }
+})
+
+it('giọng gọi trực tiếp khớp nhân vật, Robot giữ giọng nữ', () => {
+  for (const name of ['Dung Nham', 'Hổ Phách', 'Kỹ Sư', 'Phong'] as const)
+    expect(portraitVoice(name)).toBe('male')
+  for (const name of ['Bạch Kim', 'Sen Ngọc', 'Hồng Ngọc', 'Robot'] as const)
+    expect(portraitVoice(name)).toBe('female')
+  expect(portraitVoice(suggestedPortrait('female'))).toBe('male')
+  expect(portraitVoice(suggestedPortrait('male'))).toBe('female')
 })

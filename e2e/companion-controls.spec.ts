@@ -48,6 +48,9 @@ for (const width of [390, 1440]) {
       await page
         .getByRole('combobox', { name: /Gợi ý nhân vật/ })
         .selectOption(width === 390 ? 'female' : 'male')
+      await expect(
+        page.getByRole('combobox', { name: /Gợi ý nhân vật/ }).locator('option:not([disabled])'),
+      ).toHaveText(['Tôi là nữ · Chọn Hổ Phách', 'Tôi là nam · Chọn Bạch Kim'])
       const portraits = page.getByRole('group', { name: 'Chọn chân dung' })
       const selected = portraits.getByRole('button', { pressed: true })
       await expect(selected).toHaveAccessibleName(width === 390 ? 'Hổ Phách' : 'Bạch Kim')

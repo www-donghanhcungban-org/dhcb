@@ -8,6 +8,11 @@ export function suggestedPortrait(gender: unknown): Portrait {
   return gender === 'female' ? 'Hổ Phách' : gender === 'male' ? 'Bạch Kim' : 'Robot'
 }
 
+/** Giọng khi gọi trực tiếp, theo nhân vật đang chọn. Robot giữ giọng nữ như trước. */
+export function portraitVoice(portrait: Portrait): 'male' | 'female' {
+  return characters.find((c) => c.name === portrait)?.voice ?? 'female'
+}
+
 const key = (id: string) => 'dhcb:companion:portrait:v1:' + id
 
 export function readPreference(
