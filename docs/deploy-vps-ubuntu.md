@@ -623,6 +623,41 @@ Thêm dòng (khoá đọc từ `/root/.dhcb-cron-env` — xem Bước 2b, KHÔNG
 
 ---
 
+## Cảnh báo sự cố qua thư
+
+Ứng dụng tự kiểm mỗi 5 phút và gửi thư khi: AI chính bị từ chối hoặc lỗi nhiều kéo dài, mọi AI hỏng, vượt
+`AI_DAILY_BUDGET_USD`, hoặc bản sao lưu trên R2 quá cũ. **Không cần cron.** Mỗi sự cố có một thư khi bắt đầu, nhắc lại
+mỗi 24 giờ nếu chưa xong, và một thư khi hồi phục.
+
+**1. Kiểm bốn thứ trong `.env` trên máy chủ:**
+
+| Biến                                                                            | Để làm gì                                                                                                    |
+| ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `SMTP_HOST`, `SMTP_USER`, `SMTP_PASS`                                           | Gửi thư. Đã có nếu mã xác nhận email đang chạy (`docs/email-setup.md`).                                      |
+| `OPS_ALERT_EMAIL`                                                               | Địa chỉ nhận, nhiều địa chỉ cách nhau dấu phẩy. Bỏ trống thì gửi tới email tài khoản trong `ADMIN_USER_IDS`. |
+| `AI_DAILY_BUDGET_USD`                                                           | Ngưỡng chi phí AI một ngày, ví dụ `5`. Bỏ trống thì không báo chi phí.                                       |
+| `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BACKUP_BUCKET` | Xem ngày của bản sao lưu mới nhất (chỉ đọc danh sách). Thiếu thì bạn nhận thư "KHÔNG KIỂM ĐƯỢC bản sao lưu". |
+
+`BACKUP_MAX_AGE_HOURS` (tuỳ chọn, mặc định 36): bản sao cũ hơn số giờ này thì báo.
+
+**2. Nạp lại ứng dụng rồi gửi một thư kiểm:**
+
+```bash
+cd /var/www/dhcb
+npm run alert:test -- --dry-run   # xem sẽ gửi cho ai, không gửi
+npm run alert:test                # gửi thật
+```
+
+Mở hộp thư, xem cả thư rác. Không thấy thư thì cảnh báo thật cũng sẽ không tới.
+
+**3. Đợi khoảng 6 phút, mở `/admin-s`, mục "Trạng thái tính năng".** Phải thấy "Lần kiểm cuối" là vài phút trước. Thấy
+"Bộ tự kiểm không chạy" thì xem `pm2 logs dhcb --err` tìm dòng `[ops-alert]` và kiểm migration `0101` đã áp chưa.
+
+**Giới hạn:** cả máy chủ, PostgreSQL hoặc đường gửi thư chết thì sẽ không có thư. Dòng crontab ở mục trên chỉ để lưu
+lịch sử kiểm tra, không gửi thư; thiếu nó thì cảnh báo vẫn chạy.
+
+---
+
 ## Theo dõi dung lượng audio
 
 ```bash
