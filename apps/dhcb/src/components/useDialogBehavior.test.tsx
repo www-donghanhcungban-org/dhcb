@@ -127,6 +127,28 @@ describe('useDialogBehavior — sáu hành vi bắt buộc', () => {
     expect(document.activeElement).toBe(lay('dau'))
   })
 
+  it.each(['nút gửi bị khoá nên trang không còn tiêu điểm', 'ô đang gõ còn khoá lúc đóng'])(
+    '④ hộp chồng lên hộp khác, %s: đóng thì tiêu điểm về hộp nằm dưới',
+    async (why) => {
+      const duoi = document.createElement('div')
+      duoi.innerHTML =
+        '<div role="dialog" aria-modal="true" tabindex="-1"><input data-testid="o-go" /></div>'
+      document.body.appendChild(duoi)
+      const oGo = duoi.querySelector('input')!
+      if (why.startsWith('ô')) oGo.focus()
+      await act(async () => {
+        root.render(<HopThoai onClose={() => {}} />)
+      })
+      expect(document.activeElement).toBe(lay('dau'))
+      oGo.disabled = true
+      await act(async () => {
+        root.render(<HopThoai onClose={() => {}} open={false} />)
+      })
+      expect(document.activeElement).toBe(duoi.firstElementChild)
+      duoi.remove()
+    },
+  )
+
   it('④ đóng thì TRẢ tiêu điểm về nút đã mở nó', async () => {
     const nutMo = document.createElement('button')
     document.body.appendChild(nutMo)

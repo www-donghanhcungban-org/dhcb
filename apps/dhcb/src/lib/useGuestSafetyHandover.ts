@@ -14,8 +14,12 @@ import { getSafetyNotice, publishSafetyNotice } from './safetyNotice'
  * @param notice thẻ ĐANG hiện trong trang, không có thì null.
  */
 export function useGuestSafetyHandover(notice: CompanionSafetyNotice | null): void {
-  const isGuest = useAuth().user?.isGuest === true
+  const { user } = useAuth()
+  const isGuest = user?.isGuest === true
   const wasGuest = useRef(isGuest)
+  // Dấu phiên lúc ứng dụng nhận ra người đang ngồi đây, KHÔNG phải lúc thẻ hiện: khách có thể đã đăng ký
+  // trong lúc chờ lời đáp, khi đó dấu lúc thẻ hiện đã là dấu mới.
+  const guestMarker = useRef<string | null>(null)
   // Lần vẽ mới nhất. Effect layout chạy trước mọi lần dọn effect thường nên lúc dọn ở dưới đã có giá trị này.
   const latest = useRef({ notice, isGuest })
   useLayoutEffect(() => {
@@ -27,11 +31,10 @@ export function useGuestSafetyHandover(notice: CompanionSafetyNotice | null): vo
   useEffect(() => {
     if (!notice) return
     const epoch = sessionEpoch()
-    const marker = getStoredToken()
     return () => {
       const token = getStoredToken()
       // Máy chủ lỗi lúc mở trang thì khách cũng có dấu phiên: phải là dấu mới, hoặc đã biết là ai.
-      const signedIn = token !== null && (token !== marker || !latest.current.isGuest)
+      const signedIn = token !== null && (token !== guestMarker.current || !latest.current.isGuest)
       if (!wasGuest.current || !signedIn || sessionEpoch() !== epoch || latest.current.notice)
         return
       const inBox = getSafetyNotice()
@@ -43,4 +46,7 @@ export function useGuestSafetyHandover(notice: CompanionSafetyNotice | null): vo
   useEffect(() => {
     wasGuest.current = isGuest
   }, [isGuest])
+  useEffect(() => {
+    guestMarker.current = getStoredToken()
+  }, [user])
 }
