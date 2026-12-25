@@ -41,7 +41,7 @@ for (const mobile of [false, true]) {
       await activate(
         page
           .getByRole('group', { name: 'Chọn chân dung' })
-          .getByRole('button', { name: 'An', exact: true }),
+          .getByRole('button', { name: 'Bạch Kim', exact: true }),
       )
       await expect(button('Thử giọng')).toBeVisible({ timeout: 15000 })
       await activate(button('Thử giọng'))

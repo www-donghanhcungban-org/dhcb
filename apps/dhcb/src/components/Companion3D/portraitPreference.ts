@@ -5,7 +5,7 @@ export type Portrait = Character['name'] | 'Robot'
 export type Preference = { mode: EmbodimentMode; portrait: Portrait }
 
 export function suggestedPortrait(gender: unknown): Portrait {
-  return gender === 'female' ? 'Minh' : gender === 'male' ? 'An' : 'Robot'
+  return gender === 'female' ? 'Hổ Phách' : gender === 'male' ? 'Bạch Kim' : 'Robot'
 }
 
 const key = (id: string) => 'dhcb:companion:portrait:v1:' + id
@@ -18,11 +18,12 @@ export function readPreference(
   if (id) {
     try {
       const saved = JSON.parse(localStorage.getItem(key(id)) ?? 'null')
-      if (
-        ['minimal', 'live_orb', '3d_cyber_avatar'].includes(saved?.mode) &&
-        (saved.portrait === 'Robot' || characters.some((c) => c.name === saved.portrait))
-      ) {
-        return { mode: saved.mode, portrait: saved.portrait }
+      if (['minimal', 'live_orb', '3d_cyber_avatar'].includes(saved?.mode)) {
+        const portrait =
+          saved.portrait === 'Robot' || characters.some((c) => c.name === saved.portrait)
+            ? saved.portrait
+            : suggestedPortrait(gender)
+        return { mode: saved.mode, portrait }
       }
     } catch {
       /* Bộ nhớ bị chặn hoặc dữ liệu cũ hỏng. */

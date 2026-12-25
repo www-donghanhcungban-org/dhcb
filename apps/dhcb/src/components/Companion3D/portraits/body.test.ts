@@ -24,7 +24,7 @@ it.each(collection)(
     const [cx, top, , , , , chin] = profile.points
     const pixel = (chin - top) / 710
     const mesh = (name: string) => fit.meshes.find((m: { name: string }) => m.name === name)!
-    for (const name of ['Face', 'Breastplate', 'Leg-1', 'Leg1', 'Arm-1', 'Arm1']) {
+    for (const name of ['Face', 'Breastplate', 'Leg-1', 'Leg1', 'Socket-1', 'Socket1']) {
       const { position, uv, faces } = mesh(name)
       expect(Math.max(...faces)).toBeLessThan(position.length / 3)
       let error = 0
@@ -34,6 +34,11 @@ it.each(collection)(
         error = Math.max(error, Math.abs(x - uv[2 * i] * w), Math.abs(y - uv[2 * i + 1] * h))
       }
       expect(error, name).toBeLessThan(0.01)
+    }
+    expect(fit.meshes.some((m: { name: string }) => m.name === 'Scene')).toBe(false)
+    for (const side of [-1, 1]) {
+      const arm = fit.meshes.filter((m: { socket?: { side: number } }) => m.socket?.side === side)
+      expect(arm).toHaveLength(19)
     }
     for (const [width, height] of [
       [800, 800],
