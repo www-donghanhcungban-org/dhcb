@@ -1238,6 +1238,23 @@ describe('thẻ trong trang của khách khi trang bị gỡ', () => {
     expect(shown()).toEqual({ page: 1, dialog: 0 })
   })
 
+  it('Chat: khách đăng ký lúc chờ, thẻ đầu tiên về rồi trang mới sang chào hỏi: thẻ sang hộp chung', async () => {
+    edge.user = guest
+    await show(<Chat />)
+    agent.mockResolvedValueOnce(text('Hi!'))
+    await clickButton(/^Bắt đầu hội thoại/)
+    await waitThrottle()
+    const answer = pendingAgent()
+    await sendMore.Chat('câu của em')
+    signIn()
+    await answer(reply(CONCERN))
+    expect(shown()).toEqual({ page: 1, dialog: 0 })
+    // Trang bị thay ngay khi biết là ai, màn Chat không kịp vẽ lại với tài khoản mới.
+    edge.user = account
+    await show(ONBOARDING)
+    expect(shown()).toEqual({ page: 0, dialog: 1 })
+  })
+
   // Máy chủ lỗi lúc mở trang: còn dấu phiên nhưng ứng dụng chạy như khách.
   describe.each(['Luyện nói', 'Chat'] as const)(
     '%s, còn dấu phiên mà chưa hỏi được là ai',
