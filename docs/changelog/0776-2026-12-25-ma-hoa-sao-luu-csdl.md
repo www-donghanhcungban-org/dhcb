@@ -15,6 +15,12 @@ rõ. Lớp bảo vệ duy nhất của bản sao chứa dữ liệu người dù
 - `restore:r2`: nhận loại tệp bằng byte đầu. Bản mã hoá được giải mã vào thư mục tạm riêng tư, xác thực,
   `gunzip -t`, rồi mới `DROP`. `--download` tự giải mã khi có passphrase; thiếu thì giữ `.enc` và in cách làm.
   `--download --from-file` giải mã tệp có sẵn.
+- Dump được kiểm rồi đưa lên từng tệp, theo giờ tạo. Một dump hỏng không còn chặn dump lành; cuối lượt vẫn
+  thoát mã 1, nêu tên tệp hỏng và không dọn hạn. R2 lỗi thì dừng cả lượt để giữ thứ tự mới/cũ.
+- `restore:r2` không có `--key`: khi tên bản khác mang ngày mới hơn bản đưa lên sau cùng thì
+  `--restore-into` từ chối, `--download` cảnh báo. `restore:all` nhận thêm `--key`.
+- `gunzip -t` chạy bất đồng bộ: tín hiệu dừng trong lúc kiểm nay có tác dụng trước bước `DROP`.
+- `--download --out <thư mục có sẵn>` lưu vào trong thư mục đó thay vì lỗi sau khi đã tải xong.
 - Tài liệu vận hành: dòng cron mới, cách chuyển đổi, cách xoá bản rõ cũ, cảnh báo mất/đổi passphrase.
   Sửa luôn runbook nêu cờ `--latest` không tồn tại.
 
@@ -28,6 +34,11 @@ rõ. Lớp bảo vệ duy nhất của bản sao chứa dữ liệu người dù
   vì đó có thể là dữ liệu rõ. Muốn khỏi tải lại thì `--download` trước rồi dùng `--from-file`.
 
 ## Việc của chủ dự án trên máy chủ
+
+⚠️ **Trước khi triển khai:** máy chủ đã `export` passphrase thì mã hoá bật ngay đêm đầu tiên. Kiểm trước rằng
+bản cất ngoài máy chủ đúng là chuỗi máy chủ đang dùng: nhập nó bằng `read -rs` rồi chạy `npm run restore:env`,
+lệnh phải giải mã được (xong thì xoá `.env.restored`). Passphrase có ký tự `$` mà
+không bọc nháy đơn thì shell đã cắt mất một phần.
 
 1. Sửa cron theo `docs/setup-postgresql-vps.md` mục 7.2. **Mẫu cron cũ trong tài liệu không export biến**, nên
    `npm` không nhận được passphrase; mẫu mới dùng `set -a`. Script gộp có `export` thì chỉ cần thêm cờ.

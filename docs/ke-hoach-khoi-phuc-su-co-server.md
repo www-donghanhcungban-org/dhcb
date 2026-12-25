@@ -412,6 +412,9 @@ tài liệu khác (`docs/deploy-vps-ubuntu.md`) vẫn ghi IP cũ tới khi có n
      hoá được giải mã ra thư mục tạm chỉ chủ sở hữu đọc được, xác thực, kiểm gzip, **rồi mới** xoá
      database đích. Sai passphrase, file cụt hay bị sửa thì lệnh dừng khi database còn nguyên. Đĩa
      cần trống khoảng hai lần kích thước dump nén.
+   - **"Mới nhất" là bản đưa lên R2 sau cùng**, không phải ngày trong tên. Xem `--list` trước. Nếu
+     bản khác mang ngày mới hơn trong tên, lệnh dừng khi database còn nguyên và in sẵn `--key <tên>` để
+     chọn rõ. Dump `truoc-deploy` làm tay cùng ngày thì không bị chặn: muốn bản khác thì tự truyền `--key`.
    - **Mất passphrase là không mở được bản `.enc` nào.** Nếu vừa đổi passphrase, bản tạo trước ngày
      đổi cần passphrase cũ.
    - Nếu **không nhớ/không chắc mật khẩu superuser `postgres`** trên máy mới (rất có thể — máy mới

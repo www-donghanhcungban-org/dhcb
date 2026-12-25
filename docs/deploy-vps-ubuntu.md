@@ -152,12 +152,16 @@ sudo install -m 600 /dev/null /root/.dhcb-cron-env
 sudo nano /root/.dhcb-cron-env
 ```
 
-Nội dung (mỗi dòng một biến, không có `export`, không dấu nháy thừa):
+Nội dung (mỗi dòng một biến, không có `export`, giá trị bọc trong **nháy đơn**):
 
 ```bash
-ENV_BACKUP_PASSPHRASE=<passphrase-that>
-FEATURE_STATUS_CRON_KEY=<khoa-that-khop-.env>
+ENV_BACKUP_PASSPHRASE='<passphrase-that>'
+FEATURE_STATUS_CRON_KEY='<khoa-that-khop-.env>'
 ```
+
+> **Nháy đơn là bắt buộc.** Shell đọc file này: không có nháy (hoặc dùng nháy kép) thì phần sau ký tự
+> `$` bị thay mất mà không báo lỗi, và bản sao được mã hoá bằng chuỗi khác với chuỗi đã cất. Passphrase
+> không được chứa chính dấu nháy đơn; tạo bằng `openssl rand -base64 32` thì không vướng.
 
 Rồi trong crontab, nạp file đó thay vì viết giá trị ra:
 
@@ -181,10 +185,25 @@ Kiểm quyền file (phải là `-rw-------`):
 sudo ls -l /root/.dhcb-cron-env
 ```
 
-**Nếu lỡ để lộ passphrase** (dán vào chat, chụp màn hình, commit nhầm): đổi passphrase mới
-**và** xoá các bản backup cũ trên R2 (`.env`, hệ thống, `.sql.gz.enc`) rồi tạo lại — bản cũ vẫn mã
-hoá bằng passphrase cũ, đổi khoá không làm chúng an toàn trở lại. Chỉ xoá bản cũ sau khi đã khôi
-phục thử thành công một bản mới.
+**Kiểm passphrase đã cất** (làm sau lượt `backup:r2` đầu tiên và mỗi lần đổi passphrase). Dùng chuỗi
+lấy từ nơi cất **ngoài máy chủ**, không nạp từ file trên:
+
+```bash
+cd /var/www/dhcb
+read -rs ENV_BACKUP_PASSPHRASE && export ENV_BACKUP_PASSPHRASE
+npm run restore:r2 -- --download --out /root/thu-giai-ma.sql.gz   # phải thấy "Đã giải mã và xác thực"
+rm /root/thu-giai-ma.sql.gz; unset ENV_BACKUP_PASSPHRASE
+```
+
+**Nếu lỡ để lộ passphrase** (dán vào chat, chụp màn hình, commit nhầm): bản cũ trên R2 vẫn mã hoá bằng
+passphrase cũ, đổi khoá không làm chúng an toàn trở lại. Làm đúng thứ tự:
+
+1. Sửa passphrase mới vào file trên (và `/root/backup-all.sh` nếu đang dùng), cất bản mới ngoài máy chủ.
+2. Tạo một dump **mới** (khối `pg_dump` ở Phase 1 của `docs/runbook-platform-v2-production-deployment.md`,
+   hoặc chờ cron đêm), rồi chạy `backup:r2`, `backup:env`, `backup:system`. Cần dump mới vì `backup:r2`
+   **không** mã hoá lại dump đã có trên R2: nó báo "bỏ qua" và vẫn `✅`.
+3. Chạy phần _Kiểm passphrase đã cất_ ở trên với passphrase mới, rồi khôi phục thử bản đó.
+4. Chỉ khi bước 3 thành công mới xoá các bản cũ trên R2 (`.env`, hệ thống, `.sql.gz.enc`).
 
 ```bash
 openssl rand -base64 32     # passphrase backup mới

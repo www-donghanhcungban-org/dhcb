@@ -141,7 +141,10 @@ AES-256-GCM theo luồng rồi chỉ đưa lên `<tên>.sql.gz.enc`; bản rõ k
 - ⚠️ **Mất passphrase là mất mọi bản sao đã mã hoá**, không có cách nào mở lại. Cất nó **ngoài máy
   chủ** (password manager hoặc giấy cất riêng), không chỉ trong `/root/.dhcb-cron-env`.
 - **Đổi passphrase** chỉ có tác dụng với bản tạo sau đó. Bản cũ vẫn cần passphrase cũ: giữ passphrase
-  cũ kèm ngày đổi cho tới khi bản cuối cùng dùng nó hết hạn trên R2 (`BACKUP_KEEP_DAYS`).
+  cũ kèm ngày đổi cho tới khi bản cuối cùng dùng nó hết hạn trên R2 (`BACKUP_KEEP_DAYS`). Script
+  **không** mã hoá lại dump đã có trên R2; các bước đổi ở `docs/deploy-vps-ubuntu.md` **Bước 2b**.
+- **Một dump hỏng không chặn dump lành**: dump lành vẫn được đưa lên, lệnh thoát mã 1, nêu tên file
+  hỏng và chưa dọn bản hết hạn. Xoá hoặc tạo lại file đó rồi chạy lại.
 
 Thêm vào cron, chạy NGAY SAU giờ `pg_dump` (mục 7) để backup mới nhất luôn được đẩy lên R2 kịp
 thời:
@@ -163,8 +166,9 @@ chiếu được một bản mới trên R2.
 #### Chuyển từ bản rõ sang bản mã hoá (làm một lần trên máy chủ đang chạy)
 
 1. Chạy tay hai lệnh `backup:r2` ở trên. Lần đầu script đưa lại mọi dump còn trong `BACKUP_DIR` dưới
-   dạng `.enc`. Nếu lượt này đứt giữa chừng thì chạy lại cho xong trước khi khôi phục "bản mới nhất":
-   thứ tự mới/cũ tính theo giờ đưa lên R2, không theo ngày trong tên file.
+   dạng `.enc`, dump cũ trước. Nếu lượt này đứt giữa chừng thì chạy lại cho xong: "bản mới nhất" tính
+   theo giờ đưa lên R2, nên lúc đứt nó có thể là một bản cũ. `restore:r2` sẽ đòi `--key` khi thấy
+   tên bản khác mang ngày mới hơn.
 2. `npm run restore:r2 -- --list` phải thấy `dhcb_<hôm nay>.sql.gz.enc`.
 3. **Khôi phục thử bản mã hoá** vào database tạm theo `docs/kiem-thu-restore-into-staging.md`, dùng
    passphrase lấy từ nơi cất ngoài máy chủ (để kiểm luôn rằng bản cất đó đúng).
@@ -187,8 +191,8 @@ nếu mất `.env` thì passphrase cũng mất theo, backup mã hoá sẽ vô d�
 lưu ở nơi khác (password manager, hoặc ghi tay cất riêng), dùng lại cho mọi lần backup/khôi phục.
 
 ```bash
-ENV_BACKUP_PASSPHRASE="passphrase-cua-ban" npm run backup:env -- --dry-run   # xem trước
-ENV_BACKUP_PASSPHRASE="passphrase-cua-ban" npm run backup:env                 # chạy thật
+ENV_BACKUP_PASSPHRASE='passphrase-cua-ban' npm run backup:env -- --dry-run   # xem trước
+ENV_BACKUP_PASSPHRASE='passphrase-cua-ban' npm run backup:env                 # chạy thật
 ```
 
 Thêm vào cron (chạy cùng giờ với `backup:r2`, nạp passphrase từ file chỉ root đọc được):
@@ -208,7 +212,7 @@ sudo crontab -e
 đổi tên thành `.env`):
 
 ```bash
-ENV_BACKUP_PASSPHRASE="passphrase-cua-ban" npm run restore:env
+ENV_BACKUP_PASSPHRASE='passphrase-cua-ban' npm run restore:env
 ```
 
 ### 7.4 Backup cấu hình hệ thống: Nginx + crontab + PM2 dump (BẮT BUỘC — phát hiện 2026-07-31)
@@ -224,8 +228,8 @@ cơ chế của `backup:env`), đẩy lên **cùng bucket R2 private** ở mục
 sudo pm2 save   # BẮT BUỘC chạy trước, tạo/cập nhật ~/.pm2/dump.pm2 — nếu chưa từng chạy thì
                  # backup sẽ bỏ qua phần PM2 (script tự báo "không thấy PM2 dump")
 
-ENV_BACKUP_PASSPHRASE="passphrase-cua-ban" npm run backup:system -- --dry-run   # xem trước
-ENV_BACKUP_PASSPHRASE="passphrase-cua-ban" npm run backup:system                # chạy thật
+ENV_BACKUP_PASSPHRASE='passphrase-cua-ban' npm run backup:system -- --dry-run   # xem trước
+ENV_BACKUP_PASSPHRASE='passphrase-cua-ban' npm run backup:system                # chạy thật
 ```
 
 Thêm vào cron (chạy cùng giờ với `backup:env`, cần quyền `root` để đọc `/etc/nginx` + crontab của
@@ -240,7 +244,7 @@ sudo crontab -e
 nén/ghi đè gì, tự kiểm tra rồi khôi phục TỪNG PHẦN theo nhu cầu thật):
 
 ```bash
-ENV_BACKUP_PASSPHRASE="passphrase-cua-ban" npm run restore:system
+ENV_BACKUP_PASSPHRASE='passphrase-cua-ban' npm run restore:system
 tar -tzf system-restored.tar.gz                          # xem cấu trúc bên trong trước
 sudo tar -xzf system-restored.tar.gz -C /tmp/restored     # giải nén ra chỗ tạm để xem
 sudo cp -a /tmp/restored/nginx/. /etc/nginx/              # khôi phục riêng Nginx (nếu cần)
@@ -263,17 +267,21 @@ Các mục 7.2–7.4 mô tả CÁCH LÀM CƠ BẢN (mỗi backup 1 dòng cron ri
 ```bash
 # /root/backup-all.sh (root-only, KHÔNG nằm trong git — chứa passphrase thật)
 #!/bin/bash
-set -e
-cd /var/www/dhcb
-export ENV_BACKUP_PASSPHRASE="passphrase-that-cua-ban"
-npm run backup:r2 -- --require-encryption
-npm run backup:env
-pm2 save
-npm run backup:system
+cd /var/www/dhcb || exit 1
+export ENV_BACKUP_PASSPHRASE='passphrase-that-cua-ban'   # nháy ĐƠN: nháy kép làm hỏng ký tự $
+loi=0
+npm run backup:r2 -- --require-encryption || loi=1
+npm run backup:env || loi=1
+pm2 save || loi=1
+npm run backup:system || loi=1
+exit $loi
 ```
 
-Script này đã `export` passphrase nên `backup:r2` tự mã hoá; chủ dự án cần thêm tay
-`--require-encryption` như trên vì file không nằm trong git.
+Script này đã `export` passphrase nên `backup:r2` tự mã hoá. File không nằm trong git, nên chủ dự án
+sửa tay hai chỗ: thêm `--require-encryption`, và thay `set -e` bằng `|| loi=1` như trên. Với `set -e`,
+một dump hỏng làm `backup:env` và `backup:system` bị bỏ luôn đêm đó. Passphrase có ký tự `$` mà đang nằm
+trong nháy kép thì đổi sang nháy đơn cũng là **đổi passphrase**: làm theo **Bước 2b** của
+`docs/deploy-vps-ubuntu.md`, bản cũ chỉ mở được bằng chuỗi đã bị cắt.
 
 Cron thật đang chạy (xác nhận 2026-07-31):
 
@@ -296,10 +304,10 @@ này chưa xác nhận được tính đầy đủ của dữ liệu SQL. `verif
 
 ```bash
 # An toàn — chỉ TẢI VỀ, không đụng database/Nginx/crontab nào:
-ENV_BACKUP_PASSPHRASE="passphrase-cua-ban" npm run restore:all
+ENV_BACKUP_PASSPHRASE='passphrase-cua-ban' npm run restore:all
 
 # Kèm khôi phục THẬT Postgres (DROP + tạo lại database đích — cần RESTORE_PSQL_URL trong .env):
-ENV_BACKUP_PASSPHRASE="passphrase-cua-ban" npm run restore:all -- --restore-into dhcb --yes
+ENV_BACKUP_PASSPHRASE='passphrase-cua-ban' npm run restore:all -- --restore-into dhcb --yes
 ```
 
 Dù chạy gộp, phần Nginx/crontab vẫn phải tự khôi phục TỪNG PHẦN theo hướng dẫn mục 7.4 (script chỉ

@@ -62,7 +62,18 @@ Trước khi chạy bất kỳ thay đổi nào, thực hiện snapshot toàn b�
 
 ```bash
 # Trên VPS (root) — backup:r2 chỉ đưa lên dump đã có, nên tạo dump mới trước:
-sudo -u postgres pg_dump dhcb | gzip > /var/backups/dhcb_truoc-deploy-$(date +%Y%m%d-%H%M).sql.gz
+# (ghi ra .part, kiểm xong mới đổi tên: pg_dump lỗi thì không để lại dump rỗng trong thư mục sao lưu)
+(
+  set -o pipefail
+  f=/var/backups/dhcb_truoc-deploy-$(date +%Y%m%d-%H%M).sql.gz
+  sudo -u postgres pg_dump dhcb | gzip > "$f.part" && gzip -t "$f.part" && mv "$f.part" "$f" \
+    && echo "Dump xong: $f"
+)
+```
+
+Thấy dòng `Dump xong: …` mới làm tiếp. Không thấy thì sửa lỗi `pg_dump`, xoá file `.part` rồi chạy lại.
+
+```bash
 set -a; . /root/.dhcb-cron-env; set +a
 npm run backup:r2 -- --require-encryption
 ```

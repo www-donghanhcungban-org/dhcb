@@ -177,7 +177,7 @@ npm install   # cần chạy trước để có lệnh npm run restore:env dùng
 ### 6a. Cách 1 (ưu tiên) — khôi phục `.env` từ R2
 
 ```bash
-ENV_BACKUP_PASSPHRASE="passphrase-that-cua-ban" npm run restore:env
+ENV_BACKUP_PASSPHRASE='passphrase-that-cua-ban' npm run restore:env
 # → ghi ra .env.restored — TỰ ĐỌC LẠI nội dung rồi mới đổi tên (tránh restore nhầm bản môi trường khác):
 mv .env.restored .env
 
@@ -316,6 +316,10 @@ sudo -u postgres psql dhcb -c "select count(*) from public.users;"
 # Chạy migration còn thiếu (backup có thể cũ hơn schema mới nhất)
 npm run migrate:pg
 ```
+
+⚠️ **"Mới nhất" là bản đưa lên R2 sau cùng**, không phải ngày trong tên. Xem `--list` trước. Nếu
+bản khác mang ngày mới hơn trong tên, lệnh dừng khi database còn nguyên và in sẵn `--key <tên>` để
+chọn rõ. Dump `truoc-deploy` làm tay cùng ngày thì không bị chặn: muốn bản khác thì tự truyền `--key`.
 
 ⚠️ **Reset lại mật khẩu role `tutor_app` — BẮT BUỘC, hay bị bỏ sót:** dump/restore theo database
 **không mang theo mật khẩu role** (Postgres lưu hash mật khẩu ở catalog hệ thống riêng, ngoài phạm
@@ -471,6 +475,10 @@ Crontab của **root** (`sudo crontab -e`) — chỉ root đọc được file p
 > nên bí mật sẽ lộ trong những tình huống hoàn toàn bình thường (dán output đi hỏi, chụp
 > màn hình). Passphrase này giải mã được **toàn bộ `.env`** và **cơ sở dữ liệu** từ bản backup trên R2.
 
+Chạy tay hai dòng của root một lần, rồi kiểm passphrase **lấy từ nơi cất ngoài máy chủ** mở được bản
+vừa tạo (lệnh ở cuối **Bước 2b** của `docs/deploy-vps-ubuntu.md`). Log báo thành công không chứng minh
+điều đó: shell có thể đã đọc sai passphrase trong file.
+
 ---
 
 ## 14. Pre-cache audio (tùy chọn, giảm độ trễ lần đầu cho người dùng)
@@ -495,6 +503,7 @@ BASE_URL=https://en-vi.donghanhcungban.com npm run prefetch:tts-patterns
 - [ ] `df -h /` còn nhiều dung lượng trống
 - [ ] Cron backup (Bước 13) đã chạy thử 1 lần thành công, không lỗi; log `backup:r2` ghi `.sql.gz.enc`
       và không có `CẢNH BÁO`
+- [ ] Passphrase cất ngoài máy chủ giải mã được bản `.sql.gz.enc` vừa tạo (Bước 13)
 - [ ] Nếu dùng `STORAGE_DRIVER=r2`: `.env` máy mới vẫn trỏ đúng R2 bucket audio cũ (độc lập VPS,
       không cần khôi phục riêng)
 
