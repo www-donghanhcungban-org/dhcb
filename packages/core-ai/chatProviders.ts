@@ -19,6 +19,7 @@
 import { fetchWithTimeout } from '@dhcb/core-http/fetchTimeout'
 import { parseGroqUsage, type AiTokenUsage } from './aiTokenUsage.js'
 import { traceModelCall, type ModelTrace } from './modelTrace.js'
+import { recordGroqOutcome } from './providerHealth.js'
 import {
   groqKeyPool,
   groqModelPool,
@@ -77,7 +78,7 @@ export async function callGroqChat(
   timeoutMs: number = CHAT_PROVIDER_TIMEOUT_MS,
   reasoning?: 'low',
 ): Promise<ChatCallResult> {
-  return traceModelCall(
+  const result = await traceModelCall(
     'groq',
     model,
     (observer) =>
@@ -85,8 +86,10 @@ export async function callGroqChat(
         [apiKey, model, system, messages, maxTokens, timeoutMs, reasoning],
         observer,
       ),
-    (result) => result.kind === 'success' && Boolean(result.text.trim()),
+    (r) => r.kind === 'success' && Boolean(r.text.trim()),
   )
+  recordGroqOutcome(result)
+  return result
 }
 
 async function callGroqChatObserved(

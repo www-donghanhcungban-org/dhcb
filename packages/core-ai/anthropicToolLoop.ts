@@ -29,6 +29,7 @@ import {
   type AnthropicUnusableReason,
 } from './anthropicClient.js'
 import { parseAnthropicUsage, type AiTokenUsage } from './aiTokenUsage.js'
+import { recordAnthropicOutcome } from './providerHealth.js'
 import type { JsonSchema } from './jsonSchema.js'
 
 type BetaMessageParam = Anthropic.Beta.Messages.BetaMessageParam
@@ -217,18 +218,16 @@ export async function runAnthropicToolLoop(params: RunToolLoopParams): Promise<T
       )
     } catch (err) {
       const failure = describeAnthropicError(err, Date.now() - startedAt)
+      recordAnthropicOutcome(failure)
       return { ...failure, ...trace() }
     }
 
     const model = response.model || route.model
     calls.push({ model, usage: parseAnthropicUsage(response) })
-    const unusable = (reason: AnthropicUnusableReason, detail: string): ToolLoopResult => ({
-      kind: 'unusable',
-      reason,
-      detail,
-      model,
-      ...trace(),
-    })
+    const unusable = (reason: AnthropicUnusableReason, detail: string): ToolLoopResult => {
+      recordAnthropicOutcome({ kind: 'unusable', reason })
+      return { kind: 'unusable', reason, detail, model, ...trace() }
+    }
 
     // Bước bị cắt/từ chối: KHÔNG chạy công cụ của bước đó (input có thể dở dang).
     if (response.stop_reason === 'refusal') {
@@ -248,9 +247,11 @@ export async function runAnthropicToolLoop(params: RunToolLoopParams): Promise<T
     if (response.stop_reason !== 'tool_use' || toolUses.length === 0) {
       const text = texts.join('\n\n').trim()
       if (!text) return unusable('empty', `stop_reason=${response.stop_reason ?? 'null'}`)
+      recordAnthropicOutcome({ kind: 'success' })
       return { kind: 'success', text, model, steps: toolSteps + 1, ...trace() }
     }
 
+    recordAnthropicOutcome({ kind: 'success' })
     toolSteps += 1
     conversation.push({
       role: 'assistant',

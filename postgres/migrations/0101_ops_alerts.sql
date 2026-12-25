@@ -1,0 +1,50 @@
+-- 0101_ops_alerts.sql — Cảnh báo sự cố tới chủ dự án (changelog 0782).
+-- Đặc tả: docs/specs/2026-12-25-canh-bao-su-co-toi-chu-du-an.md
+--
+-- Ba bảng mới trong schema `platform`, KHÔNG chứa dữ liệu người dùng (chỉ số đếm, mã lý do, mốc giờ):
+--   ai_call_outcomes : số lượt gọi AI theo khung 5 phút, nhà cung cấp và loại kết quả. Giữ 7 ngày.
+--   ops_alert_runner : MỘT dòng, vừa là lịch vừa là khoá: tiến trình nào giành được dòng thì kiểm lượt đó.
+--   ops_incidents    : trạng thái từng loại sự cố và mốc đã gửi thư, còn nguyên qua khởi động lại.
+--
+-- Chỉ thêm bảng, mã cũ không đọc tới. Lũy đẳng, chạy lại vô hại.
+-- Kiểm tra: select * from platform.ops_alert_runner; select * from platform.ops_incidents;
+--
+-- ROLLBACK: lùi mã là đủ, giữ bảng lại vô hại. Muốn gỡ hẳn (sau khi đã lùi mã):
+--   drop table if exists platform.ops_incidents, platform.ops_alert_runner, platform.ai_call_outcomes;
+--   delete from public._schema_migrations where filename = '0101_ops_alerts.sql';
+
+create schema if not exists platform;
+
+create table if not exists platform.ai_call_outcomes (
+  bucket   timestamptz not null,
+  provider text not null check (provider in ('anthropic', 'groq', 'gemini')),
+  outcome  text not null check (outcome in ('ok', 'key', 'permission', 'credit', 'error')),
+  calls    integer not null check (calls > 0),
+  last_at  timestamptz not null,
+  primary key (bucket, provider, outcome)
+);
+
+create table if not exists platform.ops_alert_runner (
+  id               smallint primary key default 1 check (id = 1),
+  next_run_at      timestamptz not null default now(),
+  owner            uuid,
+  last_finished_at timestamptz,
+  mail_failures    integer not null default 0,
+  mail_retry_at    timestamptz
+);
+insert into platform.ops_alert_runner (id) values (1) on conflict (id) do nothing;
+
+create table if not exists platform.ops_incidents (
+  kind                 text primary key check (kind in ('primary_ai', 'all_ai', 'ai_budget', 'backup')),
+  is_open              boolean not null default false,
+  reason               text,
+  opened_at            timestamptz,
+  last_bad_at          timestamptz,
+  last_good_at         timestamptz,
+  last_checked_at      timestamptz not null,
+  resolved_at          timestamptz,
+  last_notified_at     timestamptz,
+  notified_reason      text,
+  resolved_notified_at timestamptz,
+  check (not is_open or (reason is not null and opened_at is not null))
+);

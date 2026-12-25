@@ -91,6 +91,7 @@
     "migrate:pg": "tsx scripts/run-pg-migrations.ts",
     "smoke:gemini-live": "tsx scripts/smoke-gemini-live.ts",
     "migrate:verify": "npx tsx scripts/verify-v2-migration-safety.ts",
+    "alert:test": "tsx scripts/ops-alert-test.ts",
     "backup:r2": "tsx scripts/backup-pg-to-r2.ts",
     "restore:r2": "tsx scripts/restore-pg-from-r2.ts",
     "backup:env": "tsx scripts/backup-env-to-r2.ts",

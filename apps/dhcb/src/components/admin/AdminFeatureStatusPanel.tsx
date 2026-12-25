@@ -10,6 +10,7 @@ import {
 import { getAuthHeader } from '@core/authHeader'
 import { thongDiepLoiQuanTri } from '../../lib/friendlyError'
 import { buttonClass, buttonVariantClass } from '@core/buttonStyles'
+import OpsAlertSummary, { type OpsAlertStatus } from './OpsAlertSummary'
 
 interface FeatureCheckResult {
   key: string
@@ -58,6 +59,7 @@ function formatVietnamTime(iso: string): string {
 export default function AdminFeatureStatusPanel() {
   const [latest, setLatest] = useState<FeatureStatusRun | null>(null)
   const [history, setHistory] = useState<FeatureStatusRun[]>([])
+  const [alerts, setAlerts] = useState<OpsAlertStatus | null | undefined>(undefined)
   const [loading, setLoading] = useState(true)
   const [checking, setChecking] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -78,6 +80,7 @@ export default function AdminFeatureStatusPanel() {
       const data = await res.json()
       setLatest(data.latest)
       setHistory(data.history ?? [])
+      setAlerts(data.alerts ?? null)
     } catch (err: unknown) {
       setError(thongDiepLoiQuanTri(err, 'Lỗi tải trạng thái'))
     } finally {
@@ -113,14 +116,15 @@ export default function AdminFeatureStatusPanel() {
   return (
     <div className="space-y-4 text-sm">
       <div className="bg-zinc-950 p-4 rounded-xl border border-zinc-800 space-y-4">
-        <div className="flex items-start justify-between gap-4 border-b border-zinc-800 pb-3">
+        <div className="flex flex-wrap sm:flex-nowrap items-start justify-between gap-4 border-b border-zinc-800 pb-3">
           <div className="flex items-center gap-2.5">
-            <Activity className="w-6 h-6 text-sky-400 theme-light:text-sky-900" />
+            <Activity className="w-6 h-6 shrink-0 text-sky-400 theme-light:text-sky-900" />
             <div>
               <h3 className="font-bold text-white text-base">Trạng thái tính năng</h3>
               <p className="text-xs text-zinc-400">
-                Tự động kiểm tra 2 lần/ngày (cron VPS) hoặc bấm nút bên dưới để kiểm tra ngay: CSDL,
-                AI hội thoại, STT, TTS, lưu trữ R2, thanh toán SePay.
+                Máy chủ tự kiểm AI, chi phí AI và bản sao lưu mỗi 5 phút, có sự cố thì gửi thư. Bấm
+                "Kiểm tra thủ công" để thử thêm: CSDL, AI hội thoại, STT, TTS, lưu trữ R2, thanh
+                toán SePay.
               </p>
             </div>
           </div>
@@ -150,6 +154,8 @@ export default function AdminFeatureStatusPanel() {
             <span>{error}</span>
           </div>
         )}
+
+        {alerts !== undefined && <OpsAlertSummary status={alerts} />}
 
         {!latest && !loading && !error && (
           <p className="text-xs text-zinc-500">

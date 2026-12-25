@@ -68,6 +68,9 @@ import { purgeOldSyncReceipts } from './api/_lib/syncReceipt.js'
 import { purgeExpiredAuthRows, purgeOldAnalyticsEvents } from './api/_lib/retentionCleanup.js'
 import { startOffers } from './offers/job.js'
 import { startDailyJob } from './dailyJob.js'
+import { startOpsAlertJob } from './opsAlertJob.js'
+import { runOpsAlertCheck } from './api/_lib/opsAlerts.js'
+import { flushProviderOutcomes } from '@dhcb/core-ai/providerHealth'
 import { backfillMemoryEmbeddings, purgeExpiredMemories } from '@dhcb/core-personal/memoryService'
 import { purgeOldDailyCards } from '@dhcb/core-personal/companionDailyCards'
 import { getEmbeddingProvider } from '@dhcb/core-ai/embeddings'
@@ -548,6 +551,13 @@ const server = app.listen(PORT, () => {
   // MỌI instance (không chỉ instance 0) nghe tin "admin vừa đổi cấu hình" để xoá cache 30s của
   // mình — cầu dao khẩn cấp có hiệu lực ở cả cụm PM2 ngay (xem api/_lib/settingsSync.ts).
   startSettingsSyncListener()
+  // Cảnh báo sự cố (changelog 0782): MỌI instance chạy nhịp này vì mỗi instance giữ số đếm lượt gọi AI
+  // riêng; khoá trong CSDL bảo đảm chỉ một instance kiểm và gửi thư. Chỉ bật khi NODE_ENV=production (ecosystem.config.cjs).
+  if (process.env.NODE_ENV === 'production')
+    startOpsAlertJob({
+      flush: () => flushProviderOutcomes(getPgPool()),
+      check: () => runOpsAlertCheck(getPgPool()),
+    })
   // PM2 cluster: chỉ instance 0 chạy scheduler — trước đây CẢ 3 instance cùng chạy nên
   // push/email nhắc học gửi 3 lần/người và downgradeExpiredPlans() chạy 3 lần
   // (vá 2026-08-23, đề xuất N1 mục B5). Chạy ngoài PM2 thì biến không tồn tại → vẫn chạy.

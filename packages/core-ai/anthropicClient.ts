@@ -20,6 +20,7 @@ import { traceModelCall, type ModelTrace } from './modelTrace.js'
 import type { AnthropicRoute } from './aiConfig.js'
 import type { JsonSchema } from './jsonSchema.js'
 import { parseAnthropicUsage, type AiTokenUsage } from './aiTokenUsage.js'
+import { recordAnthropicOutcome } from './providerHealth.js'
 
 type BetaMessageParam = Anthropic.Beta.Messages.BetaMessageParam
 type BetaMessageCreateParams = Anthropic.Beta.Messages.MessageCreateParamsNonStreaming
@@ -187,12 +188,14 @@ export async function callAnthropicText(params: {
   /** Chỉ dùng trong test: fetch giả thay cho mạng thật. */
   fetchImpl?: typeof fetch
 }): Promise<AnthropicTextResult> {
-  return traceModelCall(
+  const result = await traceModelCall(
     'anthropic',
     params.route.model,
     (observer) => callAnthropicTextObserved(params, observer),
-    (result) => result.kind === 'success',
+    (r) => r.kind === 'success',
   )
+  recordAnthropicOutcome(result)
+  return result
 }
 
 async function callAnthropicTextObserved(
