@@ -74,6 +74,58 @@ describe('màu Tailwind cố định dùng làm màu chữ', () => {
     }
   })
 
+  // Dải nhắc khách, dải hết hạn gói (changelog 0784): thang zinc đảo ở theme sáng.
+  it('bắt được `theme-light:text-zinc-*` bậc tối, kể cả khi rê chuột', () => {
+    const themes = parseThemeTokens(
+      readFileSync(`${ROOT}/packages/core-ui/theme.css`, 'utf-8'),
+    ) as never
+    for (const cls of [
+      'theme-light:text-zinc-600',
+      'theme-light:text-zinc-800',
+      'theme-light:hover:text-zinc-950',
+      'hover:theme-light:text-zinc-900',
+    ]) {
+      const hits = auditLine('x.tsx', 1, `<p className="text-zinc-200 ${cls}">chào</p>`, themes)
+      expect(new Set(hits.map((h) => `${h.cls} ${h.theme}`))).toEqual(
+        new Set([`${cls} blue-sky`, `${cls} kid`]),
+      )
+    }
+    const fine = '<p className="theme-light:text-zinc-100 theme-light:hover:text-zinc-300">x</p>'
+    expect(auditLine('x.tsx', 1, fine, themes)).toEqual([])
+  })
+
+  it('bắt được `text-zinc-950` trên nút màu đặc: ở theme sáng thành chữ gần trắng', () => {
+    const themes = parseThemeTokens(
+      readFileSync(`${ROOT}/packages/core-ui/theme.css`, 'utf-8'),
+    ) as never
+    for (const bg of ['bg-amber-500', 'bg-sky-500', 'bg-accent-500']) {
+      const hits = auditLine('x.tsx', 1, `<b className="${bg} text-zinc-950">x</b>`, themes)
+      expect(hits.map((h) => h.theme).sort()).toEqual(['blue-sky', 'kid'])
+      expect(hits.every((h) => h.surface === bg)).toBe(true)
+      expect(auditLine('x.tsx', 1, `<b className="${bg} text-[#09090b]">x</b>`, themes)).toEqual([])
+    }
+  })
+
+  it('nút màu đặc: đo đúng màu chữ và nền thật của theme sáng khi có bản `theme-light:`', () => {
+    const themes = parseThemeTokens(
+      readFileSync(`${ROOT}/packages/core-ui/theme.css`, 'utf-8'),
+    ) as never
+    const hits = (cls: string) =>
+      auditLine('x.tsx', 1, `<b className="${cls}">x</b>`, themes).map((h) => h.theme)
+    expect(hits('bg-amber-500 text-[#09090b] theme-light:text-zinc-900').sort()).toEqual([
+      'blue-sky',
+      'kid',
+    ])
+    expect(hits('bg-amber-500 text-zinc-950 theme-light:text-[#09090b]')).toEqual([])
+    expect(hits('bg-amber-500 text-zinc-950 theme-light:text-amber-950')).toEqual([])
+    // Cỡ chữ không phải màu chữ; nền theme sáng khai riêng thì đã có phép quét khác.
+    expect(hits('bg-amber-500 text-zinc-950 theme-light:text-sm').sort()).toEqual([
+      'blue-sky',
+      'kid',
+    ])
+    expect(hits('bg-red-900 theme-light:bg-red-100 theme-light:text-zinc-200')).toEqual([])
+  })
+
   it('không báo nhầm thang zinc bậc sáng (≤ 500) — đã đo là đạt AA', () => {
     const themes = parseThemeTokens(
       readFileSync(`${ROOT}/packages/core-ui/theme.css`, 'utf-8'),

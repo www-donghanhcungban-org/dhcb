@@ -52,14 +52,14 @@ export default function CollocationGraphExplorer({
               className={
                 'flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition ' +
                 (isSelected
-                  ? 'bg-sky-500 text-zinc-950 shadow-md shadow-sky-500/25 border border-sky-400'
+                  ? 'bg-sky-500 text-[#09090b] shadow-md shadow-sky-500/25 border border-sky-400'
                   : 'bg-zinc-900 text-zinc-300 hover:bg-zinc-800 border border-zinc-800')
               }
             >
               <Sparkles
                 className={
                   'w-3 h-3 ' +
-                  (isSelected ? 'text-zinc-950' : 'text-sky-400 theme-light:text-sky-900')
+                  (isSelected ? 'text-[#09090b]' : 'text-sky-400 theme-light:text-sky-900')
                 }
               />
               <span>{col.phraseEn}</span>
@@ -67,7 +67,7 @@ export default function CollocationGraphExplorer({
                 className={
                   'text-[0.6875rem] font-mono px-1 rounded ' +
                   (isSelected
-                    ? 'bg-zinc-950/30 text-zinc-950 font-bold'
+                    ? 'bg-[#fff]/30 text-[#09090b] font-bold'
                     : 'bg-zinc-800 text-zinc-400')
                 }
               >

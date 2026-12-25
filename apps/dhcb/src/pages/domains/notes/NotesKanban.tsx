@@ -141,7 +141,7 @@ export default function NotesKanban() {
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Tìm kiếm công việc..."
-              className="tap-44-y bg-transparent text-sm text-white placeholder:text-zinc-600 focus:outline-none w-full"
+              className="tap-44-y bg-transparent text-sm text-white placeholder:text-zinc-500 focus:outline-none w-full"
             />
           </div>
 

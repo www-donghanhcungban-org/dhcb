@@ -10,6 +10,8 @@ let current: CompanionSafetyNotice | null = null
 const listeners = new Set<() => void>()
 
 function set(next: CompanionSafetyNotice | null) {
+  // Thẻ nguy cấp chưa đóng thì thẻ nhẹ hơn không thay được, dù về theo thứ tự nào.
+  if (next?.level === 'concern' && current?.level === 'imminent') return
   current = next
   for (const notify of listeners) notify()
 }

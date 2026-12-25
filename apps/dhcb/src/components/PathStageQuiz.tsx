@@ -19,6 +19,7 @@ import { submitPathQuiz } from '../lib/programmingPathQuiz'
 import { callClaude } from '../lib/ai'
 import { revealSupportCard } from '../lib/revealSupportCard'
 import { publishSafetyNotice } from '../lib/safetyNotice'
+import { useGuestSafetyHandover } from '../lib/useGuestSafetyHandover'
 import { useMountedRef } from '../lib/useMountedRef'
 import { useToast } from '@core/ToastProvider'
 import { pathCheckSystemPrompt } from '../prompts/pathCheckPrompt'
@@ -229,6 +230,7 @@ function CompanionCheckIn({ stageName, topics }: { stageName: string; topics: st
   const [answer, setAnswer] = useState('')
   const [reply, setReply] = useState<string | null>(null)
   const [support, setSupport] = useState<CompanionSafetyNotice | null>(null)
+  useGuestSafetyHandover(support)
   const [loading, setLoading] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const mountedRef = useMountedRef()

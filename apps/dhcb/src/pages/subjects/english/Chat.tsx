@@ -2,6 +2,7 @@ import type { CompanionSafetyNotice } from '@dhcb/core-contracts/companionSafety
 import CrisisSupportCard from '../../../components/CompanionStudios/CrisisSupportCard'
 import { scrollToLatest } from '../../../lib/revealSupportCard'
 import { publishSafetyNotice } from '../../../lib/safetyNotice'
+import { useGuestSafetyHandover } from '../../../lib/useGuestSafetyHandover'
 import { assistantSpeech } from '../../../lib/assistantSpeech'
 import { buttonClass, buttonVariantClass } from '@core/buttonStyles'
 import { Fragment, useState, useRef, useEffect, useLayoutEffect, useMemo } from 'react'
@@ -520,6 +521,7 @@ function ChatFor() {
     afterId: string
     notice: CompanionSafetyNotice
   } | null>(null)
+  useGuestSafetyHandover(session && support?.chatId === session.id ? support.notice : null)
   const [input, setInput] = useState('')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')

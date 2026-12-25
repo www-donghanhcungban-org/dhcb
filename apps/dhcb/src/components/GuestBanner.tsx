@@ -50,13 +50,13 @@ export default function GuestBanner() {
           className="w-4 h-4 text-accent-400 theme-light:text-accent-900 shrink-0"
           aria-hidden="true"
         />
-        <p className="flex-1 min-w-0 text-zinc-200 theme-light:text-zinc-800">
+        <p className="flex-1 min-w-0 text-content">
           {isVi ? (
             <>
               Bạn đang xem ở chế độ khách — tiến độ chỉ lưu trên máy này.{' '}
               <Link
                 to="/login"
-                className="font-semibold underline underline-offset-2 hover:text-white theme-light:hover:text-zinc-950 transition"
+                className="font-semibold underline underline-offset-2 hover:text-white transition"
               >
                 Đăng ký miễn phí
               </Link>{' '}
@@ -67,7 +67,7 @@ export default function GuestBanner() {
               You are browsing as a guest — progress is saved on this device only.{' '}
               <Link
                 to="/login"
-                className="font-semibold underline underline-offset-2 hover:text-white theme-light:hover:text-zinc-950 transition"
+                className="font-semibold underline underline-offset-2 hover:text-white transition"
               >
                 Sign up free
               </Link>{' '}
@@ -79,7 +79,7 @@ export default function GuestBanner() {
           type="button"
           onClick={handleDismiss}
           aria-label={isVi ? 'Đóng thông báo' : 'Dismiss'}
-          className="tap-44 shrink-0 flex items-center justify-center text-zinc-400 hover:text-white theme-light:text-zinc-500 theme-light:hover:text-zinc-900 transition rounded-lg"
+          className="tap-44 shrink-0 flex items-center justify-center text-zinc-400 hover:text-white transition rounded-lg"
         >
           <X className="w-4 h-4" aria-hidden="true" />
         </button>
