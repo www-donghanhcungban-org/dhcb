@@ -120,15 +120,17 @@ describe('đăng xuất khi mạng tốt', () => {
     await done
   })
 
-  it('401 coi là đã xong', async () => {
-    server.fault = 401
+  it('yêu cầu đi kèm cookie và sống qua lúc đóng trang', async () => {
     await auth.logout()
-    expect(auth.signOutPending()).toBe(false)
-    server.alive.clear()
+    expect(vi.mocked(fetch).mock.lastCall?.[1]).toMatchObject({
+      method: 'POST',
+      credentials: 'include',
+      keepalive: true,
+    })
   })
 })
 
-describe.each(['offline', 'hang', 500, 503, 429, 403, 'portal', 'portal-json'] as const)(
+describe.each(['offline', 'hang', 401, 500, 503, 429, 403, 'portal', 'portal-json'] as const)(
   'máy chủ chưa xác nhận (%s)',
   (fault) => {
     beforeEach(async () => {
@@ -301,6 +303,77 @@ describe('cuộc đua và thẻ khác', () => {
     await other.confirmSignOut()
     document.dispatchEvent(new Event('visibilitychange'))
     expect(auth.signOutState()).toBe('none')
+  })
+})
+
+describe('các cửa sổ cạnh nhau', () => {
+  /** Trình duyệt báo sự kiện cho cửa sổ kia mỗi khi cửa sổ này đổi localStorage. */
+  const relay = async (act: () => Promise<unknown>) => {
+    const events: StorageEvent[] = []
+    const real = localStorage
+    const write = (key: string, newValue: string | null) => {
+      if (real.getItem(key) !== newValue)
+        events.push(new StorageEvent('storage', { key, newValue }))
+      if (newValue === null) real.removeItem(key)
+      else real.setItem(key, newValue)
+    }
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => real.getItem(key),
+      setItem: write,
+      removeItem: (key: string) => write(key, null),
+    })
+    await act()
+    vi.stubGlobal('localStorage', real)
+    server.calls = []
+    for (const event of events) window.dispatchEvent(event)
+  }
+
+  it.each(['đăng nhập', 'xác nhận xong'] as const)(
+    'cửa sổ kia %s: cửa sổ này thôi báo ngay, không gọi mạng',
+    async (how) => {
+      server.fault = 'offline'
+      await auth.logout()
+      const other = await reload()
+      server.fault = null
+      expect(auth.signOutState()).toBe('unconfirmed')
+      await relay(() => (how === 'đăng nhập' ? other.login('con', 'x') : other.confirmSignOut()))
+      expect(auth.signOutState()).toBe('none')
+      expect(server.calls).toEqual([])
+      expect(localStorage.getItem('dhcb_signed_out')).toBeNull()
+    },
+  )
+})
+
+describe('cookie cờ', () => {
+  const at = async (href: string, run: () => Promise<unknown>) => {
+    const { hostname, protocol } = new URL(href)
+    vi.stubGlobal('location', { hostname, protocol })
+    const written = vi.spyOn(document, 'cookie', 'set')
+    await run()
+    return written.mock.calls.map(([cookie]) => cookie.split('; ').sort())
+  }
+  const DAYS_30 = `Max-Age=${30 * 24 * 60 * 60}`
+
+  it.each([
+    ['https://www.donghanhcungban.org', ['Secure', 'Domain=.donghanhcungban.org']],
+    ['https://donghanhcungban.org', ['Secure', 'Domain=.donghanhcungban.org']],
+    ['https://en-vi.donghanhcungban.com', ['Secure', 'Domain=.donghanhcungban.com']],
+    ['https://xdonghanhcungban.org', ['Secure']],
+    ['http://localhost:5173', []],
+  ])('%s: đặt và xoá cùng phạm vi', async (href, scope) => {
+    const [set, ...rest] = await at(href, () => auth.logout())
+    const base = ['dhcb_signed_out=1', 'Path=/', 'SameSite=Lax', ...scope]
+    expect(set).toEqual([...base, DAYS_30].sort())
+    expect(rest.at(-1)).toEqual([...base, 'Max-Age=-1'].sort())
+  })
+
+  it('mở lại trang khi còn cờ: gia hạn đủ 30 ngày', async () => {
+    server.fault = 500
+    await auth.logout()
+    const next = await reload()
+    expect(await at('http://localhost', () => next.confirmSignOut())).toEqual([
+      expect.arrayContaining([DAYS_30]),
+    ])
   })
 })
 

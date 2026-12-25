@@ -3,7 +3,7 @@
 // Cookie phiên là HttpOnly nên chỉ máy chủ xoá được. Mạng hỏng thì cookie còn đó, vì vậy ghi một cờ
 // "đã đăng xuất" TRƯỚC khi gọi mạng. Còn cờ thì `getCurrentUser` không nhận phiên từ cookie, và trang
 // tự gửi lại yêu cầu thu hồi. Cờ chỉ gỡ khi máy chủ xác nhận hoặc có người đăng nhập xong.
-import { clearStoredToken, setStoredToken } from './authHeader.js'
+import { clearStoredToken, SESSION_MARKER_KEY, setStoredToken } from './authHeader.js'
 
 const FLAG = 'dhcb_signed_out'
 const LOCK = 'dhcb-session'
@@ -64,6 +64,9 @@ function clearPending(): void {
   writeCookie(-1)
   try {
     localStorage.removeItem(FLAG)
+    // Cookie đổi không sinh sự kiện: ghi rồi xoá để cửa sổ khác biết mà thôi báo.
+    localStorage.setItem(FLAG, '0')
+    localStorage.removeItem(FLAG)
   } catch {
     /* không ghi được thì cũng không có gì để xoá */
   }
@@ -99,7 +102,10 @@ function settled(): void {
   setState('none')
 }
 
-/** Đúng là máy chủ của mình trả lời "xong"; 401 nghĩa là phiên vốn không còn. */
+/**
+ * Đúng là máy chủ của mình trả lời "xong". Máy chủ không bao giờ trả 401 cho `logout`, nên 401 là của
+ * lớp trung gian và không chứng minh gì về phiên.
+ */
 async function askServer(): Promise<boolean> {
   const giveUp = new AbortController()
   const limit = setTimeout(() => giveUp.abort(), SEND_MS)
@@ -112,7 +118,6 @@ async function askServer(): Promise<boolean> {
       body: JSON.stringify({ action: 'logout' }),
       signal: giveUp.signal,
     })
-    if (resp.status === 401) return true
     // Cổng đăng nhập Wi-Fi có thể trả 200 kèm trang của nó.
     return resp.ok && ((await resp.json()) as { ok?: unknown }).ok === true
   } catch {
@@ -134,7 +139,11 @@ async function send(): Promise<void> {
   if (!signingIn)
     await locked({ ifAvailable: true }, async (lock) => {
       // Có người vừa đăng nhập xong thì cookie đã là của phiên mới.
-      if (lock && signOutPending()) confirmed = await askServer()
+      if (!lock || !signOutPending()) return
+      // Safari giới hạn cookie do JavaScript ghi còn 7 ngày: gia hạn mỗi lượt, trong khoá để không
+      // dựng lại cờ mà lần đăng nhập ở thẻ khác vừa gỡ.
+      if (cookieHasFlag()) writeCookie(FLAG_SECONDS)
+      confirmed = await askServer()
     }).catch(() => undefined)
   if (confirmed || !signOutPending()) return clearPending()
   if (confirmed === false || state === 'sending') setState('unconfirmed')
@@ -149,6 +158,9 @@ function watch(): void {
   watching = true
   const again = () => void confirmSignOut()
   window.addEventListener('online', again)
+  window.addEventListener('storage', ({ key }) => {
+    if (key === null || key === FLAG || key === SESSION_MARKER_KEY) again()
+  })
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) again()
   })
