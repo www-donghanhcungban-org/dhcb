@@ -1,6 +1,6 @@
 # Đặc tả: Mã hoá bản sao cơ sở dữ liệu trước khi đưa lên R2
 
-**Trạng thái:** In review — chờ chủ dự án duyệt.
+**Trạng thái:** Approved for implementation (chủ dự án duyệt ngày 2026-12-25).
 
 ## Bối cảnh
 
