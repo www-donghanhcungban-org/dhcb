@@ -40,9 +40,11 @@ dòng cũ trong DB được đọc thành `vip` tới hết `plan_expires_at`. G
    ──(có)──► INSERT payment_refunds … ON CONFLICT DO NOTHING ──► 200, KHÔNG cấp gói
               (đơn đã 'paid' mà mã đang là chứng từ của ĐƠN KHÁC ⇒ chỉ log, không ghi sổ)
    ▼                          (lỗi CSDL ⇒ ném 500 để SePay gửi lại)
-[Quá hạn đơn + ân hạn 24h?] ──(quá)──► 200 + log LATE, giữ 'pending' cho admin đối chiếu
+[Quá hạn đơn + ân hạn 24h?] ──(quá)──► log LATE + dòng `late_review`, giữ 'pending' ──► 200
    ▼
-[Chuyển THIẾU tiền?] ──(thiếu)──► 200 + log INSUFFICIENT, giữ 'pending'
+[Chuyển THIẾU tiền?] ──(thiếu)──► log INSUFFICIENT + dòng `underpaid_review`, giữ 'pending' ──► 200
+   │  (hai nhánh trên: transaction khoá dòng đơn, đọc lại trạng thái rồi mới chọn lý do;
+   │   mã của ĐƠN KHÁC ⇒ chỉ log; lỗi CSDL ⇒ 500)
    ▼
 [withTransaction]
    ├── UPDATE payments SET status='paid', provider_txn_id=… WHERE id=… AND status='pending'
@@ -63,8 +65,10 @@ dòng cũ trong DB được đọc thành `vip` tới hết `plan_expires_at`. G
    mọi nhánh đã xử lý phải trả `200`.
 3. **Đánh dấu đã trả và cấp gói trong CÙNG một `withTransaction`.** Tách ra là user mất tiền mà
    không có gói, và retry bị chặn ở nhánh `'paid'` nên không tự phục hồi.
-4. **Không tự cấp gói khi lệch:** chuyển thiếu, đơn quá hạn quá ân hạn → giữ `pending`, ghi log
-   để admin đối chiếu tay.
+4. **Không tự cấp gói khi lệch:** chuyển thiếu, đơn quá hạn quá ân hạn → giữ `pending`, ghi một dòng
+   "cần đối chiếu" vào `payment_refunds` (changelog 0777, migration `0100`). KHÔNG cộng dồn các khoản
+   thiếu; khách chuyển đủ sau đó (còn hạn) vẫn khớp đơn. Khoá dòng đơn bằng `for no key update`, đừng
+   đổi thành `for update`: khoá chéo với khoá ngoại của `payment_refunds`.
 5. **Tiền về đơn người dùng đã từ chối/không còn chủ ⇒ hàng chờ hoàn tiền, không chỉ log**
    (changelog 0546, migration `0090`). Đơn `cancelled` (người dùng tự huỷ qua
    `POST /api/payment-cancel` — UPDATE có điều kiện `user_id = <phiên> and status = 'pending'`,
@@ -78,10 +82,14 @@ dòng cũ trong DB được đọc thành `vip` tới hết `plan_expires_at`. G
      `provider_txn_id` đã lưu ⇒ dòng `duplicate_payment`. Đơn admin khớp tay (mã `MANUAL_…` hoặc
      trống) không có gì để so ⇒ `manual_match_review`: cần đối chiếu, CHƯA khẳng định phải hoàn.
    - **Đối chiếu xong mà không phải hoàn** ⇒ `mark-not-needed` (ghi chú bắt buộc) đưa dòng sang
-     `not_needed`. CHỈ cho `manual_match_review`, CHECK của CSDL canh. Ba cột `refunded_*`/`refund_note`
-     dùng chung cho hai cách đóng ⇒ tính tiền đã hoàn phải lọc `status = 'refunded'`.
+     `not_needed`. CHỈ cho lý do cần đối chiếu (`REFUND_REVIEW_REASONS` ở
+     `packages/core-contracts/paymentCancel.ts`: `manual_match_review`, `underpaid_review`,
+     `late_review`), CHECK của CSDL canh. Ba cột `refunded_*`/`refund_note` dùng chung cho hai cách đóng
+     ⇒ tính tiền đã hoàn phải lọc `status = 'refunded'`.
+   - Khớp tay KHÔNG tự đóng dòng nào; API trả `openRefunds` để nhắc admin đóng nốt.
    - Mã giao dịch đang là `provider_txn_id` của một đơn khác ⇒ chỉ log
-     `SEPAY_PAYMENT_TXN_OF_OTHER_ORDER`, không ghi hai lý do của đơn đã trả.
+     `SEPAY_PAYMENT_TXN_OF_OTHER_ORDER`, không ghi sổ (trừ `cancelled_by_user`, `account_deleted`).
+   - Tiền về KHÔNG có mã đơn hoặc sai mã vẫn chỉ có trong log (`SEPAY_WEBHOOK_UNMATCHED`).
 6. **Xoá tài khoản chặn khi còn đơn `pending` "sống"** (`LIVE_PENDING_CONDITION_SQL` trong
    `packages/core-billing/paymentCancel.ts` — MỘT điều kiện dùng chung cho chốt trong transaction
    của `deleteAccount`, danh sách đơn ở giao diện, và khớp với ân hạn của webhook). Người dùng tự
