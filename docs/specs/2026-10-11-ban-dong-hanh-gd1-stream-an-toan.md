@@ -169,7 +169,9 @@ Chữ của người học ở mọi chế độ của `/api/agent` đi qua `ass
 - Lượt có `safety` không vào Sổ lỗi cá nhân (chat, nói, viết), không tự đọc to.
 - Người học rời màn, đổi phiên hay thu gọn bài kiểm trong lúc chờ thì thẻ hiện ở hộp chung. Bạn Đồng Hành cũng vậy khi
   đổi màn, rời trang hay đóng hộp trợ giúp: rời lượt thì ứng dụng nghe thêm tối đa 30 giây chỉ để nhận thẻ, bỏ mọi thứ
-  khác; đăng xuất hay đổi tài khoản thì bỏ cả thẻ. Nút "Dừng" chỉ tắt phần đọc.
+  khác; nút "Dừng" chỉ tắt phần đọc.
+- Thẻ gắn với phiên lúc gửi (`packages/core-ui/sessionEpoch.ts`): phiên đổi thì thẻ về sau không hiện, thẻ đang mở được gỡ,
+  kể cả ngay lúc bấm Đăng xuất. Khách dùng thử vẫn thấy thẻ của lượt mình.
 - Bị từ chối trước khi gọi AI ở `/api/agent` và `/api/companion` (hết lượt 429, AI tạm dừng, thiếu khoá; ở Companion gồm
   cả lỗi máy chủ): chạy riêng tầng từ khoá trên chữ người học, có dấu hiệu thì kèm `safety` mức `concern`. Không gọi
   mô hình, không trừ lượt. Giới hạn tần suất theo IP, 401 và yêu cầu sai khuôn không đổi. Client không tự chặn theo bộ
