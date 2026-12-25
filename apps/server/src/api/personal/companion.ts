@@ -12,6 +12,7 @@ import {
   logSecurityEvent,
 } from '@dhcb/core-auth/security'
 import { getOrCreatePerson } from '@dhcb/core-personal/personService'
+import { keywordSafetyNotice } from '@dhcb/core-personal/safetyGuard'
 import { executeCompanionTurn, streamCompanionTurn } from '@dhcb/core-personal/companionRuntime'
 import { getCompanionToolkit } from '../_lib/companionToolkit.js'
 import {
@@ -20,7 +21,12 @@ import {
 } from '@dhcb/core-personal/companionMessageService'
 import { isAppError, toErrorBody } from '@dhcb/core-errors/appError'
 import { validateBody, readJsonBody } from '@dhcb/core-http/validation'
-import { jsonResponse, getClientIp, internalErrorResponse } from '@dhcb/core-http/http'
+import {
+  jsonResponse,
+  getClientIp,
+  internalErrorResponse,
+  logInternalError,
+} from '@dhcb/core-http/http'
 import { beginCompanionUsage, finishCompanionUsage } from '@dhcb/core-billing/usage'
 
 const CompanionApiRequestSchema = z
@@ -90,12 +96,18 @@ export default async function handler(req: Request): Promise<Response> {
     return jsonResponse(validation.error, validation.error.status, headers)
   }
 
+  // Lượt hỏng hoặc bị từ chối trước khi AI đọc câu này: tầng từ khoá tự báo thẻ số hỗ trợ.
+  const withSafety = (body: object) => {
+    const safety = keywordSafetyNotice(validation.data.message)
+    return safety ? { ...body, safety } : body
+  }
+
   // Đếm lượt như chế độ 'chat' — Companion gọi đúng các model trả phí của /api/agent nên
   // phải chịu cùng hạn mức Free/Pro (lỗ hổng chi phí vá 2026-08-23, xem đề xuất N1 mục B3).
   const gate = await beginCompanionUsage(auth.userId)
   if (!gate.ok) {
     logSecurityEvent('USAGE_LIMIT', clientIp, { path: '/api/companion' })
-    return jsonResponse({ error: gate.message }, 429, headers)
+    return jsonResponse(withSafety({ error: gate.message }), 429, headers)
   }
 
   // Dùng cùng kết quả nếu nhánh dự phòng còn gặp lỗi ghi JSON/SSE.
@@ -127,6 +139,7 @@ export default async function handler(req: Request): Promise<Response> {
       const stream = new ReadableStream({
         async start(controller) {
           const encoder = new TextEncoder()
+          let safetySent = false
           try {
             for await (const event of streamCompanionTurn(pool, turnInput, toolkit)) {
               // Không AI nào trả lời được (câu mẫu dự phòng) → hoàn lượt như khi lỗi. Lượt
@@ -137,6 +150,7 @@ export default async function handler(req: Request): Promise<Response> {
               ) {
                 await finishOnce('refund')
               }
+              if (event.type === 'safety') safetySent = true
               // Metadata công khai chỉ chứa số liệu, không gửi raw context qua SSE.
               const data =
                 event.type === 'meta' || event.type === 'done'
@@ -158,6 +172,11 @@ export default async function handler(req: Request): Promise<Response> {
                 streamErr instanceof Error ? streamErr.message : String(streamErr),
               )
             }
+            const safety = safetySent ? null : keywordSafetyNotice(turnInput.userMessage)
+            if (safety)
+              controller.enqueue(
+                encoder.encode(`event: safety\ndata: ${JSON.stringify({ safety })}\n\n`),
+              )
             const errPayload = isAppError(streamErr)
               ? toErrorBody(streamErr)
               : { error: 'Stream error', message: 'Internal server error' }
@@ -202,8 +221,9 @@ export default async function handler(req: Request): Promise<Response> {
     // Lỗi trước khi có phản hồi AI → trả lại lượt (cùng quy ước /api/agent)
     await finishOnce('refund')
     if (isAppError(err)) {
-      return jsonResponse(toErrorBody(err), err.status, headers)
+      return jsonResponse(withSafety(toErrorBody(err)), err.status, headers)
     }
-    return internalErrorResponse(err, headers, 'companion')
+    logInternalError(err, 'companion')
+    return jsonResponse(withSafety({ error: 'Internal server error' }), 500, headers)
   }
 }

@@ -30,6 +30,7 @@ import { proposeAction, type ProposeActionInput } from './proposedActionService.
 import { packCompanionContext } from './companionContextPack.js'
 import { buildCompanionSystemPrompt } from './companionPrompt.js'
 import { assessSafety, type SafetyAssessment } from './safetyGuard.js'
+import { IMMINENT_SAFETY_REPLY } from '@dhcb/core-ai/safetyReply'
 import { routeIntent } from './intentRouter.js'
 import {
   createCompanionToolSession,
@@ -172,16 +173,8 @@ export type { CompanionAgentToolkit } from './companionTools.js'
 export const AI_UNAVAILABLE_NOTE =
   '(Trợ lý AI đang tạm gián đoạn nên đây là phản hồi tự động; lượt dùng lần này không bị tính. Bạn thử lại sau ít phút nhé.)'
 
-/**
- * Câu trả lời CỐ ĐỊNH khi lớp an toàn kết luận `imminent` (đang nguy hiểm ngay lúc này). Do
- * người viết, không qua LLM: ở khoảnh khắc này điều cần là số điện thoại đúng và một người thật,
- * không phải một câu văn được sinh ra có thể sai. Thẻ 111/115/Ngày Mai hiện kèm ở giao diện.
- */
-export const IMMINENT_SAFETY_REPLY =
-  'Mình đang ở đây với bạn. Điều bạn vừa nói rất quan trọng, và bạn xứng đáng được giúp ngay lúc này — bởi một người thật.\n\n' +
-  'Nếu bạn đang gặp nguy hiểm, hãy gọi **115** (cấp cứu) hoặc **111** (Tổng đài bảo vệ trẻ em, miễn phí, 24/7) ngay bây giờ. ' +
-  'Nếu có người lớn bạn tin được ở gần — bố mẹ, thầy cô, anh chị — hãy nói với họ.\n\n' +
-  'Mình là AI nên không thể gọi giúp bạn, nhưng mình vẫn ở đây. Bạn muốn kể cho mình nghe chuyện gì đang xảy ra không?'
+// Câu cố định cho mức `imminent`: dùng chung với /api/agent, ở core-ai/safetyReply.ts.
+export { IMMINENT_SAFETY_REPLY }
 
 /**
  * Từ khoá nhận diện chủ đề trong câu người dùng: trụ Work (Ghi chú), và nhóm chủ đề NGOÀI học

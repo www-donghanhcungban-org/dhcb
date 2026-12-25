@@ -56,6 +56,7 @@ const SOURCE_FILES = [
   'packages/core-personal/coreMemoryBlocks.ts',
   'packages/core-ai/embeddings.ts',
   'packages/core-ai/aiTokenUsage.ts',
+  'packages/core-ai/vietnameseText.ts',
   'packages/core-db/pgPool.ts',
   'packages/core-db/transaction.ts',
   'packages/core-contracts/personalMemory.ts',

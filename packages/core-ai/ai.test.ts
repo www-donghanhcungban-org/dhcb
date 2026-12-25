@@ -24,6 +24,12 @@ vi.mock('./geminiApi.js', () => ({ callGemini: vi.fn() }))
 // Lớp gọi Claude test riêng ở anthropicClient.test.ts — ở đây chỉ canh handler đọc 4 dạng kết
 // quả của nó để quyết fallback/hoàn lượt/status.
 vi.mock('./anthropicClient.js', () => ({ callAnthropicText: vi.fn() }))
+// Lớp nhận biết khủng hoảng cũng gọi callAnthropicText; ở đây coi mọi câu là bình thường để đếm
+// đúng lượt gọi gia sư. Chỗ nối với lớp thật do ai.safety.test.ts canh.
+vi.mock('./safetyGuard.js', () => ({
+  assessSafety: async () => ({ level: 'none', category: 'none', source: 'none' }),
+  keywordSafetyNotice: () => null,
+}))
 
 import handler from './ai.js'
 import { refundUsage } from '@dhcb/core-billing/usage'
@@ -307,9 +313,10 @@ describe('handler /api/agent — validate/sanitize (Zod, đợt 3)', () => {
     expect(res.status).toBe(200)
   })
 
-  it('1 phần tử messages không phải object → giữ nguyên, vẫn 200', async () => {
+  it('1 phần tử messages không phải object → bỏ qua, vẫn 200', async () => {
     const res = await handler(makeRequest({ messages: [42], mode: 'chat' }))
     expect(res.status).toBe(200)
+    expect(lastGroqRequestBody().messages.map((m) => typeof m.content)).toEqual(['string'])
   })
 
   it('thiếu max_tokens → mặc định 1024 (forward đúng cho Groq)', async () => {

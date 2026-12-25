@@ -8,6 +8,8 @@ import { isLessonAudioBusy, startScopedSpeech } from '../../lib/tts'
 import { voiceMetrics } from '../../lib/voiceMetricsLocal'
 import ChatProse from '../CompanionStudios/ChatProse'
 import CrisisSupportCard from '../CompanionStudios/CrisisSupportCard'
+import { revealSupportCard } from '../../lib/revealSupportCard'
+import { thongDiepLoiThanThien } from '../../lib/friendlyError'
 
 export default function LearningCompanionPanel({
   activity,
@@ -21,8 +23,10 @@ export default function LearningCompanionPanel({
   const [preference, setPreference] = useState(() => readPreference(userId, gender, false))
   const [question, setQuestion] = useState('')
   const [reply, setReply] = useState<Pick<CompanionResponse, 'reply' | 'safety'> | null>(null)
+  // Thẻ số hỗ trợ sống riêng với lời đáp: gửi lại, lỗi hay lời đáp thường kế tiếp không gỡ nó.
+  const [support, setSupport] = useState<CompanionResponse['safety'] | null>(null)
   const [pending, setPending] = useState(false)
-  const [error, setError] = useState(false)
+  const [error, setError] = useState('')
   const [playing, setPlaying] = useState(false)
   const [audioNotice, setAudioNotice] = useState('')
   const speech = useRef<(() => void) | null>(null)
@@ -37,9 +41,14 @@ export default function LearningCompanionPanel({
   ].includes(activity[0])
   const request = useRef<AbortController | null>(null)
   const replyBox = useRef<HTMLElement>(null)
+  const supportRef = useRef<HTMLElement>(null)
+  const errorRef = useRef<HTMLParagraphElement>(null)
   useEffect(() => {
-    if (reply) replyBox.current?.scrollIntoView({ block: 'nearest' })
-  }, [reply])
+    // Lỗi đứng ngay trên thẻ: cuộn tới lỗi thì thấy cả hai.
+    if (error) revealSupportCard(errorRef.current)
+    else if (reply?.safety) revealSupportCard(supportRef.current)
+    else if (reply) replyBox.current?.scrollIntoView({ block: 'nearest' })
+  }, [reply, error])
 
   useLayoutEffect(
     () => () => {
@@ -101,7 +110,7 @@ export default function LearningCompanionPanel({
     const controller = new AbortController()
     request.current = controller
     setPending(true)
-    setError(false)
+    setError('')
     setReply(null)
     const isCurrent = () => request.current === controller && !controller.signal.aborted
     try {
@@ -109,16 +118,19 @@ export default function LearningCompanionPanel({
         learningHintMessage(activity, question),
         {
           onSafety: (safety) => {
-            if (isCurrent()) setReply({ reply: '', safety })
+            if (!isCurrent()) return
+            setReply({ reply: '', safety })
+            setSupport(safety)
           },
         },
         { signal: controller.signal, isCurrent },
       )
       if (!isCurrent()) return
       setReply({ reply: result.reply, ...(result.safety ? { safety: result.safety } : {}) })
+      if (result.safety) setSupport(result.safety)
       setQuestion('')
-    } catch {
-      if (isCurrent()) setError(true)
+    } catch (err) {
+      if (isCurrent()) setError(thongDiepLoiThanThien(err, 'Chưa nhận được câu trả lời.'))
     } finally {
       if (isCurrent()) {
         request.current = null
@@ -175,11 +187,6 @@ export default function LearningCompanionPanel({
         </button>
       </form>
       {pending && <p role="status">Đang tìm gợi ý…</p>}
-      {error && (
-        <p role="alert">
-          Chưa nhận được câu trả lời. Câu hỏi vẫn còn trong ô nhập để bạn có thể thử lại.
-        </p>
-      )}
       {canRead && reply?.reply && !reply.safety && !pending && (
         <button
           type="button"
@@ -206,15 +213,21 @@ export default function LearningCompanionPanel({
         </button>
       )}
       {audioNotice && <p role="status">{audioNotice}</p>}
-      {reply && (
+      {error && (
+        <p role="alert" ref={errorRef}>
+          {error} Câu hỏi vẫn còn trong ô nhập để bạn có thể thử lại.
+        </p>
+      )}
+      {(reply?.reply || support) && (
         <section
           ref={replyBox}
-          className="max-h-[35dvh] space-y-2 overflow-y-auto rounded-lg border border-line-subtle p-3"
+          // Có thẻ hỗ trợ thì bỏ khung cuộn thấp, để các số gọi không khuất bên trong.
+          className={`${support ? '' : 'max-h-[35dvh] overflow-y-auto '}space-y-2 rounded-lg border border-line-subtle p-3`}
           aria-live="polite"
           aria-label="Gợi ý của Bạn Đồng Hành"
         >
-          {reply.reply && <ChatProse text={reply.reply} />}
-          {reply.safety && <CrisisSupportCard notice={reply.safety} />}
+          {reply?.reply && <ChatProse text={reply.reply} />}
+          {support && <CrisisSupportCard ref={supportRef} notice={support} />}
         </section>
       )}
     </div>

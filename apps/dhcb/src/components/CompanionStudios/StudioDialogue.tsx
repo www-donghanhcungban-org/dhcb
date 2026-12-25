@@ -1,7 +1,7 @@
 import { suggestedPortrait, type Portrait } from '../Companion3D/portraitPreference'
 import { useRegisterMic } from '../companionMic'
 import MessageWindow from './MessageWindow'
-import React from 'react'
+import React, { useEffect, useRef } from 'react'
 import {
   Send,
   Bot,
@@ -32,6 +32,7 @@ import type { ProposedAction } from '@dhcb/core-contracts/proposedAction'
 import type { ContextPackage } from '@dhcb/core-contracts/contextPackage'
 import { ChatMessage, CompanionVoiceState, DOMAIN_OPTIONS, QUICK_PROMPTS } from './studioTypes'
 import { buttonClass } from '@core/buttonStyles'
+import { revealSupportCard } from '../../lib/revealSupportCard'
 
 // Ánh xạ trạng thái pipeline STT→LLM→TTS sang state hiển thị của CompanionLiveOrb (quả cầu
 // hiệu ứng — không phụ thuộc audio "live" nào, chỉ vẽ theo state truyền vào).
@@ -42,6 +43,26 @@ function orbStateFor(
   if (state === 'transcribing' || state === 'thinking') return 'thinking'
   if (state === 'speaking') return 'speaking'
   return 'idle'
+}
+
+/**
+ * Thẻ số hỗ trợ ở màn giọng nói. Màn này chỉ hiện lượt mới nhất, không cuộn lên xem lại được, nên thẻ
+ * ở lại tới khi có thẻ mới: trong cuộc gọi, tiếng ồn cũng thành một lượt và sẽ cuốn thẻ đi.
+ */
+function VoiceSupportCard({ messages }: { messages: ChatMessage[] }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const flagged = messages.filter((m) => m.safety).at(-1)
+  const flaggedId = flagged?.id
+  useEffect(() => {
+    if (flaggedId) revealSupportCard(ref.current)
+  }, [flaggedId])
+  if (!flagged?.safety) return null
+  return (
+    // Chừa chỗ cho thanh đầu trang dính ở mép trên.
+    <div ref={ref} className="w-full max-w-lg scroll-mt-16">
+      <CrisisSupportCard notice={flagged.safety} />
+    </div>
+  )
 }
 
 interface StudioDialogueProps {
@@ -315,6 +336,8 @@ export default function StudioDialogue({
             )}
           </div>
 
+          <VoiceSupportCard messages={messages} />
+
           <div className="flex flex-wrap justify-center items-center gap-3 pt-2">
             {calling ? (
               <button
@@ -408,7 +431,7 @@ export default function StudioDialogue({
             })}
           </div>
 
-          <MessageWindow sentId={lastUserMsg?.id}>
+          <MessageWindow sentId={lastUserMsg?.id} supportLatest={!!messages.at(-1)?.safety}>
             {messages.map((msg) => {
               const isBot = msg.sender === 'companion'
               return (

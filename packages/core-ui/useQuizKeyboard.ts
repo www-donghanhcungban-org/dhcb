@@ -41,7 +41,8 @@ const INTERACTIVE_TARGET =
   '[role="menuitemcheckbox"], [role="menuitemradio"], [role="slider"], ' +
   '[role="spinbutton"], [role="listbox"], [role="option"], [role="treeitem"]'
 
-function hasOpenModal(): boolean {
+/** Có hộp thoại nào đang mở và khoá phần còn lại của trang không. */
+export function hasOpenModal(): boolean {
   return Array.from(document.querySelectorAll('dialog[open], [aria-modal="true"]')).some(
     (modal) =>
       !modal.closest('[hidden], [inert], [aria-hidden="true"]') &&

@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from 'react'
 import { CheckCircle2, AlertCircle, Info, X } from 'lucide-react'
+import { CompactToastContext } from './compactToasts'
 
 // ── Hệ thống thông báo nổi (toast) dùng chung cho toàn app ───────────────────
 // Thay cho việc mỗi trang tự render khối lỗi riêng. Gọi: const toast = useToast();
@@ -52,6 +53,17 @@ const STYLES: Record<ToastKind, { cls: string; Icon: typeof Info }> = {
 
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([])
+  const [compactHolders, setCompactHolders] = useState(0)
+  const compact = compactHolders > 0
+  // Dải gọn chỉ đủ chỗ cho MỘT thông báo: giữ lỗi mới nhất, không có lỗi thì giữ cái mới nhất. Cái bị
+  // thay thì bỏ hẳn, không để dành: báo lỗi cũ bật lại muộn còn tệ hơn không báo.
+  if (compact && toasts.length > 1)
+    setToasts([toasts.filter((t) => t.kind === 'error').at(-1) ?? toasts.at(-1)!])
+
+  const holdCompact = useCallback(() => {
+    setCompactHolders((n) => n + 1)
+    return () => setCompactHolders((n) => n - 1)
+  }, [])
 
   const remove = useCallback((id: string) => {
     setToasts((list) => list.filter((t) => t.id !== id))
@@ -80,13 +92,20 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 
   return (
     <ToastContext.Provider value={api}>
-      {children}
+      <CompactToastContext.Provider value={holdCompact}>{children}</CompactToastContext.Provider>
 
       {/* Khu vực hiển thị toast — nằm NGAY DƯỚI header (header cao h-14 = 3.5rem, xem
           Layout.tsx). Trước đây `top-0` nên toast phủ lên header và che nút Back suốt 4
           giây trên mobile (audit 2026-08-31 mục B2). `pt-safe` giữ nguyên cho trang KHÔNG
-          có header — phần safe-area chỉ cộng thêm, không làm toast tụt quá xa. */}
-      <div className="fixed top-14 inset-x-0 z-[100] flex flex-col items-center gap-2 px-4 pt-3 pt-safe pointer-events-none">
+          có header — phần safe-area chỉ cộng thêm, không làm toast tụt quá xa.
+          Chế độ gọn (xem useCompactToasts): nằm GỌN trong dải header, chừa nút Back bên trái. */}
+      <div
+        className={
+          compact
+            ? 'fixed top-0 inset-x-0 z-[100] flex flex-col items-center pl-14 pr-2 pt-safe pointer-events-none'
+            : 'fixed top-14 inset-x-0 z-[100] flex flex-col items-center gap-2 px-4 pt-3 pt-safe pointer-events-none'
+        }
+      >
         {/* Hai vùng thông báo LUÔN có mặt trong DOM (WCAG 4.1.3): trình đọc màn hình chỉ đọc nội
             dung được THÊM vào một vùng live đã tồn tại sẵn. Lỗi đi vùng `assertive` (đọc ngay, ngắt
             lời), thành công/thông tin đi vùng `polite` (đọc khi rảnh). Cố ý KHÔNG gắn `role="alert"`/
@@ -97,14 +116,14 @@ export function ToastProvider({ children }: { children: ReactNode }) {
           {toasts
             .filter((t) => t.kind === 'error')
             .map((t) => (
-              <ToastItem key={t.id} toast={t} onClose={remove} />
+              <ToastItem key={t.id} toast={t} compact={compact} onClose={remove} />
             ))}
         </div>
         <div aria-live="polite" className="flex w-full flex-col items-center gap-2">
           {toasts
             .filter((t) => t.kind !== 'error')
             .map((t) => (
-              <ToastItem key={t.id} toast={t} onClose={remove} />
+              <ToastItem key={t.id} toast={t} compact={compact} onClose={remove} />
             ))}
         </div>
       </div>
@@ -123,7 +142,15 @@ export function toastDurationMs(kind: ToastKind, message: string): number {
   return Math.max(MIN_MS[kind], message.length * MS_PER_CHAR)
 }
 
-function ToastItem({ toast, onClose }: { toast: Toast; onClose: (id: string) => void }) {
+function ToastItem({
+  toast,
+  compact,
+  onClose,
+}: {
+  toast: Toast
+  compact: boolean
+  onClose: (id: string) => void
+}) {
   const { id, kind, message } = toast
   const { cls, Icon } = STYLES[kind]
   const [paused, setPaused] = useState(false)
@@ -146,22 +173,32 @@ function ToastItem({ toast, onClose }: { toast: Toast; onClose: (id: string) => 
       onMouseLeave={() => setPaused(false)}
       onFocus={() => setPaused(true)}
       onBlur={() => setPaused(false)}
-      className={`pointer-events-auto w-full max-w-sm flex items-start gap-2.5 rounded-xl border px-4 py-3 text-sm shadow-lg backdrop-blur-md animate-fade-in ${cls}`}
+      // Dải gọn đè lên chữ của header nên cần nền đặc.
+      className={`w-full max-w-sm pointer-events-auto ${compact ? 'rounded-xl bg-zinc-950' : ''}`}
     >
-      <Icon className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
-      <span className="flex-1 leading-snug">{message}</span>
-      {/* aria-label là BẮT BUỘC: nút chỉ có mỗi icon nên không có tên đọc được —
+      <div
+        className={`flex items-start gap-2.5 rounded-xl border shadow-lg backdrop-blur-md animate-fade-in ${
+          compact ? 'max-h-14 overflow-y-auto px-3 py-1 text-xs' : 'px-4 py-3 text-sm'
+        } ${cls}`}
+      >
+        <Icon
+          className={`w-4 h-4 shrink-0 mt-0.5 ${compact ? 'hidden sm:block' : ''}`}
+          aria-hidden="true"
+        />
+        <span className="flex-1 leading-snug">{message}</span>
+        {/* aria-label là BẮT BUỘC: nút chỉ có mỗi icon nên không có tên đọc được —
           thiếu nó là vi phạm WCAG "button-name" mức critical. */}
-      <button
-        onClick={() => onClose(id)}
-        aria-label="Đóng thông báo"
-        /* `tap-44` + flex căn giữa: icon chỉ 14px nên không ép kích thước tối thiểu
+        <button
+          onClick={() => onClose(id)}
+          aria-label="Đóng thông báo"
+          /* `tap-44` + flex căn giữa: icon chỉ 14px nên không ép kích thước tối thiểu
            thì vùng chạm ~14×14px, xa sàn 44px (CLAUDE.md mục 4.7). `-my-2` để nút to
            hơn không làm cao thêm cả hộp toast. */
-        className="tap-44 -my-2 shrink-0 flex items-center justify-center opacity-60 hover:opacity-100 transition"
-      >
-        <X className="w-3.5 h-3.5" aria-hidden="true" />
-      </button>
+          className="tap-44 -my-2 shrink-0 flex items-center justify-center opacity-60 hover:opacity-100 transition"
+        >
+          <X className="w-3.5 h-3.5" aria-hidden="true" />
+        </button>
+      </div>
     </div>
   )
 }

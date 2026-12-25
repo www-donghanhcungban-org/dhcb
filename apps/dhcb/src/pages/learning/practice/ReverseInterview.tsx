@@ -2,12 +2,11 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Mic, Square, Sparkles } from 'lucide-react'
-import { getUsage, incrementUsage } from '../../../lib/storage'
+import { incrementUsage } from '../../../lib/storage'
 import { startListening, isSTTSupported } from '../../../lib/stt'
 import { callClaude, parseJson } from '../../../lib/ai'
 import { interviewAnswerFeedbackPrompt } from '../../../prompts'
-import { effectivePlan } from '../../../lib/promo'
-import { hasReachedDailyLimit } from '../../../lib/appSettings'
+import { thongDiepLoiThanThien } from '../../../lib/friendlyError'
 import { CHALLENGE_TOPICS } from '../../../data/challengeTopics'
 import type { User } from '../../../types'
 import { shuffle } from '@dhcb/core-contracts/shuffle'
@@ -45,7 +44,9 @@ export function ReverseInterview({
   const [grading, setGrading] = useState(false)
   const [result, setResult] = useState<InterviewFeedback | null>(null)
   const [error, setError] = useState('')
-  const [limitHit, setLimitHit] = useState(false)
+  // Lời server viết cho người học (câu cố định ở mức nguy cấp, báo hết lượt): phải đọc được trên trang,
+  // không thay bằng câu chung.
+  const [serverText, setServerText] = useState('')
   const stopRef = useRef<(() => void) | null>(null)
   const generationRef = useRef(0)
   const gradingRef = useRef(false)
@@ -95,6 +96,7 @@ export function ReverseInterview({
     setTranscript('')
     setResult(null)
     setError('')
+    setServerText('')
     setListening(true)
     stopRef.current = startListening(
       isA ? 'en' : 'vi',
@@ -123,18 +125,13 @@ export function ReverseInterview({
 
   async function grade() {
     if (!topic || gradingRef.current) return
-    // Hạn mức là TỔNG lượt AI/ngày (GĐ1) — chỉ chặn TRƯỚC ở client cho VIP theo tổng bộ đếm
-    // local, giống Speaking.tsx; gói Free để server tự chặn.
-    const plan = effectivePlan(user.plan)
-    const usage = getUsage(user.id)
-    if (plan !== 'free' && hasReachedDailyLimit(usage, plan)) {
-      setLimitHit(true)
-      return
-    }
+    // Không chặn theo bộ đếm ở máy: hết lượt thì câu trả lời vẫn phải tới server, nơi đọc dấu hiệu khủng
+    // hoảng và trả số hỗ trợ kèm báo hết lượt.
     gradingRef.current = true
     const generation = generationRef.current
     setGrading(true)
     setError('')
+    setServerText('')
     try {
       const question = isA ? topic.titleEn : topic.titleVi
       const sys = interviewAnswerFeedbackPrompt(isA ? 'A' : 'B')
@@ -154,22 +151,14 @@ export function ReverseInterview({
         if (ai.score >= 60) setPassCount((c) => c + 1)
       }
     } catch (e) {
-      if (generation === generationRef.current)
+      if (generation === generationRef.current) {
         setError(e instanceof Error && /429|limit|quota/i.test(e.message) ? 'limit' : 'request')
+        setServerText(thongDiepLoiThanThien(e, '', uiLang))
+      }
     } finally {
       gradingRef.current = false
       if (generation === generationRef.current) setGrading(false)
     }
-  }
-
-  if (limitHit) {
-    return (
-      <p className="text-sm text-zinc-400 text-center py-8">
-        {uiVi
-          ? 'Bạn đã dùng hết lượt Nói hôm nay — quay lại vào ngày mai hoặc nâng cấp gói.'
-          : 'You have used all your speaking turns today — come back tomorrow or upgrade.'}
-      </p>
-    )
   }
 
   return (
@@ -252,7 +241,10 @@ export function ReverseInterview({
         </div>
       )}
 
-      {error && (
+      {error && serverText && (
+        <p className="text-sm text-zinc-200 text-center whitespace-pre-line">{serverText}</p>
+      )}
+      {error && !serverText && (
         <p className="text-xs text-rose-400/80 theme-light:text-rose-800/80 text-center">
           {uiVi
             ? error === 'unclear'
