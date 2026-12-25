@@ -19,7 +19,9 @@ import { submitPathQuiz } from './lib/programmingPathQuiz'
 import { startListening } from './lib/stt'
 import type { User } from './types'
 import SafetyNoticeHost from './components/SafetyNoticeHost'
+import { SESSION_MARKER_KEY, clearStoredToken, setStoredToken } from '@core/authHeader'
 import { callClaude } from './lib/ai'
+import { logout } from './lib/auth'
 import { dismissSafetyNotice, getSafetyNotice, readSafetyNotice } from './lib/safetyNotice'
 import { addMistake, addMistakes, scheduleMistakeSync } from './lib/mistakes'
 import { getChatSessions, getUsage } from './lib/storage'
@@ -147,6 +149,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   agent.mockReset()
   edge.user.plan = 'free'
+  edge.user.id = 'u1'
   edge.limitReached = false
   edge.stt = false
   vi.stubGlobal('fetch', (url: string) =>
@@ -264,6 +267,66 @@ describe('callClaude + SafetyNoticeHost', () => {
   })
 })
 
+const cards = () => document.querySelectorAll('[data-support-card]').length
+/** Thẻ trình duyệt khác vừa đăng xuất: cờ phiên biến mất rồi trình duyệt báo sự kiện. */
+const logoutInOtherTab = () =>
+  act(() => {
+    localStorage.removeItem(SESSION_MARKER_KEY)
+    window.dispatchEvent(new StorageEvent('storage', { key: SESSION_MARKER_KEY, newValue: null }))
+  })
+
+describe('thẻ gắn với phiên lúc gửi', () => {
+  const ways = [
+    ['đăng xuất xong', () => act(() => clearStoredToken())],
+    ['đăng nhập tài khoản khác', () => act(() => setStoredToken())],
+    ['thẻ trình duyệt khác đăng xuất', logoutInOtherTab],
+    [
+      'vừa bấm Đăng xuất, máy chủ chưa trả lời',
+      async () => {
+        vi.stubGlobal('fetch', () => new Promise(() => {}))
+        act(() => void logout())
+      },
+    ],
+  ] as const
+  const open = () => mount(<SafetyNoticeHost />)
+
+  it.each(ways)('%s: hộp thẻ đang mở được gỡ', async (_label, change) => {
+    setStoredToken()
+    await open()
+    agent.mockResolvedValueOnce(text('x', CONCERN))
+    await act(async () => void (await callClaude([], 's')))
+    expect(cards()).toBe(1)
+    await change()
+    expect(cards()).toBe(0)
+    expect(getSafetyNotice()).toBeNull()
+  })
+
+  it.each(ways)('%s: thẻ về sau không hiện ở đâu cả', async (_label, change) => {
+    setStoredToken()
+    await open()
+    for (const onSafety of [undefined, vi.fn()]) {
+      const answer = pendingAgent()
+      const result = callClaude([], 's', 1024, 'chat', undefined, undefined, { onSafety }).catch(
+        (e: Error) => e.name,
+      )
+      await settle()
+      await change()
+      await answer(text('x', CONCERN))
+      expect(await result).toBe('AbortError')
+      expect(getSafetyNotice()).toBeNull()
+      if (onSafety) expect(onSafety).not.toHaveBeenCalled()
+      vi.stubGlobal('fetch', () => agent())
+    }
+  })
+
+  it('khách chưa đăng nhập vẫn thấy thẻ của lượt mình', async () => {
+    await open()
+    agent.mockResolvedValueOnce(text('x', CONCERN))
+    await act(async () => void (await callClaude([], 's')))
+    expect(cards()).toBe(1)
+  })
+})
+
 describe('Chat', () => {
   async function open() {
     agent.mockResolvedValueOnce(text('Hi!'))
@@ -377,7 +440,6 @@ describe('Chat', () => {
   })
 
   describe('Thử lại sau lượt có thẻ mà AI hỏng', () => {
-    const cards = () => box.querySelectorAll('[data-support-card]').length
     const failed = () =>
       Response.json({ error: { message: 'AI đang bận' }, ...CONCERN }, { status: 502 })
 
@@ -448,6 +510,66 @@ describe('Chat', () => {
     expect([...box.querySelectorAll('button')].map((b) => b.textContent)).not.toContain('Thử lại')
     await waitThrottle()
     expect(box.querySelector<HTMLInputElement>('#message-input')!.disabled).toBe(false)
+  })
+
+  it('đăng xuất ở nơi khác: thẻ và cả hội thoại của người trước biến mất', async () => {
+    setStoredToken()
+    await openAndSay(text('Mình nghe đây.', CONCERN))
+    expect(cards()).toBe(1)
+    logoutInOtherTab()
+    expect(cards()).toBe(0)
+    edge.user.id = 'khach'
+    await mount(<Chat />)
+    edge.user.id = 'u1'
+    expect(box.textContent).not.toContain('câu của em')
+  })
+
+  it('lời đáp kèm thẻ về sau khi đăng xuất: câu không vào sổ lỗi', async () => {
+    setStoredToken()
+    await open()
+    const answer = pendingAgent()
+    await say()
+    act(() => clearStoredToken())
+    await answer(text('Great.\n✅ Nhận xét: thiếu mạo từ', CONCERN))
+    expect(cards()).toBe(0)
+    expect(addMistake).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['bắt đầu', false],
+    ['gửi câu', true],
+  ])('%s hỏng sau khi đã mở hội thoại khác: lỗi không chen vào đó', async (_label, sending) => {
+    await open()
+    await clickButton(/^Hội thoại mới/)
+    if (sending) {
+      agent.mockResolvedValueOnce(text('Hi again!'))
+      await clickButton(/^Bắt đầu hội thoại/)
+      await waitThrottle()
+    }
+    const answer = pendingAgent()
+    if (sending) {
+      await say()
+      await clickButton(/^Hội thoại mới/)
+    } else await clickButton(/^Bắt đầu hội thoại/)
+    const old = [...box.querySelectorAll('button')].filter((b) => /tin nhắn/.test(b.textContent!))
+    act(() => old.at(-1)!.click())
+    expect(box.textContent).not.toContain('Hi again!')
+    await answer(Response.json({ error: { message: 'AI đang bận' } }, { status: 502 }))
+    expect(box.querySelector('#message-input')).not.toBeNull()
+    expect(box.querySelector('[role="alert"]')).toBeNull()
+    expect(edge.toast.error).toHaveBeenCalledWith('AI đang bận')
+  })
+
+  it('chấm điểm hỏng: báo lỗi nhưng không mời thử lại, hội thoại còn nguyên', async () => {
+    await openToGrade()
+    const before = getChatSessions('u1')[0]!.messages.length
+    agent.mockResolvedValueOnce(
+      Response.json({ error: { message: 'AI đang bận' } }, { status: 502 }),
+    )
+    await clickButton(/^Kết thúc & chấm điểm/)
+    expect(box.querySelector('[role="alert"]')?.textContent).toContain('AI đang bận')
+    expect([...box.querySelectorAll('button')].map((b) => b.textContent)).not.toContain('Thử lại')
+    expect(getChatSessions('u1')[0]!.messages).toHaveLength(before)
   })
 
   it('lỗi khác thì vẫn có nút Thử lại như cũ', async () => {
@@ -819,6 +941,12 @@ describe('Giải thích lại sau bài kiểm', () => {
     expect(box.querySelector('a[href="tel:111"]')).not.toBeNull()
     expect(box.textContent).toContain('AI đang bận')
     expect(scrolled.length).toBeGreaterThan(before)
+  })
+
+  it('hỏng thì có cả thông báo nổi: dải ngoại tuyến hiện sau có thể đè dòng lỗi trong trang', async () => {
+    const answer = await answerQuestion()
+    await answer(limited())
+    expect(edge.toast.error).toHaveBeenCalledExactlyOnceWith('Bạn đã dùng hết lượt.')
   })
 
   it('thu gọn bài kiểm trong lúc chờ → thẻ vào hộp chung, không mất', async () => {

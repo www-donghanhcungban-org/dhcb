@@ -8,7 +8,7 @@ import { SESSION_MARKER_KEY, clearStoredToken, setStoredToken } from '@core/auth
 import { buildSafetyNotice } from '@dhcb/core-contracts/companionSafety'
 import LearningCompanionPanel from './components/learning/LearningCompanionPanel'
 import { LATE_SAFETY_MS, sendCompanionMessageStream } from './lib/companionApi'
-import { dismissSafetyNotice, getSafetyNotice } from './lib/safetyNotice'
+import { dismissSafetyNotice, getSafetyNotice, subscribeSafetyNotice } from './lib/safetyNotice'
 import Companion from './pages/companion/Companion'
 
 type StudioDialogueProps = ComponentProps<
@@ -137,6 +137,8 @@ beforeEach(() => {
 afterEach(async () => {
   act(() => root.unmount())
   act(() => dismissSafetyNotice())
+  // Đếm TRƯỚC khi tua: chỉ lượt còn chờ thẻ mới được giữ hẹn giờ, mỗi lượt một cái.
+  expect(vi.getTimerCount(), 'hẹn giờ thừa').toBe(turns.filter((t) => !t.closed).length)
   await wait(LATE_SAFETY_MS)
   expect(vi.getTimerCount(), 'không để lại hẹn giờ').toBe(0)
   expect(
@@ -249,6 +251,39 @@ describe('thẻ về sau khi người học đã rời lượt đó', () => {
   })
 })
 
+describe('Bạn Đồng Hành, vẫn ở trong trang', () => {
+  it('luồng đứt giữa chừng: bong bóng giữ chữ dở và ghi thêm lỗi', async () => {
+    await sendFromCompanion()
+    turns[0]!.open()
+    turns[0]!.push(sse('chunk', { delta: 'Mình nghĩ là bạn nên' }))
+    await settle()
+    turns[0]!.end()
+    await settle()
+    expect(box.textContent).toContain('Mình nghĩ là bạn nên')
+    expect(box.textContent).toContain('Lỗi khi gửi yêu cầu tới Companion')
+  })
+
+  it.each([
+    ['sự kiện riêng', sse('safety', CONCERN) + DONE],
+    ['chỉ ở sự kiện cuối', DONE],
+  ])('hộp thoại đang che trang, thẻ ở %s: hiện cả ở hộp chung, một lần', async (_label, body) => {
+    await sendFromCompanion()
+    const cover = document.createElement('dialog')
+    cover.setAttribute('open', '')
+    box.parentElement!.append(cover)
+    const shown = vi.fn()
+    const stop = subscribeSafetyNotice(shown)
+    turns[0]!.open()
+    turns[0]!.push(body)
+    await settle()
+    cover.remove()
+    stop()
+    expect(getSafetyNotice()?.level).toBe('concern')
+    expect(shown).toHaveBeenCalledTimes(1)
+    expect(box.textContent).toContain('[thẻ]')
+  })
+})
+
 describe('không chờ quá mức cần', () => {
   it('AI đã bắt đầu trả lời thì lượt đó không có thẻ: ngắt ngay', async () => {
     await sendFromCompanion()
@@ -307,11 +342,25 @@ describe('đăng xuất, đổi tài khoản: bỏ hẳn', () => {
     expect(turns[0]!.closed).toBe(true)
   })
 
-  it('trình duyệt chặn bộ nhớ nên không phân biệt được phiên: không chờ', async () => {
+  it('trình duyệt chặn bộ nhớ: vẫn chờ thẻ, đăng xuất vẫn bỏ được', async () => {
     localStorage.removeItem(SESSION_MARKER_KEY)
     await sendFromCompanion()
+    turns[0]!.open()
     await elsewhere()
+    expect(turns[0]!.closed).toBe(false)
+    clearStoredToken()
     expect(turns[0]!.closed).toBe(true)
+  })
+
+  it('hộp trợ giúp trong bài còn mở lúc phiên đổi: thẻ không hiện', async () => {
+    await askInLesson()
+    turns[0]!.open()
+    await settle()
+    act(() => clearStoredToken())
+    turns[0]!.push(sse('safety', CONCERN) + DONE)
+    await settle()
+    expect(box.querySelector('[data-support-card]')).toBeNull()
+    expect(getSafetyNotice()).toBeNull()
   })
 })
 

@@ -482,7 +482,13 @@ function currentTimeMs(): number {
 }
 
 // ── Main Chat page ────────────────────────────────────────────────────────────
+/** Đổi người dùng (đăng xuất ở thẻ trình duyệt khác) thì bỏ hội thoại và thẻ hỗ trợ đang mở. */
 export default function Chat() {
+  const user = useAuth().user! // RequireAuth đã đảm bảo có user trước khi vào trang
+  return <ChatFor key={user.id} />
+}
+
+function ChatFor() {
   usePageTitle('Trò chuyện với gia sư AI | Môn tiếng Anh · Đồng Hành Cùng Bạn')
   const user = useAuth().user! // RequireAuth đã đảm bảo có user trước khi vào trang
   const toast = useToast()
@@ -618,7 +624,8 @@ export default function Chat() {
         isA ? 'Lỗi không xác định' : 'Unknown error',
         isA ? 'vi' : 'en',
       )
-      setError(msg)
+      // Đã mở hội thoại khác trong lúc chờ thì lỗi này không phải của hội thoại đó.
+      if (openChatRef.current === null) setError(msg)
       toast.error(msg)
     }
     if (mountedRef.current) setLoading(false)
@@ -714,7 +721,7 @@ export default function Chat() {
         isA ? 'Lỗi không xác định' : 'Unknown error',
         isA ? 'vi' : 'en',
       )
-      setError(msg)
+      if (openChatRef.current === updated.id) setError(msg)
       toast.error(msg)
     }
     if (!mountedRef.current) return
@@ -738,14 +745,12 @@ export default function Chat() {
   // trước câu đó rồi gửi lại, nếu không bong bóng sẽ bị nhân đôi.
   function retryLastSend() {
     if (!session || loading || evaluating || isThrottled) return
-    const msgs = session.messages
-    const idx = msgs.map((m) => m.role).lastIndexOf('user')
-    if (idx === -1) return
-    const retryOf = msgs[idx]!
+    const retryOf = session.messages.at(-1)
+    if (retryOf?.role !== 'user') return
     setError('')
     void sendMessage(retryOf.content, {
       retryOf,
-      base: { ...session, messages: msgs.slice(0, idx) },
+      base: { ...session, messages: session.messages.slice(0, -1) },
     })
   }
 
@@ -923,7 +928,12 @@ export default function Chat() {
                 {/* Lỗi gọi AI: hiện bảng lỗi kèm nút "Thử lại" thay vì một dòng chữ chết —
                   câu vừa gõ được gửi lại chứ không bắt học viên gõ tay. */}
                 {error && !laBaoHetLuot(error) && (
-                  <LoadError message={error} onRetry={retryLastSend} retrying={loading} />
+                  <LoadError
+                    message={error}
+                    // Chấm điểm hỏng thì câu cuối đã có lời đáp: gửi lại sẽ xoá mất lời đáp đó.
+                    onRetry={session.messages.at(-1)?.role === 'user' ? retryLastSend : undefined}
+                    retrying={loading}
+                  />
                 )}
                 {/* Hết lượt không phải lỗi kết nối, và gửi lại ngay cũng không được. */}
                 {error && laBaoHetLuot(error) && (
