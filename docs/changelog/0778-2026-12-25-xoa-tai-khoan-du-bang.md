@@ -13,18 +13,23 @@ không ai thấy.
 - **Sửa một deadlock:** trước đây `daily_usage` bị xoá trước, dòng chờ chỉ mất theo cascade ở cuối.
   `finish_companion_usage` chạy xen giữa (xoá dòng chờ rồi mới sửa bộ đếm) khoá theo thứ tự ngược lại,
   Postgres huỷ một bên (`40P01`). Nay dòng chờ đứng trước `daily_usage`.
-- **CI:** job `sql-prepare` chạy thêm bốn test cần Postgres thật: xoá tài khoản, xoá dữ liệu Personal OS,
-  thẻ hôm nay, hai lần đồng bộ tiến độ cùng lúc.
+- **Xoá tài khoản tự chạy lại khi Postgres huỷ transaction** (`40P01`, `40001`): tối đa 3 lần chạy lại
+  trên transaction mới, chờ ngắn có ngẫu nhiên, log chỉ ghi mã lỗi và số lần. Trước đây đồng bộ tiến độ
+  hoặc hai lượt chat bắt đầu đúng lúc xoá làm lệnh xoá bị huỷ, client nhận 500 (lỗi có từ trước đợt này).
+  Mọi việc của `deleteAccount` nằm trong transaction nên chạy lại không làm gì hai lần.
+- **CI:** job `sql-prepare` chạy thêm năm test cần Postgres thật: xoá tài khoản, xoá dữ liệu Personal OS,
+  thẻ hôm nay, hai lần đồng bộ tiến độ cùng lúc, xoá khi còn yêu cầu đang chạy.
+  `ci-workflow-policy.test.ts` đỏ nếu job nêu một tệp test không tồn tại.
 - Cập nhật bảng liệt kê trong đặc tả `docs/specs/2026-10-08-xoa-tai-khoan-va-xuat-du-lieu.md`.
 
 ## Còn treo
 
-- `beginCompanionUsage` chạy đúng lúc đang xoá tài khoản vẫn có thể deadlock: nó giữ khoá dòng
-  `daily_usage` rồi chờ khoá `public.users`. Suy từ mã, chưa tái hiện; đợt này không đổi.
+- Chạy lại chỉ cứu lệnh xoá. Nếu Postgres chọn huỷ yêu cầu kia (đồng bộ tiến độ, bắt đầu lượt chat) thì
+  yêu cầu đó lỗi như trước; tài khoản đang bị xoá nên không mất gì.
 
 ## Kiểm chứng
 
-- Test viết trước, đỏ trên mã cũ (4 ca, có `deadlock detected`) rồi xanh. Đặt mục mới sau `daily_usage`
-  thì ca chen giữa và ca thứ tự đỏ lại.
-- PostgreSQL 17.10 thật, áp đủ migration: bốn tệp tích hợp, mỗi tệp 3 lượt đều xanh; chạy sau
-  `check:sql`, red-team và eval Personal Policy trên cùng CSDL cũng xanh. CI dùng PostgreSQL 16.
+- Test viết trước, đỏ trên mã cũ (`deadlock detected`) rồi xanh. Đặt mục mới sau `daily_usage` thì ca
+  hoàn lượt chen giữa và ca thứ tự đỏ.
+- PostgreSQL 17.10 thật, áp đủ migration: các tệp tích hợp của job, 3 lượt đều xanh sau `check:sql`,
+  red-team và eval Personal Policy trên cùng CSDL. CI dùng PostgreSQL 16.

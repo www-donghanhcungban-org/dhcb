@@ -1054,6 +1054,10 @@ export async function hasLivePendingPayment(
   return res.rows.length > 0
 }
 
+/** `40P01` deadlock_detected, `40001` serialization_failure: chạy lại transaction là hết. */
+const RETRYABLE_PG_CODES: ReadonlySet<string> = new Set(['40P01', '40001'])
+const DELETE_MAX_RETRIES = 3
+
 /**
  * Xoá tài khoản: mọi bảng trong `ACCOUNT_TABLES` (xoá hoặc ẩn danh hoá) + Personal OS + chính dòng
  * `public.users`, ghi nhật ký xoá — MỘT transaction.
@@ -1062,9 +1066,30 @@ export async function hasLivePendingPayment(
  *     users phải lấy khoá `key share` trên dòng này ⇒ bị chặn tới khi xoá xong, không có bản ghi
  *     mới lọt vào giữa chừng rồi sống sót (cùng kỹ thuật changelog 0527). Request xoá song song
  *     thứ hai chờ khoá rồi thấy 0 dòng ⇒ NotFoundError.
- *   - Một câu lỗi ⇒ rollback toàn bộ, lỗi được ném lên nguyên vẹn.
+ *   - Một câu lỗi ⇒ rollback toàn bộ, lỗi được ném lên nguyên vẹn. Ngoại lệ: Postgres huỷ transaction
+ *     vì tranh chấp (deadlock/serialization) thì chạy lại TRỌN transaction. Yêu cầu khác của chính
+ *     người này (đồng bộ tiến độ, bắt đầu lượt chat) khoá dòng dữ liệu rồi mới cần `public.users`,
+ *     ngược thứ tự với đây. An toàn khi chạy lại vì mọi việc ở đây đều nằm TRONG transaction —
+ *     thêm tác dụng phụ ngoài CSDL (tệp, thư, API) thì phải đặt sau commit, ngoài hàm chạy lại.
  */
 export async function deleteAccount(pool: Pool, userId: string): Promise<DeleteAccountResult> {
+  for (let retry = 1; ; retry++) {
+    try {
+      return await deleteAccountOnce(pool, userId)
+    } catch (err) {
+      const code = (err as { code?: unknown } | null)?.code
+      if (retry > DELETE_MAX_RETRIES || typeof code !== 'string' || !RETRYABLE_PG_CODES.has(code))
+        throw err
+      console.warn(
+        `[account-delete] Postgres huỷ transaction (${code}), chạy lại ${retry}/${DELETE_MAX_RETRIES}`,
+      )
+      // Chờ ngắn, có ngẫu nhiên, để bên kia kịp commit và hai lượt xoá không va lại cùng nhịp.
+      await new Promise((resolve) => setTimeout(resolve, 50 * retry + Math.random() * 100))
+    }
+  }
+}
+
+function deleteAccountOnce(pool: Pool, userId: string): Promise<DeleteAccountResult> {
   return withTransaction(pool, async (client) => {
     const userRes = await client.query<{ id: string; email: string }>(
       'select id, email from public.users where id = $1 for update',

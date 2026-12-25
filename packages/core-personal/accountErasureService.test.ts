@@ -279,6 +279,72 @@ describe('deleteAccount', () => {
   })
 })
 
+describe('deleteAccount — chạy lại khi Postgres huỷ transaction', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  /** `delete from public.sessions` ném lỗi mã `code` trong `failures` lần đầu. */
+  function flaky(code: string | undefined, failures: number) {
+    const base = happyDelete()
+    let left = failures
+    return makePool((sql, params) => {
+      if (left > 0 && sql.startsWith('delete from public.sessions')) {
+        left -= 1
+        throw Object.assign(new Error(`lỗi ${code ?? 'thường'}`), code ? { code } : {})
+      }
+      return base(sql, params)
+    })
+  }
+  const count = (calls: { sql: string }[], sql: string) => calls.filter((c) => c.sql === sql).length
+
+  it.each(['40P01', '40001'])(
+    '%s ⇒ rollback rồi chạy lại TRỌN transaction trên kết nối mới',
+    async (code) => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+      const { pool, client, calls } = flaky(code, 1)
+
+      await expect(deleteAccount(pool as never, USER_ID)).resolves.toMatchObject({
+        erasureLogId: 'alog-1',
+      })
+
+      expect(pool.connect).toHaveBeenCalledTimes(2)
+      expect(client.release).toHaveBeenCalledTimes(2)
+      expect(count(calls, 'begin')).toBe(2)
+      expect(count(calls, 'rollback')).toBe(1)
+      expect(count(calls, 'commit')).toBe(1)
+      expect(
+        calls.filter((c) => c.sql.startsWith('insert into platform.account_erasure_log')),
+      ).toHaveLength(1)
+      // Log đếm số lần, không chứa danh tính.
+      expect(warn).toHaveBeenCalledOnce()
+      const line = warn.mock.calls.flat().join(' ')
+      expect(line).toContain(code)
+      expect(line).toContain('1/3')
+      expect(line).not.toContain(USER_ID)
+      expect(line).not.toContain(EMAIL)
+    },
+  )
+
+  it('lỗi mãi ⇒ dừng sau 3 lần chạy lại và ném đúng lỗi đó', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const { pool, calls } = flaky('40P01', Number.POSITIVE_INFINITY)
+
+    await expect(deleteAccount(pool as never, USER_ID)).rejects.toMatchObject({ code: '40P01' })
+
+    expect(pool.connect).toHaveBeenCalledTimes(4)
+    expect(count(calls, 'rollback')).toBe(4)
+    expect(count(calls, 'commit')).toBe(0)
+    expect(warn).toHaveBeenCalledTimes(3)
+  })
+
+  it.each(['23503', undefined])('lỗi khác (mã %s) ⇒ ném ngay, không chạy lại', async (code) => {
+    const { pool } = flaky(code, 1)
+    await expect(deleteAccount(pool as never, USER_ID)).rejects.toThrow(/^lỗi /)
+    expect(pool.connect).toHaveBeenCalledOnce()
+  })
+})
+
 describe('deleteAccount — sổ chống lạm dụng (0545)', () => {
   const FACTS_ROW = {
     emails: [EMAIL],
