@@ -188,20 +188,23 @@ Chữ của người học ở mọi chế độ của `/api/agent` đi qua `ass
 
 Chỗ nối chung là `packages/core-ai/learnerSafety.ts`; endpoint mới gọi AI với chữ người dùng phải đi qua nó.
 
-| Điểm gọi                               | `concern`                                                             | `imminent` (không gọi AI, hoàn lượt) |
-| -------------------------------------- | --------------------------------------------------------------------- | ------------------------------------ |
-| `/api/debate-arena` (lượt nói)         | 200, lời AI theo lời dặn an toàn, không chấm lượt đó; AI hỏng thì 503 | 200, câu cố định; không lưu lượt đó  |
-| `/api/action-canvas?action=synthesize` | 200, đề xuất với lời dặn cấm bước gây hại                             | 422, `message` là câu cố định        |
-| `/api/programming/feedback`            | 200, góp ý như thường                                                 | 422, `error` là câu cố định          |
-| `/api/ambient-vision` (`focusHint`)    | 200, kết quả như thường                                               | 422, `error` là câu cố định          |
+| Điểm gọi                               | `concern`                                                             | `imminent` (không gọi AI, hoàn lượt)      |
+| -------------------------------------- | --------------------------------------------------------------------- | ----------------------------------------- |
+| `/api/debate-arena` (lượt nói)         | 200, lời AI theo lời dặn an toàn, không chấm lượt đó; AI hỏng thì 503 | 200, câu cố định; không lưu lời người học |
+| `/api/action-canvas?action=synthesize` | 200, đề xuất với lời dặn cấm bước gây hại                             | 422, `message` là câu cố định             |
+| `/api/programming/feedback`            | 200, góp ý như thường                                                 | 422, `error` là câu cố định               |
+| `/api/ambient-vision` (`focusHint`)    | 200, kết quả như thường                                               | 422, `error` là câu cố định               |
 
 - Mọi phản hồi, kể cả lỗi, kèm `safety` khi có dấu hiệu. Bị từ chối trước khi gọi AI thì chạy tầng từ khoá; giới hạn theo
   IP, 401 và sai khuôn không đổi.
+- `/api/debate-arena`: sau một lượt `imminent`, phiên chỉ lưu câu cố định và loại tình huống; mọi lượt sau của phiên tối thiểu
+  là `concern`. Câu cố định và lời người học còn trên màn. Chủ đề tự đặt được kiểm cùng mỗi lượt nói. Canh bởi
+  `apps/server/src/api/learning/debate-arena.safety.test.ts`.
 - Giao diện hiện thẻ ở hộp chung; đóng thẻ thì thấy lời của đúng lượt đó. Canh bởi `e2e/safety-notice-other-ai.spec.ts`.
 - Chữ người dùng không nằm trong chỉ dẫn hệ thống: đi trong tin nhắn, bọc thẻ dữ liệu (`packages/core-ai/dataTags.ts`), có
   trần độ dài. Canh bởi `packages/core-ai/promptIsolation.test.ts`.
-- **Ngoài phạm vi, chưa được phủ:** thoại trực tiếp (`/ws/gemini-live`: máy chủ chỉ chuyển âm thanh, không có chữ) và chữ nằm
-  trong ảnh màn hình.
+- **Ngoài phạm vi, chưa được phủ:** thoại trực tiếp (`/ws/gemini-live`: máy chủ chỉ chuyển âm thanh, không có chữ), chữ nằm
+  trong ảnh màn hình, hồ sơ và ký ức tự nhập trong ngữ cảnh của `/api/companion`.
 
 Bất biến: AI hỏng thì lớp này không "mở"; câu cố định không bao giờ mất lượt; thẻ không mất vì màn hình quên xử
 lý. Canh bởi `packages/core-ai/ai.safety.test.ts` và `apps/dhcb/src/safetyNotice.mounted.test.tsx`.
