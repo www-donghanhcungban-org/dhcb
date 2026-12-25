@@ -1,5 +1,7 @@
 # 0788 — 2026-12-26 — SEO/GEO: phủ nội dung công khai, chặn lập chỉ mục trang riêng
 
+**PR:** [#1638](https://github.com/www-donghanhcungban-org/dhcb/pull/1638).
+
 ## Yêu cầu
 
 Tối ưu toàn diện theo mục 39 của kho `stored` (PR #264), nối tiếp đợt 0787.
