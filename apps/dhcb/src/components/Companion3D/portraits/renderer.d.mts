@@ -8,7 +8,6 @@ export function renderer(
   name: Character['name'],
   signal?: AbortSignal,
 ): Promise<{
-  scene?: string
   draw(frame: Frame & { gesture: Gesture; full: boolean }): void
   destroy(): void
 }>
@@ -29,4 +28,8 @@ export function loadBinary(bytes: ArrayBuffer): {
   meshes: Surface[]
   jpeg: Uint8Array
 }
+export function poseArms(
+  fit: unknown,
+  frame: { gesture: Gesture; full: boolean },
+): { chain: Float32Array[]; cap: Float32Array }[]
 export function morph(surface: Surface, weights: Frame['weights']): boolean

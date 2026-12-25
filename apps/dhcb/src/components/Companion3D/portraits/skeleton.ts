@@ -63,8 +63,20 @@ function child(parent: Joint, local: Joint) {
 }
 
 export function armJoints(side: 1 | -1, pose: ArmPose) {
-  const { flare, inward, elevation, tilt, depth, twist, spread, curl, indexCurl } = pose
-  const upper = basis(522, -624, 68, Math.PI + flare, 0.13 + 0.46 * flare, 0)
+  const {
+    flare,
+    inward,
+    elevation,
+    tilt,
+    depth,
+    twist,
+    spread,
+    curl,
+    indexCurl,
+    swing = 0,
+    roll = 0,
+  } = pose
+  const upper = basis(522, -624, 68, Math.PI + flare, 0.13 + 0.46 * flare + swing, 0)
   // Cẳng tay xoay quanh khuỷu với chiều dài bất biến, kể cả giữa hai tư thế.
   const fore = new Float32Array(16)
   // Đổi hệ trục: nâng từ hướng thẳng ra trước, sau đó khép vào thân.
@@ -84,6 +96,13 @@ export function armJoints(side: 1 | -1, pose: ArmPose) {
     ...point(upper, 0, upperLength),
     1,
   ])
+  if (roll)
+    for (let i = 0; i < 3; i++) {
+      const x = fore[i]!,
+        z = fore[8 + i]!
+      fore[i] = cos(roll) * x + sin(roll) * z
+      fore[8 + i] = cos(roll) * z - sin(roll) * x
+    }
   const hand = basis(...point(fore, 0, foreLength), tilt, depth, twist)
   if (side === -1)
     for (const m of [upper, fore, hand]) for (let i = 0; i < 16; i += 4) m[i] = -m[i]!

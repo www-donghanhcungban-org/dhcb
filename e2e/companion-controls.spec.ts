@@ -48,12 +48,16 @@ for (const width of [390, 1440]) {
       await page
         .getByRole('combobox', { name: /Gợi ý nhân vật/ })
         .selectOption(width === 390 ? 'female' : 'male')
+      await expect(
+        page.getByRole('combobox', { name: /Gợi ý nhân vật/ }).locator('option:not([disabled])'),
+      ).toHaveText(['Tôi là nữ · Chọn Hổ Phách', 'Tôi là nam · Chọn Bạch Kim'])
       const portraits = page.getByRole('group', { name: 'Chọn chân dung' })
       const selected = portraits.getByRole('button', { pressed: true })
-      await expect(selected).toHaveAccessibleName(width === 390 ? 'Minh' : 'An')
-      await portraits.getByRole('button', { name: 'Linh' }).click()
+      await expect(selected).toHaveAccessibleName(width === 390 ? 'Hổ Phách' : 'Bạch Kim')
+      await page.getByRole('button', { name: 'Xem tất cả (28)' }).click()
+      await portraits.getByRole('button', { name: 'Lục Diệp' }).click()
       await page.reload()
-      await expect(selected).toHaveAccessibleName('Linh')
+      await expect(selected).toHaveAccessibleName('Lục Diệp')
       await page.getByRole('button', { name: 'Ghi nhớ', exact: true }).click()
       await expect(mic).toHaveCount(0)
       await expect(page.locator('a[href="/ban-dong-hanh"]:visible').first()).toBeVisible()

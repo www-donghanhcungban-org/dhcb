@@ -189,8 +189,8 @@ export default function StudioDialogue({
             <option value="" disabled>
               Chọn nếu muốn
             </option>
-            <option value="female">Tôi là nữ · Chọn Minh</option>
-            <option value="male">Tôi là nam · Chọn An</option>
+            <option value="female">Tôi là nữ · Chọn {suggestedPortrait('female')}</option>
+            <option value="male">Tôi là nam · Chọn {suggestedPortrait('male')}</option>
           </select>
         </label>
         {saveFailed && (

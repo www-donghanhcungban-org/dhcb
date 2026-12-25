@@ -1,28 +1,14 @@
+// Chỉ giữ tên để kiểm thử giáp của bộ bán thân cũ, không tải ảnh hay GLB cũ.
 export const originals = [
-  {
-    name: 'An',
-    model: new URL('./assets/companion.glb', import.meta.url).href,
-    thumbnail: new URL('./assets/an.jpg', import.meta.url).href,
-  },
-  {
-    name: 'Minh',
-    model: new URL('./assets/minh.glb', import.meta.url).href,
-    thumbnail: new URL('./assets/minh.jpg', import.meta.url).href,
-  },
-  {
-    name: 'Linh',
-    model: new URL('./assets/linh.glb', import.meta.url).href,
-    thumbnail: new URL('./assets/linh.jpg', import.meta.url).href,
-  },
-  {
-    name: 'Khoa',
-    model: new URL('./assets/khoa.glb', import.meta.url).href,
-    thumbnail: new URL('./assets/khoa.jpg', import.meta.url).href,
-  },
+  { name: 'An' },
+  { name: 'Minh' },
+  { name: 'Linh' },
+  { name: 'Khoa' },
 ] as const
 export const collection = [
   {
     name: 'Bạch Kim',
+    voice: 'female',
     gesture: {
       tempo: 0.91,
       leftHanded: false,
@@ -37,6 +23,7 @@ export const collection = [
   },
   {
     name: 'Samurai',
+    voice: 'male',
     gesture: {
       tempo: 0.96,
       leftHanded: false,
@@ -51,6 +38,7 @@ export const collection = [
   },
   {
     name: 'Lục Diệp',
+    voice: 'male',
     gesture: {
       tempo: 1.04,
       leftHanded: true,
@@ -65,6 +53,7 @@ export const collection = [
   },
   {
     name: 'Ngân Hà Bạc',
+    voice: 'female',
     gesture: {
       tempo: 0.99,
       leftHanded: true,
@@ -79,6 +68,7 @@ export const collection = [
   },
   {
     name: 'Đại Dương',
+    voice: 'female',
     gesture: {
       tempo: 0.89,
       leftHanded: false,
@@ -93,6 +83,7 @@ export const collection = [
   },
   {
     name: 'Học Giả',
+    voice: 'male',
     gesture: {
       tempo: 0.93,
       leftHanded: false,
@@ -107,6 +98,7 @@ export const collection = [
   },
   {
     name: 'Kỹ Sư',
+    voice: 'male',
     gesture: {
       tempo: 1.03,
       leftHanded: true,
@@ -121,6 +113,7 @@ export const collection = [
   },
   {
     name: 'Sen Ngọc',
+    voice: 'female',
     gesture: {
       tempo: 0.88,
       leftHanded: false,
@@ -135,6 +128,7 @@ export const collection = [
   },
   {
     name: 'Lăng Kính',
+    voice: 'female',
     gesture: {
       tempo: 1.06,
       leftHanded: true,
@@ -149,6 +143,7 @@ export const collection = [
   },
   {
     name: 'Hắc Tinh',
+    voice: 'male',
     gesture: {
       tempo: 0.9,
       leftHanded: true,
@@ -163,6 +158,7 @@ export const collection = [
   },
   {
     name: 'Hồng Ngọc',
+    voice: 'female',
     gesture: {
       tempo: 1.02,
       leftHanded: false,
@@ -177,6 +173,7 @@ export const collection = [
   },
   {
     name: 'Sa Mạc',
+    voice: 'female',
     gesture: {
       tempo: 0.94,
       leftHanded: false,
@@ -190,7 +187,23 @@ export const collection = [
     thumbnail: new URL('./assets/cat.jpg', import.meta.url).href,
   },
   {
+    name: 'Dung Nham',
+    voice: 'male',
+    gesture: {
+      tempo: 0.93,
+      leftHanded: true,
+      reach: 1.03,
+      nodScale: 0.94,
+      wristBias: -0.19,
+      waveRate: 10.6,
+      supportDelay: 1.63,
+    },
+    model: new URL('./assets/nham.glb', import.meta.url).href,
+    thumbnail: new URL('./assets/nham.jpg', import.meta.url).href,
+  },
+  {
     name: 'Chỉ Huy',
+    voice: 'male',
     gesture: {
       tempo: 0.97,
       leftHanded: false,
@@ -205,6 +218,7 @@ export const collection = [
   },
   {
     name: 'Bạch Ngọc',
+    voice: 'female',
     gesture: {
       tempo: 0.95,
       leftHanded: true,
@@ -219,6 +233,7 @@ export const collection = [
   },
   {
     name: 'Ngân Hà',
+    voice: 'female',
     gesture: {
       tempo: 0.87,
       leftHanded: true,
@@ -233,6 +248,7 @@ export const collection = [
   },
   {
     name: 'Băng Tinh',
+    voice: 'female',
     gesture: {
       tempo: 0.92,
       leftHanded: false,
@@ -247,6 +263,7 @@ export const collection = [
   },
   {
     name: 'Thái Dương',
+    voice: 'male',
     gesture: {
       tempo: 0.98,
       leftHanded: false,
@@ -261,6 +278,7 @@ export const collection = [
   },
   {
     name: 'Lam Quang',
+    voice: 'male',
     gesture: {
       tempo: 1.01,
       leftHanded: true,
@@ -275,6 +293,7 @@ export const collection = [
   },
   {
     name: 'Hổ Phách',
+    voice: 'male',
     gesture: {
       tempo: 0.92,
       leftHanded: true,
@@ -289,6 +308,7 @@ export const collection = [
   },
   {
     name: 'Phong',
+    voice: 'male',
     gesture: {
       tempo: 1.04,
       leftHanded: false,
@@ -303,6 +323,7 @@ export const collection = [
   },
   {
     name: 'Tử Quang',
+    voice: 'female',
     gesture: {
       tempo: 1.12,
       leftHanded: false,
@@ -317,6 +338,7 @@ export const collection = [
   },
   {
     name: 'Bắc Cực',
+    voice: 'male',
     gesture: {
       tempo: 0.89,
       leftHanded: true,
@@ -331,6 +353,7 @@ export const collection = [
   },
   {
     name: 'Bạc Hà',
+    voice: 'female',
     gesture: {
       tempo: 0.91,
       leftHanded: false,
@@ -345,6 +368,7 @@ export const collection = [
   },
   {
     name: 'Neon',
+    voice: 'female',
     gesture: {
       tempo: 1.09,
       leftHanded: true,
@@ -359,6 +383,7 @@ export const collection = [
   },
   {
     name: 'Thép',
+    voice: 'male',
     gesture: {
       tempo: 0.96,
       leftHanded: false,
@@ -373,6 +398,7 @@ export const collection = [
   },
   {
     name: 'Mầm Xanh',
+    voice: 'female',
     gesture: {
       tempo: 0.88,
       leftHanded: true,
@@ -386,7 +412,6 @@ export const collection = [
     thumbnail: new URL('./assets/la.jpg', import.meta.url).href,
   },
 ] as const
-export const characters = [...originals, ...collection] as const
+export const characters = collection
 export type Original = (typeof originals)[number]
 export type Character = (typeof characters)[number]
-export const background = new URL('./assets/orbit.jpg', import.meta.url).href

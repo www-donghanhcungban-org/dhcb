@@ -34,6 +34,7 @@ Nhật ký: `docs/changelog/` (`npm run changelog`); nợ đã đóng: `docs/leg
 - **[2026-12-15] Âm thanh trợ giúp** — [0751](docs/changelog/0751-2026-12-15-phoi-hop-am-thanh-tro-giup.md) chỉ đọc gợi ý khi bài rảnh, giữ vị trí phát và lượt ghi âm.
 - **[2026-12-15] Ngữ cảnh AI** — [0740](docs/changelog/0740-2026-12-15-ngu-canh-tro-chuyen.md) (#1570) rút trích phản hồi cũ theo câu hỏi trong Bạn Đồng Hành, giữ nguyên dữ liệu đã lưu.
 - **[2026-12-15] Trò chuyện** — [0739](docs/changelog/0739-2026-12-15-tro-chuyen-lien-mach.md) (#1569) nhớ nhân vật theo tài khoản trên thiết bị, đổi nút Đồng Hành thành micro trong Trò chuyện và cuộn tin nhắn riêng.
+- **[2026-12-25] Bạn Đồng Hành** — [0783](docs/changelog/0783-2026-12-25-27-nhan-vat-toan-than.md) (#1598) đủ 27 nhân vật toàn thân, bỏ An, Minh, Linh, Khoa, giọng gọi trực tiếp khớp nhân vật.
 - **[2026-12-16] Bạn Đồng Hành** — [0757](docs/changelog/0757-2026-12-16-ty-le-nhan-vat.md) (#1587) hiện toàn thân theo tỷ lệ ảnh gốc cho 26 mẫu, chuyển sang chân dung khi trò chuyện hoặc thử giọng.
 
 - **[2026-12-14] Ưu đãi công nghệ** — đã chạy production (#1552, #1556: 13 ưu đãi thật); [S3](docs/goals/2026-12-14-uu-dai.md) hướng dẫn đăng ký tiếng Việt bằng Sonnet medium: [0728](docs/changelog/0728-2026-12-14-huong-dan-dang-ky-uu-dai.md), chờ CI.
