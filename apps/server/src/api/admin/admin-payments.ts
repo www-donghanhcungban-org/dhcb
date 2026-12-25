@@ -19,7 +19,7 @@ import {
 import { isAdminUser } from '@dhcb/core-auth/adminAuth'
 import { grantPlanDays } from '@dhcb/core-billing/planGrant'
 import {
-  countOpenRefunds,
+  countRefunds,
   listRefunds,
   manualMatchTxnId,
   markNotNeeded,
@@ -284,21 +284,25 @@ export default async function handler(req: Request): Promise<Response> {
       // Đơn gói cũ vẫn được cấp VIP; cấp quyền và ghi nhận thanh toán cùng commit/rollback.
       await grantPlanDays(targetUserId, 'vip', days, new Date(), client)
       // Khớp tay KHÔNG tự đóng dòng trong sổ: khoản đó có thể không phải khoản admin vừa khớp (0777).
-      return { days, openRefunds: await countOpenRefunds(client, paymentId) } as const
+      return { days, refunds: await countRefunds(client, paymentId) } as const
     })
     if ('error' in outcome) {
       return jsonResponse({ error: outcome.error }, outcome.status, allHeaders)
     }
-    const { days, openRefunds } = outcome
+    const { days, refunds } = outcome
 
     return jsonResponse(
       {
         ok: true,
-        openRefunds,
+        openRefunds: refunds.open,
+        refundedRefunds: refunds.refunded,
         message:
           `Đã khớp đơn thủ công và cấp gói VIP (${days} ngày) cho ${email}` +
-          (openRefunds > 0
-            ? `. Còn ${openRefunds} khoản của đơn này ở mục "Cần đối chiếu" chưa đóng: khoản vừa dùng để khớp thì đóng bằng "Không phải hoàn", khoản khác thì hoàn cho khách.`
+          (refunds.open > 0
+            ? `. Còn ${refunds.open} khoản của đơn này ở mục "Cần đối chiếu" chưa đóng: khoản đã được tính cho đơn (kể cả khi cộng nhiều khoản để khớp tay) thì đóng bằng "Không phải hoàn", khoản chưa được tính thì hoàn cho khách`
+            : '') +
+          (refunds.refunded > 0
+            ? `. Lưu ý: ${refunds.refunded} khoản của đơn này đã đánh dấu "Đã hoàn tiền" từ trước, hãy kiểm tra để không vừa hoàn tiền vừa cấp gói`
             : ''),
       },
       200,

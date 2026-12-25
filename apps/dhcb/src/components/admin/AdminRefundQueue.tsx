@@ -54,22 +54,33 @@ const REVIEW_ACTIONS: Array<{
   label: string
   confirmLabel: string
   consequence: string
-  /** Thêm vào sau ORDER_PAID_WARNING khi đơn đã được trả. */
-  whenOrderPaid: string
+  /**
+   * Câu in đậm theo trạng thái đơn. Đơn đã trả thì tiêu chí là "khoản này đã được TÍNH cho đơn chưa", không
+   * phải "có một khoản khác không": khách chuyển thiếu rồi bù thì nhiều khoản cùng được tính cho một đơn.
+   */
+  notice: Partial<Record<AdminRefundRow['orderStatus'], string>>
 }> = [
   {
     action: 'mark-not-needed',
     label: 'Không phải hoàn',
     confirmLabel: 'Xác nhận không phải hoàn',
     consequence: 'Khoản này sẽ được ghi là đã đối chiếu, không phải hoàn.',
-    whenOrderPaid: 'Chỉ tiếp tục khi đó chính là khoản này.',
+    notice: {
+      paid: `${ORDER_PAID_WARNING} Chỉ tiếp tục khi khoản này đã được tính cho đơn.`,
+      pending: 'Khách chưa được cấp gói cho đơn này.',
+      failed: 'Khách chưa được cấp gói cho đơn này.',
+      cancelled: 'Đơn này đã huỷ, không cấp gói được nữa: khoản này phải hoàn cho khách.',
+      // Đơn chỉ sang `expired` khi chủ đơn xoá tài khoản (accountErasureService).
+      expired:
+        'Tài khoản của đơn này đã xoá, không cấp gói được nữa: khoản này phải hoàn cho khách.',
+    },
   },
   {
     action: 'mark-refunded',
     label: 'Đã hoàn tiền',
     confirmLabel: 'Xác nhận đã hoàn tiền',
     consequence: 'Khoản này sẽ được ghi là đã chuyển trả cho khách.',
-    whenOrderPaid: 'Chỉ tiếp tục khi đó là một khoản khác.',
+    notice: { paid: `${ORDER_PAID_WARNING} Chỉ tiếp tục khi khoản này chưa được tính cho đơn.` },
   },
 ]
 
@@ -171,7 +182,8 @@ function RefundItem({ row, onMarked }: { row: AdminRefundRow; onMarked: () => vo
           id={`${uid}-paid`}
           className="rounded-lg border-2 border-warm-500 p-2 text-xs font-semibold text-content"
         >
-          {ORDER_PAID_WARNING} So với sao kê: nếu đó là một khoản khác thì khoản này phải hoàn.
+          {ORDER_PAID_WARNING} Nếu khoản này đã được tính cho đơn (kể cả khi cộng nhiều khoản để
+          khớp tay) thì không phải hoàn. Chưa được tính thì phải hoàn.
         </p>
       )}
       {row.status !== 'needed' ? (
@@ -234,10 +246,8 @@ function RefundItem({ row, onMarked }: { row: AdminRefundRow; onMarked: () => vo
               className="space-y-2 rounded-lg border border-line-strong p-3"
             >
               <p id={`${uid}-confirm`} className="text-xs text-content">
-                {warnOrderPaid && (
-                  <strong>
-                    {ORDER_PAID_WARNING} {pending.whenOrderPaid}{' '}
-                  </strong>
+                {pending.notice[row.orderStatus] && (
+                  <strong>{pending.notice[row.orderStatus]} </strong>
                 )}
                 {pending.consequence} Ghi xong thì không sửa và không mở lại được.
               </p>

@@ -326,6 +326,72 @@ describe('AdminRefundQueue', () => {
       },
     )
 
+    /** Gõ ghi chú vào khoản đầu tiên rồi mở bước xác nhận; trả về nhãn của bước đó. */
+    async function openConfirm(name: string): Promise<string> {
+      const input = container.querySelector<HTMLInputElement>('[data-refund-review] input')!
+      act(() => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'a')
+        input.dispatchEvent(new Event('input', { bubbles: true }))
+      })
+      await act(async () => button(name).click())
+      const group = container.querySelector('[role="group"]')!
+      return document.getElementById(group.getAttribute('aria-labelledby') ?? '')?.textContent ?? ''
+    }
+
+    // Khách chuyển 50.000 rồi bù 49.000, admin khớp tay từ CẢ HAI: tiêu chí phải là "đã được tính cho đơn
+    // chưa". Hỏi "có phải một khoản khác không" thì admin hoàn nhầm khoản thứ hai cho đơn đã cấp gói.
+    it('hai khoản thiếu cộng đủ, đơn đã khớp tay ⇒ không dòng nào bảo hoàn chỉ vì có khoản khác', async () => {
+      fetchMock.mockReturnValueOnce(
+        respond({
+          refunds: [
+            { ...UNDERPAID, amountVnd: 50_000, orderStatus: 'paid' },
+            { ...UNDERPAID, id: DONE.id, amountVnd: 49_000, orderStatus: 'paid' },
+          ],
+        }),
+      )
+      await render()
+      const items = Array.from(container.querySelectorAll('[data-refund-review] li'))
+      expect(items).toHaveLength(2)
+      for (const li of items) {
+        const warning = li.querySelector('p')?.textContent ?? ''
+        expect(warning).toContain(PAID_WARNING)
+        expect(warning).toContain(
+          'Nếu khoản này đã được tính cho đơn (kể cả khi cộng nhiều khoản để khớp tay)',
+        )
+        expect(warning).toContain('không phải hoàn')
+        expect(warning).toContain('Chưa được tính thì phải hoàn')
+        expect(warning).not.toMatch(/một khoản khác|chính là khoản này/)
+      }
+    })
+
+    it.each([
+      ['Không phải hoàn', 'Chỉ tiếp tục khi khoản này đã được tính cho đơn.'],
+      ['Đã hoàn tiền', 'Chỉ tiếp tục khi khoản này chưa được tính cho đơn.'],
+    ])('đơn đã được trả ⇒ bước "%s" hỏi khoản đã được tính cho đơn chưa', async (name, want) => {
+      fetchMock.mockReturnValueOnce(respond({ refunds: [{ ...UNDERPAID, orderStatus: 'paid' }] }))
+      await render()
+      const label = await openConfirm(name)
+      expect(label).toContain(want)
+      expect(label).not.toMatch(/một khoản khác|chính là khoản này/)
+    })
+
+    it.each([
+      ['pending', 'Khách chưa được cấp gói cho đơn này.'],
+      ['failed', 'Khách chưa được cấp gói cho đơn này.'],
+      ['cancelled', 'Đơn này đã huỷ, không cấp gói được nữa: khoản này phải hoàn cho khách.'],
+      ['expired', 'Tài khoản của đơn này đã xoá, không cấp gói được nữa: khoản này phải hoàn cho'],
+    ] as const)(
+      'đơn %s ⇒ bước "Không phải hoàn" nhắc hậu quả; bước "Đã hoàn tiền" thì không',
+      async (orderStatus, want) => {
+        fetchMock.mockReturnValueOnce(respond({ refunds: [{ ...UNDERPAID, orderStatus }] }))
+        await render()
+        expect(await openConfirm('Không phải hoàn')).toContain(want)
+        await act(async () => button('Quay lại').click())
+        await act(async () => button('Đã hoàn tiền').click())
+        expect(container.querySelector('[role="group"]')?.textContent).not.toContain(want)
+      },
+    )
+
     it('khoản đã đóng không còn cảnh báo; khoản chắc chắn phải hoàn cũng không', async () => {
       fetchMock.mockReturnValueOnce(
         respond({

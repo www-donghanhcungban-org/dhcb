@@ -335,6 +335,7 @@ for (const theme of ['blue-sky', 'dark-blue'] as const) {
     await page.keyboard.press('Enter')
     await expect(row.getByRole('button', { name: 'Xác nhận đã hoàn tiền' })).toBeFocused()
     await expect(row.getByRole('group')).toContainText('Đơn này đã có một khoản được xác nhận')
+    await expect(row.getByRole('group')).toContainText('khoản này chưa được tính cho đơn')
     expect(posted).toHaveLength(1)
 
     await freezeAnimations(page)

@@ -318,14 +318,18 @@ export async function markNotNeeded(
 }
 
 /**
- * Số khoản CHƯA đóng của một đơn. Gọi trong transaction khớp tay, sau khi đã khoá dòng đơn: webhook ghi
+ * Số khoản CHƯA đóng và số khoản ĐÃ HOÀN cho khách của một đơn. Gọi trong transaction khớp tay, sau khi đã khoá dòng đơn: webhook ghi
  * khoản thiếu/muộn cũng khoá dòng đó nên con số không bỏ sót khoản đang ghi dở.
  */
-export async function countOpenRefunds(db: Pool | PoolClient, paymentId: string): Promise<number> {
-  const { rows } = await db.query<{ open: number }>(
-    `select count(*)::int as open from public.payment_refunds
-      where payment_id = $1 and status = 'needed'`,
+export async function countRefunds(
+  db: Pool | PoolClient,
+  paymentId: string,
+): Promise<{ open: number; refunded: number }> {
+  const { rows } = await db.query<{ open: number; refunded: number }>(
+    `select count(*) filter (where status = 'needed')::int as open,
+            count(*) filter (where status = 'refunded')::int as refunded
+       from public.payment_refunds where payment_id = $1`,
     [paymentId],
   )
-  return rows[0]?.open ?? 0
+  return rows[0] ?? { open: 0, refunded: 0 }
 }

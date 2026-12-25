@@ -109,7 +109,7 @@ describe('/api/admin-payments', () => {
     // 3) Update trạng thái đơn
     queryMock.mockResolvedValueOnce({ rows: [], rowCount: 1 })
     // 4) Đếm khoản chưa đóng của đơn trong sổ hoàn tiền
-    queryMock.mockResolvedValueOnce({ rows: [{ open: 0 }] })
+    queryMock.mockResolvedValueOnce({ rows: [{ open: 0, refunded: 0 }] })
 
     const req = new Request('http://localhost/api/admin-payments', {
       method: 'POST',

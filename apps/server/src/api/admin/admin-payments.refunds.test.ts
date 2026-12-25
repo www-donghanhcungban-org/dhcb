@@ -332,9 +332,12 @@ describe('manual-match đơn người dùng đã tự huỷ', () => {
 // 0777: khớp tay từ một khoản thiếu/muộn không tự đóng dòng trong sổ — admin phải được nhắc.
 describe('manual-match khi đơn còn khoản chưa đóng trong sổ', () => {
   it.each([
-    { open: 2, note: /Còn 2 khoản .*Cần đối chiếu.* chưa đóng/ },
-    { open: 0, note: null },
-  ])('còn $open khoản → trả openRefunds và lời nhắc tương ứng', async ({ open, note }) => {
+    { open: 2, refunded: 0, note: /Còn 2 khoản .*Cần đối chiếu.* chưa đóng.*cộng nhiều khoản/ },
+    // Khoản đã chuyển trả khách mà nay cấp gói: sổ biết thì phải nói, không im lặng.
+    { open: 0, refunded: 1, note: /1 khoản của đơn này đã đánh dấu "Đã hoàn tiền"/ },
+    { open: 0, refunded: 0, note: null },
+  ])('còn $open khoản mở, $refunded khoản đã hoàn → lời nhắc tương ứng', async (c) => {
+    const { open, refunded, note } = c
     queryMock
       .mockResolvedValueOnce({ rows: [{ id: 'u99' }] })
       .mockResolvedValueOnce({
@@ -343,7 +346,7 @@ describe('manual-match khi đơn còn khoản chưa đóng trong sổ', () => {
         ],
       })
       .mockResolvedValueOnce({ rows: [], rowCount: 1 })
-      .mockResolvedValueOnce({ rows: [{ open }] })
+      .mockResolvedValueOnce({ rows: [{ open, refunded }] })
     const res = await handler(
       post({
         action: 'manual-match',
@@ -352,10 +355,15 @@ describe('manual-match khi đơn còn khoản chưa đóng trong sổ', () => {
       }),
     )
     expect(res.status).toBe(200)
-    const body = (await res.json()) as { message: string; openRefunds: number }
-    expect(body.openRefunds).toBe(open)
+    const body = (await res.json()) as {
+      message: string
+      openRefunds: number
+      refundedRefunds: number
+    }
+    expect(body).toMatchObject({ openRefunds: open, refundedRefunds: refunded })
     if (note) expect(body.message).toMatch(note)
-    else expect(body.message).not.toContain('Cần đối chiếu')
+    if (!open) expect(body.message).not.toContain('Cần đối chiếu')
+    if (!refunded) expect(body.message).not.toContain('Đã hoàn tiền')
     // Không tự đóng dòng nào.
     expect(
       queryMock.mock.calls.some(([q]) => /update public\.payment_refunds/.test(String(q))),

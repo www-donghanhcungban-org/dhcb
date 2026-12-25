@@ -612,7 +612,10 @@ describe.skipIf(!DATABASE_URL)('huỷ đơn chờ + hàng chờ hoàn tiền (Po
         body: JSON.stringify({ action: 'manual-match', paymentId, email: rows[0]!.email }),
       }),
     )
-    return { status: res.status, body: (await res.json()) as { openRefunds?: number } }
+    return {
+      status: res.status,
+      body: (await res.json()) as { openRefunds?: number; refundedRefunds?: number },
+    }
   }
 
   /** Chờ tới khi có một phiên khác đang bị khoá chặn — thay cho ngủ một khoảng cố định. */
@@ -672,6 +675,32 @@ describe.skipIf(!DATABASE_URL)('huỷ đơn chờ + hàng chờ hoàn tiền (Po
       ['needed', 'paid'],
       ['needed', 'paid'],
     ])
+  })
+
+  it('khách chuyển thiếu rồi bù cho đủ, admin khớp tay từ cả hai → VIP, báo 2 khoản mở, cả hai đóng "không phải hoàn"', async () => {
+    const u = await newUser()
+    const o = await newOrder(u)
+    await payViaWebhook(o.code, txn(), 50_000)
+    await payViaWebhook(o.code, txn(), 49_000)
+    const match = await manualMatch(o.id, u)
+    expect(match).toMatchObject({ status: 200, body: { openRefunds: 2, refundedRefunds: 0 } })
+    expect(await plan(u)).toBe('vip')
+    for (const r of (await listRefunds(pool, 1000)).filter((x) => x.paymentId === o.id)) {
+      expect(r.orderStatus).toBe('paid')
+      expect((await markNotNeeded(pool, r.id, u, 'đã tính khi khớp tay')).kind).toBe('marked')
+    }
+  })
+
+  it('khoản muộn đã đánh dấu hoàn rồi mới khớp tay đơn → vẫn khớp được nhưng admin được báo có khoản đã hoàn', async () => {
+    const u = await newUser()
+    const o = await newOrder(u, { expiresInMin: -25 * 60 })
+    await payViaWebhook(o.code, txn())
+    const row = (await listRefunds(pool, 1000)).find((r) => r.paymentId === o.id)
+    expect((await markRefunded(pool, row!.id, u, 'đã chuyển trả')).kind).toBe('marked')
+    expect(await manualMatch(o.id, u)).toMatchObject({
+      status: 200,
+      body: { openRefunds: 0, refundedRefunds: 1 },
+    })
   })
 
   it('ĐUA (15 đơn): khoản thiếu và khoản đủ cùng lúc → luôn VIP một lần, khoản thiếu luôn có đúng một dòng', async () => {
