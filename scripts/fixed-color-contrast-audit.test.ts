@@ -106,6 +106,26 @@ describe('màu Tailwind cố định dùng làm màu chữ', () => {
     }
   })
 
+  it('nút màu đặc: đo đúng màu chữ và nền thật của theme sáng khi có bản `theme-light:`', () => {
+    const themes = parseThemeTokens(
+      readFileSync(`${ROOT}/packages/core-ui/theme.css`, 'utf-8'),
+    ) as never
+    const hits = (cls: string) =>
+      auditLine('x.tsx', 1, `<b className="${cls}">x</b>`, themes).map((h) => h.theme)
+    expect(hits('bg-amber-500 text-[#09090b] theme-light:text-zinc-900').sort()).toEqual([
+      'blue-sky',
+      'kid',
+    ])
+    expect(hits('bg-amber-500 text-zinc-950 theme-light:text-[#09090b]')).toEqual([])
+    expect(hits('bg-amber-500 text-zinc-950 theme-light:text-amber-950')).toEqual([])
+    // Cỡ chữ không phải màu chữ; nền theme sáng khai riêng thì đã có phép quét khác.
+    expect(hits('bg-amber-500 text-zinc-950 theme-light:text-sm').sort()).toEqual([
+      'blue-sky',
+      'kid',
+    ])
+    expect(hits('bg-red-900 theme-light:bg-red-100 theme-light:text-zinc-200')).toEqual([])
+  })
+
   it('không báo nhầm thang zinc bậc sáng (≤ 500) — đã đo là đạt AA', () => {
     const themes = parseThemeTokens(
       readFileSync(`${ROOT}/packages/core-ui/theme.css`, 'utf-8'),

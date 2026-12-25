@@ -183,6 +183,10 @@ const SOLID_BG_RE = new RegExp(
   'g',
 )
 const DARKEST_ZINC_RE = /(?<=^|[\s"'`{(])text-zinc-(900|950)(?![\w/-])/
+/** Màu chữ khai riêng cho theme sáng (không phải cỡ chữ); nhóm 1 là bậc nếu đó là zinc. */
+const LIGHT_TEXT_RE =
+  /(?<=^|[\s"'`{(])theme-light:text-(?:zinc-([0-9]{2,3})|[a-z]+-[0-9]{2,3}|\[#[0-9a-f]+\]|white|black|content)(?![\w/])/
+const LIGHT_BG_RE = /(?<=^|[\s"'`{(])theme-light:(?:bg|from|via|to)-/
 
 /**
  * Chữ `text-zinc-900/950` trên nền đặc CÙNG DÒNG (`bg-amber-500 text-zinc-950`): chữ tối ở Xanh đêm
@@ -194,11 +198,14 @@ function auditSolidButton(
   text: string,
   themes: Record<string, Record<string, Rgb>>,
 ): Finding[] {
-  const step = DARKEST_ZINC_RE.exec(text)?.[1]
-  if (!step) return []
+  const base = DARKEST_ZINC_RE.exec(text)?.[1]
+  const light = LIGHT_TEXT_RE.exec(text)
   const found: Finding[] = []
   for (const [cls, family, bgStep] of text.matchAll(SOLID_BG_RE))
     for (const [theme, tokens] of Object.entries(themes)) {
+      const isLight = (LIGHT_THEMES as readonly string[]).includes(theme)
+      const step = isLight && light ? light[1] : base
+      if (!step || (isLight && LIGHT_BG_RE.test(text))) continue
       const fg = tokens[`z-${step}`]
       const bg =
         family === 'accent' ? tokens[`a-${bgStep}`] : paletteRgb(family as string, bgStep as string)

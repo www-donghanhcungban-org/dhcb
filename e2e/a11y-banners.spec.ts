@@ -2,7 +2,7 @@
 // theo route nào làm chúng hiện ra (xem helpers/banners.ts). Chữ là nội dung nên đo ngưỡng AAA 7:1.
 import { test, expect, type Locator } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
-import { contrastRatio, parseCssColor } from '../scripts/lib/contrast'
+import { contrastRatio } from '../scripts/lib/contrast'
 import type { ThemeName } from './helpers/auth'
 import { BANNERS, openBanner, type BannerName } from './helpers/banners'
 import { freezeAnimations, waitForStableDom } from './helpers/axe'
@@ -12,30 +12,41 @@ const NAMES = Object.keys(BANNERS) as BannerName[]
 
 test.use({ viewport: { width: 360, height: 640 } })
 
-/** Tương phản của chữ với nền thật: trộn mọi lớp nền trong suốt từ trong ra tới lớp đặc đầu tiên. */
+/**
+ * Tương phản của chữ với nền thật. Trình duyệt trả màu ở nhiều hệ (rgb, oklab…) nên không tự đọc chuỗi: tô mọi
+ * lớp nền từ ngoài vào trong rồi tới chữ lên canvas và đọc điểm ảnh.
+ */
 async function contrast(el: Locator): Promise<number> {
-  const { color, layers } = await el.evaluate((node) => {
+  const { under, text } = await el.evaluate((node) => {
+    const pen = document.createElement('canvas').getContext('2d')!
+    const paint = (color: string) => {
+      if (!CSS.supports('color', color)) throw new Error(`Không đọc được màu ${color}`)
+      pen.fillStyle = color
+      pen.fillRect(0, 0, 1, 1)
+      return [...pen.getImageData(0, 0, 1, 1).data] as [number, number, number, number]
+    }
     const layers: string[] = []
     for (let p: Element | null = node; p; p = p.parentElement)
-      layers.push(getComputedStyle(p).backgroundColor)
-    return { color: getComputedStyle(node).color, layers }
+      layers.unshift(getComputedStyle(p).backgroundColor)
+    const under = layers.map(paint).at(-1)!
+    if (under[3] !== 255) throw new Error(`Không có lớp nền đặc: ${layers.join(' | ')}`)
+    return { under, text: paint(getComputedStyle(node).color) }
   })
-  const read = (css: string) => {
-    const alpha = /[,/]\s*([\d.]+)\s*\)$/.exec(/^rgba|\//.test(css) ? css : '')?.[1]
-    const [r, g, b] = (css.match(/[\d.]+/g) ?? []).map(Number)
-    const rgb = parseCssColor(css) ?? ([r ?? 0, g ?? 0, b ?? 0] as const)
-    return { rgb, alpha: alpha === undefined ? 1 : Number(alpha) }
-  }
-  const stack = layers.map(read)
-  const solid = stack.findIndex((l) => l.alpha === 1)
-  expect(solid, `phải có một lớp nền đặc: ${layers.join(' | ')}`).toBeGreaterThanOrEqual(0)
-  let under = stack[solid]!.rgb
-  for (const { rgb, alpha } of stack.slice(0, solid).reverse()) {
-    const mix = (i: 0 | 1 | 2) => rgb[i] * alpha + under[i] * (1 - alpha)
-    under = [mix(0), mix(1), mix(2)]
-  }
-  return contrastRatio(read(color).rgb, under)
+  const [r, g, b] = text
+  return contrastRatio([r, g, b], [under[0], under[1], under[2]])
 }
+
+test('đối chứng: nền trong suốt pha ở oklab được trộn đúng, thiếu nền đặc thì báo', async ({
+  page,
+}) => {
+  await page.setContent(
+    '<body style="background:#000"><p style="color:#000;background:color-mix(in oklab, #fff 50%, transparent)">x</p>',
+  )
+  // Trắng 50% trên đen là xám 128; chữ đen trên đó đạt 5,3:1.
+  expect(await contrast(page.locator('p'))).toBeCloseTo(5.32, 1)
+  await page.setContent('<p style="background:rgb(0 0 0 / 0.5)">x</p>')
+  await expect(contrast(page.locator('p'))).rejects.toThrow(/nền đặc/)
+})
 
 for (const theme of THEMES)
   for (const name of NAMES)
