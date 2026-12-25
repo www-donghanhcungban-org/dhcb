@@ -4,6 +4,7 @@ import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest'
 import { AuthProvider } from './AuthProvider'
 import { AuthContext, type AuthContextValue } from './authContext'
 import { SessionVerificationError } from '../lib/auth'
+import { clearStoredToken } from '@core/authHeader'
 import type { User } from '../types'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
@@ -262,6 +263,178 @@ describe('AuthProvider refreshVerified', () => {
         expect(context.user?.id).toBe('u2')
       },
     )
+  })
+
+  describe('máy chủ lỗi thì tự hỏi lại phiên', () => {
+    const KEY = 'gsa_session_present_v1'
+    const wait = (seconds: number) =>
+      act(async () => void (await vi.advanceTimersByTimeAsync(seconds * 1000)))
+    const refresh = () => act(async () => void (await context.refresh().catch(() => undefined)))
+    const setHidden = (hidden: boolean) =>
+      act(async () => {
+        Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden })
+        document.dispatchEvent(new Event('visibilitychange'))
+      })
+    const online = () => act(async () => void window.dispatchEvent(new Event('online')))
+    /** Máy chủ bắt đầu lỗi; trả về số lần hỏi kể từ sau lần hỏng đầu tiên. */
+    async function startFailing() {
+      calls.read.mockReset().mockResolvedValue(null)
+      await refresh()
+      calls.read.mockClear()
+      return () => calls.read.mock.calls.length
+    }
+    beforeEach(() => {
+      vi.useFakeTimers()
+    })
+    afterEach(() => {
+      vi.useRealTimers()
+      Reflect.deleteProperty(document, 'hidden')
+    })
+
+    it('sau 5 giây hỏi lại, nhận người mới rồi thôi', async () => {
+      const asked = await startFailing()
+      await wait(4.9)
+      expect(asked()).toBe(0)
+      calls.read.mockResolvedValue({ ...USER, id: 'u2' })
+      await wait(0.2)
+      expect(context.user?.id).toBe('u2')
+      await wait(3600)
+      expect(asked()).toBe(1)
+    })
+
+    it('lỗi mãi: giãn dần, không quá 4 lần trong phút đầu, trần 5 phút', async () => {
+      const asked = await startFailing()
+      const at: number[] = []
+      for (let second = 1; second <= 1500; second++) {
+        const before = asked()
+        await wait(1)
+        if (asked() > before) at.push(second)
+      }
+      expect(at).toEqual([5, 15, 35, 75, 155, 315, 615, 915, 1215])
+      expect(context.user?.id).toBe('u1')
+    })
+
+    it('mất mạng (ném lỗi) cũng hỏi lại, không để lỗi rơi ra ngoài', async () => {
+      const asked = await startFailing()
+      calls.read.mockRejectedValue(new TypeError('Failed to fetch'))
+      await wait(16)
+      expect(asked()).toBe(2)
+      expect(context.user?.id).toBe('u1')
+    })
+
+    it('phiên đã hết (401): thành khách, thôi hỏi', async () => {
+      const asked = await startFailing()
+      calls.read.mockImplementation(async () => {
+        clearStoredToken()
+        return null
+      })
+      await wait(5)
+      expect(context.isGuest).toBe(true)
+      await wait(3600)
+      expect(asked()).toBe(1)
+    })
+
+    it('đăng xuất ở thẻ này hoặc thẻ khác: thôi hỏi', async () => {
+      const asked = await startFailing()
+      act(() => clearStoredToken())
+      await wait(3600)
+      expect(asked()).toBe(0)
+      localStorage.setItem(KEY, 'session:u1')
+      await startFailing()
+      localStorage.removeItem(KEY)
+      await act(
+        async () =>
+          void window.dispatchEvent(
+            new StorageEvent('storage', { key: KEY, oldValue: 'session:u1', newValue: null }),
+          ),
+      )
+      expect(context.isGuest).toBe(true)
+      expect(asked()).toBe(1) // chính lần hỏi do thẻ kia đăng xuất
+      await wait(3600)
+      expect(asked()).toBe(1)
+    })
+
+    it('đăng xuất đúng lúc một lần hỏi lại chưa có trả lời: không hẹn thêm', async () => {
+      const asked = await startFailing()
+      let answer: (user: null) => void = () => {}
+      calls.read.mockImplementation(() => new Promise((resolve) => (answer = resolve)))
+      await wait(5)
+      act(() => clearStoredToken())
+      await act(async () => answer(null))
+      expect(context.isGuest).toBe(true)
+      await wait(3600)
+      expect(asked()).toBe(1)
+    })
+
+    it('gỡ khỏi trang: thôi hỏi, có mạng lại cũng không', async () => {
+      const asked = await startFailing()
+      act(() => root.unmount())
+      unmounted = true
+      window.dispatchEvent(new Event('online'))
+      await vi.advanceTimersByTimeAsync(3_600_000)
+      expect(asked()).toBe(0)
+    })
+
+    it('có mạng lại: hỏi ngay; mạng chập chờn không dội máy chủ', async () => {
+      const asked = await startFailing()
+      await online()
+      expect(asked()).toBe(0) // vừa hỏi xong: giữ hẹn 5 giây
+      await wait(5 + 10)
+      expect(asked()).toBe(2)
+      await wait(12) // lần kế vốn còn 8 giây
+      await online()
+      expect(asked()).toBe(3)
+      for (let second = 1; second <= 60; second++) {
+        await online()
+        await wait(1)
+      }
+      expect(asked()).toBe(3 + 6)
+    })
+
+    it('có mạng lại mà phiên không có gì phải hỏi: không gọi máy chủ', async () => {
+      calls.read.mockClear()
+      await online()
+      await wait(3600)
+      expect(calls.read).not.toHaveBeenCalled()
+    })
+
+    it('trang đang ẩn thì chờ, mở lại mới hỏi; mở lại trước giờ hẹn thì vẫn đúng hẹn', async () => {
+      const asked = await startFailing()
+      await setHidden(true)
+      await wait(600)
+      expect(asked()).toBe(0)
+      await setHidden(false)
+      expect(asked()).toBe(1)
+      await setHidden(true)
+      await setHidden(false)
+      expect(asked()).toBe(1)
+      await wait(10)
+      expect(asked()).toBe(2)
+    })
+
+    it('trang khác xác nhận được phiên: thôi hỏi; xác nhận hỏng thì vẫn giữ lịch hỏi', async () => {
+      const asked = await startFailing()
+      calls.verified.mockRejectedValueOnce(new SessionVerificationError('http'))
+      await act(async () => void (await context.refreshVerified('u1').catch(() => undefined)))
+      await wait(10) // lần xác nhận hỏng cũng là một lần gọi máy chủ nên nhịp giãn ra
+      expect(asked()).toBe(1)
+      calls.verified.mockResolvedValueOnce(USER)
+      await act(async () => void (await context.refreshVerified('u1')))
+      await wait(3600)
+      expect(asked()).toBe(1)
+    })
+
+    it('xác nhận hỏng chen ngang lần hỏi lại đang chờ: vẫn còn lịch hỏi', async () => {
+      const asked = await startFailing()
+      let answer: (user: null) => void = () => {}
+      calls.read.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)))
+      await wait(5)
+      calls.verified.mockRejectedValueOnce(new SessionVerificationError('http'))
+      await act(async () => void (await context.refreshVerified('u1').catch(() => undefined)))
+      await act(async () => answer(null))
+      await wait(20)
+      expect(asked()).toBe(2)
+    })
   })
 
   it('verified success cập nhật cùng user và trả hồ sơ server', async () => {

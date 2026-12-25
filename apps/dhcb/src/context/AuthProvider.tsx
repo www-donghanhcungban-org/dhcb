@@ -9,6 +9,7 @@ import {
 } from '../lib/auth'
 import { preloadBrowseChunks } from '../lib/preloadBrowse'
 import { resetPreload } from '../lib/preloadState'
+import { createSessionRetry } from '../lib/sessionRetry'
 import { getStoredToken, clearStoredToken, SESSION_MARKER_KEY } from '@core/authHeader'
 import { getGuestId } from '@core/guestId'
 import { hasGuestProgress } from '../lib/guestProgressKeys'
@@ -43,6 +44,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const generation = useRef(0)
   const mounted = useRef(false)
+  const [retry] = useState(createSessionRetry)
 
   const applyUser = useCallback(async (u: User | null, isCurrent: () => boolean) => {
     if (!isCurrent()) return
@@ -88,6 +90,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const refresh = useCallback(async () => {
     const request = ++generation.current
+    retry.asking()
     const isCurrent = () => mounted.current && request === generation.current
     try {
       const failed: { error?: unknown } = {}
@@ -97,20 +100,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return null
       })
       // Đăng xuất và 401 đều xoá dấu phiên. Không có người dùng mà dấu còn đó là máy chủ hoặc mạng
-      // lỗi: giữ người đang dùng. Chưa có ai (vừa mở trang) thì vào như khách, không kẹt màn tải.
+      // lỗi: giữ người đang dùng và hẹn hỏi lại. Chưa có ai (vừa mở trang) thì vào như khách, không kẹt
+      // màn tải.
       const signedOut = signedOutElsewhere.current || signOutPending() || !getStoredToken()
       const unsure = !u && wasLoggedIn.current && !signedOut
       if (!unsure) await applyUser(u, isCurrent)
+      if (isCurrent()) (unsure ? retry.again : retry.stop)()
       if ('error' in failed) throw failed.error
     } finally {
       // Request cũ trong StrictMode không được mở route gate trước phiên hiện hành.
       if (isCurrent()) setLoading(false)
     }
-  }, [applyUser])
+  }, [applyUser, retry])
 
   const refreshVerified = useCallback(
     async (expectedUserId: string): Promise<User> => {
       const request = ++generation.current
+      retry.asking()
       const token = getStoredToken()
       const isCurrent = () =>
         mounted.current && request === generation.current && token === getStoredToken()
@@ -119,6 +125,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (!isCurrent() || u.id !== expectedUserId) throw new Error('Phiên đăng nhập đã thay đổi')
         await applyUser(u, isCurrent)
         if (!isCurrent()) throw new Error('Phiên đăng nhập đã thay đổi')
+        retry.stop()
         return u
       } catch (error) {
         if (
@@ -132,14 +139,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             () => mounted.current && request === generation.current && !getStoredToken(),
           )
         }
+        if (request === generation.current) retry.resume()
         throw error
       }
     },
-    [applyUser],
+    [applyUser, retry],
   )
 
   useEffect(() => {
     mounted.current = true
+    const stopRetry = retry.start(() => void refresh().catch(() => undefined))
     // Gọi qua then() để mọi setState chạy trong callback bất đồng bộ
     // (luật react-hooks/set-state-in-effect — không setState đồng bộ trong effect).
     // Lần đăng xuất trước chưa tới máy chủ thì gửi nốt rồi mới mở trang (tối đa 8 giây), để các
@@ -164,10 +173,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => {
       mounted.current = false
       generation.current += 1
+      stopRetry()
       window.removeEventListener('storage', onStorage)
       document.removeEventListener('visibilitychange', onVisible)
     }
-  }, [refresh])
+  }, [refresh, retry])
 
   // Khi user đăng nhập xong → CHỈ warm-up nhẹ chunk đầu của trang Bài học + Cụm từ
   // khi browser rảnh. KHÔNG tải từ điển ở đây nữa (nặng ~560KB) — việc đó để trang
