@@ -13,13 +13,20 @@ nhìn vẫn chuyển đến phần thân trên.
 - Mục **Gợi ý nhân vật** ghi đúng tên nhân vật sẽ được chọn.
 - Khi gọi trực tiếp, giọng nam hoặc nữ khớp với từng nhân vật. Trước đây chỉ Hổ Phách và Samurai
   có giọng nam. Robot giữ giọng nữ.
+- Ở khung toàn thân, cả 27 nhân vật giơ tay vẫy chào rồi về tư thế nghỉ riêng. Bắt đầu nói chuyện
+  hoặc thử giọng giữa lúc chào thì tay về nghỉ liền mạch. Bật giảm chuyển động thì đứng yên.
+- Tư thế và đường viền đo lại theo từng ảnh gốc. Samurai có hai tấm giáp ba lớp ngoài đùi. Sa Mạc
+  đặt tay trên túi, có hai vạt vải rủ ngoài chân. Chỉ Huy chạm đai, Mầm Xanh chống hông.
+- Hết dải nền ảnh gốc cạnh bắp chân, bàn chân và quầng tối quanh mũ của Thép.
+- Trình duyệt mất ngữ cảnh đồ hoạ quá 4 giây thì khung chuyển sang Robot và có báo.
 
 ## Giới hạn đã biết
 
-- Ở khung toàn thân, vài mẫu còn dải nền ảnh gốc mảnh cạnh bắp chân (Học Giả, Kỹ Sư, Dung Nham,
-  Hổ Phách, Thái Dương).
-- Khi trình duyệt mất ngữ cảnh đồ hoạ và không trả lại, khung chỉ còn nền màu.
-- Chưa đo trên điện thoại thật.
+- Mỗi nhân vật chỉ có một ảnh mặt trước. Mặt sau và chiều sâu là phỏng dựng, xoay nhiều sẽ lệch.
+- Bàn tay dùng chung một khuôn ngón. Khi buông tay, ngón duỗi hơn và ít màu hơn ảnh gốc.
+- Chóp vương miện Băng Tinh thu gọn hơn ảnh, Neon chưa có khuyên tai, góc cầu vai vài mẫu còn hơi
+  gấp khúc.
+- Chưa đo trên điện thoại thật, chưa nghe thử âm thanh thật.
 
 ## Hoàn tác
 

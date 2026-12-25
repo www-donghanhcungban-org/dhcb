@@ -249,16 +249,26 @@ function camera(width, height) {
   const h = Math.max(2350, (2230 * height) / width)
   return [(2 * height) / (h * width), 2 / h, 0, 575]
 }
-const rest = {
-  flare: 0.08,
-  inward: 0.32,
-  elevation: -1.28,
-  tilt: Math.PI,
-  depth: 0.18,
-  twist: 1.1,
-  spread: 0.06,
-  curl: 0.27,
-  indexCurl: 0.18,
+// Ma trận hai tay ở bước dựng cuối. Khung toàn thân giữ tư thế nghỉ riêng của nhân vật và
+// chỉ trộn cử chỉ theo tỉ lệ chào, nên ngắt giữa chừng vẫn về đúng chỗ.
+function poseArms(fit, { gesture, full }) {
+  return [-1, 1].map((side) => {
+    const key = side < 0 ? 'right' : 'left'
+    let pose = gesture[key]
+    let scales = fit.jointScale
+    if (full) {
+      const index = side < 0 ? 0 : 1
+      const rest = fit.rest[index]
+      const wave = gesture.wave[key]
+      scales = fit.restScale[index].map((v, i) => v + wave * (scales[i] - v))
+      pose = Object.fromEntries(
+        Object.entries(rest).map(([name, v]) => [name, v + wave * ((gesture[key][name] ?? 0) - v)]),
+      )
+    }
+    const { upper, fore, hand, digits } = armJoints(side, pose)
+    const chain = [upper, fore, hand, ...digits.flat()]
+    return { chain, cap: fitArm(fit, side, chain, scales) }
+  })
 }
 function createScene(canvas, image, fit) {
   const renderer = new WebGLRenderer({ canvas, alpha: true, antialias: true })
@@ -286,7 +296,7 @@ function createScene(canvas, image, fit) {
     geometry.setAttribute('normal', new BufferAttribute(m.normal, 3))
     geometry.setAttribute('uv', new BufferAttribute(m.uv, 2))
     geometry.setIndex(new BufferAttribute(m.faces, 1))
-    const plate = m.name === 'Breastplate' || m.name.startsWith('Leg')
+    const plate = m.name === 'Breastplate' || m.name.startsWith('Leg') || m.plate
     const material = new ShaderMaterial({
       vertexShader: vs,
       fragmentShader: fs,
@@ -296,7 +306,7 @@ function createScene(canvas, image, fit) {
         uLight: { value: light },
         uColor: { value: m.color ?? [1, 1, 1, 1] },
         uReflect: { value: m.head ? 0 : 1 },
-        uAlloy: { value: socket ? (socket.joint >= 2 ? 0.94 : 0.68) : plate ? 1 : 0 },
+        uAlloy: { value: socket ? (socket.joint >= 2 ? 0.55 : 0.36) : plate ? 0.3 : 0 },
       },
     })
     const mesh = new Mesh(geometry, material)
@@ -345,14 +355,7 @@ function createScene(canvas, image, fit) {
       )
       head.position.set(full ? 0 : frame.drift, 1650 + (full ? 0 : frame.breath), 0)
       chest.position.y = 1650 + (full ? 0 : frame.breath * 0.76)
-      const joints = [-1, 1].map((side) => {
-        const { upper, fore, hand, digits } = armJoints(
-          side,
-          full ? rest : side === -1 ? frame.gesture.right : frame.gesture.left,
-        )
-        const chain = [upper, fore, hand, ...digits.flat()]
-        return { chain, cap: fitArm(fit, side, chain) }
-      })
+      const joints = poseArms(fit, frame)
       for (const { mesh, m, socket, position } of parts) {
         if (socket) {
           const rig = joints[socket.side === 1 ? 1 : 0]
@@ -404,4 +407,4 @@ async function renderer(canvas, bytes, name, signal) {
     },
   }
 }
-export { renderer, loadBinary, morph, camera }
+export { renderer, loadBinary, morph, camera, poseArms }

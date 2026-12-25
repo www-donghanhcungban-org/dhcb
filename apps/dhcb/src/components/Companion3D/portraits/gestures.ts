@@ -11,6 +11,10 @@ export interface ArmPose {
   spread: number
   curl: number
   indexCurl: number
+  // Góc đưa khuỷu ra trước (+) hoặc sau (-), chỉ tư thế nghỉ toàn thân dùng.
+  swing?: number
+  // Góc xoay cẳng tay quanh trục của nó, giữ mặt ngoài hướng ra ngoài.
+  roll?: number
 }
 
 const rest: ArmPose = {
@@ -66,7 +70,8 @@ function follow(from: ArmPose, to: ArmPose, speed: number, wrist = speed, finger
         : key === 'twist' || key === 'depth' || key === 'tilt'
           ? wrist
           : speed
-    arm[key] += gain * (to[key] - from[key])
+    const start = from[key] ?? 0
+    arm[key] = start + gain * ((to[key] ?? 0) - start)
   }
   return arm
 }
@@ -86,7 +91,8 @@ export function makeGestures({
     greeting = true,
     beat = 0,
     tilt = 0,
-    pitch = 0
+    pitch = 0,
+    wave = 0
   let quiet = 0,
     smile = 0
   let lastPhase: CompanionVoiceState = 'idle'
@@ -104,8 +110,8 @@ export function makeGestures({
     if (reduced) {
       greeting = false
       right = left = targetRight = targetLeft = rest
-      beat = tilt = pitch = smile = quiet = 0
-      return { right, left, nod: 0, lean: 0, smile: 0 }
+      beat = tilt = pitch = smile = quiet = wave = 0
+      return { right, left, nod: 0, lean: 0, smile: 0, wave: { right: 0, left: 0 } }
     }
     const dt = previous < 0 ? 0 : Math.min(0.1, Math.max(0, time - previous))
     if (phase !== lastPhase || previous < 0) {
@@ -199,12 +205,15 @@ export function makeGestures({
     const fingers = 1 - Math.exp(-dt * 7)
     right = follow(right, targetRight, k, wrist, fingers)
     left = follow(left, targetLeft, k, wrist, fingers)
+    // Khung toàn thân trộn tay chào với tư thế nghỉ riêng theo tỉ lệ này. Về đúng 0 khi xong.
+    wave += ((greeting ? 1 : 0) - wave) * k
+    if (!greeting && wave < 0.002) wave = 0
     smile += ((greeting ? 0.32 : 0) - smile) * k
     tilt += (lean - tilt) * k
     pitch += (nod - pitch) * k
     return leftHanded
-      ? { right: left, left: right, nod: pitch, lean: -tilt, smile }
-      : { right, left, nod: pitch, lean: tilt, smile }
+      ? { right: left, left: right, nod: pitch, lean: -tilt, smile, wave: { right: 0, left: wave } }
+      : { right, left, nod: pitch, lean: tilt, smile, wave: { right: wave, left: 0 } }
   }
 }
 export type Gesture = ReturnType<ReturnType<typeof makeGestures>>

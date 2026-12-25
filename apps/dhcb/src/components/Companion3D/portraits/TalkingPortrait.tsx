@@ -22,6 +22,9 @@ const moods: Record<CompanionVoiceState, Mood> = {
   speaking: 'speaking',
 }
 
+// Trình duyệt thường trả lại ngữ cảnh đồ hoạ ngay. Quá hạn này thì dùng Robot thay khung trống.
+const CONTEXT_WAIT_MS = 4000
+
 function backdrop(name: string) {
   let tint = '#96cbec'
   if (/Diệp|Ngọc|Xanh|Bạc Hà|Phong/.test(name)) tint = '#88dcc2'
@@ -76,7 +79,36 @@ export default function TalkingPortrait({ character, state, thinking, fallback }
         gpu.destroy()
         return
       }
-      cleanup = () => gpu.destroy()
+      let lost: ReturnType<typeof setTimeout> | undefined
+      const waitForContext = () => {
+        clearTimeout(lost)
+        lost = setTimeout(() => {
+          // Tab ẩn có thể chỉ được trả ngữ cảnh khi mở lại; đếm lại từ lúc đó.
+          if (document.visibilityState === 'hidden') return
+          cleanup?.()
+          cleanup = undefined
+          redraw.current = null
+          setStatus('failed')
+        }, CONTEXT_WAIT_MS)
+      }
+      const onRestored = () => {
+        clearTimeout(lost)
+        lost = undefined
+      }
+      const onVisible = () => {
+        if (lost !== undefined && document.visibilityState !== 'hidden') waitForContext()
+      }
+      surface.addEventListener('webglcontextlost', waitForContext)
+      surface.addEventListener('webglcontextrestored', onRestored)
+      document.addEventListener('visibilitychange', onVisible)
+      const release = () => {
+        onRestored()
+        surface.removeEventListener('webglcontextlost', waitForContext)
+        surface.removeEventListener('webglcontextrestored', onRestored)
+        document.removeEventListener('visibilitychange', onVisible)
+        gpu.destroy()
+      }
+      cleanup = release
       const start = performance.now()
       const motion = makeMotion()
       const gestures = makeGestures(character.gesture)
@@ -165,7 +197,7 @@ export default function TalkingPortrait({ character, state, thinking, fallback }
       cleanup = () => {
         observer.disconnect()
         stop()
-        gpu.destroy()
+        release()
       }
       setStatus('ready')
     }
