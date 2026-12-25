@@ -1,7 +1,7 @@
 import { getAuthHeader } from '@core/authHeader'
 // apps/dhcb/src/lib/actionCanvasApi.ts — Client API giao tiếp Action Canvas V4.2.
 import { z } from 'zod'
-import { publishSafetyIn } from './safetyNotice'
+import { safetyReader } from './safetyNotice'
 import { ActionCanvasState, ActionCanvasStateSchema } from '@dhcb/core-contracts/actionCanvas'
 
 export async function fetchActionCanvas(): Promise<ActionCanvasState> {
@@ -61,6 +61,7 @@ export async function synthesizeGoalCanvas(
   goalPrompt: string,
   canvasId?: string,
 ): Promise<SynthesizeResult> {
+  const readSafety = safetyReader()
   let res: Response
   try {
     res = await fetch('/api/action-canvas?action=synthesize', {
@@ -81,7 +82,7 @@ export async function synthesizeGoalCanvas(
   } catch {
     // body không phải JSON (proxy lỗi…) — rơi xuống nhánh lỗi chung bên dưới.
   }
-  publishSafetyIn(json)
+  readSafety(json)
 
   if (res.ok) {
     // Dữ liệu ngoài → validate lúc chạy (CLAUDE.md §4.1): đề xuất lệch hợp đồng thì coi là lỗi,

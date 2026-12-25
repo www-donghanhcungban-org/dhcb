@@ -5,7 +5,7 @@
 // Mỗi lượt gọi đều TIÊU 1 LƯỢT AI (mode `code_feedback`) → UI phải hỏi ý người học trước
 // (bấm nút), không bao giờ gọi tự động sau mỗi lần chấm.
 import { getAuthHeader } from '@core/authHeader'
-import { publishSafetyIn } from './safetyNotice'
+import { safetyReader } from './safetyNotice'
 import type { TestCaseResult } from '@dhcb/subject-programming/grading'
 
 export type CodeFeedbackKind = 'review' | 'socratic_hint' | 'explain_error'
@@ -39,6 +39,7 @@ export function failedCaseLabels(results: TestCaseResult[] | null): string[] {
 
 /** Một lượt hỏi AI. Lỗi mạng/HTTP đều trả về `ok:false` kèm câu tiếng Việt hiện thẳng cho học viên. */
 export async function requestCodeFeedback(input: CodeFeedbackRequest): Promise<CodeFeedbackResult> {
+  const readSafety = safetyReader()
   try {
     const res = await fetch('/api/programming/feedback', {
       method: 'POST',
@@ -50,7 +51,7 @@ export async function requestCodeFeedback(input: CodeFeedbackRequest): Promise<C
       hintLevel?: number
       error?: string
     } | null
-    publishSafetyIn(body)
+    readSafety(body)
     if (!res.ok || !body?.text) {
       return { ok: false, message: body?.error ?? NETWORK_MESSAGE }
     }

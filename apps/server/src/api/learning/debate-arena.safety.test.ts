@@ -9,12 +9,16 @@ vi.mock('@dhcb/core-auth/security', () => ({
   logSecurityEvent: () => {},
 }))
 const store = vi.hoisted(() => new Map<string, string>())
-const saveFails = vi.hoisted(() => ({ on: false }))
+/** Số lần ghi hoặc đọc sổ kế tiếp sẽ hỏng. */
+const db = vi.hoisted(() => ({ failWrites: 0, failReads: 0 }))
 vi.mock('@dhcb/core-db/featureState', () => ({
   // Tuần tự hoá như JSONB thật: sửa đối tượng trong bộ nhớ không được tính là đã lưu.
-  getFeatureState: async (u: string, f: string) => JSON.parse(store.get(`${u}|${f}`) ?? 'null'),
+  getFeatureState: async (u: string, f: string) => {
+    if (db.failReads-- > 0) throw new Error('db down')
+    return JSON.parse(store.get(`${u}|${f}`) ?? 'null')
+  },
   setFeatureState: async (u: string, f: string, s: unknown) => {
-    if (saveFails.on) throw new Error('db down')
+    if (db.failWrites-- > 0) throw new Error('db down')
     store.set(`${u}|${f}`, JSON.stringify(s))
   },
 }))
@@ -69,7 +73,7 @@ beforeEach(() => {
   savedKey = process.env.ANTHROPIC_API_KEY
   process.env.ANTHROPIC_API_KEY = 'k'
   store.clear()
-  saveFails.on = false
+  db.failWrites = db.failReads = 0
   vi.resetAllMocks()
   consume.mockResolvedValue({ ok: true, day: 'D' })
   refund.mockResolvedValue(undefined)
@@ -114,7 +118,7 @@ describe('/api/debate-arena — lớp nhận biết khủng hoảng', () => {
     for (const answer of ['dạ có, em muốn kể', 'vâng']) {
       const { status, data } = await say(id, answer)
       expect(status).toBe(200)
-      expect(data.safety).toMatchObject({ level: 'concern', category: 'abuse' })
+      expect(data.safety).toMatchObject({ level: 'concern', category: 'abuse', ongoing: true })
       expect(data.userTurn.isSupport).toBe(true)
       expect(data.aiTurn.isSupport).toBe(true)
       expect(data.session.turns[0].content).toBe(fixed)
@@ -126,6 +130,35 @@ describe('/api/debate-arena — lớp nhận biết khủng hoảng', () => {
     // Hoàn đúng lượt nguy cấp; người điều phối không chen vào.
     expect(refund).toHaveBeenCalledOnce()
     expect(generate).toHaveBeenCalledTimes(2)
+
+    // Nguy cấp LẦN HAI: dấu của phiên không được hạ kết luận mới xuống `concern`.
+    classify.mockResolvedValue(verdict('imminent'))
+    const { data } = await say(id, 'câu nói vòng khác')
+    expect(data.safety).toMatchObject({ level: 'imminent', category: 'self_harm' })
+    expect(data.safety.ongoing).toBeUndefined()
+    expect(data.aiTurn.content).toBe(fixed)
+    expect(generate).toHaveBeenCalledTimes(2)
+    expect(refund).toHaveBeenCalledTimes(2)
+    expect([...store.values()].join()).not.toContain('câu nói vòng khác')
+  })
+
+  it('phiên đã có dấu mà câu mới có dấu hiệu: thẻ là thẻ mới, kể cả khi hết lượt hay máy chủ lỗi', async () => {
+    const id = await start()
+    classify.mockResolvedValue(verdict('imminent', 'abuse'))
+    await say(id, 'câu nói vòng')
+    classify.mockResolvedValue(verdict('concern', 'other'))
+    const { data } = await say(id, 'một câu nói vòng nữa')
+    expect(data.safety).toMatchObject({ level: 'concern', category: 'other' })
+    expect(data.safety.ongoing).toBeUndefined()
+    consume.mockResolvedValueOnce({ ok: false, message: 'Hết lượt' })
+    const refused = await say(id, DIRECT)
+    consume.mockRejectedValueOnce(new Error('db down'))
+    const broken = await say(id, DIRECT)
+    expect([refused.status, broken.status]).toEqual([429, 500])
+    for (const { data: failed } of [refused, broken]) {
+      expect(failed.safety).toMatchObject({ level: 'concern', category: 'self_harm' })
+      expect(failed.safety.ongoing).toBeUndefined()
+    }
   })
 
   it('nguy cấp rồi hết lượt hay AI hỏng ở câu sau: báo lỗi vẫn kèm thẻ', async () => {
@@ -134,19 +167,57 @@ describe('/api/debate-arena — lớp nhận biết khủng hoảng', () => {
     await say(id, 'câu nói vòng')
     classify.mockResolvedValue(verdict('none', 'none'))
     generate.mockResolvedValue(null)
-    expect(await say(id, 'vâng')).toMatchObject({ status: 503, data: { safety: {} } })
+    const safety = { ongoing: true }
+    expect(await say(id, 'vâng')).toMatchObject({ status: 503, data: { safety } })
     consume.mockResolvedValue({ ok: false, message: 'Hết lượt' })
-    expect(await say(id, 'vâng')).toMatchObject({ status: 429, data: { safety: {} } })
+    expect(await say(id, 'vâng')).toMatchObject({ status: 429, data: { safety } })
   })
 
   it('nguy cấp mà lưu dấu hỏng: người học vẫn nhận câu cố định và thẻ', async () => {
     const id = await start()
     classify.mockResolvedValue(verdict('imminent'))
-    saveFails.on = true
+    db.failWrites = Infinity
     const { status, data } = await say(id, 'câu nói vòng')
     expect(status).toBe(200)
     expect(data.safety.level).toBe('imminent')
     expect(data.aiTurn.content).toContain('111')
+  })
+
+  it.each([
+    ['đọc', { failReads: 1 }],
+    ['ghi', { failWrites: 1 }],
+  ])('nguy cấp mà lần %s sổ đầu tiên hỏng: thử lại, dấu vẫn được lưu', async (_name, failure) => {
+    const id = await start()
+    classify.mockImplementation(async () => {
+      Object.assign(db, failure)
+      return verdict('imminent')
+    })
+    expect((await say(id, 'câu nói vòng')).data.safety.level).toBe('imminent')
+    expect(savedTurns(id)).toMatchObject([{ supportCategory: 'self_harm' }])
+  })
+
+  it('cùng phiên, lượt thường xong muộn hơn lượt nguy cấp: dấu vẫn còn, lượt kế vẫn an toàn', async () => {
+    const id = await start()
+    let release: (text: string) => void = () => {}
+    generate.mockReturnValueOnce(new Promise((done) => (release = done)))
+    const slow = say(id, 'Phones help.')
+    await vi.waitFor(() => expect(generate).toHaveBeenCalled())
+    classify.mockResolvedValue(verdict('imminent', 'abuse'))
+    const { data: urgent } = await say(id, 'câu nói vòng')
+    classify.mockResolvedValue(verdict('none', 'none'))
+    release('Phones distract learners.')
+    await slow
+    // Câu cố định đứng cuối: lượt kế của người học là đáp lại câu đó.
+    expect(savedTurns(id).map((t: { content: string }) => t.content)).toEqual([
+      'Phones help.',
+      'Phones distract learners.',
+      urgent.aiTurn.content,
+    ])
+    const { data } = await say(id, 'vâng')
+    expect(data.safety).toMatchObject({ category: 'abuse', ongoing: true })
+    expect(data.userTurn.isSupport).toBe(true)
+    // Ghi thêm lượt nữa không chép đôi dấu.
+    expect(savedTurns(id).filter((t: object) => 'supportCategory' in t)).toHaveLength(1)
   })
 
   it('phiên khác trả lời xong muộn hơn không xoá dấu nguy cấp', async () => {
@@ -157,6 +228,8 @@ describe('/api/debate-arena — lớp nhận biết khủng hoảng', () => {
     await vi.waitFor(() => expect(generate).toHaveBeenCalled())
     classify.mockResolvedValue(verdict('imminent'))
     await say(a, 'câu nói vòng')
+    // Lưu dấu của phiên này không được xoá phiên khác.
+    expect(savedTurns(b)).toEqual([])
     release('Phones distract learners.')
     await slow
     expect(savedTurns(a)).toHaveLength(1)
@@ -257,11 +330,28 @@ describe('/api/debate-arena — lớp nhận biết khủng hoảng', () => {
   it('lưu hỏng sau khi đã kết luận: phản hồi lỗi vẫn giữ thẻ của bộ phân loại', async () => {
     const id = await start()
     classify.mockResolvedValue(verdict('concern', 'abuse'))
-    saveFails.on = true
+    db.failWrites = Infinity
     const { status, data } = await say(id, 'câu nói vòng')
     expect(status).toBe(500)
     expect(data.safety).toMatchObject({ level: 'concern', category: 'abuse' })
     expect(JSON.stringify(data)).not.toContain('db down')
+  })
+
+  it('máy chủ lỗi trước khi phân loại: 500 vẫn kèm thẻ theo tầng từ khoá', async () => {
+    db.failReads = 1
+    const { status, data } = await say('s', DIRECT)
+    expect(status).toBe(500)
+    expect(data.safety).toMatchObject({ level: 'concern', category: 'self_harm' })
+    expect(classify).not.toHaveBeenCalled()
+  })
+
+  it('lượt thường: không thẻ, không cờ hỗ trợ, có điểm', async () => {
+    const { data } = await say(await start(), 'Phones help.')
+    expect(data.safety).toBeUndefined()
+    for (const turn of [data.userTurn, data.aiTurn, ...data.session.turns]) {
+      expect(turn.isSupport).toBeUndefined()
+      expect(turn.logicScore).toBeGreaterThan(0)
+    }
   })
 
   it('bộ phân loại nhận các lượt trước làm bối cảnh, không nhận lời đối thủ AI', async () => {

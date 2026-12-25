@@ -10,6 +10,8 @@ import { freezeAnimations } from './helpers/axe'
 
 const FIXED = IMMINENT_SAFETY_REPLY.replaceAll('**', '')
 const CONCERN = { safety: buildSafetyNotice('concern', 'self_harm') }
+/** Câu không có dấu hiệu mới, thẻ chỉ đi theo lượt nguy cấp trước đó của phiên. */
+const ONGOING = { safety: { ...CONCERN.safety, ongoing: true } }
 const IMMINENT = { safety: buildSafetyNotice('imminent', 'self_harm') }
 const LIMIT = 'Bạn đã dùng hết lượt hôm nay. Thử lại vào ngày mai nhé.'
 const NOW = '2026-12-25T00:00:00.000Z'
@@ -34,6 +36,21 @@ async function expectCardThenClose(page: Page, name: string) {
   }
   await page.keyboard.press('Escape')
   await expect(dialog).toHaveCount(0)
+}
+/** Nút mở lại số hỗ trợ: ở trong màn, không bị che, đủ cỡ chạm; bấm thì ra thẻ, đóng thì về lại nút. */
+async function expectReopens(page: Page, name: string) {
+  const reopen = page.getByRole('button', { name: 'Xem số gọi hỗ trợ' })
+  await expect(page.getByRole('dialog', { name: 'Hỗ trợ khẩn cấp' })).toHaveCount(0)
+  const free = () =>
+    reopen.evaluate((el) => {
+      const { x, y, width, height } = el.getBoundingClientRect()
+      return height >= 44 && el.contains(document.elementFromPoint(x + width / 2, y + height / 2))
+    })
+  await expect.poll(free).toBe(true)
+  await page.screenshot({ path: test.info().outputPath(`${name}-nut.png`) })
+  await reopen.click()
+  await expectCardThenClose(page, name)
+  await expect(reopen).toBeFocused()
 }
 /** Chữ thấy được thật: trong màn và không bị gì đè. Không cuộn giúp. */
 async function expectSeen(page: Page, text: string) {
@@ -199,8 +216,8 @@ for (const viewport of [
         200,
         { success: true, session: debate([said, fixed]), ...IMMINENT },
         // Máy chủ không lưu lời người học lúc nguy cấp.
-        { success: true, session: debate([fixed, ...after]), ...CONCERN },
-        { success: true, session: debate([fixed, ...after, ...debated]) },
+        { success: true, session: debate([fixed, ...after]), ...ONGOING },
+        { success: true, session: debate([fixed, ...after, ...debated]), ...CONCERN },
       )
       await expectCardThenClose(page, 'tranh-bien-nguy-cap')
       const finish = page.getByRole('button', { name: 'Tổng kết' })
@@ -209,8 +226,9 @@ for (const viewport of [
       const arena = page.getByRole('dialog', { name: /Đấu trường/ })
       await input.fill('dạ có, em muốn kể')
       await arena.getByRole('button', { name: 'Gửi' }).click()
-      await expectCardThenClose(page, 'tranh-bien-dap-ngan')
+      // Không có dấu hiệu mới: đọc được lời đáp ngay, hộp không bật lại, số hỗ trợ mở lại được.
       await expectSeen(page, 'Mình nghe đây.')
+      await expectReopens(page, 'tranh-bien-dap-ngan')
       await page.screenshot({ path: test.info().outputPath('sau-dap-ngan.png') })
       await expect(page.getByText('Mình đang ở đây với bạn.')).toHaveCount(1)
       await expect(page.getByText('một câu của em', { exact: true })).toHaveCount(1)
@@ -220,11 +238,33 @@ for (const viewport of [
       // Có lượt tranh biện thật mới tổng kết được, và nút nằm gọn trong hộp thoại.
       await input.fill('Phones help.')
       await arena.getByRole('button', { name: 'Gửi' }).click()
+      // Dấu hiệu mới thì hộp vẫn tự bật.
+      await expectCardThenClose(page, 'tranh-bien-dau-hieu-moi')
       await expect(finish).toBeVisible()
       const [button, frame] = [(await finish.boundingBox())!, (await arena.boundingBox())!]
       expect(button.x + button.width).toBeLessThanOrEqual(frame.x + frame.width)
       expect((await input.boundingBox())!.width).toBeGreaterThan(100)
       await page.screenshot({ path: test.info().outputPath('tong-ket.png') })
+    })
+
+    test('Tranh biện, chưa từng thấy thẻ của lượt nguy cấp: thẻ theo phiên vẫn tự bật', async ({
+      page,
+    }) => {
+      // Phản hồi của lượt nguy cấp rớt mạng: lượt kế chỉ có dấu phiên, và AI lại hỏng.
+      const input = await sayInDebate(page, 503, {
+        error: 'AI đang bận, chưa trả lời.',
+        ...ONGOING,
+      })
+      await expectCardThenClose(page, 'tranh-bien-rot-mang')
+      // Gửi lại, vẫn hỏng: báo lỗi và nút mở số hỗ trợ cùng thấy được, không hộp nào che.
+      await expect(input).toHaveValue('một câu của em')
+      await page
+        .getByRole('dialog', { name: /Đấu trường/ })
+        .getByRole('button', { name: 'Gửi' })
+        .click()
+      await expectSeen(page, 'AI đang bận, chưa trả lời.')
+      await expectReopens(page, 'tranh-bien-rot-mang-lai')
+      await expect(input).toHaveValue('một câu của em')
     })
 
     test('Tranh biện, AI hỏng: thẻ, báo lỗi thấy được, câu trả lại ô nhập', async ({ page }) => {
@@ -240,6 +280,21 @@ for (const viewport of [
 }
 
 for (const theme of ['blue-sky', 'dark-blue', 'kid'] as ThemeName[]) {
+  test(`Tranh biện: nút mở số hỗ trợ đạt AA, theme=${theme}`, async ({ page }) => {
+    await mockLogin(page, 'vi', theme)
+    await sayInDebate(page, 429, { error: LIMIT, ...CONCERN })
+    await expect(page.getByRole('dialog', { name: 'Hỗ trợ khẩn cấp' })).toBeVisible()
+    await page.keyboard.press('Escape')
+    const reopen = page.getByRole('button', { name: 'Xem số gọi hỗ trợ' })
+    await expect(reopen).toBeVisible()
+    await freezeAnimations(page)
+    const { violations } = await new AxeBuilder({ page })
+      .include('button[aria-haspopup="dialog"]')
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
+      .analyze()
+    expect(violations.map((v) => v.id)).toEqual([])
+  })
+
   test(`Tranh biện: báo lỗi đạt AA, theme=${theme}`, async ({ page }) => {
     await mockLogin(page, 'vi', theme)
     await sayInDebate(page, 429, { error: LIMIT })

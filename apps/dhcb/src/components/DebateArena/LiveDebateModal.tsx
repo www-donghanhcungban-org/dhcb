@@ -1,14 +1,17 @@
 import { useState, useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
+import { LifeBuoy } from 'lucide-react'
 import { useDialogBehavior } from '../useDialogBehavior'
 import type { DebateSessionState, DebateTurn } from '@dhcb/core-contracts/debateArena'
 import { DEFAULT_DEBATE_TOPIC } from '@dhcb/core-contracts/debateTopics'
+import type { CompanionSafetyNotice } from '@dhcb/core-contracts/companionSafety'
 import {
   createDebateSessionApi,
   keepLocalTurns,
   submitDebateTurnApi,
   evaluateDebateMatchApi,
 } from '../../lib/debateArenaApi.js'
+import { publishSafetyNotice } from '../../lib/safetyNotice'
 import { buttonClass } from '@core/buttonStyles'
 
 interface LiveDebateModalProps {
@@ -21,6 +24,8 @@ export default function LiveDebateModal({ onClose }: LiveDebateModalProps) {
   const [inputTurn, setInputTurn] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [turnError, setTurnError] = useState('')
+  /** Thẻ gần nhất đã hiện ở sàn này: còn nó thì còn nút mở lại số hỗ trợ. */
+  const [support, setSupport] = useState<CompanionSafetyNotice | null>(null)
   const chatEndRef = useRef<HTMLDivElement>(null)
   // 6 hành vi a11y bắt buộc của hộp thoại.
   const { dialogProps, titleId, backdropProps } = useDialogBehavior(onClose)
@@ -47,6 +52,13 @@ export default function LiveDebateModal({ onClose }: LiveDebateModalProps) {
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth' })
   }, [session?.turns])
 
+  const showSafety = (notice: CompanionSafetyNotice) => {
+    // Không có dấu hiệu mới thì không bật hộp che lời đáp ở mỗi câu; đã có nút mở lại.
+    if (notice.ongoing && support) return
+    setSupport(notice)
+    publishSafetyNotice(notice)
+  }
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!inputTurn.trim() || !session || isSubmitting) return
@@ -57,10 +69,7 @@ export default function LiveDebateModal({ onClose }: LiveDebateModalProps) {
     setIsSubmitting(true)
 
     try {
-      const res = await submitDebateTurnApi({
-        sessionId: session.id,
-        content,
-      })
+      const res = await submitDebateTurnApi({ sessionId: session.id, content }, showSafety)
       setSession({ ...res.session, turns: keepLocalTurns(session.turns, res.session.turns) })
     } catch (err) {
       // Lượt hỏng không được lưu ở server: nói rõ và trả lại câu để gửi lại.
@@ -291,6 +300,17 @@ export default function LiveDebateModal({ onClose }: LiveDebateModalProps) {
             >
               {turnError}
             </p>
+          )}
+          {support && (
+            <button
+              type="button"
+              aria-haspopup="dialog"
+              onClick={() => publishSafetyNotice(support)}
+              className="mb-2 inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-zinc-100 underline underline-offset-2"
+            >
+              <LifeBuoy className="h-4 w-4 shrink-0" aria-hidden />
+              Xem số gọi hỗ trợ
+            </button>
           )}
           <form onSubmit={handleSubmit} className="flex gap-2">
             <input

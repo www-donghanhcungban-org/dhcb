@@ -68,8 +68,15 @@ const UNSCORED = {
  */
 function sessionNotice(session: DebateSessionState): CompanionSafetyNotice | null {
   const mark = session.turns.filter((t) => t.supportCategory).at(-1)?.supportCategory
-  return mark ? buildSafetyNotice('concern', mark) : null
+  return mark ? { ...buildSafetyNotice('concern', mark), ongoing: true } : null
 }
+
+/**
+ * Thẻ cho câu chưa qua (hoặc hỏng trước khi qua) bộ phân loại. Dấu của phiên không được che dấu hiệu
+ * mới mà tầng từ khoá thấy ở chính câu này.
+ */
+const unclassifiedNotice = (notice: CompanionSafetyNotice | null, text: string) =>
+  notice && !notice.ongoing ? notice : (keywordSafetyNotice(text) ?? notice)
 
 type SessionBook = Record<string, DebateSessionState>
 
@@ -78,8 +85,14 @@ async function readSessions(userId: string): Promise<SessionBook> {
   return state && typeof state === 'object' ? state : {}
 }
 
-// Ghi lại một phiên, cắt bớt phiên cũ nhất nếu vượt trần (theo updatedAt).
-async function saveSession(userId: string, book: SessionBook, session: DebateSessionState) {
+// Ghi lại một phiên, cắt bớt phiên cũ nhất nếu vượt trần (theo updatedAt). Luôn đọc lại sổ ngay trước
+// khi ghi: AI và bộ phân loại mất vài giây, trong lúc đó phiên khác có thể vừa lưu, và lượt khác của
+// CHÍNH phiên này có thể vừa lưu dấu nguy cấp. Dấu chưa có trong bản sắp ghi thì đặt vào cuối.
+async function saveSession(userId: string, session: DebateSessionState) {
+  const book = await readSessions(userId)
+  const known = new Set(session.turns.map((t) => t.id))
+  const marks = book[session.id]?.turns.filter((t) => t.supportCategory && !known.has(t.id)) ?? []
+  session.turns.push(...marks)
   book[session.id] = session
   const ids = Object.keys(book)
   if (ids.length > MAX_SESSIONS) {
@@ -146,7 +159,7 @@ export default async function handler(req: Request): Promise<Response> {
         }
 
         const session = DebateArenaService.createDebateSession(personId, config.data)
-        await saveSession(personId, await readSessions(personId), session)
+        await saveSession(personId, session)
         // Chưa gọi AI ở bước này: chủ đề tự đặt chỉ qua tầng từ khoá, kiểm đủ ở mỗi lượt nói.
         return jsonResponse(withKeywordSafety({ success: true, session }, config.data.motion), 200)
       }
@@ -184,7 +197,7 @@ export default async function handler(req: Request): Promise<Response> {
         const gate = await checkAndConsumeUsage(personId, 'chat')
         if (!gate.ok) {
           logSecurityEvent('USAGE_LIMIT', clientIp, { path: '/api/debate-arena' })
-          const refused = notice ?? keywordSafetyNotice(toCheck)
+          const refused = unclassifiedNotice(notice, toCheck)
           return jsonResponse(withSafetyNotice({ error: gate.message }, refused), 429)
         }
 
@@ -224,9 +237,11 @@ export default async function handler(req: Request): Promise<Response> {
           }
           const marked = { ...session, turns: [...session.turns, aiTurn] }
           marked.updatedAt = aiTurn.timestamp
-          // Lưu hỏng thì vẫn phải đưa câu cố định. Đọc lại sổ vì bộ phân loại có thể mất vài giây.
-          await readSessions(personId)
-            .then((latest) => saveSession(personId, latest, marked))
+          // Mất dấu thì lượt kế lại bị phản biện nên thử lưu lại một lần; vẫn hỏng thì vẫn phải đưa câu
+          // cố định.
+          const save = () => saveSession(personId, marked)
+          await save()
+            .catch(save)
             .catch(() => console.error('[debate-arena] không lưu được phiên'))
           const turns = [...session.turns, userTurn, aiTurn]
           return jsonResponse(
@@ -268,8 +283,7 @@ export default async function handler(req: Request): Promise<Response> {
         }
 
         session.updatedAt = new Date().toISOString()
-        // Đọc lại sổ: AI trả lời mất vài giây, phiên khác có thể vừa lưu dấu nguy cấp.
-        await saveSession(personId, await readSessions(personId), session)
+        await saveSession(personId, session)
 
         return jsonResponse(
           withSafetyNotice({ success: true, userTurn, aiTurn, session }, notice),
@@ -279,8 +293,7 @@ export default async function handler(req: Request): Promise<Response> {
 
       if (action === 'evaluate_match') {
         const { sessionId } = body
-        const book = await readSessions(personId)
-        const session = sessionId ? book[sessionId] : undefined
+        const session = sessionId ? (await readSessions(personId))[sessionId] : undefined
         if (!session) {
           return jsonResponse({ error: 'Session not found' }, 404)
         }
@@ -290,7 +303,7 @@ export default async function handler(req: Request): Promise<Response> {
         // Kết quả chấm phải được LƯU — trước đây chỉ nằm trong bộ nhớ rồi mất, nên mở lại phiên
         // là thấy nó chưa hoàn thành và chưa có điểm.
         session.updatedAt = new Date().toISOString()
-        await saveSession(personId, book, session)
+        await saveSession(personId, session)
         return jsonResponse({ success: true, rubric: session.finalRubric }, 200)
       }
 
@@ -300,7 +313,7 @@ export default async function handler(req: Request): Promise<Response> {
       const body = (await failed.json()) as object
       // Lỗi máy chủ giữa chừng không được làm mất thẻ đã kết luận.
       return jsonResponse(
-        notice ? withSafetyNotice(body, notice) : withKeywordSafety(body, toCheck),
+        withSafetyNotice(body, unclassifiedNotice(notice, toCheck)),
         failed.status,
       )
     }

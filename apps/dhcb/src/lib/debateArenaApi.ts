@@ -1,6 +1,7 @@
 import { getAuthHeader } from '@core/authHeader'
-import { publishSafetyIn } from './safetyNotice'
+import { safetyReader } from './safetyNotice'
 // apps/dhcb/src/lib/debateArenaApi.ts — Client API cho Đấu trường Tranh biện AI V5.
+import type { CompanionSafetyNotice } from '@dhcb/core-contracts/companionSafety'
 import type {
   DebateSessionConfig,
   DebateSessionState,
@@ -33,6 +34,7 @@ export async function fetchDebateTopics(): Promise<
 export async function createDebateSessionApi(
   config: DebateSessionConfig,
 ): Promise<DebateSessionState> {
+  const readSafety = safetyReader()
   const res = await fetch('/api/debate-arena?action=create_session', {
     method: 'POST',
     headers: {
@@ -47,7 +49,7 @@ export async function createDebateSessionApi(
   }
 
   const data = await res.json()
-  publishSafetyIn(data)
+  readSafety(data)
   return data.session
 }
 
@@ -66,11 +68,16 @@ export function keepLocalTurns(shown: DebateTurn[], fromServer: DebateTurn[]): D
   return merged
 }
 
-export async function submitDebateTurnApi(params: { sessionId: string; content: string }): Promise<{
+/** `onSafety`: nhận thẻ thay cho hộp chung, kể cả khi lượt hỏng. Không truyền thì thẻ hiện ở hộp chung. */
+export async function submitDebateTurnApi(
+  params: { sessionId: string; content: string },
+  onSafety?: (notice: CompanionSafetyNotice) => void,
+): Promise<{
   userTurn: DebateTurn
   aiTurn: DebateTurn
   session: DebateSessionState
 }> {
+  const readSafety = safetyReader(onSafety)
   let res: Response
   try {
     res = await fetch('/api/debate-arena?action=submit_turn', {
@@ -92,7 +99,7 @@ export async function submitDebateTurnApi(params: { sessionId: string; content: 
   } catch {
     // Body không phải JSON: rơi xuống báo lỗi chung.
   }
-  publishSafetyIn(data)
+  readSafety(data)
   if (!res.ok || !data) {
     const forLearner = res.status === 429 || res.status === 503
     throw new Error((forLearner && data?.error) || `Lỗi gửi lượt tranh biện: ${res.status}`)

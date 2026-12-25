@@ -26,6 +26,10 @@ nhìn màn hình, là những chỗ còn lại mà máy chủ đưa chữ ngư�
   học ở lượt đó (như Bạn Đồng Hành); ba điểm còn lại trả 422 vì màn hiện nguyên văn lời báo ở đường lỗi, không dựng kết quả giả.
 - **Sau lượt nguy cấp ở tranh biện:** phiên chỉ giữ câu cố định và loại tình huống. Mọi lượt sau của phiên đó, kể cả câu đáp
   ngắn "dạ có", đi theo lời dặn an toàn, kèm thẻ, không phản biện, không chấm. Câu cố định và lời người học còn trên màn.
+  - Lượt thường của cùng phiên xong muộn hơn không xoá dấu này; lưu dấu hỏng thì thử lại một lần.
+  - Câu sau không có dấu hiệu mới thì thẻ mang cờ `ongoing`: hộp hỗ trợ **không tự bật lại** che lời đáp, thay bằng nút
+    "Xem số gọi hỗ trợ" luôn nằm trên ô nhập từ lúc thẻ hiện lần đầu. Câu có dấu hiệu mới thì hộp vẫn bật, kể cả khi hết
+    lượt hay máy chủ lỗi. Chưa thấy thẻ lần nào (phản hồi của lượt nguy cấp rớt mạng) thì hộp cũng bật.
 - **Có dấu hiệu:** vẫn trả lời, kèm thẻ, tính lượt.
   - Tranh biện: đối thủ theo lời dặn an toàn thay vì phản biện, người điều phối không hỏi thêm; lượt đó không bị soi ngụy
     biện, không hiện điểm và không vào bảng điểm. AI hỏng thì báo lỗi kèm thẻ, **không** đưa câu phản biện mẫu.
@@ -40,6 +44,7 @@ nhìn màn hình, là những chỗ còn lại mà máy chủ đưa chữ ngư�
   phiên chưa gọi AI, chỉ chạy tầng từ khoá. Chủ đề đặt sẵn nằm ở `packages/core-contracts/debateTopics.ts` và không cần kiểm.
 - **Tạo phiên tranh biện kiểm khuôn cấu hình** (chủ đề tối đa 300 ký tự, trình độ và phe trong danh sách). Lượt nói lưu và
   gửi AI tối đa 2.000 ký tự; lớp an toàn vẫn đọc trọn.
+- **Thẻ gắn với phiên đăng nhập lúc gửi**, như `0779`: đăng xuất trong lúc chờ thì thẻ không hiện cho người sau.
 - **Giao diện:** thẻ hiện ở hộp chung có sẵn, nằm trên hộp thoại đang mở; Escape chỉ đóng thẻ. Tranh biện nay **báo lỗi**
   khi lượt hỏng (trước đây im lặng và mất câu vừa gõ) và trả câu đó về ô nhập. Nút
   "Tổng kết" chỉ hiện khi đã có lượt tranh biện thật (không phải lượt tâm sự) và không còn tràn mép ở màn 360.
@@ -55,6 +60,10 @@ nhìn màn hình, là những chỗ còn lại mà máy chủ đưa chữ ngư�
   nhầm ở mức nguy cấp thì cả phiên ngừng phản biện; đóng rồi mở lại sàn đấu là có phiên mới.
 - **Hồ sơ cá nhân và ký ức tự nhập** đi vào ngữ cảnh của Bạn Đồng Hành (bọc thẻ dữ liệu) mà không qua lớp này. Có từ trước;
   có quét hay không là việc chủ dự án quyết riêng.
+- **Dấu nguy cấp vẫn có thể mất** khi cả hai lần lưu đều hỏng, hoặc khi hai lượt cùng phiên đọc rồi ghi sổ chồng nhau trong
+  vài mili giây. Khi đó lượt kế chỉ được bảo vệ nếu chính nó có dấu hiệu.
+- Bộ phân loại hỏng ở một lượt sau lượt nguy cấp mà tầng từ khoá không thấy gì thì tính là không có dấu hiệu mới: hộp không
+  tự bật, còn nút.
 - Mỗi yêu cầu có chữ thêm một lần gọi mô hình nhanh, chờ tối đa 8 giây.
 - **Chưa đo với AI thật** (cần khoá trả phí): `eval:action-canvas`, chất lượng tranh biện và trợ lý nhìn màn hình sau khi
   đổi chỗ đặt chữ người dùng.
@@ -67,5 +76,7 @@ Hoàn tác PR. Không có migration; trường `isSupport`, `supportCategory` tr
 
 - Test viết trước, chạy trên mã cũ: 42/47 ca đỏ; nay xanh hết. Lớp an toàn là lớp thật, chỉ giả phần mạng.
 - Sửa sau lượt rà độc lập: 12 ca mới hoặc siết lại đỏ trước khi sửa, nay xanh.
+- Sửa sau lượt rà thứ hai: 6 ca máy chủ đỏ trước khi sửa. Phá lại từng chỗ (dấu phiên thắng kết luận mới, lưu dấu xoá phiên
+  khác, mất thẻ khi lỗi sớm, lượt thường mất điểm, bỏ chèn lại, bỏ thử lại, bỏ gắn phiên): phép nào cũng có ca đỏ.
 - `e2e/safety-notice-other-ai.spec.ts`: ba màn ở 360x640 và 390x844, kiểm điểm chạm từng số, báo lỗi thấy được sau khi đóng
-  thẻ, và độ tương phản của báo lỗi ở ba theme.
+  thẻ, nút mở lại số hỗ trợ không bị che và đủ 44px, độ tương phản của báo lỗi và của nút đó ở ba theme.

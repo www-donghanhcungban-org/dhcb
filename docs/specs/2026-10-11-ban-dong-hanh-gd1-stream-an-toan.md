@@ -202,9 +202,12 @@ Chỗ nối chung là `packages/core-ai/learnerSafety.ts`; endpoint mới gọi 
 - Mọi phản hồi, kể cả lỗi, kèm `safety` khi có dấu hiệu. Bị từ chối trước khi gọi AI thì chạy tầng từ khoá; giới hạn theo
   IP, 401 và sai khuôn không đổi.
 - `/api/debate-arena`: sau một lượt `imminent`, phiên chỉ lưu câu cố định và loại tình huống; mọi lượt sau của phiên tối thiểu
-  là `concern`. Câu cố định và lời người học còn trên màn. Chủ đề tự đặt được kiểm cùng mỗi lượt nói. Canh bởi
+  là `concern`. Lượt khác của cùng phiên ghi muộn không được xoá dấu đó. Câu cố định và lời người học còn trên màn. Chủ đề tự đặt được kiểm cùng mỗi lượt nói. Canh bởi
   `apps/server/src/api/learning/debate-arena.safety.test.ts`.
-- Giao diện hiện thẻ ở hộp chung; đóng thẻ thì thấy lời của đúng lượt đó. Canh bởi `e2e/safety-notice-other-ai.spec.ts`.
+- Lượt chỉ có dấu của phiên, câu mới không có dấu hiệu gì, thì `safety.ongoing: true`. Sàn tranh biện không tự bật lại hộp ở
+  lượt đó nếu người học đã thấy thẻ, mà luôn có nút "Xem số gọi hỗ trợ" trong sàn. Dấu hiệu mới, kể cả chỉ do tầng từ khoá thấy
+  khi hết lượt hay lỗi, thì không có cờ này và hộp tự bật. Màn không biết cờ thì hiện thẻ như thường.
+- Giao diện hiện thẻ ở hộp chung; đóng thẻ thì thấy lời của đúng lượt đó. Thẻ gắn với phiên đăng nhập lúc gửi. Canh bởi `e2e/safety-notice-other-ai.spec.ts`.
 - Chữ người dùng không nằm trong chỉ dẫn hệ thống: đi trong tin nhắn, bọc thẻ dữ liệu (`packages/core-ai/dataTags.ts`), có
   trần độ dài. Canh bởi `packages/core-ai/promptIsolation.test.ts`.
 - **Ngoài phạm vi, chưa được phủ:** thoại trực tiếp (`/ws/gemini-live`: máy chủ chỉ chuyển âm thanh, không có chữ), chữ nằm
