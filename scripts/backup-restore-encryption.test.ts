@@ -227,6 +227,18 @@ describe('backup:r2 — thứ thật sự gửi đi', () => {
     expect(output).not.toContain('✅')
   })
 
+  it('một mục .sql.gz không đọc được thông tin → dump lành vẫn lên R2, lỗi nêu tên, không dọn hạn', async () => {
+    putRemote('cu.sql.gz', DUMP, 40)
+    fs.symlinkSync(path.join(dir, 'khong-ton-tai'), path.join(backupDir, 'moi-nhat.sql.gz'))
+    addDump('dhcb_20261225.sql.gz')
+    await expect(backup()).rejects.toThrow(
+      /1 dump[\s\S]*moi-nhat\.sql\.gz[\s\S]*upload 1 dump lành/,
+    )
+    expect(r2.puts.map((p) => p.key)).toEqual(['pg-backups/dhcb_20261225.sql.gz.enc'])
+    expect(r2.deleted).toEqual([])
+    expect(output).not.toContain('✅')
+  })
+
   it('dump đã có trên R2 nhưng bản cục bộ hỏng → báo lỗi có tên tệp, không dọn hạn', async () => {
     putRemote('cu.sql.gz', DUMP, 40)
     addDump('dhcb_20261225.sql.gz')

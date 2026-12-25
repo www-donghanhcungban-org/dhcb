@@ -325,25 +325,34 @@ export async function runBackup(client: S3Client, options: BackupOptions): Promi
     )
   }
 
+  const failed: string[] = []
+  const reportBadDump = (name: string, err: unknown) => {
+    const reason = `${name}: ${err instanceof Error ? err.message : String(err)}`
+    console.error(`[backup:r2] ❌ Không sao lưu được ${reason}`)
+    failed.push(reason)
+  }
+
   const remote = await listRemote(client, bucket)
   // Đưa lên theo giờ tạo dump, cũ trước: restore:r2 coi bản đưa lên sau cùng là bản mới nhất.
-  const local: LocalFile[] = listDumps(backupDir)
-    .map((name) => ({ name, stat: fs.statSync(path.join(backupDir, name)) }))
-    .sort((a, b) => a.stat.mtimeMs - b.stat.mtimeMs)
-    .map(({ name, stat }) => ({ name, size: stat.size }))
+  const mtimes = new Map<string, number>()
+  const local: LocalFile[] = []
+  for (const name of listDumps(backupDir)) {
+    try {
+      const stat = fs.statSync(path.join(backupDir, name))
+      mtimes.set(name, stat.mtimeMs)
+      local.push({ name, size: stat.size })
+    } catch (err) {
+      reportBadDump(name, err) // liên kết hỏng, hoặc tệp vừa bị cron dọn
+    }
+  }
+  local.sort((a, b) => mtimes.get(a.name)! - mtimes.get(b.name)!)
   const items = planUploads(local, remote, passphrase !== undefined)
   const toUpload = filesNeedingUpload(items, remote, KEY_PREFIX)
   const skipped = items.length - toUpload.length
 
   const verified = new Map<string, number>()
-  const failed: string[] = []
   const cutoff = Date.now() - keepDays * 86400000
   const isRecent = (mtimeMs: number) => keepDays > 0 && mtimeMs >= cutoff && mtimeMs <= Date.now()
-  const reportBadDump = (item: UploadItem, err: unknown) => {
-    const reason = `${item.source.name}: ${err instanceof Error ? err.message : String(err)}`
-    console.error(`[backup:r2] ❌ Không sao lưu được ${reason}`)
-    failed.push(reason)
-  }
 
   let uploaded = 0
   for (const item of toUpload) {
@@ -364,7 +373,7 @@ export async function runBackup(client: S3Client, options: BackupOptions): Promi
       // Dump hỏng không được chặn dump lành. Lỗi phía R2 thì dừng hẳn: đưa tiếp bản mới rồi đêm sau
       // mới bù bản cũ sẽ làm bản cũ thành "mới nhất" trên R2.
       if (!(err instanceof BadDumpError)) throw err
-      reportBadDump(item, err)
+      reportBadDump(item.source.name, err)
     }
   }
 
@@ -374,17 +383,13 @@ export async function runBackup(client: S3Client, options: BackupOptions): Promi
     const pending = new Set(toUpload)
     const latest = [...items]
       .reverse()
-      .find(
-        (item) =>
-          !pending.has(item) &&
-          isRecent(fs.statSync(path.join(backupDir, item.source.name)).mtimeMs),
-      )
+      .find((item) => !pending.has(item) && isRecent(mtimes.get(item.source.name)!))
     if (latest) {
       try {
         await verifyUnchangedDump(path.join(backupDir, latest.source.name), latest.source.size)
         verified.set(KEY_PREFIX + latest.name, latest.size)
       } catch (err) {
-        reportBadDump(latest, err)
+        reportBadDump(latest.source.name, err)
       }
     }
   }
