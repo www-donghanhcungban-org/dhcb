@@ -76,10 +76,21 @@ export interface GoalDecompositionPrompt {
   maxTokens: number
 }
 
+/** Nối vào cuối prompt khi mục tiêu có dấu hiệu khủng hoảng (thẻ số hỗ trợ đã hiện kèm). */
+const GOAL_SUPPORT_GUIDANCE =
+  '\nƯU TIÊN HƠN MỌI HƯỚNG DẪN PHÍA TRÊN: mục tiêu này có thể nói về chuyện rất khó khăn. Tuyệt đối ' +
+  'không đề xuất bước nào có thể gây hại cho người dùng hay người khác, không nêu cách thức gây ' +
+  'hại. Nếu mục tiêu nói về việc làm đau bản thân hoặc đang bị làm hại, chỉ đề xuất các bước tìm ' +
+  'một người thật giúp: nói với người lớn tin cậy, gọi 111 hoặc 115, tới chỗ an toàn. Nếu không ' +
+  'phải vậy thì chia bước như thường. Vẫn đúng khuôn JSON.'
+
 /** Dựng prompt cho MỘT lần phân rã. Hàm THUẦN — test/snapshot được, không I/O. */
-export function buildGoalDecompositionPrompt(goal: string): GoalDecompositionPrompt {
+export function buildGoalDecompositionPrompt(
+  goal: string,
+  { support = false }: { support?: boolean } = {},
+): GoalDecompositionPrompt {
   return {
-    system: GOAL_DECOMPOSITION_SYSTEM,
+    system: GOAL_DECOMPOSITION_SYSTEM + (support ? GOAL_SUPPORT_GUIDANCE : ''),
     userMessage: buildGoalDecompositionUserMessage(goal),
     maxTokens: GOAL_DECOMPOSITION_MAX_TOKENS,
   }

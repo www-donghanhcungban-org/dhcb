@@ -1,11 +1,36 @@
 // apps/dhcb/src/lib/debateArenaApi.test.ts
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { DebateTurn } from '@dhcb/core-contracts/debateArena'
 import {
   createDebateSessionApi,
   evaluateDebateMatchApi,
   fetchDebateTopics,
+  keepLocalTurns,
   submitDebateTurnApi,
 } from './debateArenaApi.js'
+
+describe('keepLocalTurns', () => {
+  const t = (id: string, isSupport?: boolean) => ({ id, isSupport }) as DebateTurn
+  const ids = (turns: DebateTurn[]) => turns.map((x) => x.id)
+
+  it('giữ lời người học của lượt nguy cấp ở đúng chỗ, qua nhiều lượt', () => {
+    const shown = [t('u1'), t('a1'), t('nói', true), t('cố định', true)]
+    const second = keepLocalTurns(shown, [t('u1'), t('a1'), t('cố định', true), t('u2'), t('a2')])
+    expect(ids(second)).toEqual(['u1', 'a1', 'nói', 'cố định', 'u2', 'a2'])
+    const third = keepLocalTurns(second, [t('u1'), t('a1'), t('cố định', true), t('u2'), t('a2')])
+    expect(ids(third)).toEqual(ids(second))
+  })
+
+  it('máy chủ không lưu được dấu: cả hai câu vẫn còn, đứng trước lượt mới', () => {
+    const next = keepLocalTurns([t('nói', true), t('cố định', true)], [t('u2'), t('a2')])
+    expect(ids(next)).toEqual(['nói', 'cố định', 'u2', 'a2'])
+  })
+
+  it('lượt thường do máy chủ quyết; danh sách rỗng không sao', () => {
+    expect(ids(keepLocalTurns([t('cũ')], [t('mới')]))).toEqual(['mới'])
+    expect(keepLocalTurns([], [])).toEqual([])
+  })
+})
 
 describe('debateArenaApi Client', () => {
   beforeEach(() => {

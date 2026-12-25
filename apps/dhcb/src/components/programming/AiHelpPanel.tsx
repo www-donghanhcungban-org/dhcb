@@ -153,7 +153,7 @@ export default function AiHelpPanel({ lessonId, code, results, passed }: Props) 
           </p>
         )}
         {error && (
-          <p className="rounded-2xl border border-rose-500/30 bg-rose-500/10 p-3.5 text-sm text-zinc-100">
+          <p className="rounded-2xl border border-rose-500/30 bg-rose-500/10 p-3.5 text-sm text-zinc-100 whitespace-pre-line">
             {error}
           </p>
         )}

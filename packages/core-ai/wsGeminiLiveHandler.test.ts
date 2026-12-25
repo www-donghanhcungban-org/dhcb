@@ -215,6 +215,18 @@ describe('Gemini Live WS — hàng rào truy cập và chi phí', () => {
     expect(JSON.parse(providers[0]!.send.mock.calls[0]![0])).toHaveProperty('realtimeInput')
     expect(factory).toHaveBeenCalledOnce()
   })
+  it('chữ client gửi không bao giờ tới upstream: kênh này chỉ chuyển âm thanh', async () => {
+    const ws = await openClient()
+    ws.send(
+      JSON.stringify({
+        type: 'client_content',
+        turns: [{ role: 'user', parts: [{ text: 'chữ người dùng' }] }],
+      }),
+    )
+    ws.send(Buffer.from([1, 2]))
+    await vi.waitFor(() => expect(providers[0]!.send).toHaveBeenCalledOnce())
+    expect(providers[0]!.send.mock.calls[0]![0]).not.toContain('chữ người dùng')
+  })
   it('đóng payload quá 64KiB, không chuyển tới upstream', async () => {
     const ws = await openClient()
     const closed = once(ws, 'close')

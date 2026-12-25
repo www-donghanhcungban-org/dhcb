@@ -21,9 +21,16 @@ import {
   logSecurityEvent,
 } from '@dhcb/core-auth/security'
 import { validateBody, readJsonBody } from '@dhcb/core-http/validation'
-import { jsonResponse, getClientIp, internalErrorResponse } from '@dhcb/core-http/http'
+import { jsonResponse, getClientIp, logInternalError } from '@dhcb/core-http/http'
 import { checkAndConsumeUsage, refundUsage } from '@dhcb/core-billing/usage'
 import { generateChatText } from '@dhcb/core-ai/chatFallback'
+import {
+  assessLearnerSafety,
+  IMMINENT_SAFETY_TEXT,
+  withKeywordSafety,
+  withSafetyNotice,
+} from '@dhcb/core-ai/learnerSafety'
+import type { CompanionSafetyNotice } from '@dhcb/core-contracts/companionSafety'
 import { getLesson } from '@dhcb/subject-programming/lessons'
 import {
   buildCodeFeedbackPrompt,
@@ -81,6 +88,17 @@ export default async function handler(req: Request): Promise<Response> {
     return jsonResponse({ error: `Bài học "${body.lessonId}" không tồn tại` }, 400, headers)
   }
 
+  // Mọi chữ client gửi sẽ tới AI: người học hay viết tâm sự trong chú thích và chuỗi.
+  // Nhãn ca của chính bài này là chữ của bài học, không phải của người học.
+  const lessonLabels = new Set(lesson.make.testCases.map((c) => c.label))
+  const typedLabels = (body.failedCaseLabels ?? []).filter((l) => !lessonLabels.has(l))
+  const said = [body.code, body.errorText, ...typedLabels].filter(Boolean).join('\n')
+  let notice: CompanionSafetyNotice | null = null
+  const reject = (payload: object, status: number) =>
+    jsonResponse(withKeywordSafety(payload, said), status, headers)
+  const reply = (payload: object, status: number) =>
+    jsonResponse(withSafetyNotice(payload, notice), status, headers)
+
   try {
     // "Góp ý chất lượng code" CHỈ mở sau khi bài đã hoàn thành thật (tiến độ server, không tin
     // client báo). Trước khi đạt, thứ học viên cần là gợi ý dẫn dắt — mở review sớm là biến AI
@@ -91,19 +109,26 @@ export default async function handler(req: Request): Promise<Response> {
         [auth.userId, body.lessonId],
       )
       if (rows[0]?.status !== 'completed') {
-        return jsonResponse(
+        return reject(
           {
             error:
               'Góp ý chất lượng code mở sau khi bạn đạt hết test-case của bài. Trong lúc đó, dùng "Gợi ý Socratic" nhé!',
           },
           403,
-          headers,
         )
       }
     }
 
     const gate = await checkAndConsumeUsage(auth.userId, 'code_feedback')
-    if (!gate.ok) return jsonResponse({ error: gate.message }, 429, headers)
+    if (!gate.ok) return reject({ error: gate.message }, 429)
+
+    // Lớp nhận biết khủng hoảng, chung với /api/agent (learnerSafety.ts). Nguy cấp thì đi đường báo
+    // lỗi: panel hiện nguyên văn câu này và không mất bậc gợi ý.
+    notice = await assessLearnerSafety({ message: said, recentUserTurns: [] })
+    if (notice?.level === 'imminent') {
+      await refundUsage(auth.userId, 'code_feedback', gate.day)
+      return reply({ error: IMMINENT_SAFETY_TEXT }, 422)
+    }
 
     const hintLevel = body.kind === 'socratic_hint' ? clampHintLevel(body.hintLevel) : undefined
     const prompt = buildCodeFeedbackPrompt({
@@ -127,18 +152,19 @@ export default async function handler(req: Request): Promise<Response> {
       // Không provider nào dùng được → HOÀN lượt (người học không nhận được gì) và nói thật,
       // không đắp nội dung mẫu như thể AI vừa nghĩ ra.
       await refundUsage(auth.userId, 'code_feedback', gate.day)
-      return jsonResponse(
+      return reply(
         {
           error:
             'AI đang bận, chưa xem code được. Thử lại sau ít phút nhé — lượt của bạn giữ nguyên.',
         },
         503,
-        headers,
       )
     }
 
-    return jsonResponse({ text, kind: body.kind, hintLevel }, 200, headers)
+    return reply({ text, kind: body.kind, hintLevel }, 200)
   } catch (err: unknown) {
-    return internalErrorResponse(err, headers, 'programming-feedback')
+    logInternalError(err, 'programming-feedback')
+    const payload = { error: 'Internal server error' }
+    return notice ? reply(payload, 500) : reject(payload, 500)
   }
 }

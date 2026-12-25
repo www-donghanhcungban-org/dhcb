@@ -4,7 +4,7 @@
 // có chỗ (chấm bài, đóng vai, phỏng vấn…) thì thẻ vào kho này và `SafetyNoticeHost` ở App hiện
 // lên: thẻ không bao giờ bị bỏ chỉ vì một màn mới quên xử lý.
 import type { CompanionSafetyNotice } from '@dhcb/core-contracts/companionSafety'
-import { onSessionChange } from '@core/sessionEpoch'
+import { onSessionChange, sessionEpoch } from '@core/sessionEpoch'
 
 let current: CompanionSafetyNotice | null = null
 const listeners = new Set<() => void>()
@@ -17,6 +17,18 @@ function set(next: CompanionSafetyNotice | null) {
 }
 
 export const publishSafetyNotice = (notice: CompanionSafetyNotice) => set(notice)
+/**
+ * Gọi LÚC GỬI, rồi đưa phản hồi (kể cả phản hồi lỗi) cho hàm nhận được: có thẻ thì hiện ở hộp chung.
+ * Cho màn không tự đặt thẻ trong trang. Trong lúc chờ mà người gửi đã đăng xuất hoặc đổi tài khoản
+ * thì bỏ thẻ. `show` cho màn muốn tự quyết cách hiện.
+ */
+export function safetyReader(show = publishSafetyNotice): (body: unknown) => void {
+  const session = sessionEpoch()
+  return (body) => {
+    const notice = readSafetyNotice(body)
+    if (notice && sessionEpoch() === session) show(notice)
+  }
+}
 export const dismissSafetyNotice = () => set(null)
 export const getSafetyNotice = () => current
 
