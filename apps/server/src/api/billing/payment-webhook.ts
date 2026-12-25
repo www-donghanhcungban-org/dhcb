@@ -21,6 +21,7 @@ import { grantPlanDays } from '@dhcb/core-billing/planGrant'
 import {
   recordRefundNeeded,
   refundReasonFor,
+  type RecordRefundResult,
   type RefundReason,
   type SepayRefundEvidence,
 } from '@dhcb/core-billing/paymentRefunds'
@@ -49,13 +50,14 @@ const WebhookSchema = z.object({
 
 type PaidRow = { user_id: string; plan: PayablePlan; cycle: PayableCycle; years: number }
 /**
- * Kết quả transaction cấp gói: đã cấp · thua race (request khác xử lý rồi) · đơn vừa bị huỷ/ẩn danh
- * ngay trước UPDATE (tiền đã vào ⇒ đã ghi hàng chờ hoàn tiền trong cùng transaction).
+ * Kết quả transaction cấp gói: đã cấp · thua race (lần gửi lặp của CÙNG giao dịch xử lý rồi) · đơn vừa
+ * bị huỷ/ẩn danh/trả bằng giao dịch KHÁC ngay trước UPDATE (tiền đã vào ⇒ đã ghi hàng chờ hoàn tiền
+ * trong cùng transaction).
  */
 type WebhookOutcome =
   | { kind: 'paid'; row: PaidRow }
   | { kind: 'raced' }
-  | { kind: 'refund'; reason: RefundReason; created: boolean }
+  | { kind: 'refund'; reason: RefundReason; result: RecordRefundResult }
 const RACED: WebhookOutcome = { kind: 'raced' }
 
 function ok(headers: Record<string, string>) {
@@ -107,8 +109,9 @@ export default async function handler(req: Request): Promise<Response> {
     status: string
     years: number
     expires_at: Date | null
+    provider_txn_id: string | null
   }>(
-    'select id, user_id, plan, cycle, amount_vnd, status, years, expires_at from public.payments where payment_code = $1',
+    'select id, user_id, plan, cycle, amount_vnd, status, years, expires_at, provider_txn_id from public.payments where payment_code = $1',
     [paymentCode],
   )
   const payment = rows[0]
@@ -116,25 +119,28 @@ export default async function handler(req: Request): Promise<Response> {
     logSecurityEvent('SEPAY_WEBHOOK_UNMATCHED', 'sepay', { txnId, paymentCode, transferAmount })
     return ok(headers)
   }
-  if (payment.status === 'paid') return ok(headers) // đã xử lý — idempotent, không log lỗi
 
   // Đơn người dùng ĐÃ TỰ HUỶ ("tôi chưa chuyển khoản" — changelog 0546) hoặc của tài khoản ĐÃ XOÁ
   // (ẩn danh hoá — migration 0088, changelog 0533): KHÔNG cấp gói (người dùng đã từ chối / không
   // còn ai để cấp) nhưng tiền ĐÃ VÀO ⇒ ghi hàng chờ hoàn tiền thủ công cho admin. Kiểm TRƯỚC nhánh
   // quá hạn/chuyển thiếu: với đơn đã huỷ, mọi khoản tiền về đều phải hoàn, bất kể thời điểm/số tiền.
+  // Đơn ĐÃ TRẢ mà giao dịch này KHÁC mã đã lưu (khách chuyển hai lần — changelog 0773) cũng đi đường
+  // này; đơn admin khớp tay thì ghi lý do "cần đối chiếu". Riêng mã giao dịch đang là chứng từ của một
+  // ĐƠN KHÁC thì chỉ ghi log (recordRefundNeeded tự kiểm).
   // Lỗi CSDL khi ghi ⇒ NÉM (500) để SePay gửi lại — không được mất dấu vết tiền.
-  const earlyRefund = refundReasonFor(payment)
+  const earlyRefund = refundReasonFor(payment, txnId)
   if (earlyRefund) {
-    const { created } = await recordRefundNeeded(pool, {
+    const result = await recordRefundNeeded(pool, {
       paymentId: payment.id,
       providerTxnId: txnId,
       amountVnd: transferAmount,
       reason: earlyRefund,
       ...evidence,
     })
-    logRefundNeeded(payment.id, txnId, transferAmount, earlyRefund, created, 'select')
+    logRefundNeeded(payment.id, txnId, transferAmount, earlyRefund, result, 'select')
     return ok(headers)
   }
+  if (payment.status === 'paid') return ok(headers) // SePay gửi lặp cùng giao dịch — idempotent
 
   // Đơn quá hạn: UI hết hạn sau 30 phút nhưng trước đây server không kiểm — người dùng có thể
   // chuyển khoản NHIỀU THÁNG sau và vẫn được cấp gói với giá đã chốt lúc khuyến mãi (audit
@@ -170,7 +176,7 @@ export default async function handler(req: Request): Promise<Response> {
     // Hai thao tác dưới đây (đánh dấu payment đã trả, cấp gói) phải cùng
     // thành công hoặc cùng thất bại — nếu grantPlanDays() lỗi SAU KHI đã set status='paid' mà
     // không có transaction, user mất tiền nhưng không được cấp gói, và lần webhook retry sau đó
-    // (SePay lặp lại tới 7 lần) sẽ bị chặn ngay ở nhánh `status === 'paid'` phía trên nên KHÔNG
+    // (SePay lặp lại tới 7 lần, cùng mã) sẽ bị chặn ở nhánh `status === 'paid'` phía trên nên KHÔNG
     // tự phục hồi được (phát hiện khi trace luồng payment cho V2-00, xem
     // docs/architecture-v2/V2-00-CRITICAL-FLOWS.md risk register #1).
     const won = await withTransaction(pool, async (client): Promise<WebhookOutcome> => {
@@ -185,24 +191,29 @@ export default async function handler(req: Request): Promise<Response> {
       )
       const row = updated[0]
       if (!rowCount || !row) {
-        // Không thắng UPDATE: hoặc request khác vừa trả xong (bình thường), hoặc đơn vừa bị người
-        // dùng huỷ (0546) / bị ẩn danh vì chủ xoá tài khoản (0533) giữa SELECT ở trên và UPDATE này.
-        // Hai ca sau là TIỀN ĐÃ VÀO mà không cấp gói ⇒ ghi hàng chờ hoàn tiền trong CÙNG transaction.
-        const { rows: current } = await client.query<{ user_id: string | null; status: string }>(
-          'select user_id, status from public.payments where id = $1',
-          [payment.id],
-        )
+        // Không thắng UPDATE: hoặc lần gửi lặp của CÙNG giao dịch vừa trả xong (bình thường), hoặc
+        // giữa SELECT ở trên và UPDATE này đơn vừa bị người dùng huỷ (0546) / bị ẩn danh vì chủ xoá
+        // tài khoản (0533) / được trả bằng giao dịch KHÁC hay được admin khớp tay (0773). Các ca sau
+        // là TIỀN ĐÃ VÀO mà không cấp gói ⇒ ghi hàng chờ hoàn tiền trong CÙNG transaction.
+        // READ COMMITTED: câu này chạy sau khi UPDATE hết chờ khoá nên thấy dữ liệu đã commit.
+        const { rows: current } = await client.query<{
+          user_id: string | null
+          status: string
+          provider_txn_id: string | null
+        }>('select user_id, status, provider_txn_id from public.payments where id = $1', [
+          payment.id,
+        ])
         const cur = current[0]
-        const reason = cur ? refundReasonFor(cur) : null
+        const reason = cur ? refundReasonFor(cur, txnId) : null
         if (!reason) return RACED
-        const { created } = await recordRefundNeeded(client, {
+        const result = await recordRefundNeeded(client, {
           paymentId: payment.id,
           providerTxnId: txnId,
           amountVnd: transferAmount,
           reason,
           ...evidence,
         })
-        return { kind: 'refund', reason, created }
+        return { kind: 'refund', reason, result }
       }
 
       // years > 1 CHỈ có ý nghĩa với cycle='year' (mua nhiều năm liền — xem api/checkout.ts).
@@ -211,9 +222,9 @@ export default async function handler(req: Request): Promise<Response> {
       // Chuyển khoản chứng minh thanh toán, không chứng minh sở hữu hộp thư.
       return { kind: 'paid', row }
     })
-    if (won.kind === 'raced') return ok(headers) // request khác vừa xử lý xong
+    if (won.kind === 'raced') return ok(headers) // lần gửi song song cùng giao dịch vừa xử lý xong
     if (won.kind === 'refund') {
-      logRefundNeeded(payment.id, txnId, transferAmount, won.reason, won.created, 'update')
+      logRefundNeeded(payment.id, txnId, transferAmount, won.reason, won.result, 'update')
       return ok(headers)
     }
 
@@ -250,24 +261,46 @@ export function describeBadPayload(raw: unknown): {
   return { payloadType: 'object', keys: Object.keys(record).slice(0, 50), txnId }
 }
 
+/** Tên sự kiện `SEPAY_PAYMENT_ORPHANED` giữ từ 0533 để bộ lọc log cũ vẫn chạy. */
+const REFUND_LOG_EVENT: Record<RefundReason, string> = {
+  account_deleted: 'SEPAY_PAYMENT_ORPHANED',
+  cancelled_by_user: 'SEPAY_PAYMENT_CANCELLED_PAID',
+  duplicate_payment: 'SEPAY_PAYMENT_DUPLICATE',
+  manual_match_review: 'SEPAY_PAYMENT_AFTER_MANUAL_MATCH',
+}
+
 /**
- * Log tiền về đơn không cấp gói được. Tên sự kiện cũ `SEPAY_PAYMENT_ORPHANED` giữ cho đơn của tài
- * khoản đã xoá (bộ lọc log cũ vẫn chạy); đơn người dùng tự huỷ dùng `SEPAY_PAYMENT_CANCELLED_PAID`.
- * Chỉ id kỹ thuật — không PII. `created=false` = SePay gửi lại giao dịch đã ghi.
+ * Log tiền về đơn không cấp gói được. Chỉ id kỹ thuật — không PII. `refundQueued` = đã có dòng ở
+ * `payment_refunds`; `duplicate` = SePay gửi lại giao dịch đã ghi (không phải khách chuyển trùng). Mã
+ * giao dịch thuộc đơn khác có tên sự kiện riêng: không có dòng nào trong sổ, chỉ còn log này.
  */
 function logRefundNeeded(
   paymentId: string,
   txnId: string,
   transferAmount: number,
   reason: RefundReason,
-  created: boolean,
+  result: RecordRefundResult,
   stage: 'select' | 'update',
 ): void {
-  logSecurityEvent(
-    reason === 'account_deleted' ? 'SEPAY_PAYMENT_ORPHANED' : 'SEPAY_PAYMENT_CANCELLED_PAID',
-    'sepay',
-    { paymentId, txnId, transferAmount, refundQueued: true, duplicate: !created, stage },
-  )
+  if (result === 'other_order_receipt') {
+    logSecurityEvent('SEPAY_PAYMENT_TXN_OF_OTHER_ORDER', 'sepay', {
+      paymentId,
+      txnId,
+      transferAmount,
+      reason,
+      refundQueued: false,
+      stage,
+    })
+    return
+  }
+  logSecurityEvent(REFUND_LOG_EVENT[reason], 'sepay', {
+    paymentId,
+    txnId,
+    transferAmount,
+    refundQueued: true,
+    duplicate: result === 'already_recorded',
+    stage,
+  })
 }
 
 export const config = { runtime: 'edge' }

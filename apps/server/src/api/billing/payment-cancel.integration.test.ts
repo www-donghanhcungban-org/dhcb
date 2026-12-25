@@ -5,7 +5,8 @@
 // Postgres), CHECK `payments_cancelled_fields_check`, trigger một chiều của `payment_refunds` và
 // `on conflict` — mock `pg` không chứng minh được cái nào.
 //
-// Job `unit` của CI KHÔNG có Postgres ⇒ tự BỎ QUA khi thiếu `DATABASE_URL`. Chạy tay: tạo DB,
+// Job `unit` của CI KHÔNG có Postgres ⇒ tự BỎ QUA khi thiếu `DATABASE_URL`; job `sql-prepare` có
+// Postgres 16 đã áp đủ migration nên chạy thật ở đó. Chạy tay: tạo DB,
 // `npm run migrate:pg`, rồi
 // `DATABASE_URL=... npx vitest run apps/server/src/api/billing/payment-cancel.integration.test.ts`.
 
@@ -14,7 +15,12 @@ import { randomBytes } from 'node:crypto'
 import { Pool } from 'pg'
 import { getPgPool } from '@dhcb/core-db/pgPool'
 import { cancelPendingPayment, listLivePendingPayments } from '@dhcb/core-billing/paymentCancel'
-import { listRefunds, markRefunded } from '@dhcb/core-billing/paymentRefunds'
+import {
+  listRefunds,
+  manualMatchTxnId,
+  markNotNeeded,
+  markRefunded,
+} from '@dhcb/core-billing/paymentRefunds'
 import { deleteAccount, hasLivePendingPayment } from '@dhcb/core-personal/accountErasureService'
 import webhook from './payment-webhook.js'
 
@@ -213,6 +219,75 @@ describe.skipIf(!DATABASE_URL)('huỷ đơn chờ + hàng chờ hoàn tiền (Po
     expect(await refundsFor(o.id)).toEqual([])
   })
 
+  it('chuyển khoản HAI LẦN (0773): khoản đầu cấp VIP, khoản hai đúng một dòng duplicate_payment; xoá tài khoản xong vẫn đúng', async () => {
+    const u = await newUser()
+    const o = await newOrder(u)
+    const [t1, t2, t3] = [txn(), txn(), txn()]
+    await payViaWebhook(o.code, t1)
+    const { rows: before } = await pool.query<{ plan_expires_at: Date }>(
+      'select plan_expires_at from public.profiles where id = $1',
+      [u],
+    )
+    await payViaWebhook(o.code, t1) // gửi lặp khoản đầu
+    expect(await refundsFor(o.id)).toEqual([])
+    await payViaWebhook(o.code, t2)
+    await payViaWebhook(o.code, t2) // gửi lặp khoản hai
+    expect((await refundsFor(o.id)).map((r) => r.reason)).toEqual(['duplicate_payment'])
+    expect((await order(o.id)).provider_txn_id).toBe(t1)
+    const { rows: after } = await pool.query<{ plan_expires_at: Date }>(
+      'select plan_expires_at from public.profiles where id = $1',
+      [u],
+    )
+    expect(after).toEqual(before) // không cộng thêm ngày
+
+    await deleteAccount(pool, u)
+    await payViaWebhook(o.code, t1)
+    expect(await refundsFor(o.id)).toHaveLength(1)
+    await payViaWebhook(o.code, t3)
+    expect((await refundsFor(o.id)).map((r) => r.reason)).toEqual([
+      'duplicate_payment',
+      'duplicate_payment',
+    ])
+  })
+
+  it('đơn admin khớp tay (mã MANUAL_ hoặc trống) + tiền về → một dòng manual_match_review', async () => {
+    for (const manual of [true, false]) {
+      const u = await newUser()
+      const o = await newOrder(u, { status: 'paid' })
+      if (manual) {
+        await pool.query('update public.payments set provider_txn_id = $2 where id = $1', [
+          o.id,
+          manualMatchTxnId(o.id),
+        ])
+      }
+      const t = txn()
+      await payViaWebhook(o.code, t)
+      await payViaWebhook(o.code, t)
+      expect((await refundsFor(o.id)).map((r) => r.reason)).toEqual(['manual_match_review'])
+    }
+  })
+
+  it('ĐUA (song song thật, 10 đơn, 0773): khác mã → một cấp gói + một dòng chờ; cùng mã → không có dòng chờ', async () => {
+    const cases = await Promise.all(
+      Array.from({ length: 10 }, async (_, i) => {
+        const u = await newUser()
+        const first = txn()
+        return { u, o: await newOrder(u), txns: [first, i % 2 === 0 ? txn() : first] }
+      }),
+    )
+    await Promise.all(cases.flatMap(({ o, txns }) => txns.map((t) => payViaWebhook(o.code, t))))
+    for (const { u, o, txns } of cases) {
+      expect(await plan(u)).toBe('vip')
+      const stored = (await order(o.id)).provider_txn_id
+      const { rows } = await pool.query<{ provider_txn_id: string; reason: string }>(
+        'select provider_txn_id, reason from public.payment_refunds where payment_id = $1',
+        [o.id],
+      )
+      const lost = [...new Set(txns)].filter((t) => t !== stored)
+      expect(rows).toEqual(lost.map((t) => ({ provider_txn_id: t, reason: 'duplicate_payment' })))
+    }
+  })
+
   it('huỷ → xoá tài khoản được → tiền về sau đó vẫn vào hàng chờ (lý do "người dùng huỷ")', async () => {
     const u = await newUser()
     const o = await newOrder(u)
@@ -335,6 +410,176 @@ describe.skipIf(!DATABASE_URL)('huỷ đơn chờ + hàng chờ hoàn tiền (Po
     await expect(
       pool.query('delete from public.payments where id = $1', [o.id]),
     ).rejects.toMatchObject({ code: '23503' })
+  })
+
+  /** Đơn khớp tay + một khoản về sau ⇒ một dòng `manual_match_review` đang mở. */
+  async function newReview(): Promise<{ user: string; refundId: string }> {
+    const user = await newUser()
+    const o = await newOrder(user, { status: 'paid' })
+    await payViaWebhook(o.code, txn())
+    const { rows } = await pool.query<{ id: string }>(
+      'select id from public.payment_refunds where payment_id = $1',
+      [o.id],
+    )
+    return { user, refundId: rows[0]!.id }
+  }
+
+  async function refundRow(id: string) {
+    const { rows } = await pool.query<{
+      status: string
+      refund_note: string | null
+      refunded_by: string | null
+      refunded_at: Date | null
+    }>(
+      'select status, refund_note, refunded_by, refunded_at from public.payment_refunds where id = $1',
+      [id],
+    )
+    return rows[0]!
+  }
+
+  it('đối chiếu xong, không phải hoàn (0773): đóng một chiều, đủ ai/khi nào/ghi chú; không sửa, xoá, mở lại hay đổi sang đã hoàn', async () => {
+    const { user: admin, refundId } = await newReview()
+    expect((await markNotNeeded(pool, refundId, admin, 'Khớp sao kê')).kind).toBe('marked')
+    const closed = await refundRow(refundId)
+    expect(closed).toMatchObject({
+      status: 'not_needed',
+      refund_note: 'Khớp sao kê',
+      refunded_by: admin,
+    })
+    expect(closed.refunded_at).toBeInstanceOf(Date)
+
+    expect((await markNotNeeded(pool, refundId, admin, 'ghi đè?')).kind).toBe('already_not_needed')
+    expect((await markRefunded(pool, refundId, admin, 'ghi đè?')).kind).toBe('already_not_needed')
+    for (const sql of [
+      `update public.payment_refunds set refund_note = 'sửa lén' where id = $1`,
+      `update public.payment_refunds set status = 'refunded' where id = $1`,
+      `update public.payment_refunds set status = 'needed', refunded_at = null,
+         refunded_by = null, refund_note = null where id = $1`,
+    ]) {
+      await expect(pool.query(sql, [refundId])).rejects.toThrow(/chỉ được chuyển needed/)
+    }
+    await expect(
+      pool.query('delete from public.payment_refunds where id = $1', [refundId]),
+    ).rejects.toThrow(/sổ kiểm toán/)
+    expect(await refundRow(refundId)).toEqual(closed)
+  })
+
+  it('khoản đã hoàn không đổi sang "không phải hoàn" được', async () => {
+    const { user, refundId } = await newReview()
+    await markRefunded(pool, refundId, user, 'Đã CK hoàn')
+    expect((await markNotNeeded(pool, refundId, user, 'x')).kind).toBe('already_refunded')
+    await expect(
+      pool.query(`update public.payment_refunds set status = 'not_needed' where id = $1`, [
+        refundId,
+      ]),
+    ).rejects.toThrow(/chỉ được chuyển needed/)
+  })
+
+  it('CSDL chặn đóng thiếu ghi chú/người/thời điểm (23514)', async () => {
+    const { user, refundId } = await newReview()
+    for (const set of [
+      `refunded_at = now(), refunded_by = $2`,
+      `refunded_at = now(), refund_note = $2::text`,
+      `refunded_by = $2, refund_note = 'x'`,
+      `refunded_at = now(), refunded_by = $2, refund_note = ''`,
+    ]) {
+      await expect(
+        pool.query(
+          `update public.payment_refunds set status = 'not_needed', ${set} where id = $1`,
+          [refundId, user],
+        ),
+      ).rejects.toMatchObject({ code: '23514' })
+    }
+    expect((await refundRow(refundId)).status).toBe('needed')
+  })
+
+  it('khoản chắc chắn phải hoàn (trùng, đơn huỷ, tài khoản xoá) KHÔNG đóng bằng đường này — cả hàm lẫn SQL trực tiếp', async () => {
+    const u = await newUser()
+    const o = await newOrder(u, { status: 'paid' })
+    for (const reason of ['duplicate_payment', 'cancelled_by_user', 'account_deleted']) {
+      const { rows } = await pool.query<{ id: string }>(
+        `insert into public.payment_refunds (payment_id, provider_txn_id, amount_vnd, reason)
+         values ($1, $2, 99000, $3) returning id`,
+        [o.id, txn(), reason],
+      )
+      const id = rows[0]!.id
+      expect(await markNotNeeded(pool, id, u, 'x')).toEqual({ kind: 'reason_not_allowed' })
+      await expect(
+        pool.query(
+          `update public.payment_refunds set status = 'not_needed', refunded_at = now(),
+             refunded_by = $2, refund_note = 'x' where id = $1`,
+          [id, u],
+        ),
+      ).rejects.toMatchObject({ code: '23514' })
+      expect((await refundRow(id)).status).toBe('needed')
+      expect((await markRefunded(pool, id, u, 'Đã CK hoàn')).kind).toBe('marked')
+    }
+  })
+
+  it('ĐUA (10 khoản): hai admin đóng hai kiểu cùng lúc → đúng một bên thắng, bên thua biết trạng thái thật', async () => {
+    const reviews = await Promise.all(Array.from({ length: 10 }, newReview))
+    for (const { user, refundId } of reviews) {
+      const [refunded, notNeeded] = await Promise.all([
+        markRefunded(pool, refundId, user, 'hoàn'),
+        markNotNeeded(pool, refundId, user, 'không hoàn'),
+      ])
+      const { status, refund_note } = await refundRow(refundId)
+      expect([refunded.kind, notNeeded.kind, status, refund_note]).toEqual(
+        refunded.kind === 'marked'
+          ? ['marked', 'already_refunded', 'refunded', 'hoàn']
+          : ['already_not_needed', 'marked', 'not_needed', 'không hoàn'],
+      )
+    }
+  })
+
+  it('danh sách: khoản chắc chắn phải hoàn không bị khoản cần đối chiếu mới hơn đẩy khỏi giới hạn', async () => {
+    const u = await newUser()
+    const o = await newOrder(u, { status: 'paid' })
+    // Trong transaction rồi rollback: 100 dòng này không được ở lại CSDL dùng chung.
+    const client = await pool.connect()
+    try {
+      await client.query('begin')
+      const must = txn()
+      await client.query(
+        `insert into public.payment_refunds (payment_id, provider_txn_id, amount_vnd, reason, received_at)
+         values ($1, $2, 99000, 'duplicate_payment', now() + interval '1 day')`,
+        [o.id, must],
+      )
+      await client.query(
+        `insert into public.payment_refunds (payment_id, provider_txn_id, amount_vnd, reason, received_at)
+         select $1, $2 || g, 99000, 'manual_match_review', now() + interval '2 days'
+           from generate_series(1, 100) g`,
+        [o.id, `${txn()}-`],
+      )
+      const rows = await listRefunds(client, 100)
+      expect(rows).toHaveLength(100)
+      expect(rows[0]?.providerTxnId).toBe(must)
+    } finally {
+      await client.query('rollback')
+      client.release()
+    }
+  })
+
+  it('mã giao dịch đã trả cho ĐƠN KHÁC (0773) → không ghi sổ cho đơn này; khoản thừa thật vẫn ghi', async () => {
+    const u = await newUser()
+    const paidByTxn = await newOrder(u)
+    const other = await newOrder(u)
+    const manual = await newOrder(u, { status: 'paid' })
+    const cancelled = await newOrder(u)
+    const t = txn()
+    await payViaWebhook(paidByTxn.code, t)
+    await payViaWebhook(other.code, txn())
+    await payViaWebhook(other.code, t)
+    await payViaWebhook(manual.code, t)
+    expect(await refundsFor(other.id)).toEqual([])
+    expect(await refundsFor(manual.id)).toEqual([])
+    expect(await refundsFor(paidByTxn.id)).toEqual([])
+    await payViaWebhook(other.code, txn())
+    expect((await refundsFor(other.id)).map((r) => r.reason)).toEqual(['duplicate_payment'])
+    // Lý do cũ giữ nguyên hành vi: đơn đã huỷ thì mọi khoản về đều vào sổ.
+    await cancelPendingPayment(pool, u, cancelled.id)
+    await payViaWebhook(cancelled.code, t)
+    expect((await refundsFor(cancelled.id)).map((r) => r.reason)).toEqual(['cancelled_by_user'])
   })
 
   it('sổ hoàn tiền: TRUNCATE cũng bị chặn — cả trực tiếp lẫn kéo theo qua `truncate payments cascade`', async () => {
