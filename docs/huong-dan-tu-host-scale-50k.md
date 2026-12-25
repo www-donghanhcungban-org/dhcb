@@ -16,7 +16,8 @@
       được, miễn trong ngân sách) để tạo máy mới.
 - [ ] Có quyền SSH vào VPS app hiện tại (`<ip-may-chu>` theo `docs/deploy-vps-ubuntu.md`).
 - [ ] Đã backup thủ công 1 bản Postgres hiện tại TRƯỚC khi động vào bất cứ gì (an toàn):
-      `pg_dump dhcb | gzip > ~/backup-truoc-khi-scale.sql.gz` (chạy trên VPS app hiện tại).
+      `( set -o pipefail; pg_dump dhcb | gzip > ~/backup-truoc-khi-scale.sql.gz && echo OK )`
+      (chạy trên VPS app hiện tại, thấy `OK` mới tính là đã backup).
 
 Nếu chưa tick hết — DỪNG, làm xong các mục trên trước.
 

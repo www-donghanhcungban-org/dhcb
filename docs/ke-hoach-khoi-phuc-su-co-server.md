@@ -297,7 +297,9 @@ sudo -u postgres psql -c "SELECT count(*), state FROM pg_stat_activity GROUP BY 
 ls -lt /var/backups/dhcb_*.sql.gz
 
 # 2. LUÔN backup trạng thái HIỆN TẠI trước khi ghi đè (dù đang lỗi — có thể vẫn cứu được ít dữ liệu)
-sudo -u postgres pg_dump dhcb | gzip > /var/backups/before-restore-$(date +%Y%m%d-%H%M).sql.gz
+#    Phải thấy "Đã lưu: …". Thấy "LỖI" thì tệp .part không phải bản sao dùng được: cân nhắc kỹ
+#    trước bước 4, vì sau đó không còn đường lấy lại trạng thái hiện tại.
+sudo -u postgres bash -c 'set -o pipefail; f=/var/backups/before-restore-$(date +%Y%m%d-%H%M).sql.gz; if pg_dump dhcb | gzip > "$f.part" && gzip -t "$f.part" && mv "$f.part" "$f"; then echo "Đã lưu: $f"; else echo "LỖI: chưa có bản sao"; exit 1; fi'
 
 # 3. Test khôi phục vào DB TẠM trước (không đụng DB thật) — dùng script có sẵn:
 bash /var/www/dhcb/scripts/verify-pg-backup.sh /var/backups/dhcb_<ngày-cần>.sql.gz
