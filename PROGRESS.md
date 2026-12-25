@@ -92,4 +92,4 @@ Nhật ký: `docs/changelog/` (`npm run changelog`); nợ đã đóng: `docs/leg
 - 🟡 **[2026-08-25] Core Web Vitals: LCP mobile Từ điển/CEFR > 2,5 s; Tầng 9 vận hành là việc tay** (`0601`). L1285
 - 🟡 **[2026-08-26] Nhiễu eval: còn chạy `eval:tutor --runs 3 --write-baseline`** (`docs/research/eval-tutor-baseline.md`). L1337
 - 🟡 **[2026-08-23] Mã hoá dữ liệu CŨ chưa backfill** — chờ chốt nơi cất `USER_DATA_MASTER_KEY` (`docs/van-hanh-khoa-ma-hoa.md`). L1362
-- 🟡 **[2026-08-21] Gemini Live chưa test với key thật, chưa có client** — xây client hay gỡ: chưa quyết. L1398
+- 🟡 **[2026-08-21] Gemini Live chưa test với key thật, chưa có client** — đã KHOÁ hai đường vào, giữ mã; mở lại khi có lớp an toàn cho lời nói (`0785`). L1398
