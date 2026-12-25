@@ -10,6 +10,7 @@
       "dist/js/rolldown-runtime-*.js",
       "dist/js/guestId-*.js",
       "dist/js/authHeader-*.js",
+      "dist/js/sessionEpoch-*.js",
       "dist/js/storage-*.js",
       "dist/js/localJson-*.js",
       "dist/js/useLang-*.js"

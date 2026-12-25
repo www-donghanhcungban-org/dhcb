@@ -85,6 +85,9 @@ export function thongDiepLoiThanThien(
   return macDinh
 }
 
+/** Lời máy chủ từ chối vì đã dùng hết lượt trong ngày (tài khoản hoặc khách dùng thử). */
+export const laBaoHetLuot = (message: string): boolean => /đã dùng hết lượt/i.test(message)
+
 /**
  * Bản cho màn QUẢN TRỊ (`components/admin/*`, 2026-09-25). Vẫn dịch lỗi kỹ thuật của trình
  * duyệt/HTTP ("Failed to fetch", JSON hỏng, 401/5xx…) như bản trên, nhưng GIỮ NGUYÊN mọi câu

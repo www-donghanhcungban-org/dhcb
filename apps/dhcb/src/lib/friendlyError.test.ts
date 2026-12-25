@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { extname, join } from 'node:path'
-import { thongDiepLoiQuanTri, thongDiepLoiThanThien } from './friendlyError'
+import { laBaoHetLuot, thongDiepLoiQuanTri, thongDiepLoiThanThien } from './friendlyError'
 
 describe('thongDiepLoiThanThien', () => {
   it('dịch lỗi JSON của trình duyệt (ca thật ở trang Ghi chú, audit 2026-09-22)', () => {
@@ -88,5 +88,25 @@ describe('Không còn `(err as Error).message` thô lên giao diện', () => {
       .filter((rel) => !RAW_MESSAGE_ALLOW.some((re) => re.test(rel)))
       .filter((rel) => RAW_MESSAGE.test(readFileSync(join(SRC_DIR, rel), 'utf8')))
     expect(offenders).toEqual([])
+  })
+})
+
+describe('laBaoHetLuot', () => {
+  // Đọc câu thật ở máy chủ: ai đổi câu chữ mà quên giao diện thì ca này đỏ.
+  const cauCuaServer = (file: string, name: string) => {
+    const source = readFileSync(join(SRC_DIR, '../../../packages', file), 'utf8')
+    return new RegExp(`const ${name} =\\s*'([^']+)'`).exec(source)![1]!
+  }
+  it.each([
+    ['core-billing/usage.ts', 'LIMIT_MESSAGE', true],
+    ['core-auth/guestTrial.ts', 'GUEST_TRIAL_MESSAGE', true],
+    ['core-auth/guestTrial.ts', 'GUEST_TRIAL_UNAVAILABLE_MESSAGE', false],
+    ['core-billing/usage.ts', 'CIRCUIT_BREAKER_MESSAGE', false],
+  ])('%s %s → %s', (file, name, expected) => {
+    expect(laBaoHetLuot(cauCuaServer(file, name))).toBe(expected)
+  })
+  it('lỗi mạng và chuỗi rỗng không phải hết lượt', () => {
+    expect(laBaoHetLuot('Không kết nối được máy chủ — kiểm tra mạng rồi thử lại.')).toBe(false)
+    expect(laBaoHetLuot('')).toBe(false)
   })
 })
