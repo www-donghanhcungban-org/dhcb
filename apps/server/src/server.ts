@@ -277,24 +277,26 @@ app.all('/.well-known/*splat', (_req, res) => {
 // Mọi route client SPA (Lập trình, Tiếng Anh, Lộ trình, Luyện nói, Đồng Hành, Simulators, v.v.) đều trả index.html đầy đủ
 // '/{*splat}' = khớp MỌI đường dẫn kể cả '/' (dấu {} làm phần splat thành tùy chọn). Viết
 // '/*splat' sẽ KHÔNG khớp trang gốc '/' — trang chủ trả 404, xem changelog đợt nâng Express 5.
+// App chính: chèn tiêu đề/canonical theo từng trang (seoPages.ts), trả từ bộ nhớ. Hub và trường
+// hợp chưa có bản build rơi xuống catch-all bên dưới.
 const renderAppPage = createPageRenderer(appDistDir)
+app.use((req, res, next) => {
+  const isPage = req.method === 'GET' || req.method === 'HEAD'
+  const isApp = distDirForHost(req.hostname) === appDistDir
+  const page = isPage && isApp ? renderAppPage(req.path) : undefined
+  if (!page) return next()
+  res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate')
+  res.setHeader('Pragma', 'no-cache')
+  res.setHeader('Expires', '0')
+  if (page.status === 301) return res.redirect(301, page.location)
+  res.status(page.status).type('html').send(page.html)
+})
 
 app.get('/{*splat}', (req, res) => {
   res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate')
   res.setHeader('Pragma', 'no-cache')
   res.setHeader('Expires', '0')
-  const distDir = distDirForHost(req.hostname)
-  // App chính: chèn tiêu đề/canonical theo từng trang (seoPages.ts). Hub giữ nguyên.
-  const page = distDir === appDistDir ? renderAppPage(req.path) : undefined
-  if (!page) {
-    res.sendFile(path.join(distDir, 'index.html'))
-    return
-  }
-  if (page.status === 301) {
-    res.redirect(301, page.location)
-    return
-  }
-  res.status(page.status).type('html').send(page.html)
+  res.sendFile(path.join(distDirForHost(req.hostname), 'index.html'))
 })
 
 // ── Bộ hẹn giờ nhắc học (web push) ───────────────────────────────────────────

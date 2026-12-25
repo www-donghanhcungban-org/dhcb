@@ -123,24 +123,23 @@ export interface RenderedPage {
 export type PageResponse = { status: 301; location: string } | RenderedPage
 
 /**
- * Bộ dựng trang cho server: đọc index.html + từ điển MỘT lần (deploy xong PM2 khởi động lại).
- * Trả `undefined` khi chưa có bản build — server.ts gửi file như cũ.
+ * Bộ dựng trang cho server: đọc index.html + từ điển MỘT lần lúc khởi động (deploy xong PM2 khởi
+ * động lại), nên request không chạm đĩa. Trả `undefined` khi chưa có bản build — server.ts gửi
+ * file như cũ.
  */
 export function createPageRenderer(distDir: string) {
-  let cache: { html: string; words: Map<string, WordEntry> } | undefined
+  const file = path.join(distDir, 'index.html')
+  const cache = existsSync(file)
+    ? {
+        html: readFileSync(file, 'utf8'),
+        words: loadDictionaryWords(path.join(distDir, 'data/dictionary')),
+      }
+    : undefined
   return (pathname: string): PageResponse | undefined => {
     // URL từ điển đời cũ đã phát hành: chuyển hướng thật để công cụ tìm kiếm dồn về một URL.
     const legacy = /^\/tu-vung\/([^/]+)\/?$/.exec(pathname)
     if (legacy) return { status: 301, location: WORD_PREFIX + legacy[1] }
-    if (!cache) {
-      const file = path.join(distDir, 'index.html')
-      if (!existsSync(file)) return undefined
-      cache = {
-        html: readFileSync(file, 'utf8'),
-        words: loadDictionaryWords(path.join(distDir, 'data/dictionary')),
-      }
-    }
-    return renderPage(cache.html, pathname, cache.words)
+    return cache && renderPage(cache.html, pathname, cache.words)
   }
 }
 
@@ -182,7 +181,7 @@ export function renderPage(
   html = setContent(html, 'property="og:url"', url)
   if (meta) {
     const title = `${meta.title} | ${SITE_NAME}`
-    html = html.replace(/<title>[\s\S]*?<\/title>/, () => `<title>${esc(title)}</title>`)
+    html = html.replace(/<title>[^<]*<\/title>/, () => `<title>${esc(title)}</title>`)
     html = setContent(html, 'name="description"', meta.description)
     html = setContent(html, 'property="og:title"', title)
     html = setContent(html, 'property="og:description"', meta.description)
