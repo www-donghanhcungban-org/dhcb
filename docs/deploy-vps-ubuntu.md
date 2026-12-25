@@ -754,14 +754,14 @@ sudo certbot renew && sudo systemctl reload nginx
 ```ssh-config
 # Host trơn — dùng vào VPS bình thường + chạy lệnh lẻ
 Host vps
-    HostName 103.118.29.58
-    User root
+    HostName <ip-may-chu>
+    User <user>
     IdentityFile ~/.ssh/id_ed25519
 
 # Host tự cd vào thư mục app khi đăng nhập tương tác
 Host dhcb
-    HostName 103.118.29.58
-    User root
+    HostName <ip-may-chu>
+    User <user>
     IdentityFile ~/.ssh/id_ed25519
     RequestTTY yes
     RemoteCommand cd /var/www/dhcb && exec $SHELL -l
