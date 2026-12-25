@@ -90,7 +90,7 @@ describe.each(collection)('$name ở khung toàn thân', (character) => {
     expect(flat(poseArms(fit, { gesture: again(0.7, 'idle'), full: true }))).toEqual(flat(still))
   })
 
-  it('khuỷu, cổ tay và hai chân đặt đúng mốc đo trên ảnh', () => {
+  it('hai khuỷu tay nằm hai bên thân, đúng cao độ khuỷu trên ảnh', () => {
     const elbow = points[18]!
     still.forEach(({ chain }, i) => {
       const [x, y] = pixel(chain[1]!)
