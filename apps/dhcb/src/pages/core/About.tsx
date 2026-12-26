@@ -54,7 +54,9 @@ const LEARNING_STEPS = [
 export default function About() {
   const vi = useLang().lang === 'vi'
   const settings = useAppSettings()
-  const { user } = useAuth()
+  // Khách cũng có `user` tạm nên phải loại bằng `isGuest`.
+  const { user, isGuest } = useAuth()
+  const signedIn = !!user && !isGuest
   usePageTitle(vi ? 'Giới thiệu' : 'About')
   const section = 'rounded-2xl border border-line-subtle bg-surface-card p-5 space-y-3'
   const title = 'text-lg font-bold text-content'
@@ -86,10 +88,10 @@ export default function About() {
               : 'You may be studying, working, starting a new skill or revisiting forgotten knowledge. You do not need prior expertise or someone else’s pace. Start with a question, a lesson or a small task.'}
           </p>
           <Link
-            to={user ? '/goc-hoc-tap' : '/bat-dau'}
+            to={signedIn ? '/goc-hoc-tap' : '/bat-dau'}
             className={buttonClass({ variant: 'primary', size: 'lg', fullWidth: true })}
           >
-            {user
+            {signedIn
               ? vi
                 ? 'Vào Góc học tập'
                 : 'Go to your subjects'
@@ -97,7 +99,7 @@ export default function About() {
                 ? 'Bắt đầu học miễn phí'
                 : 'Start learning for free'}
           </Link>
-          {!user && (
+          {!signedIn && (
             <p className={prose}>
               {vi
                 ? 'Thử ngay, không cần đăng nhập. Các tính năng AI dùng thử có hạn mức.'
