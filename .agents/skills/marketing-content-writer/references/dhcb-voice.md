@@ -29,8 +29,8 @@ Trưởng AI"); cụm khoá AI Python→ML→Deep Learning→Agent. Chấm bài 
 
 - **Miễn phí toàn bộ, không bán gói** (`docs/specs/2026-12-26-mien-phi-va-dong-gop.md`): mọi bài/cấp mở. KHÔNG
   nhắc VIP, Pro, Plus, giá gói.
-- AI: tài khoản đã xác minh email không giới hạn lượt; chưa xác minh 30 lượt/ngày; khách có hạn mức thử. Nói
-  "không giới hạn" thì phải kèm điều kiện xác minh email.
+- AI: tài khoản đã xác minh email 365 lượt/ngày; chưa xác minh 30; khách có hạn mức thử. Đừng nói
+  "không giới hạn".
 - Đóng góp tự nguyện ở `/dong-gop`, không đổi quyền lợi.
 
 ## Giọng văn

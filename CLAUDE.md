@@ -84,8 +84,8 @@ Tự nạp (ADR-0013). Skill lệch mã thì **mã thắng**, sửa skill; sửa
 - **AI:** Claude là chính, model theo nhiệm vụ (`packages/core-ai/aiConfig.ts#getAnthropicRoute`; Groq →
   Gemini dự phòng). STT `/api/stt`, TTS `/api/tts`. **Cache TTS giữ vĩnh viễn**, chỉ xoá orphan bằng
   `npm run seed:all -- --verify --clean-orphans --yes`.
-- **Miễn phí, không bán gói, không quyền theo gói** (2026-12-26). AI: email đã xác minh không giới hạn, chưa
-  xác minh 30 lượt/ngày, khách hạn mức thử; Studio/ElevenLabs tắt. Đóng góp tự nguyện ở trang Đóng góp.
+- **Miễn phí, không bán gói, không quyền theo gói** (2026-12-26). AI: email đã xác minh 365 lượt/ngày, chưa
+  xác minh 30, khách hạn mức thử; Studio/ElevenLabs tắt. Đóng góp tự nguyện ở trang Đóng góp.
 - **Chưa nâng được, đừng thử lại:** TypeScript 7 (`@typescript-eslint/parser`), ESLint 10
   (`eslint-plugin-jsx-a11y`), Node 26 (chờ VPS). rolldown kiểm `exports` nghiêm: import đủ
   `@dhcb/<gói>/<file>`. `parseCssColor` ném khi gặp màu lạ, đừng đổi thành bỏ qua.
