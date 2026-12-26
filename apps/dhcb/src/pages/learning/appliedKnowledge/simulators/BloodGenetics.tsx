@@ -22,7 +22,7 @@ export function BloodGenetics() {
           </p>
         </div>
         <span className="text-xs px-2.5 py-1 rounded bg-teal-500/20 text-teal-300 theme-light:text-teal-800 font-mono font-bold">
-          $I^A, I^B, I^O$ Alleles
+          Iᴬ, Iᴮ, Iᴼ Alleles
         </span>
       </div>
 
@@ -105,8 +105,8 @@ export function BloodGenetics() {
           </div>
 
           <div className="text-xs text-zinc-400 bg-teal-950/30 theme-light:bg-teal-50 p-2.5 rounded-lg border border-teal-500/20">
-            🧬 <strong>Quy luật Men-đen:</strong> $I^A$ và $I^B$ là các allele đồng trội, còn $I^O$
-            là allele lặn. Người nhóm máu O bắt buộc phải nhận 2 allele $I^O$ từ cả bố và mẹ!
+            🧬 <strong>Quy luật Men-đen:</strong> Iᴬ và Iᴮ là các allele đồng trội, còn Iᴼ là allele
+            lặn. Người nhóm máu O bắt buộc phải nhận 2 allele Iᴼ từ cả bố và mẹ!
           </div>
         </div>
       </div>

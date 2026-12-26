@@ -146,8 +146,8 @@ export default function ProgrammingSpecializations() {
             </li>
             <li>
               Đi <strong>một hướng chính</strong> tới hết chặng 3 rồi hẵng mở hướng thứ hai. Riêng{' '}
-              <strong>Kiến trúc</strong> và <strong>Thuật toán</strong> là hướng nền — học song
-              song, không thay thế.
+              <strong>Kiến trúc</strong>, <strong>Thuật toán</strong> và <strong>Toán học</strong>{' '}
+              là hướng nền — học song song, không thay thế.
             </li>
             <li>
               Mỗi hướng có phần <strong>&ldquo;Kiến trúc &amp; module&rdquo;</strong> riêng: module
@@ -184,7 +184,7 @@ export default function ProgrammingSpecializations() {
             <span>Hướng nền — học SONG SONG, không thay hướng chính</span>
           </h2>
           <p className="text-sm text-zinc-200 leading-relaxed read-measure">
-            Hai hướng này cắt ngang mọi hướng trên. Đặc biệt{' '}
+            Các hướng này cắt ngang mọi hướng trên. Đặc biệt{' '}
             <strong>Kiến trúc hệ thống &amp; Đặc tả</strong> là hướng dành cho người sẽ quyết định
             và viết đặc tả để người khác — hoặc AI — thi hành, thay vì tự gõ từng dòng.
           </p>

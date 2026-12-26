@@ -2,6 +2,7 @@
 // làn LUYỆN (kiến thức) + làn DỰ ÁN (bước xây tiếp dự án trục). PR-L3: unit ĐÃ CÓ bài học
 // (khuôn 8 bước) hiện nút "Học bài" + trạng thái hoàn thành từ server; unit chưa soạn
 // vẫn là "Sắp mở" (nội dung hàng loạt vào PR-L4).
+import InlineCode from '../../../components/programming/InlineCode'
 import { useEffect } from 'react'
 import { useNavigate, useParams, Navigate } from 'react-router-dom'
 import { BookOpen, Hammer, Trophy, Lock, CheckCircle2, Play } from 'lucide-react'
@@ -273,7 +274,9 @@ export default function ProgrammingLevelPage() {
                         </div>
                         <p className="text-xs text-zinc-400 leading-relaxed flex items-start gap-1.5">
                           <BookOpen className="w-3.5 h-3.5 shrink-0 mt-0.5 text-zinc-500" />
-                          <span>{unit.topics}</span>
+                          <span>
+                            <InlineCode text={unit.topics} />
+                          </span>
                         </p>
                         {unit.projectStep && (
                           <p className="text-xs text-accent-300 theme-light:text-accent-900 leading-relaxed flex items-start gap-1.5">

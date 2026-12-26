@@ -250,7 +250,7 @@ export default function Login() {
       </div>
 
       {/* Logo */}
-      <div className="mb-7 text-center animate-fade-in">
+      <div className="mt-14 sm:mt-0 mb-7 text-center animate-fade-in">
         <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-accent-500 to-accent-400 flex items-center justify-center mx-auto mb-4 shadow-2xl glow-accent">
           <BookOpen className="w-8 h-8 text-white" />
         </div>

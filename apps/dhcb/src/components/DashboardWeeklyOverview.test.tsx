@@ -102,7 +102,7 @@ describe('DashboardWeeklyOverview (R3-3)', () => {
     expect(panel.hasAttribute('hidden')).toBe(true)
   })
 
-  it('CTA "Đổi mục tiêu ở Hồ sơ" gọi onChangeGoal và giữ vùng chạm 44px', () => {
+  it('CTA "Đổi mục tiêu ở Cài đặt" gọi onChangeGoal và giữ vùng chạm 44px', () => {
     const onChangeGoal = vi.fn()
     render({ onChangeGoal })
     const cta = Array.from(container.querySelectorAll('button')).find((b) =>
