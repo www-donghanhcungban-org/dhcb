@@ -382,6 +382,14 @@ export default async function handler(req: Request): Promise<Response> {
       } catch {
         return jsonResponse({ error: 'Dịch vụ AI tạm dừng — thử lại sau.' }, 503, allHeaders)
       }
+      // Gemini đắt hơn các giọng khác và chỉ dành cho truyện đã seed: khách nghe từ kho, không tạo mới.
+      if (isValidGeminiVoice(voice)) {
+        return jsonResponse(
+          { error: 'Đăng nhập để tạo giọng đọc này.', fallback: true },
+          403,
+          allHeaders,
+        )
+      }
       const guestGate = await checkAndConsumeGuestTrial(actor.guestKey, clientIp)
       if (!guestGate.ok) {
         logSecurityEvent('USAGE_LIMIT', clientIp, { path: '/api/tts', stage: 'generate' })

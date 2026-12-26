@@ -15,12 +15,12 @@ Nhật ký: `docs/changelog/` (`npm run changelog`); nợ đã đóng: `docs/leg
 
 - **[2026-12-26] Danh sách người đóng góp** — [0794](docs/changelog/0794-2026-12-26-danh-sach-dong-gop.md). Việc tay sau deploy: kiểm bộ lọc webhook SePay (phải gửi cả giao dịch không có mã đơn) và chuyển thử một khoản có điền tên.
 
-- **[2026-12-26] Miễn phí toàn bộ + đóng góp** — [0792](docs/changelog/0792-2026-12-26-mien-phi-va-dong-gop.md). Chờ chủ dự án: có hoàn tiền cho người đã mua VIP không. Đã bỏ quyền theo gói và xoá mã gói ([0793](docs/changelog/0793-2026-12-26-bo-goi-theo-tai-khoan.md), PR #1643); còn: cột/bảng gói trong CSDL chờ chủ dự án quyết, rồi tài khoản từ 18 tuổi.
+- **[2026-12-26] Miễn phí toàn bộ + đóng góp** — [0792](docs/changelog/0792-2026-12-26-mien-phi-va-dong-gop.md). Chờ chủ dự án: có hoàn tiền cho người đã mua VIP không. Đã bỏ quyền theo gói và xoá mã gói ([0793](docs/changelog/0793-2026-12-26-bo-goi-theo-tai-khoan.md), PR #1643); Cột/bảng gói trong CSDL giữ nguyên (giữ lịch sử thanh toán, lùi được). Còn: tài khoản từ 18 tuổi — chưa có đặc tả.
 
 - **[2026-12-26] Rà giao diện toàn bộ** — [0790](docs/changelog/0790-2026-12-26-ra-giao-dien-toan-bo.md) đã sửa lỗi 390px, công thức/ký tự thô, điều hướng sai. [0791](docs/changelog/0791-2026-12-26-bo-cuc-trang-dai.md) trang P6 chia theo hướng, trang dài có mục lục. Còn: chọn giữ lối vào Đồng Hành nào ở trang chủ.
 - **[2026-12-26] SEO/GEO** — [0787](docs/changelog/0787-2026-12-26-seo-meta-theo-trang.md) sơ đồ trang đúng tên miền, tiêu đề/canonical theo trang; [0788](docs/changelog/0788-2026-12-26-seo-geo-toan-dien.md) phủ bài học/truyện, `noindex` trang riêng; [0789](docs/changelog/0789-2026-12-26-seo-404-dia-chi-bia.md) địa chỉ bịa trả 404. Sơ đồ đã gửi Search Console (đọc đủ 937 và 11.688 trang); còn làm hằng tháng theo [hướng dẫn](docs/ops/seo-geo-hang-thang.md).
 
-- **[2026-12-25] Dải nhắc và phòng nói** — [0784](docs/changelog/0784-2026-12-25-dai-nhac-khach-va-phong-noi.md) chữ ở ba dải nhắc đọc được ở giao diện sáng, thẻ số hỗ trợ theo khách khi đăng nhập, tự hỏi lại phiên khi máy chủ lỗi. Chờ CI.
+- **[2026-12-25] Dải nhắc và phòng nói** — [0784](docs/changelog/0784-2026-12-25-dai-nhac-khach-va-phong-noi.md) chữ ở ba dải nhắc đọc được ở giao diện sáng, thẻ số hỗ trợ theo khách khi đăng nhập, tự hỏi lại phiên khi máy chủ lỗi.
 
 - **[2026-12-23] X-gaming** — [0768](docs/changelog/0768-2026-12-23-x-gaming-giong-truyen.md) kết nối đọc theo vai. Xác minh sau phát hành theo [GOAL-2026-1222](docs/goals/GOAL-2026-1222.md).
 
@@ -29,7 +29,7 @@ Nhật ký: `docs/changelog/` (`npm run changelog`); nợ đã đóng: `docs/leg
 - **[2026-12-15] Trợ giúp trên màn nhỏ** — [0752](docs/changelog/0752-2026-12-15-nut-dong-tro-giup.md) giữ nút Đóng trong vùng nhìn khi gợi ý tự cuộn.
 
 - **[2026-12-15] Trợ giúp CEFR** — [0750](docs/changelog/0750-2026-12-15-dong-hanh-cefr.md) mở trong lộ trình, từ vựng, ngữ pháp, hội thoại; không mở trong bài thi cùng URL.
-- **[2026-12-15] Trợ giúp 3D trong bài** — [0749](docs/changelog/0749-2026-12-15-dong-hanh-trong-bai.md) giữ bài và bản nháp, trợ giúp tạm không đọc tiến độ; chờ CI và kiểm tra thiết bị thật.
+- **[2026-12-15] Trợ giúp 3D trong bài** — [0749](docs/changelog/0749-2026-12-15-dong-hanh-trong-bai.md) giữ bài và bản nháp, trợ giúp tạm không đọc tiến độ; còn kiểm tra thiết bị thật.
 - **[2026-12-15] Giọng đọc lời AI** — [0748](docs/changelog/0748-2026-12-15-giong-doc-tro-giang.md) bỏ định dạng Markdown khỏi lời đọc và xác định phạm vi trợ giúp trong bài.
 - **[2026-12-15] Hoàn lượt Companion** — [0746](docs/changelog/0746-2026-12-15-hoan-luot-companion.md) ghi mã lượt nguyên tử, chỉ hoàn một lần khi xác nhận lỗi và giữ lượt chưa rõ kết quả để đối soát.
 - **[2026-12-15] Đặc tả hoàn lượt** — [0745](docs/changelog/0745-2026-12-15-dac-ta-hoan-luot.md) chỉ hoàn lỗi đã xác nhận, giữ lượt chưa rõ kết quả để đối soát.
@@ -44,7 +44,7 @@ Nhật ký: `docs/changelog/` (`npm run changelog`); nợ đã đóng: `docs/leg
 - **[2026-12-25] Bạn Đồng Hành** — [0783](docs/changelog/0783-2026-12-25-27-nhan-vat-toan-than.md) (#1598) đủ 27 nhân vật toàn thân, bỏ An, Minh, Linh, Khoa, giọng gọi trực tiếp khớp nhân vật.
 - **[2026-12-16] Bạn Đồng Hành** — [0757](docs/changelog/0757-2026-12-16-ty-le-nhan-vat.md) (#1587) hiện toàn thân theo tỷ lệ ảnh gốc cho 26 mẫu, chuyển sang chân dung khi trò chuyện hoặc thử giọng.
 
-- **[2026-12-14] Ưu đãi công nghệ** — đã chạy production (#1552, #1556: 13 ưu đãi thật); [S3](docs/goals/2026-12-14-uu-dai.md) hướng dẫn đăng ký tiếng Việt bằng Sonnet medium: [0728](docs/changelog/0728-2026-12-14-huong-dan-dang-ky-uu-dai.md), chờ CI.
+- **[2026-12-14] Ưu đãi công nghệ** — đã chạy production (#1552, #1556: 13 ưu đãi thật); [S3](docs/goals/2026-12-14-uu-dai.md) hướng dẫn đăng ký tiếng Việt bằng Sonnet medium: [0728](docs/changelog/0728-2026-12-14-huong-dan-dang-ky-uu-dai.md).
 
 - **[2026-12-05] Khám phá cho tác tử AI** — đã merge #1524 (`0709`); việc tay: quét lại isitagentready.com, DNS-AID (rủi ro DNSSEC): `docs/ops/dns-aid.md`.
 - **[2026-12-05] Pha HARDEN** — audit delta (#1526), đợt sửa 1–4 (#1527, #1529–#1531, `0712`–`0715`), delta 2 (#1537, #1538, `0716`–`0719`); còn 2 🟠; NO-GO chờ chủ dự án: `BLUEPRINT.md`, AUD-SEC-005, AUD-HAR-003, gỡ ask `gh pr merge`
@@ -77,6 +77,7 @@ Nhật ký: `docs/changelog/` (`npm run changelog`); nợ đã đóng: `docs/leg
 
 ## Quyết định quan trọng
 
+- **[2026-12-26] Chấp nhận việc tra được đáp án hội thoại CEFR** từ `dialogues.json`: mọi cấp đã mở, gian lận chỉ tự thiệt; đoán mò vẫn bị chặn (`0559`).
 - **[2026-10-09] Claude là AI chính**, model theo nhiệm vụ (Anthropic → Groq → Gemini); chấm điểm dùng structured outputs (`0568`). L722
 - **[2026-09-05] Tầng 8b bắt buộc** — chụp 1440/390 px trước/sau cho mọi đợt chạm UI (`docs/framework/QUY-TRINH-AUDIT.md`). L736
 - **[2026-09-03] Giữ màu Tailwind cố định**, không token hoá ~4.100 chỗ; code mới kèm `theme-light:text-*-800/900`. L753
@@ -89,7 +90,6 @@ Nhật ký: `docs/changelog/` (`npm run changelog`); nợ đã đóng: `docs/leg
 
 - 🟠 **[2026-12-05] Audit: HAR-003 còn mở** — AUD-SEC-005 đóng 2026-12-24 theo xác nhận của chủ dự án (`docs/ops/AUDIT-STATUS.md`). L944
 - 🟡 **[2026-10-12] Red-team AI: còn eval injection với key thật** (`0622`). L970
-- 🟡 **[2026-10-09] Hội thoại CEFR: đáp án tra được từ `dialogues.json` công khai** — đoán mò đã chặn (`0559`); CẦN CHỦ DỰ ÁN QUYẾT. L986
 - 🟡 **[2026-10-08] Xuất/xoá dữ liệu cá nhân: mã xong** — chỉ còn việc tay `ERASED_BENEFIT_LEDGER_KEY` (`0527`). L996
 - 🟡 **[2026-09-30] Audit UI/UX 2026: còn rail mục lục trước h1 + thử trình đọc màn hình thật** (`0512`). L1046
 - 🟡 **[2026-09-27] Audit bảo mật 2: còn (4) thử tay gọi thẳng IP gốc với `CF-Connecting-IP` giả** (`0465`). L1062
