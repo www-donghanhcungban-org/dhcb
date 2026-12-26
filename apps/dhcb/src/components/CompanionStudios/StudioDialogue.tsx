@@ -189,8 +189,8 @@ export default function StudioDialogue({
             <option value="" disabled>
               Chọn nếu muốn
             </option>
-            <option value="female">Tôi là nữ · Chọn Minh</option>
-            <option value="male">Tôi là nam · Chọn An</option>
+            <option value="female">Tôi là nữ · Chọn {suggestedPortrait('female')}</option>
+            <option value="male">Tôi là nam · Chọn {suggestedPortrait('male')}</option>
           </select>
         </label>
         {saveFailed && (
@@ -723,7 +723,7 @@ export default function StudioDialogue({
                 disabled={!input.trim() || loading}
                 // Nút chỉ có icon → phải có tên cho trình đọc màn hình (axe: button-name).
                 aria-label="Gửi tin nhắn"
-                className={`p-2.5 rounded-xl transition flex items-center justify-center shrink-0 ${
+                className={`w-11 h-11 rounded-xl transition flex items-center justify-center shrink-0 ${
                   input.trim() && !loading
                     ? 'bg-accent-500 hover:bg-accent-400 text-black shadow-md'
                     : 'bg-zinc-800 text-zinc-400 cursor-not-allowed'

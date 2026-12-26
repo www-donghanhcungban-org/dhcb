@@ -25,7 +25,7 @@ export function AiExplainer() {
         )
       } else if (q.toLowerCase().includes('lãi kép') || q.toLowerCase().includes('tiết kiệm')) {
         setAiAnswer(
-          '**Toán học trong Tài chính Cá nhân:** Lãi kép bản chất là dãy số cấp số nhân với công thức $A = P(1+r)^n$. Bí quyết không nằm ở số tiền ban đầu $P$, mà nằm ở số mũ thời gian $n$. Một người bắt đầu đầu tư 2 triệu/tháng từ năm 20 tuổi đến 30 tuổi rồi dừng lại (tổng nộp 240 triệu) sẽ có khối tài sản lúc 60 tuổi lớn hơn một người bắt đầu từ năm 30 tuổi và nộp liên tục đến năm 60 tuổi (tổng nộp 720 triệu). Đó là lý do Albert Einstein gọi lãi kép là kỳ quan thứ 8 của thế giới.',
+          '**Toán học trong Tài chính Cá nhân:** Lãi kép bản chất là dãy số cấp số nhân với công thức A = P(1+r)ⁿ. Bí quyết không nằm ở số tiền ban đầu P, mà nằm ở số mũ thời gian n. Một người bắt đầu đầu tư 2 triệu/tháng từ năm 20 tuổi đến 30 tuổi rồi dừng lại (tổng nộp 240 triệu) sẽ có khối tài sản lúc 60 tuổi lớn hơn một người bắt đầu từ năm 30 tuổi và nộp liên tục đến năm 60 tuổi (tổng nộp 720 triệu). Đó là lý do Albert Einstein gọi lãi kép là kỳ quan thứ 8 của thế giới.',
         )
       } else {
         setAiAnswer(

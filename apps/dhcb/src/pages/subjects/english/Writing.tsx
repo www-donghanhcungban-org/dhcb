@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { thongDiepLoiThanThien } from '../../../lib/friendlyError'
 import { duongDanMonTiengAnh } from '../../../lib/subjectsHost'
-import { PenLine, Send, RotateCcw, ChevronDown, Trophy } from 'lucide-react'
+import { Send, RotateCcw, ChevronDown, Trophy } from 'lucide-react'
 import { usePageTitle } from '../../../lib/usePageTitle'
 import Layout from '../../../components/Layout'
 import { saveWritingSub, incrementUsage, getDirection } from '../../../lib/storage'
@@ -272,7 +272,7 @@ export default function Writing() {
           : 'text-accent-400 theme-light:text-accent-800'
   const wordHint = isA
     ? wordCount === 0
-      ? '(cần 150–350 từ)'
+      ? '(tối thiểu 150, Task 2 nên 250+)'
       : wordCount < 150
         ? '(tối thiểu 150)'
         : wordCount < 250
@@ -521,7 +521,6 @@ export default function Writing() {
           </>
         ) : (
           <>
-            <PenLine className="w-4 h-4" />
             <Send className="w-4 h-4" />
             {isA ? 'Chấm bài ngay' : 'Grade my essay'}
           </>

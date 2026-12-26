@@ -106,8 +106,20 @@ export function useDialogBehavior(onClose: () => void, open = true): UseDialogBe
       const opener = openerRef.current
       if (opener?.isConnected) {
         opener.focus()
+        if (opener !== document.body && document.activeElement === opener) return
+      }
+      // Hộp này chồng lên hộp khác mà không trả được (nút mở đã bị khoá lúc chờ máy chủ, nên lúc mở
+      // tiêu điểm đã ở <body>): về hộp nằm dưới, nếu không thì Tab và Escape của hộp đó mất tác dụng.
+      const under = Array.from(
+        document.querySelectorAll<HTMLElement>('[role="dialog"][aria-modal="true"]'),
+      )
+        .filter((el) => el !== panel)
+        .at(-1)
+      if (under) {
+        under.focus({ preventScroll: true })
         return
       }
+      if (opener?.isConnected) return
       // Dự phòng: đưa tiêu điểm vào landmark chính của trang mới thay vì để rơi về <body>.
       // <main> không focus được sẵn nên phải gắn tabindex=-1 (không vào thứ tự Tab, chỉ cho
       // phép focus bằng mã) — giữ nguyên thuộc tính nếu trang đã tự khai.

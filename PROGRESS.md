@@ -11,6 +11,9 @@ Nhật ký: `docs/changelog/` (`npm run changelog`); nợ đã đóng: `docs/leg
 
 ## Tiếp theo
 
+- **[2026-12-26] Rà giao diện toàn bộ** — [0790](docs/changelog/0790-2026-12-26-ra-giao-dien-toan-bo.md) đã sửa lỗi 390px, công thức/ký tự thô, điều hướng sai. Còn đợt bố cục: trang P6 quá dài, mục lục cho trang dài, khung chat trên điện thoại.
+- **[2026-12-26] SEO/GEO** — [0787](docs/changelog/0787-2026-12-26-seo-meta-theo-trang.md) sơ đồ trang đúng tên miền, tiêu đề/canonical theo trang; [0788](docs/changelog/0788-2026-12-26-seo-geo-toan-dien.md) phủ bài học/truyện, `noindex` trang riêng; [0789](docs/changelog/0789-2026-12-26-seo-404-dia-chi-bia.md) địa chỉ bịa trả 404. Sơ đồ đã gửi Search Console (đọc đủ 937 và 11.688 trang); còn làm hằng tháng theo [hướng dẫn](docs/ops/seo-geo-hang-thang.md).
+
 - **[2026-12-25] Dải nhắc và phòng nói** — [0784](docs/changelog/0784-2026-12-25-dai-nhac-khach-va-phong-noi.md) chữ ở ba dải nhắc đọc được ở giao diện sáng, thẻ số hỗ trợ theo khách khi đăng nhập, tự hỏi lại phiên khi máy chủ lỗi. Chờ CI.
 
 - **[2026-12-23] X-gaming** — [0768](docs/changelog/0768-2026-12-23-x-gaming-giong-truyen.md) kết nối đọc theo vai. Xác minh sau phát hành theo [GOAL-2026-1222](docs/goals/GOAL-2026-1222.md).
@@ -32,6 +35,7 @@ Nhật ký: `docs/changelog/` (`npm run changelog`); nợ đã đóng: `docs/leg
 - **[2026-12-15] Âm thanh trợ giúp** — [0751](docs/changelog/0751-2026-12-15-phoi-hop-am-thanh-tro-giup.md) chỉ đọc gợi ý khi bài rảnh, giữ vị trí phát và lượt ghi âm.
 - **[2026-12-15] Ngữ cảnh AI** — [0740](docs/changelog/0740-2026-12-15-ngu-canh-tro-chuyen.md) (#1570) rút trích phản hồi cũ theo câu hỏi trong Bạn Đồng Hành, giữ nguyên dữ liệu đã lưu.
 - **[2026-12-15] Trò chuyện** — [0739](docs/changelog/0739-2026-12-15-tro-chuyen-lien-mach.md) (#1569) nhớ nhân vật theo tài khoản trên thiết bị, đổi nút Đồng Hành thành micro trong Trò chuyện và cuộn tin nhắn riêng.
+- **[2026-12-25] Bạn Đồng Hành** — [0783](docs/changelog/0783-2026-12-25-27-nhan-vat-toan-than.md) (#1598) đủ 27 nhân vật toàn thân, bỏ An, Minh, Linh, Khoa, giọng gọi trực tiếp khớp nhân vật.
 - **[2026-12-16] Bạn Đồng Hành** — [0757](docs/changelog/0757-2026-12-16-ty-le-nhan-vat.md) (#1587) hiện toàn thân theo tỷ lệ ảnh gốc cho 26 mẫu, chuyển sang chân dung khi trò chuyện hoặc thử giọng.
 
 - **[2026-12-14] Ưu đãi công nghệ** — đã chạy production (#1552, #1556: 13 ưu đãi thật); [S3](docs/goals/2026-12-14-uu-dai.md) hướng dẫn đăng ký tiếng Việt bằng Sonnet medium: [0728](docs/changelog/0728-2026-12-14-huong-dan-dang-ky-uu-dai.md), chờ CI.

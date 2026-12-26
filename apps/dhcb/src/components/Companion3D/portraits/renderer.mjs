@@ -14,35 +14,27 @@ import {
   WebGLRenderer,
 } from 'three'
 import { bodyProfile, fitArm, fitBody } from './body.mjs'
-import { buildArmor } from './armor'
 import { armJoints } from './skeleton'
 
 // Gốc chung của GLB và giáp tại cổ. Một mét của GLB bằng 3200 đơn vị dựng hình.
 const vs = `
-attribute vec4 aMetal;
-varying vec4 vMetal;
 varying vec3 vNormal;
 varying vec2 vUv;
 varying float vLuma;
 void main(){
   vec3 n = normalize(normalMatrix * normal);
   gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.);
-  vMetal=aMetal;
   vNormal=n;
   vUv=uv;
   vLuma=1.+(n.x-normal.x)*.31+(n.y-normal.y)*.19;
 }`
 const fs = `
 precision highp float;
-uniform bool uArmor;
-varying vec4 vMetal;
 varying vec3 vNormal;
 varying vec2 vUv;
 varying float vLuma;
 uniform sampler2D uAtlas;
 uniform vec4 uColor;
-uniform bool uBackdrop;
-uniform bool uFull;
 uniform float uAlloy;
 uniform float uReflect;
 uniform vec2 uLight;
@@ -73,28 +65,11 @@ vec3 studio(vec3 base,vec3 n,float roughness){
   return sRGBTransferOETF(vec4(min(radiance,vec3(.72))+peak/(1.+peak/.28),1.)).rgb;
 }
 void main(){
-  if(uArmor){
-    vec3 color=studio(vMetal.rgb,normalize(vNormal),.36);
-    gl_FragColor=vec4(mix(color,vMetal.rgb,vMetal.a),1.);
-    return;
-  }
   vec3 c=mix(vec3(1.),texture2D(uAtlas,vUv).rgb,uColor.a);
-  if(uBackdrop){
-    float opacity=smoothstep(0.,.105,min(vUv.x,1.-vUv.x));
-    gl_FragColor=vec4(c*opacity,opacity);
-    return;
-  }
   vec3 n=normalize(vNormal);
   // Dải phản xạ mềm trên lớp giáp, tách khỏi da, mắt và nền ảnh.
   vec3 panelDir=normalize(vec3(-.62+uLight.x*.45,.46+uLight.y*.25,1.));
   float reflection=pow(max(0.,dot(n,panelDir)),32.);
-  if(uFull){
-    float spec=pow(max(0.,dot(n,normalize(vec3(uLight,1.)))),26.);
-    gl_FragColor=vec4(c+.065*spec*length(uLight)+.08*reflection*uReflect,1.);
-    return;
-  }
-
-
   vec3 lit=c*uColor.rgb*clamp(vLuma,.76,1.24);
   if(uColor.a<.5 && vUv.y>0.){
     float x=abs(2.*vUv.x-1.);
@@ -121,6 +96,7 @@ const lipOffsets = new Map([
   ['Hắc Tinh', -2.3 / 871],
   ['Hồng Ngọc', 0.4 / 881],
   ['Sa Mạc', -0.4 / 854],
+  ['Dung Nham', 0.8 / 850],
   ['Chỉ Huy', 2.9 / 1060],
   ['Bạch Ngọc', -0.8 / 936],
   ['Ngân Hà', 0.4 / 990],
@@ -273,20 +249,28 @@ function camera(width, height) {
   const h = Math.max(2350, (2230 * height) / width)
   return [(2 * height) / (h * width), 2 / h, 0, 575]
 }
-async function decodeJpeg(bytes) {
-  const blob = new Blob([bytes], { type: 'image/jpeg' })
-  if (typeof createImageBitmap === 'function') return createImageBitmap(blob)
-  const url = URL.createObjectURL(blob)
-  try {
-    const image = new Image()
-    image.src = url
-    await image.decode()
-    return image
-  } finally {
-    URL.revokeObjectURL(url)
-  }
+// Ma trận hai tay ở bước dựng cuối. Khung toàn thân giữ tư thế nghỉ riêng của nhân vật và
+// chỉ trộn cử chỉ theo tỉ lệ chào, nên ngắt giữa chừng vẫn về đúng chỗ.
+function poseArms(fit, { gesture, full }) {
+  return [-1, 1].map((side) => {
+    const key = side < 0 ? 'right' : 'left'
+    let pose = gesture[key]
+    let scales = fit.jointScale
+    if (full) {
+      const index = side < 0 ? 0 : 1
+      const rest = fit.rest[index]
+      const wave = gesture.wave[key]
+      scales = fit.restScale[index].map((v, i) => v + wave * (scales[i] - v))
+      pose = Object.fromEntries(
+        Object.entries(rest).map(([name, v]) => [name, v + wave * ((gesture[key][name] ?? 0) - v)]),
+      )
+    }
+    const { upper, fore, hand, digits } = armJoints(side, pose)
+    const chain = [upper, fore, hand, ...digits.flat()]
+    return { chain, cap: fitArm(fit, side, chain, scales) }
+  })
 }
-function createScene(canvas, model, image, armor, fit) {
+function createScene(canvas, image, fit) {
   const renderer = new WebGLRenderer({ canvas, alpha: true, antialias: true })
   const scene = new Scene()
   const units = new Vector3(3200, 3200, 3200)
@@ -302,11 +286,7 @@ function createScene(canvas, model, image, armor, fit) {
   atlas.anisotropy = renderer.capabilities.getMaxAnisotropy()
   atlas.needsUpdate = true
   const light = new Vector2()
-  const fullView = { value: false }
-  // Bốn GLB gốc đặt cổ thấp hơn gốc thân 733 đơn vị. Giáp dựng rời bám thân.
-  const collar = new Group()
-  collar.position.y = armor.torso ? -733 : 0
-  chest.add(collar)
+  let fullView
   const parts = []
   function add(m, socket = m.socket) {
     const geometry = new BufferGeometry()
@@ -314,10 +294,9 @@ function createScene(canvas, model, image, armor, fit) {
     if (m.targets?.length) position.setUsage(DynamicDrawUsage)
     geometry.setAttribute('position', position)
     geometry.setAttribute('normal', new BufferAttribute(m.normal, 3))
-    if (m.metal) geometry.setAttribute('aMetal', new BufferAttribute(m.metal, 4))
-    else geometry.setAttribute('uv', new BufferAttribute(m.uv, 2))
+    geometry.setAttribute('uv', new BufferAttribute(m.uv, 2))
     geometry.setIndex(new BufferAttribute(m.faces, 1))
-    const plate = m.name === 'Breastplate'
+    const plate = m.name === 'Breastplate' || m.name.startsWith('Leg') || m.plate
     const material = new ShaderMaterial({
       vertexShader: vs,
       fragmentShader: fs,
@@ -325,26 +304,19 @@ function createScene(canvas, model, image, armor, fit) {
       uniforms: {
         uAtlas: { value: atlas },
         uLight: { value: light },
-        uArmor: { value: !!m.metal },
         uColor: { value: m.color ?? [1, 1, 1, 1] },
-        uBackdrop: { value: m.name === 'Scene' },
-        uFull: fullView,
         uReflect: { value: m.head ? 0 : 1 },
-        uAlloy: { value: socket ? (socket.joint >= 2 ? 0.94 : 0.68) : plate ? 1 : 0 },
+        uAlloy: { value: socket ? (socket.joint >= 2 ? 0.55 : 0.36) : plate ? 0.3 : 0 },
       },
     })
     const mesh = new Mesh(geometry, material)
     mesh.matrixAutoUpdate = false
     mesh.frustumCulled = false
-    const parent = m.head ? head : m.metal ? chest : collar
+    const parent = m.head ? head : chest
     parent.add(mesh)
     parts.push({ mesh, m, socket, position })
   }
-  for (const m of fit?.meshes ?? model.meshes) {
-    if (!m.name.startsWith('Shoulder.')) add(m)
-  }
-  if (armor.torso) add(armor.torso)
-  for (const side of [-1, 1]) armor.arm.forEach((m, joint) => add(m, { side, joint }))
+  for (const m of fit.meshes) add(m)
   // Gỡ cả các listener dispose của bộ đệm cũ trước khi Three.js tạo lại context.
   function release() {
     for (const { mesh } of parts) {
@@ -359,13 +331,13 @@ function createScene(canvas, model, image, armor, fit) {
     draw(frame) {
       const w = canvas.width,
         h = canvas.height
-      const full = !!fit && frame.full
-      if (width !== w || height !== h || fullView.value !== full) {
+      const full = frame.full
+      if (width !== w || height !== h || fullView !== full) {
         width = w
         height = h
-        fullView.value = full
+        fullView = full
         renderer.setViewport(0, 0, w, h)
-        const [sx, sy, dx, dy] = fit ? fit.view(w, h, full) : camera(w, h)
+        const [sx, sy, dx, dy] = fit.view(w, h, full)
         lens.position.set(-dx, -dy, 2000)
         lens.right = 1 / sx
         lens.left = -lens.right
@@ -383,29 +355,16 @@ function createScene(canvas, model, image, armor, fit) {
       )
       head.position.set(full ? 0 : frame.drift, 1650 + (full ? 0 : frame.breath), 0)
       chest.position.y = 1650 + (full ? 0 : frame.breath * 0.76)
-      const joints = full
-        ? []
-        : [-1, 1].map((side) => {
-            const { upper, fore, hand, digits } = armJoints(
-              side,
-              side === -1 ? frame.gesture.right : frame.gesture.left,
-            )
-            const chain = [upper, fore, hand, ...digits.flat()]
-            return { chain, cap: fit && fitArm(fit, side, chain) }
-          })
+      const joints = poseArms(fit, frame)
       for (const { mesh, m, socket, position } of parts) {
-        mesh.visible = !(full ? socket : m.idleOnly)
-        if (!mesh.visible) continue
         if (socket) {
           const rig = joints[socket.side === 1 ? 1 : 0]
           mesh.matrix.fromArray(
             rig.cap && m.name?.startsWith('Pauldron') ? rig.cap : rig.chain[socket.joint],
           )
         } else mesh.matrix.identity()
-        if (!m.metal) {
-          mesh.matrix.scale(units)
-          if (morph(m, frame.weights)) position.needsUpdate = true
-        }
+        mesh.matrix.scale(units)
+        if (morph(m, frame.weights)) position.needsUpdate = true
         mesh.matrixWorldNeedsUpdate = true
       }
       renderer.render(scene, lens)
@@ -417,35 +376,20 @@ function createScene(canvas, model, image, armor, fit) {
     },
   }
 }
-const textures = import.meta.glob(
-  [
-    '../../../../../../docs/design/companion/*.webp',
-    '!../../../../../../docs/design/companion/{13,23}_*.webp',
-  ],
-  { eager: true, query: '?url', import: 'default' },
-)
+const textures = import.meta.glob(['../../../../../../docs/design/companion/*.webp'], {
+  eager: true,
+  query: '?url',
+  import: 'default',
+})
 async function renderer(canvas, bytes, name, signal) {
   const profile = bodyProfile(name)
-  const model = loadBinary(bytes),
-    armor =
-      model.arm.length || model.meshes.some((m) => m.socket)
-        ? { arm: model.arm }
-        : buildArmor(name),
-    image = profile ? new Image() : await decodeJpeg(model.jpeg)
-  let state, fit
-  try {
-    if (profile) {
-      image.src = textures['../../../../../../docs/design/companion/' + profile.source]
-      await image.decode()
-      signal?.throwIfAborted()
-      fit = fitBody(model, profile, image.naturalWidth, image.naturalHeight)
-    }
-    signal?.throwIfAborted()
-    state = createScene(canvas, model, image, armor, fit)
-  } catch (err) {
-    image.close?.()
-    throw err
-  }
+  if (!profile) throw Error('Thiếu thông số nhân vật')
+  const image = new Image()
+  image.src = textures['../../../../../../docs/design/companion/' + profile.source]
+  await image.decode()
+  signal?.throwIfAborted()
+  const fit = fitBody(loadBinary(bytes), profile, image.naturalWidth, image.naturalHeight)
+  const state = createScene(canvas, image, fit)
   let lastFrame
   // Three.js phục hồi bộ đệm trước listener này. Vẽ lại cả khi đang giảm chuyển động.
   const restore = () => {
@@ -453,7 +397,6 @@ async function renderer(canvas, bytes, name, signal) {
   }
   canvas.addEventListener('webglcontextrestored', restore)
   return {
-    scene: profile ? image.src : undefined,
     draw(frame) {
       lastFrame = frame
       state.draw(frame)
@@ -461,8 +404,7 @@ async function renderer(canvas, bytes, name, signal) {
     destroy() {
       canvas.removeEventListener('webglcontextrestored', restore)
       state.destroy()
-      image.close?.()
     },
   }
 }
-export { renderer, loadBinary, morph, camera }
+export { renderer, loadBinary, morph, camera, poseArms }

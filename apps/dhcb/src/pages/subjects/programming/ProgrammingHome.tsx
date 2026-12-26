@@ -134,7 +134,7 @@ export default function ProgrammingHome() {
   }
 
   const nutPhu =
-    'tap-44 flex items-center justify-center gap-2 py-3.5 rounded-2xl bg-zinc-900 border border-zinc-800 hover:border-accent-500/60 text-white font-semibold text-sm transition active:scale-[0.98]'
+    'tap-44 flex items-center justify-center gap-2 px-4 py-3.5 rounded-2xl bg-zinc-900 border border-zinc-800 hover:border-accent-500/60 text-white font-semibold text-sm transition active:scale-[0.98]'
 
   // Nhóm hiển thị 4 tầng cho môn Lập trình (chốt trong phiên, không đổi id/route/dữ liệu bậc):
   // Nền tảng = P1 · Cơ bản → Nâng cao = P2-P5 · Chuyên sâu = P6/14 hướng (khối riêng bên dưới).

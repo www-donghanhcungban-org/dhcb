@@ -15,14 +15,14 @@ export function AlcoholDilution() {
         <div>
           <h2 className="text-base font-bold text-purple-400 theme-light:text-purple-800 flex items-center gap-2">
             <FlaskConical className="w-5 h-5" />
-            Mô Phỏng 7: Nồng Độ Dung Dịch & Công Thức Pha Cồn 70° ($C_1 V_1 = C_2 V_2$)
+            Mô Phỏng 7: Nồng Độ Dung Dịch & Công Thức Pha Cồn 70° (C₁V₁ = C₂V₂)
           </h2>
           <p className="text-xs text-zinc-400 mt-0.5">
             Hóa học lớp 8-9 & quy chuẩn sát khuẩn y tế chuẩn WHO
           </p>
         </div>
         <span className="text-xs px-2.5 py-1 rounded bg-purple-500/20 text-purple-300 theme-light:text-purple-800 font-mono font-bold">
-          $C_1 V_1 = C_2 V_2$
+          C₁V₁ = C₂V₂
         </span>
       </div>
 

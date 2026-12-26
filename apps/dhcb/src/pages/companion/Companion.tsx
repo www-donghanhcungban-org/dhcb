@@ -40,6 +40,7 @@ import type { CompanionSafetyNotice } from '@dhcb/core-contracts/companionSafety
 import type { ProposedAction } from '@dhcb/core-contracts/proposedAction'
 import type { ContextPackage } from '@dhcb/core-contracts/contextPackage'
 import {
+  portraitVoice,
   readPreference,
   writePreference,
   type Preference,
@@ -817,14 +818,7 @@ function CompanionSession() {
                 const finishSpeech = () => finishVoiceOwner(voiceOwner)
                 // Lỗi TTS vẫn kết thúc owner hiện tại; không tạo fallback/request mới ở trang.
                 void speak(spoken, 'vi-VN', undefined, undefined, undefined, {
-                  ...(call
-                    ? {
-                        waveNet:
-                          preference.portrait === 'Minh' || preference.portrait === 'Khoa'
-                            ? ('male' as const)
-                            : ('female' as const),
-                      }
-                    : {}),
+                  ...(call ? { waveNet: portraitVoice(preference.portrait) } : {}),
                   ...(ephemeral ? { ephemeral: true } : {}),
                   turn: voiceOwner.metrics,
                   segment: 'speech',

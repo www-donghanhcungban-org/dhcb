@@ -24,7 +24,7 @@ export function ProfitOptimization() {
         <div>
           <h2 className="text-base font-bold text-blue-400 theme-light:text-blue-800 flex items-center gap-2">
             <TrendingUp className="w-5 h-5" />
-            Mô Phỏng 1: Tối Ưu Hóa Giá Bán Bằng Đạo Hàm Bậc 1 ($P'(x) = 0$)
+            Mô Phỏng 1: Tối Ưu Hóa Giá Bán Bằng Đạo Hàm Bậc 1 (P′(x) = 0)
           </h2>
           <p className="text-xs text-zinc-400 mt-0.5">
             Toán giải tích lớp 12 & ứng dụng trong Dynamic Pricing của Grab, Shopee, Airlines
@@ -40,7 +40,7 @@ export function ProfitOptimization() {
         <div className="space-y-4">
           <div>
             <div className="flex justify-between text-xs text-zinc-400 mb-1">
-              <span>Chi phí cố định mặt bằng & nhân công ($F$):</span>
+              <span>Chi phí cố định mặt bằng & nhân công (F):</span>
               <span className="font-bold text-zinc-200">
                 {(simFixedCost / 1000000).toFixed(1)} Triệu đ / ngày
               </span>
@@ -59,7 +59,7 @@ export function ProfitOptimization() {
 
           <div>
             <div className="flex justify-between text-xs text-zinc-400 mb-1">
-              <span>Giá vốn mỗi đơn vị sản phẩm ($c$):</span>
+              <span>Giá vốn mỗi đơn vị sản phẩm (c):</span>
               <span className="font-bold text-zinc-200">{simUnitCost.toLocaleString()} đ</span>
             </div>
             <input
@@ -76,7 +76,7 @@ export function ProfitOptimization() {
 
           <div>
             <div className="flex justify-between text-xs text-zinc-400 mb-1">
-              <span>Lượng khách cơ sở ở giá vốn ($Q_0$):</span>
+              <span>Lượng khách cơ sở ở giá vốn (Q₀):</span>
               <span className="font-bold text-zinc-200">{simBaseDemand} khách / ngày</span>
             </div>
             <input
@@ -93,7 +93,7 @@ export function ProfitOptimization() {
 
           <div>
             <div className="flex justify-between text-xs text-zinc-400 mb-1">
-              <span>Độ nhạy giá của khách hàng (Elasticity $k$):</span>
+              <span>Độ nhạy giá của khách hàng (Elasticity k):</span>
               <span className="font-bold text-zinc-200">
                 Mất {(simElasticity * 1000).toFixed(1)} khách / tăng 1k
               </span>
@@ -142,8 +142,8 @@ export function ProfitOptimization() {
           </div>
 
           <div className="text-xs text-zinc-400 bg-blue-950/30 theme-light:bg-blue-50 p-2.5 rounded-lg border border-blue-500/20">
-            💡 <strong>Nguyên lý Đạo hàm:</strong> Lợi nhuận $P(x) = (x - c)(Q_0 - k(x - c)) - F$.
-            Đạo hàm triệt tiêu $P'(x) = 0$ tại chênh lệch giá $x - c = Q_0 / (2k)$.
+            💡 <strong>Nguyên lý Đạo hàm:</strong> Lợi nhuận P(x) = (x − c)(Q₀ − k(x − c)) − F. Đạo
+            hàm triệt tiêu P′(x) = 0 tại chênh lệch giá x − c = Q₀ / (2k).
           </div>
         </div>
       </div>

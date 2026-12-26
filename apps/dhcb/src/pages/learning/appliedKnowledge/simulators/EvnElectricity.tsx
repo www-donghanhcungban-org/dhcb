@@ -18,7 +18,7 @@ export function EvnElectricity() {
         <div>
           <h2 className="text-base font-bold text-yellow-400 theme-light:text-yellow-800 flex items-center gap-2">
             <Zap className="w-5 h-5" />
-            Mô Phỏng 4: Công Suất Điện & Tối Ưu Hóa Đơn EVN 6 Bậc ($A = P \\cdot t$)
+            Mô Phỏng 4: Công Suất Điện & Tối Ưu Hóa Đơn EVN 6 Bậc (A = P · t)
           </h2>
           <p className="text-xs text-zinc-400 mt-0.5">
             Vật lí điện học lớp 9 & biểu giá điện bậc thang sinh hoạt EVN

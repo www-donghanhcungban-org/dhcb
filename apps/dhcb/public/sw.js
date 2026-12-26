@@ -68,18 +68,28 @@ self.addEventListener('fetch', (event) => {
     return
   }
 
-  // Điều hướng trang (HTML): network-first, LƯU bản thành công vào cache dưới key '/' (SPA —
-  // mọi route đều trả cùng index.html, React Router tự điều hướng phía client) để có app-shell
-  // dùng khi offline; fallback về bản đã lưu đó khi mất mạng.
+  // Điều hướng trang (HTML): network-first. App-shell offline lưu dưới key '/' và CHỈ lấy từ
+  // trang chủ: máy chủ chèn tiêu đề/canonical theo từng trang (seoPages.ts), lưu HTML trang khác
+  // vào đó là offline hiện nhầm. Mở thẳng trang sâu khi chưa có shell thì tải '/' riêng một lần.
   if (request.mode === 'navigate') {
     event.respondWith(
       fetch(request)
         .then((res) => {
           if (res.ok) {
-            const copy = res.clone()
             // waitUntil giữ SW sống tới khi ghi cache xong — nếu không, promise ghi cache có
             // thể bị bỏ dở khi SW chuyển sang idle ngay sau khi trả response cho trang.
-            event.waitUntil(caches.open(SHELL_CACHE).then((c) => c.put('/', copy)))
+            if (url.pathname === '/') {
+              const copy = res.clone()
+              event.waitUntil(caches.open(SHELL_CACHE).then((c) => c.put('/', copy)))
+            } else {
+              event.waitUntil(
+                caches.match('/').then(async (root) => {
+                  if (root) return
+                  const home = await fetch('/')
+                  if (home.ok) await (await caches.open(SHELL_CACHE)).put('/', home)
+                }),
+              )
+            }
           }
           return res
         })

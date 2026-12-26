@@ -75,7 +75,7 @@ export default function ResetPassword() {
         <button
           type="button"
           onClick={() => nav('/login')}
-          className="tap-44 mt-4 text-accent-400 underline underline-offset-2 text-sm"
+          className="tap-44 mt-4 text-accent-400 theme-light:text-accent-800 underline underline-offset-2 text-sm"
         >
           {isA ? 'Về trang đăng nhập' : 'Back to login'}
         </button>

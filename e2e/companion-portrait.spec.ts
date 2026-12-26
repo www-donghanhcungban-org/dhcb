@@ -13,9 +13,9 @@ test('Khung nhân vật và bộ chọn không tràn khi tăng chữ lên 200% �
     .getByRole('button', { name: 'Nhân vật 3D' })
     .press('Enter')
   const choices = page.getByRole('group', { name: 'Chọn chân dung' })
-  await choices.getByRole('button', { name: 'Linh' }).press('Enter')
-  await expect(page.getByText('Đang tải Linh…')).toHaveCount(0, { timeout: 15000 })
-  await expect(choices.getByRole('button', { pressed: true })).toHaveAccessibleName('Linh')
+  await choices.getByRole('button', { name: 'Lục Diệp' }).press('Enter')
+  await expect(page.getByText('Đang tải Lục Diệp…')).toHaveCount(0, { timeout: 15000 })
+  await expect(choices.getByRole('button', { pressed: true })).toHaveAccessibleName('Lục Diệp')
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375)
   const portrait = page.locator('canvas').first()
   await expect(portrait).toBeVisible()
@@ -35,7 +35,7 @@ for (const width of [390, 1440]) {
     const models: string[] = []
     await page.route('**/*.glb', (route) => {
       models.push(route.request().url())
-      if (route.request().url().includes('companion.glb')) return route.continue()
+      if (route.request().url().includes('su.glb')) return route.continue()
       return route.fulfill({ status: 503 })
     })
     await page.goto('/ban-dong-hanh')
@@ -51,12 +51,12 @@ for (const width of [390, 1440]) {
     const webgl = await page.evaluate(() =>
       Boolean(document.createElement('canvas').getContext('webgl2')),
     )
-    for (const name of ['An', 'Minh', 'Linh', 'Khoa']) {
+    for (const name of ['Bạch Kim', 'Samurai', 'Lục Diệp', 'Ngân Hà Bạc']) {
       await portraits.getByRole('button', { name, exact: true }).press('Enter')
       await expect(portraits.getByRole('button', { pressed: true })).toHaveAccessibleName(name)
-      if (name === 'An' && webgl) {
-        await expect(page.getByText('Đang tải An…')).toHaveCount(0, { timeout: 15000 })
-        await expect(page.getByRole('img', { name: 'Bạn đồng hành An' })).toBeVisible()
+      if (name === 'Bạch Kim' && webgl) {
+        await expect(page.getByText('Đang tải Bạch Kim…')).toHaveCount(0, { timeout: 15000 })
+        await expect(page.getByRole('img', { name: 'Bạn đồng hành Bạch Kim' })).toBeVisible()
         expect(models).toHaveLength(1)
       } else {
         await expect(page.getByText('Chưa tải được ' + name + '. Đang dùng Robot.')).toBeVisible()
@@ -88,8 +88,11 @@ test('Chọn giáp Hổ Phách bằng bàn phím, chỉ tải một tệp và nh
   await page.goto('/ban-dong-hanh')
   await page.getByRole('button', { name: 'Nhân vật 3D' }).press('Enter')
   const choices = page.getByRole('group', { name: 'Chọn chân dung' })
-  await page.getByRole('button', { name: 'Xem tất cả (31)' }).press('Enter')
-  await expect(choices.getByRole('button')).toHaveCount(31)
+  await page.getByRole('button', { name: 'Xem tất cả (28)' }).press('Enter')
+  await expect(choices.getByRole('button')).toHaveCount(28)
+  for (const name of ['An', 'Minh', 'Linh', 'Khoa']) {
+    await expect(choices.getByRole('button', { name, exact: true })).toHaveCount(0)
+  }
   expect(models).toHaveLength(0)
   const selected = choices.getByRole('button', { pressed: true })
   await choices.getByRole('button', { name: 'Hổ Phách' }).press('Enter')
@@ -127,12 +130,15 @@ test('Giữ tỷ lệ toàn thân, đổi khung khi thử giọng và quay lại
   await page.goto('/ban-dong-hanh')
   const button = (name: string) => page.getByRole('button', { name, exact: true })
   await button('Nhân vật 3D').press('Enter')
-  await button('Xem tất cả (31)').press('Enter')
+  await button('Xem tất cả (28)').press('Enter')
   await button('Hổ Phách').press('Enter')
   const canvas = page.getByRole('img', { name: 'Bạn đồng hành Hổ Phách' })
   await expect(button('Thử giọng')).toBeVisible({ timeout: 15000 })
   await expect(canvas).toHaveAttribute('data-view', 'full')
   await expect(canvas).toHaveAttribute('data-engine', /^three\.js r\d+$/)
+  const size = await canvas.boundingBox()
+  expect(size?.width).toBeGreaterThan(0)
+  expect(size?.width).toBe(size?.height)
   const full = await canvas.screenshot()
   // Không có vòng vẽ liên tục khi giảm chuyển động. Khi GPU được trả lại,
   // chính renderer phải khôi phục ảnh mà không cần nhấn nút hay đổi kích thước.
@@ -185,4 +191,28 @@ test('Giữ tỷ lệ toàn thân, đổi khung khi thử giọng và quay lại
   }
   await expect(panel.getByText('Hãy nghe câu đầu.')).toBeVisible()
   await expect(canvas).toHaveAttribute('data-view', 'full')
+})
+
+test('Mất ngữ cảnh đồ hoạ không được trả lại thì chuyển sang Robot kèm báo', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await mockLogin(page)
+  await page.route('**/api/companion**', (r) => r.fulfill({ json: { messages: [] } }))
+  await page.goto('/ban-dong-hanh')
+  const button = (name: string) => page.getByRole('button', { name, exact: true })
+  await button('Nhân vật 3D').press('Enter')
+  await button('Samurai').press('Enter')
+  const canvas = page.getByRole('img', { name: 'Bạn đồng hành Samurai' })
+  await expect(button('Thử giọng')).toBeVisible({ timeout: 15000 })
+  await canvas.evaluate((el: HTMLCanvasElement) =>
+    el.getContext('webgl2')!.getExtension('WEBGL_lose_context')!.loseContext(),
+  )
+  await expect(page.getByText('Chưa tải được Samurai. Đang dùng Robot.')).toBeVisible({
+    timeout: 10000,
+  })
+  await expect(canvas).toHaveCount(0)
+  await expect(page.locator('canvas').first()).toBeVisible()
+  // Chọn nhân vật khác vẫn dựng được bằng ngữ cảnh mới.
+  await button('Lục Diệp').press('Enter')
+  await expect(page.getByRole('img', { name: 'Bạn đồng hành Lục Diệp' })).toBeVisible()
+  await expect(button('Thử giọng')).toBeVisible({ timeout: 15000 })
 })

@@ -1,3 +1,4 @@
+import { useAuth } from '../../../context/useAuth'
 import { useEffect, useMemo } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
 import { BookOpen, Volume2, ArrowLeft } from 'lucide-react'
@@ -22,6 +23,7 @@ import { useAsyncLoad } from '../../../lib/useAsyncLoad'
 export default function WordDetail() {
   const { word } = useParams<{ word: string }>()
   const nav = useNavigate()
+  const { user } = useAuth()
   // [changelog 0525] Bản cũ `loadDictionary().then(...)` không có nhánh lỗi: tải từ điển hỏng là
   // vòng xoay quay mãi trên một trang công khai (người từ Google vào thấy trang "treo").
   const { state: dictState, retry } = useAsyncLoad(loadDictionary, {
@@ -103,11 +105,11 @@ export default function WordDetail() {
         className="!pt-8 !pb-[calc(1.5rem+var(--bnav-h))]"
       >
         <Link
-          to="/welcome"
+          to={user ? duongDanTuDien() : '/welcome'}
           className="tap-44 inline-flex items-center gap-1.5 text-sm text-zinc-400 hover:text-zinc-200 mb-6"
         >
           <ArrowLeft className="w-4 h-4" />
-          Gia sư tiếng Anh AI
+          {user ? 'Từ điển' : 'Gia sư tiếng Anh AI'}
         </Link>
 
         <div className="flex items-center gap-3 mb-2">
@@ -118,7 +120,8 @@ export default function WordDetail() {
             <h1 className="text-2xl font-bold">{entry.word}</h1>
             {entry.ipa_en && (
               <p className="text-sm text-zinc-400 flex items-center gap-1.5">
-                <Volume2 className="w-3.5 h-3.5" aria-hidden="true" />/{entry.ipa_en}/
+                <Volume2 className="w-3.5 h-3.5" aria-hidden="true" />/
+                {entry.ipa_en.replace(/^\/|\/$/g, '')}/
               </p>
             )}
           </div>
@@ -155,19 +158,21 @@ export default function WordDetail() {
           </p>
         )}
 
-        <div className="mt-8 rounded-2xl border border-accent-500/30 bg-accent-500/5 p-4 text-center">
-          <p className="text-sm text-zinc-300 mb-3">
-            Muốn học và ghi nhớ từ này? Luyện cùng gia sư AI — sửa lỗi bằng giọng tiếng Việt, miễn
-            phí.
-          </p>
-          <button
-            type="button"
-            onClick={() => nav('/welcome')}
-            className={buttonClass({ size: 'lg' })}
-          >
-            Học miễn phí ngay
-          </button>
-        </div>
+        {!user && (
+          <div className="mt-8 rounded-2xl border border-accent-500/30 bg-accent-500/5 p-4 text-center">
+            <p className="text-sm text-zinc-300 mb-3">
+              Muốn học và ghi nhớ từ này? Luyện cùng gia sư AI — sửa lỗi bằng giọng tiếng Việt, miễn
+              phí.
+            </p>
+            <button
+              type="button"
+              onClick={() => nav('/welcome')}
+              className={buttonClass({ size: 'lg' })}
+            >
+              Học miễn phí ngay
+            </button>
+          </div>
+        )}
       </PageShell>
     </div>
   )

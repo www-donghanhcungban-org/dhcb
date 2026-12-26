@@ -32,7 +32,7 @@ export function BrakingDistance() {
         <div className="space-y-4">
           <div>
             <div className="flex justify-between text-xs text-zinc-400 mb-1">
-              <span>Vận tốc di chuyển của xe ($v$):</span>
+              <span>Vận tốc di chuyển của xe (v):</span>
               <span className="font-bold text-zinc-200">{carSpeed} km/h</span>
             </div>
             <input
@@ -77,7 +77,7 @@ export function BrakingDistance() {
 
           <div>
             <div className="flex justify-between text-xs text-zinc-400 mb-1">
-              <span>Hệ số ma sát mặt đường ($\mu$):</span>
+              <span>Hệ số ma sát mặt đường (μ):</span>
               <span className="font-bold text-zinc-200">
                 {roadFriction >= 0.7
                   ? 'Đường nhựa khô ráo (0.7 - 0.8)'
@@ -117,7 +117,7 @@ export function BrakingDistance() {
               {brakingSimResult.initialKineticEnergyKj.toLocaleString()} kJ
             </div>
             <div className="text-[0.6875rem] text-zinc-500">
-              Vận tốc tăng gấp đôi thì động năng và quãng đường phanh tăng gấp 4 lần ($v^2$)!
+              Vận tốc tăng gấp đôi thì động năng và quãng đường phanh tăng gấp 4 lần (v²)!
             </div>
           </div>
         </div>

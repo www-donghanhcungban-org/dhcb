@@ -12,11 +12,13 @@
 //
 // Tiến độ: mỗi module và mỗi tiêu chí rubric là một mục đánh dấu được, lưu qua
 // /api/programming/progress (khoá 'web-s2-m1' / 'web-s2-r3') — cùng bảng với bài học P1–P6.
+import InlineCode from '../../../components/programming/InlineCode'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Navigate, useNavigate, useParams } from 'react-router-dom'
 import { PageShell } from '@core/PageShell'
 import { LessonAnimation } from '@core/LessonAnimation'
 import {
+  Circle,
   Check,
   ClipboardCheck,
   Clock,
@@ -63,7 +65,11 @@ function DoneToggle({ done, label, onDone }: { done: boolean; label: string; onD
           : 'border-zinc-700 bg-zinc-950 text-zinc-400 hover:border-accent-500 hover:text-accent-400'
       }`}
     >
-      <Check className="w-4 h-4" aria-hidden="true" />
+      {done ? (
+        <Check className="w-4 h-4" aria-hidden="true" />
+      ) : (
+        <Circle className="w-4 h-4" aria-hidden="true" />
+      )}
     </button>
   )
 }
@@ -92,7 +98,8 @@ function ModuleBlock({
           </h3>
           {detail && (
             <p className="text-sm text-zinc-200 leading-relaxed">
-              <span className="font-semibold">Học xong làm được:</span> {detail.objective}
+              <span className="font-semibold">Học xong làm được:</span>{' '}
+              <InlineCode text={detail.objective} />
             </p>
           )}
         </div>
@@ -103,7 +110,9 @@ function ModuleBlock({
         <p className="text-xs font-semibold text-zinc-200">Kiến thức</p>
         <ul className="text-sm text-zinc-200 leading-relaxed space-y-1 list-disc pl-5">
           {topics.map((t) => (
-            <li key={t}>{t}</li>
+            <li key={t}>
+              <InlineCode text={t} />
+            </li>
           ))}
         </ul>
       </div>
@@ -129,7 +138,9 @@ function ModuleBlock({
             <p className="text-xs font-semibold text-zinc-200">Tự tay làm</p>
             <ul className="text-sm text-zinc-200 leading-relaxed space-y-1 list-disc pl-5">
               {detail.practice.map((p) => (
-                <li key={p}>{p}</li>
+                <li key={p}>
+                  <InlineCode text={p} />
+                </li>
               ))}
             </ul>
           </div>
@@ -141,8 +152,12 @@ function ModuleBlock({
             <ul className="mt-2 space-y-2">
               {detail.selfCheck.map((c) => (
                 <li key={c.q} className="space-y-1">
-                  <p className="text-sm text-zinc-100 font-semibold leading-relaxed">{c.q}</p>
-                  <p className="text-sm text-zinc-200 leading-relaxed">{c.a}</p>
+                  <p className="text-sm text-zinc-100 font-semibold leading-relaxed">
+                    <InlineCode text={c.q} />
+                  </p>
+                  <p className="text-sm text-zinc-200 leading-relaxed">
+                    <InlineCode text={c.a} />
+                  </p>
                 </li>
               ))}
             </ul>
@@ -152,7 +167,9 @@ function ModuleBlock({
             <p className="text-xs font-semibold text-zinc-200">Dấu hiệu đã nắm</p>
             <ul className="text-sm text-zinc-200 leading-relaxed space-y-1 list-disc pl-5">
               {detail.doneSignals.map((s) => (
-                <li key={s}>{s}</li>
+                <li key={s}>
+                  <InlineCode text={s} />
+                </li>
               ))}
             </ul>
           </div>
@@ -213,7 +230,9 @@ function BriefBlock({ brief }: { brief: SpecBrief }) {
             <p className="text-xs text-zinc-300 leading-relaxed">{b.hint}</p>
             <ul className="text-sm text-zinc-200 leading-relaxed space-y-1 list-disc pl-5">
               {b.items.map((i) => (
-                <li key={i}>{i}</li>
+                <li key={i}>
+                  <InlineCode text={i} />
+                </li>
               ))}
             </ul>
           </div>
@@ -474,7 +493,9 @@ export default function ProgrammingSpecStagePage() {
           ) : (
             <ul className="text-sm text-zinc-200 leading-relaxed space-y-1 list-disc pl-5">
               {stage.project.requirements.map((req) => (
-                <li key={req}>{req}</li>
+                <li key={req}>
+                  <InlineCode text={req} />
+                </li>
               ))}
             </ul>
           )}

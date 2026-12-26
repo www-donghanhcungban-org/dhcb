@@ -24,7 +24,7 @@ export function CompoundInterest() {
         <div>
           <h2 className="text-base font-bold text-emerald-400 theme-light:text-emerald-800 flex items-center gap-2">
             <Calculator className="w-5 h-5" />
-            Mô Phỏng 2: Sức Mạnh Lãi Kép Cấp Số Nhân & Kế Hoạch FIRE ($A = P(1+r)^n$)
+            Mô Phỏng 2: Sức Mạnh Lãi Kép Cấp Số Nhân & Kế Hoạch FIRE (A = P(1+r)ⁿ)
           </h2>
           <p className="text-xs text-zinc-400 mt-0.5">
             Toán Đại Số Lớp 11 & Chiến lược Tự Do Tài Chính (FIRE)
@@ -39,7 +39,7 @@ export function CompoundInterest() {
         <div className="space-y-4">
           <div>
             <div className="flex justify-between text-xs text-zinc-400 mb-1">
-              <span>Vốn ban đầu ($P$):</span>
+              <span>Vốn ban đầu (P):</span>
               <span className="font-bold text-zinc-200">
                 {(ciInitial / 1000000).toFixed(0)} Triệu đ
               </span>
@@ -58,7 +58,7 @@ export function CompoundInterest() {
 
           <div>
             <div className="flex justify-between text-xs text-zinc-400 mb-1">
-              <span>Tích lũy định kỳ mỗi tháng ($PMT$):</span>
+              <span>Tích lũy định kỳ mỗi tháng (PMT):</span>
               <span className="font-bold text-zinc-200">
                 {(ciMonthly / 1000000).toFixed(1)} Triệu đ / tháng
               </span>
@@ -77,7 +77,7 @@ export function CompoundInterest() {
 
           <div>
             <div className="flex justify-between text-xs text-zinc-400 mb-1">
-              <span>Lãi suất đầu tư hàng năm kỳ vọng ($r$):</span>
+              <span>Lãi suất đầu tư hàng năm kỳ vọng (r):</span>
               <span className="font-bold text-zinc-200">{ciRate}% / năm</span>
             </div>
             <input
@@ -94,7 +94,7 @@ export function CompoundInterest() {
 
           <div>
             <div className="flex justify-between text-xs text-zinc-400 mb-1">
-              <span>Tỷ lệ lạm phát kỳ vọng/năm ($i$):</span>
+              <span>Tỷ lệ lạm phát kỳ vọng/năm (i):</span>
               <span className="font-bold text-zinc-200">{ciInflation}% / năm</span>
             </div>
             <input
@@ -111,7 +111,7 @@ export function CompoundInterest() {
 
           <div>
             <div className="flex justify-between text-xs text-zinc-400 mb-1">
-              <span>Số năm đầu tư ($n$):</span>
+              <span>Số năm đầu tư (n):</span>
               <span className="font-bold text-zinc-200">{ciYears} năm</span>
             </div>
             <input
@@ -164,7 +164,7 @@ export function CompoundInterest() {
               {((compoundSimResult.totalInterest / compoundSimResult.totalWealth) * 100).toFixed(0)}
               %
             </span>{' '}
-            tổng tài sản của bạn nhờ thời gian $n$ tạo đà số mũ!
+            tổng tài sản của bạn nhờ thời gian n tạo đà số mũ!
           </div>
         </div>
       </div>
