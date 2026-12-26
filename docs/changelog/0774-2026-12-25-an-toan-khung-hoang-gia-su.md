@@ -14,7 +14,7 @@ Trước đây chỉ Bạn Đồng Hành (`/api/companion`) nhận ra câu nói 
 - **`packages/core-ai/agentSafety.ts`** chọn đúng phần chữ của người học ở từng chế độ:
   - trò chuyện: câu chưa được trả lời là lượt cần kết luận, tối đa ba câu trước làm bối cảnh;
   - chấm bài: mọi câu của người học, vì bài đóng vai chỉ tới máy chủ ở lượt chấm;
-  - thử thách 1 phút: bản ghi lời nói nằm trong prompt nên được tách ra;
+  - thử thách 1 phút: bản ghi lời nói nằm trong prompt nên được tách ra (từ 0775 đã là tin nhắn);
   - lời gia sư và thoại mẫu không bị kiểm;
   - mọi nhà cung cấp AI chỉ nhận đúng các tin chữ mà lớp này đã đọc.
 - **Mức nguy cấp:** không gọi AI sinh lời, trả câu cố định, hoàn lượt. Lượt chấm bài trả mã 422 kèm câu đó,

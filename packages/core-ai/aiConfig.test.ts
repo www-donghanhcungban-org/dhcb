@@ -3,7 +3,6 @@
 import { describe, it, expect, afterEach } from 'vitest'
 import {
   getAnthropicRoute,
-  isClientAiTask,
   DEFAULT_ANTHROPIC_FAST_MODEL,
   DEFAULT_ANTHROPIC_SMART_MODEL,
 } from './aiConfig.js'
@@ -30,10 +29,6 @@ describe('getAnthropicRoute — memory_reflect (GĐ2b)', () => {
     process.env.ANTHROPIC_FAST_MODEL = 'claude-haiku-test'
     expect(getAnthropicRoute('memory_reflect').model).toBe('claude-haiku-test')
   })
-
-  it('client KHÔNG xin được nhiệm vụ nền memory_reflect qua /api/agent', () => {
-    expect(isClientAiTask('memory_reflect')).toBe(false)
-  })
 })
 
 describe('getAnthropicRoute — intent_route (GĐ3)', () => {
@@ -43,9 +38,5 @@ describe('getAnthropicRoute — intent_route (GĐ3)', () => {
     expect(route.model).toBe(DEFAULT_ANTHROPIC_FAST_MODEL)
     expect(route.effort).toBe('low')
     expect(route.timeoutMs).toBeLessThanOrEqual(8_000)
-  })
-
-  it('client KHÔNG xin được nhiệm vụ nền intent_route qua /api/agent', () => {
-    expect(isClientAiTask('intent_route')).toBe(false)
   })
 })

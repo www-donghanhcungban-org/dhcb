@@ -35,6 +35,9 @@ const HARNESS_FILES = gitLsFiles(
   'AGENTS.md',
   'TRAPS.md',
   'apps/dhcb/src/prompts',
+  'packages/subject-english/tutorPrompts.ts',
+  'packages/subject-english/challengePrompt.ts',
+  'packages/subject-programming/pathCheckPrompt.ts',
   'packages/subject-programming/feedbackPrompt.ts',
 )
 

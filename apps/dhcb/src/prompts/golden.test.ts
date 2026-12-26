@@ -21,9 +21,9 @@ import {
   speakingFullEvaluationPrompt,
   chatFullEvaluationPrompt,
   interviewAnswerFeedbackPrompt,
-} from './index'
-import { challengeFeedbackSystemPrompt } from './challenge'
-import { pathCheckSystemPrompt } from './pathCheckPrompt'
+} from '@dhcb/subject-english/tutorPrompts'
+import { challengeFeedbackSystemPrompt } from '@dhcb/subject-english/challengePrompt'
+import { pathCheckSystemPrompt } from '@dhcb/subject-programming/pathCheckPrompt'
 
 describe('golden: chatSystemPrompt', () => {
   it('chiều A, beginner', () => {
@@ -33,9 +33,7 @@ describe('golden: chatSystemPrompt', () => {
     expect(chatSystemPrompt('Ordering food', 'intermediate', 'B')).toMatchSnapshot()
   })
   it('chiều A, có targetWords + ageGroup nhi_dong', () => {
-    expect(
-      chatSystemPrompt('Small talk', 'beginner', 'A', ['apple', 'banana'], 'nhi_dong'),
-    ).toMatchSnapshot()
+    expect(chatSystemPrompt('Small talk', 'beginner', 'A', true, 'nhi_dong')).toMatchSnapshot()
   })
 })
 
@@ -86,13 +84,9 @@ describe('golden: challengeFeedbackSystemPrompt', () => {
     day: 1,
     titleEn: 'Introduce yourself',
     titleVi: 'Giới thiệu bản thân',
-    week: 1 as const,
-    hintWords: [],
   }
   it('chiều A', () => {
-    expect(
-      challengeFeedbackSystemPrompt('My name is Lan, I am a student.', topic, 'A'),
-    ).toMatchSnapshot()
+    expect(challengeFeedbackSystemPrompt(topic, 'A')).toMatchSnapshot()
   })
 })
 

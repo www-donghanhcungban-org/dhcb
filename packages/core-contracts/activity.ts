@@ -1,7 +1,7 @@
 // packages/core-contracts/activity.ts — Contract cho "Activity" (Phase 11 Workflow OS liên quan,
 // docs/phases/11-workflow-os.md + Final learning loop ở MASTER_SPEC.md: "... → Tutor → Evidence
 // → ..."). 1 LƯỢT học cụ thể (1 phiên chat, 1 bài viết, 1 lượt ôn SRS) — nguồn phát sinh Evidence.
-// `kind`/`mode` khớp `CallMode` đã có ở `apps/dhcb/src/lib/ai.ts` ('chat'|'writing'|'speaking'),
+// `kind`/`mode` khớp ba cột đếm lượt AI ('chat'|'writing'|'speaking', xem `apps/server/src/api/_lib/agentPrompts.ts`),
 // mở rộng thêm 'srs_review'/'lesson' cho 2 luồng không gọi AI trực tiếp.
 
 import { z } from 'zod'

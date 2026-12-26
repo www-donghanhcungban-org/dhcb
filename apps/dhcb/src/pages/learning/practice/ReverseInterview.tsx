@@ -5,9 +5,8 @@ import { Mic, Square, Sparkles } from 'lucide-react'
 import { incrementUsage } from '../../../lib/storage'
 import { startListening, isSTTSupported } from '../../../lib/stt'
 import { callClaude, parseJson } from '../../../lib/ai'
-import { interviewAnswerFeedbackPrompt } from '../../../prompts'
 import { thongDiepLoiThanThien } from '../../../lib/friendlyError'
-import { CHALLENGE_TOPICS } from '../../../data/challengeTopics'
+import { CHALLENGE_TOPICS } from '@dhcb/subject-english/challengeTopics'
 import type { User } from '../../../types'
 import { shuffle } from '@dhcb/core-contracts/shuffle'
 import { Button } from '@core/Button'
@@ -134,14 +133,9 @@ export function ReverseInterview({
     setServerText('')
     try {
       const question = isA ? topic.titleEn : topic.titleVi
-      const sys = interviewAnswerFeedbackPrompt(isA ? 'A' : 'B')
       const raw = await callClaude(
         [{ role: 'user', content: `Câu hỏi: "${question}"\nCâu trả lời: "${transcript}"` }],
-        sys,
-        512,
-        'speaking',
-        'grade',
-        'interview_feedback',
+        { id: 'interview_feedback', dir: isA ? 'A' : 'B' },
       )
       const ai = parseJson<InterviewFeedback>(raw)
       if (!ai) throw new Error('parse')

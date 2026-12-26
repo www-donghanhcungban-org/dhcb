@@ -36,13 +36,6 @@ export type AiTask =
   | 'memory_reflect'
   | 'intent_route'
 
-/** Nhiệm vụ mà CLIENT được phép xin qua /api/agent (các nhiệm vụ còn lại chỉ server tự gọi). */
-export const CLIENT_AI_TASKS: ReadonlySet<AiTask> = new Set<AiTask>(['converse', 'grade'])
-
-export function isClientAiTask(v: unknown): v is 'converse' | 'grade' {
-  return typeof v === 'string' && CLIENT_AI_TASKS.has(v as AiTask)
-}
-
 /**
  * Bậc model, cũng là nhóm để cảnh báo sự cố xét riêng (providerHealth.ts): một bậc hỏng hẳn không được
  * bậc khác chạy tốt che mất. `offers` = lượt chạy nền của mục Ưu đãi, đặt model cố định riêng.
@@ -123,10 +116,9 @@ export const GEMINI_CHAT_MODEL = process.env.GEMINI_MODEL || 'gemini-3.6-flash'
 // quan), xem PROGRESS.md. Cần chạy eval:tutor xác nhận chất lượng sau khi có key thật.
 export const GROQ_CHAT_MODEL = process.env.GROQ_CHAT_MODEL || 'openai/gpt-oss-120b'
 
-// Guardrail cố định do SERVER chèn vào ĐẦU system prompt. Prompt nền dựng ở client
-// (src/prompts) nên người đã đăng nhập về lý thuyết có thể gửi prompt tuỳ ý để biến API
-// thành chatbot chung (tốn quota, lệch mục đích). Khung này ràng AI luôn đóng vai gia sư
-// ngôn ngữ. Giữ NGẮN + chỉ nói phạm vi/vai trò, KHÔNG ép định dạng output (để prompt theo
+// Guardrail cố định do SERVER chèn vào ĐẦU system prompt. Prompt nền cũng do server dựng
+// (apps/server/src/api/_lib/agentPrompts.ts); khung này là lớp thứ hai, ràng AI luôn đóng vai
+// gia sư ngôn ngữ dù người học nhắn gì. Giữ NGẮN + chỉ nói phạm vi/vai trò, KHÔNG ép định dạng output (để prompt theo
 // mode chat/writing/speaking tự quyết format — câu cuối nhắc AI tuân theo hướng dẫn bên dưới).
 export const SYSTEM_GUARDRAIL =
   'Bạn là trợ lý GIA SƯ NGÔN NGỮ (Anh–Việt) trong một ứng dụng học tiếng. ' +

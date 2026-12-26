@@ -174,7 +174,7 @@ Chữ của người học ở mọi chế độ của `/api/agent` đi qua `ass
   kể cả ngay lúc bấm Đăng xuất. Khách dùng thử vẫn thấy thẻ của lượt mình.
 - Bị từ chối trước khi gọi AI ở `/api/agent` và `/api/companion` (hết lượt 429, AI tạm dừng, thiếu khoá; ở Companion gồm
   cả lỗi máy chủ): chạy riêng tầng từ khoá trên chữ người học, có dấu hiệu thì kèm `safety` mức `concern`. Không gọi
-  mô hình, không trừ lượt. Giới hạn tần suất theo IP, 401 và yêu cầu sai khuôn không đổi. Client không tự chặn theo bộ
+  mô hình, không trừ lượt. Giới hạn tần suất theo IP và 401 không đổi. `/api/agent` còn làm vậy khi mã chế độ sai hoặc hội thoại quá dài. Client không tự chặn theo bộ
   đếm ở máy khi gửi chữ của người học.
 - Bốn bất biến ở mọi màn có thẻ, từ 360x640: (1) lượt có thẻ thì thẻ thấy được, số gọi bấm được, không gì che, kể cả hộp
   thoại mở bằng `showModal()`; (2) lượt hỏng thì thấy báo lỗi của đúng lượt đó, kể cả khi thẻ cũ còn trên màn; (3) báo lỗi
