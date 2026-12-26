@@ -225,6 +225,8 @@ export default function CommonPhrases() {
   const [search, setSearch] = useState('')
   const deferredSearch = useDeferredValue(search) // filter lazy, input không lag
   const [activeStruct, setActiveStruct] = useState<StructType | null>(null)
+  const [activeCategory, setActiveCategory] = useState<string | null>(null)
+  const categories = useMemo(() => [...new Set(indexData.map((s) => s.category))], [indexData])
   const [visible, setVisible] = useState(PAGE_SIZE)
   const [selected, setSelected] = useState<Subject | null>(null)
   const [loading, setLoading] = useState(false)
@@ -244,6 +246,7 @@ export default function CommonPhrases() {
   const filtered = useMemo(() => {
     let list = indexData
     if (activeStruct) list = list.filter((s) => getStructType(s.starter) === activeStruct)
+    if (activeCategory) list = list.filter((s) => s.category === activeCategory)
     if (deferredSearch.trim()) {
       const q = deferredSearch.toLowerCase()
       list = list.filter(
@@ -254,13 +257,13 @@ export default function CommonPhrases() {
       )
     }
     return list
-  }, [activeStruct, deferredSearch, indexData])
+  }, [activeStruct, activeCategory, deferredSearch, indexData])
 
   const sorted = useMemo(() => interleave(filtered), [filtered])
 
   // Đổi bộ lọc/tìm kiếm → thu về trang đầu — pattern so-sánh-prev ngay trong render
   // (không setState đồng bộ trong effect).
-  const filterKey = JSON.stringify([activeStruct, deferredSearch])
+  const filterKey = JSON.stringify([activeStruct, activeCategory, deferredSearch])
   const [prevFilterKey, setPrevFilterKey] = useState(filterKey)
   if (filterKey !== prevFilterKey) {
     setPrevFilterKey(filterKey)
@@ -453,6 +456,30 @@ export default function CommonPhrases() {
               </button>
             ))}
           </div>
+
+          {categories.length > 1 && (
+            <div
+              role="group"
+              aria-label={lang === 'vi' ? 'Lọc theo chủ ngữ' : 'Filter by subject'}
+              className="flex gap-2 pb-1 overflow-x-auto scrollbar-none"
+            >
+              {categories.map((category) => (
+                <button
+                  key={category}
+                  type="button"
+                  aria-pressed={activeCategory === category}
+                  onClick={() => setActiveCategory(activeCategory === category ? null : category)}
+                  className={`tap-44-touch shrink-0 px-3 py-1.5 rounded-full text-xs font-medium border transition-colors ${
+                    activeCategory === category
+                      ? 'bg-white/10 text-white border-white/20'
+                      : 'bg-zinc-900/60 text-zinc-400 border-zinc-800 hover:text-zinc-300'
+                  }`}
+                >
+                  {category}
+                </button>
+              ))}
+            </div>
+          )}
 
           {indexState.status === 'error' && (
             <LoadError

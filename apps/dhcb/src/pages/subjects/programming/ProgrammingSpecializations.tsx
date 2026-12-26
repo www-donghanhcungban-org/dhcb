@@ -7,6 +7,7 @@
 //
 // Nguyên tắc trình bày (luật số 1 của sản phẩm): đây là CÔNG CỤ CHỌN VIỆC, không phải bảng xếp
 // hạng người. Không hướng nào được gắn nhãn "xịn hơn"; mỗi thẻ nói rõ hợp với ai và cần bậc nào.
+import JumpNav from '../../../components/JumpNav'
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { PROGRAMMING_PREFIX, duongDanHuong } from '../../../lib/programmingRoutes'
@@ -115,20 +116,7 @@ export default function ProgrammingSpecializations() {
         </h1>
 
         {/* Mục lục nhảy — trang dài, cần đường tắt dưới 1024px (Tầng 8b câu 2, P2-3). */}
-        <nav
-          aria-label="Mục lục trang"
-          className="flex gap-2 overflow-x-auto scrollbar-none -mx-1 px-1"
-        >
-          {MUC_LUC.map((m) => (
-            <a
-              key={m.id}
-              href={`#${m.id}`}
-              className="tap-44 inline-flex items-center whitespace-nowrap rounded-full border border-zinc-800 bg-zinc-900 px-3.5 py-2 text-xs font-semibold text-zinc-300 hover:border-accent-500/60 hover:text-white transition"
-            >
-              {m.label}
-            </a>
-          ))}
-        </nav>
+        <JumpNav items={MUC_LUC} />
 
         <section className="rounded-3xl border border-accent-500/40 bg-zinc-900 p-5 space-y-2">
           <h2 className="text-base font-bold text-white flex items-center gap-2">

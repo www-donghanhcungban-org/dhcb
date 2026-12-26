@@ -182,7 +182,7 @@ export default function Stories() {
                 aria-label={T.filterKind}
               >
                 <FilterChip
-                  label={T.phrasesAll}
+                  label={isA ? 'Mọi thể loại' : 'All genres'}
                   active={kind === null}
                   onClick={() => selectKind(null)}
                 />
@@ -203,7 +203,7 @@ export default function Stories() {
                 aria-label={T.filterLevel}
               >
                 <FilterChip
-                  label={T.phrasesAll}
+                  label={isA ? 'Mọi cấp' : 'All levels'}
                   active={level === null}
                   onClick={() => selectLevel(null)}
                 />
@@ -224,7 +224,7 @@ export default function Stories() {
                 aria-label={T.filterCountry}
               >
                 <FilterChip
-                  label={T.phrasesAll}
+                  label={isA ? 'Mọi nước' : 'All countries'}
                   active={country === null}
                   onClick={() => selectCountry(null)}
                 />

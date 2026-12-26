@@ -22,6 +22,8 @@ import { duongDanLuyenNoi, duongDanLoTrinh, duongDanTuDien } from '../../lib/eng
 export interface SubjectSpaceListProps {
   plan: TodayPlan | null
   isDesktop: boolean
+  /** Tiến độ đang tải hoặc tải lỗi — khi đó không khẳng định môn nào "chưa bắt đầu". */
+  progressUnknown?: boolean
   /** Số thẻ hiện sẵn ở mobile trước khi bấm "Xem tất cả". Mặc định 3. */
   initialVisible?: number
 }
@@ -49,15 +51,22 @@ const SUBJECT_SHORTCUTS: Record<string, Array<{ label: string; path: string }>> 
 const DEFAULT_INITIAL_VISIBLE = 3
 
 /** Dòng trạng thái bằng chữ — KHÔNG thanh %, không số (luật "chọn việc, không chấm điểm"). */
-function trangThaiCuaMon(entry: SubjectEntry, plan: TodayPlan | null): string {
+function trangThaiCuaMon(
+  entry: SubjectEntry,
+  plan: TodayPlan | null,
+  progressUnknown: boolean,
+): string {
   const items = plan ? [plan.primary, ...plan.secondary] : []
   const item = items.find((it) => it && it.subjectId === entry.id)
-  return item ? `đang học · ${item.title}` : 'chưa bắt đầu'
+  if (item) return `đang học · ${item.title}`
+  // Khoảng trắng giữ chỗ dòng để thẻ không giật khi dữ liệu về.
+  return progressUnknown ? '\u00a0' : 'chưa bắt đầu'
 }
 
 export default function SubjectSpaceList({
   plan,
   isDesktop,
+  progressUnknown = false,
   initialVisible = DEFAULT_INITIAL_VISIBLE,
 }: SubjectSpaceListProps) {
   const nav = useNavigate()
@@ -74,7 +83,7 @@ export default function SubjectSpaceList({
     const Icon = SUBJECT_ICON[entry.id] ?? GraduationCap
     const tone = SUBJECT_TONE[entry.id] ?? 'bg-zinc-500/15 text-zinc-300'
     const shortcuts = SUBJECT_SHORTCUTS[entry.id] ?? []
-    const status = trangThaiCuaMon(entry, plan)
+    const status = trangThaiCuaMon(entry, plan, progressUnknown)
     return (
       <li
         key={entry.id}

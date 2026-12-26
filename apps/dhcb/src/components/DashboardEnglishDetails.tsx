@@ -459,7 +459,7 @@ export default function DashboardEnglishDetails({
           <section className="animate-fade-in motion-reduce:animate-none">
             <h3 className="text-sm font-semibold text-zinc-300 mb-3 flex items-center gap-2">
               <BookMarked className="w-4 h-4 text-rose-400 theme-light:text-rose-900" />{' '}
-              {vi ? 'Sổ lỗi của tôi' : 'Mistake Bank'}
+              {vi ? 'Sổ tay lỗi sai' : 'Mistake Bank'}
             </h3>
             <button
               onClick={onOpenMistakes}

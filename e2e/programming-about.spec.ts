@@ -30,7 +30,9 @@ test('luật N1: khối trạng thái thật nói CHƯA AI đi hết môn, và s
   // Con số phải là số THẬT của giáo trình (60 bài / 6 bậc tại thời điểm viết), không phải chữ
   // viết tay. Test đọc chính con số hiện trên trang và kiểm nó hợp lý, nên khi soạn thêm bài
   // mà ai đó hard-code lại con số cũ thì chỗ này vẫn bắt được qua unit test đi kèm.
-  await expect(page.getByText(/\d+ bài, cả \d+ bậc đều mở/)).toBeVisible()
+  await expect(
+    page.getByText(/\d+ bài \(gồm cả khoá ngắn\), cả \d+ bậc đều đã có nội dung/),
+  ).toBeVisible()
 })
 
 // [2026-09-15 — chế độ Khách] Kỳ vọng ĐỔI có chủ ý: trước đây khách bấm "Bắt đầu" bị chặn ở

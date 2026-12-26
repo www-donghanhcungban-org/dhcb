@@ -2,9 +2,13 @@
 // làn LUYỆN (kiến thức) + làn DỰ ÁN (bước xây tiếp dự án trục). PR-L3: unit ĐÃ CÓ bài học
 // (khuôn 8 bước) hiện nút "Học bài" + trạng thái hoàn thành từ server; unit chưa soạn
 // vẫn là "Sắp mở" (nội dung hàng loạt vào PR-L4).
+import type { ProgrammingUnit } from '@dhcb/subject-programming/curriculum'
+import { groupUnitsBySpec } from '@dhcb/subject-programming/specializations/unitSpecs'
+import { useScrollToHash } from '../../../lib/useScrollToHash'
+import Disclosure from '../../../components/Disclosure'
 import InlineCode from '../../../components/programming/InlineCode'
 import { useEffect } from 'react'
-import { useNavigate, useParams, Navigate } from 'react-router-dom'
+import { useNavigate, useParams, Navigate, useLocation } from 'react-router-dom'
 import { BookOpen, Hammer, Trophy, Lock, CheckCircle2, Play } from 'lucide-react'
 import Layout from '../../../components/Layout'
 import LangBadge from '../../../components/programming/LangBadge'
@@ -29,6 +33,7 @@ import { usePageTitle } from '../../../lib/usePageTitle'
 export default function ProgrammingLevelPage() {
   const nav = useNavigate()
   const { user } = useAuth()
+  const { hash } = useLocation()
   // URL là `<mã bậc>--<tên bậc đã slug hoá>` — mã đứng đầu nên link cũ (chỉ mã) vẫn tra ra
   // đúng bậc rồi được chuyển hướng về URL chuẩn.
   const { levelId: levelSlugParam } = useParams<{ levelId: string }>()
@@ -54,6 +59,7 @@ export default function ProgrammingLevelPage() {
   // Khoá bậc (GĐ3): Free học tuần tự, VIP học tự do.
   const lockInfo = level ? outlineCtx.lockMap.get(level.id) : undefined
   const biKhoa = lockInfo?.locked === true
+  useScrollToHash(level !== undefined)
 
   // Mục lục CÂY thay cho mục lục neo (S07-2): từ cột trái bấm thẳng vào một bài. Tiêu đề giữ
   // nguyên cách đếm cũ ("Mục lục 4 mạch" / "Mục lục 10 unit") — E2E P6 đang canh chuỗi đó.
@@ -89,7 +95,7 @@ export default function ProgrammingLevelPage() {
   // Link cũ (chỉ mã) hoặc tên bậc đã đổi → về URL chuẩn, tránh hai URL cùng nội dung.
   const canonicalLevel = buildSlugSegment(level.id, level.name)
   if (levelSlugParam !== canonicalLevel) {
-    return <Navigate to={duongDanBac(level)} replace />
+    return <Navigate to={`${duongDanBac(level)}${hash}`} replace />
   }
 
   // Tiến độ bậc: đếm trên các bài ĐÃ SOẠN của bậc (unit chưa có bài không tính vào mẫu số,
@@ -146,6 +152,67 @@ export default function ProgrammingLevelPage() {
       </section>
     </div>
   )
+
+  /* Thẻ một chương — dùng cho cả danh sách phẳng lẫn nhóm theo hướng của P6. */
+  const renderUnit = (unit: ProgrammingUnit) => {
+    // Số thứ tự lấy theo vị trí TOÀN BẬC, không phải trong nhóm — nếu không thì
+    // ba mạch đều bắt đầu từ "Chương 1" và mã unit trên URL không còn khớp nhãn.
+    const idx = level.units.indexOf(unit)
+    const lessons = getUnitSummaries(unit.id)
+    const unitCompleted =
+      lessons.length > 0 && lessons.every((l) => isLessonCompleted(progress, l.id))
+    return (
+      <div
+        key={unit.id}
+        id={`unit-${unit.id}`}
+        // `scroll-mt-20` chừa đúng chiều cao header dính, nếu không thì nhảy tới
+        // unit qua mục lục sẽ đưa tiêu đề unit nằm KHUẤT sau header.
+        className="scroll-mt-20 bg-zinc-900/80 border border-zinc-800 rounded-3xl p-5 space-y-2.5"
+      >
+        <div className="flex items-start justify-between gap-3">
+          <p className="text-sm font-bold text-white">
+            <span className="text-zinc-300 mr-2">Chương {idx + 1}</span>
+            {unit.title}
+          </p>
+          {lessons.length === 0 ? (
+            <span className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-zinc-950 border border-zinc-800 text-[0.6875rem] font-semibold text-zinc-400">
+              <Lock className="w-3 h-3" /> Sắp mở
+            </span>
+          ) : unitCompleted ? (
+            <span className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-[0.6875rem] font-semibold text-emerald-300 theme-light:text-emerald-800">
+              <CheckCircle2 className="w-3 h-3" /> Hoàn thành
+            </span>
+          ) : null}
+        </div>
+        <p className="text-xs text-zinc-400 leading-relaxed flex items-start gap-1.5">
+          <BookOpen className="w-3.5 h-3.5 shrink-0 mt-0.5 text-zinc-500" />
+          <span>
+            <InlineCode text={unit.topics} />
+          </span>
+        </p>
+        {unit.projectStep && (
+          <p className="text-xs text-accent-300 theme-light:text-accent-900 leading-relaxed flex items-start gap-1.5">
+            <Hammer className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+            <span>
+              <strong>Dự án:</strong> {unit.projectStep}
+            </span>
+          </p>
+        )}
+        {!biKhoa &&
+          lessons.map((lesson) => (
+            <div key={lesson.id} className="space-y-1.5">
+              {/* Ngôn ngữ hiện TRƯỚC khi bấm (PR-UX1) — học viên biết sắp viết gì. */}
+              <LangBadge language={lesson.language} />
+              <LessonStartButton
+                title={lesson.title}
+                done={isLessonCompleted(progress, lesson.id)}
+                onClick={() => nav(duongDanBaiHoc(lesson))}
+              />
+            </div>
+          ))}
+      </div>
+    )
+  }
 
   return (
     <div className="min-h-dvh bg-zinc-950 text-zinc-100">
@@ -242,65 +309,20 @@ export default function ProgrammingLevelPage() {
                       </p>
                     </div>
                   )}
-                  {nhom.units.map((unit) => {
-                    // Số thứ tự lấy theo vị trí TOÀN BẬC, không phải trong nhóm — nếu không thì
-                    // ba mạch đều bắt đầu từ "Chương 1" và mã unit trên URL không còn khớp nhãn.
-                    const idx = level.units.indexOf(unit)
-                    const lessons = getUnitSummaries(unit.id)
-                    const unitCompleted =
-                      lessons.length > 0 && lessons.every((l) => isLessonCompleted(progress, l.id))
-                    return (
-                      <div
-                        key={unit.id}
-                        id={`unit-${unit.id}`}
-                        // `scroll-mt-20` chừa đúng chiều cao header dính, nếu không thì nhảy tới
-                        // unit qua mục lục sẽ đưa tiêu đề unit nằm KHUẤT sau header.
-                        className="scroll-mt-20 bg-zinc-900/80 border border-zinc-800 rounded-3xl p-5 space-y-2.5"
-                      >
-                        <div className="flex items-start justify-between gap-3">
-                          <p className="text-sm font-bold text-white">
-                            <span className="text-zinc-300 mr-2">Chương {idx + 1}</span>
-                            {unit.title}
-                          </p>
-                          {lessons.length === 0 ? (
-                            <span className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-zinc-950 border border-zinc-800 text-[0.6875rem] font-semibold text-zinc-400">
-                              <Lock className="w-3 h-3" /> Sắp mở
-                            </span>
-                          ) : unitCompleted ? (
-                            <span className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-[0.6875rem] font-semibold text-emerald-300 theme-light:text-emerald-800">
-                              <CheckCircle2 className="w-3 h-3" /> Hoàn thành
-                            </span>
-                          ) : null}
-                        </div>
-                        <p className="text-xs text-zinc-400 leading-relaxed flex items-start gap-1.5">
-                          <BookOpen className="w-3.5 h-3.5 shrink-0 mt-0.5 text-zinc-500" />
-                          <span>
-                            <InlineCode text={unit.topics} />
-                          </span>
-                        </p>
-                        {unit.projectStep && (
-                          <p className="text-xs text-accent-300 theme-light:text-accent-900 leading-relaxed flex items-start gap-1.5">
-                            <Hammer className="w-3.5 h-3.5 shrink-0 mt-0.5" />
-                            <span>
-                              <strong>Dự án:</strong> {unit.projectStep}
-                            </span>
-                          </p>
-                        )}
-                        {!biKhoa &&
-                          lessons.map((lesson) => (
-                            <div key={lesson.id} className="space-y-1.5">
-                              {/* Ngôn ngữ hiện TRƯỚC khi bấm (PR-UX1) — học viên biết sắp viết gì. */}
-                              <LangBadge language={lesson.language} />
-                              <LessonStartButton
-                                title={lesson.title}
-                                done={isLessonCompleted(progress, lesson.id)}
-                                onClick={() => nav(duongDanBaiHoc(lesson))}
-                              />
-                            </div>
-                          ))}
-                      </div>
-                    )
-                  })}
+                  {coNhom && nhom.track.macDinh
+                    ? groupUnitsBySpec(nhom.units).map((group) => (
+                        <Disclosure
+                          key={group.id}
+                          summary={`${group.title} — ${group.units.length} chương`}
+                          // Hướng đang học dở thì mở sẵn.
+                          defaultOpen={group.units.some((u) =>
+                            getUnitSummaries(u.id).some((l) => isLessonCompleted(progress, l.id)),
+                          )}
+                        >
+                          {group.units.map(renderUnit)}
+                        </Disclosure>
+                      ))
+                    : nhom.units.map(renderUnit)}
                 </div>
               ))}
             </section>

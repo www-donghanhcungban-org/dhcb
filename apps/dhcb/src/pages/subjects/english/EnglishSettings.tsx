@@ -1,6 +1,8 @@
 // apps/dhcb/src/pages/EnglishSettings.tsx — Cài đặt: phần Chung (cả app) + phần Môn Tiếng Anh.
 // [2026-09-22, audit P2-4] Tách hai mục bằng h2 vì trang chứa cả cài đặt nền tảng (ngôn ngữ,
 // nhóm tuổi, giọng đọc, âm thanh) lẫn cài đặt riêng môn (tốc độ từ mới, mục tiêu tuần).
+import { useScrollToHash } from '../../../lib/useScrollToHash'
+import JumpNav from '../../../components/JumpNav'
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { usePageTitle } from '../../../lib/usePageTitle'
@@ -71,6 +73,7 @@ const GOAL_LABEL: Record<WeeklyGoal, { vi: string; en: string }> = {
 }
 
 export default function EnglishSettings() {
+  useScrollToHash()
   usePageTitle('Cài đặt | Môn tiếng Anh · Đồng Hành Cùng Bạn')
   const nav = useNavigate()
   const { user } = useAuth()
@@ -132,6 +135,17 @@ export default function EnglishSettings() {
         <h1 tabIndex={-1} className="sr-only focus:outline-none">
           {isUiVi ? 'Cài đặt' : 'Settings'}
         </h1>
+
+        <JumpNav
+          label={isUiVi ? 'Mục lục trang' : 'On this page'}
+          items={[
+            { id: 'giong-doc', label: isUiVi ? 'Giọng đọc' : 'Voice' },
+            { id: 'am-thanh', label: isUiVi ? 'Âm thanh' : 'Sound' },
+            { id: 'toc-do-hoc', label: isUiVi ? 'Tốc độ học' : 'Learning speed' },
+            { id: 'muc-tieu-tuan', label: isUiVi ? 'Mục tiêu tuần' : 'Weekly goal' },
+            { id: 'ngoai-tuyen', label: isUiVi ? 'Học ngoại tuyến' : 'Offline' },
+          ]}
+        />
 
         <h2 className="text-sm font-semibold text-content-secondary pt-2">
           {isUiVi ? 'Chung — áp dụng cho cả app' : 'General — whole app'}
@@ -232,10 +246,15 @@ export default function EnglishSettings() {
         </section>
 
         {/* Chọn giọng đọc AI */}
-        <VoicePicker plan={user.plan} isA={isUiVi} />
+        <div id="giong-doc" className="scroll-mt-20">
+          <VoicePicker plan={user.plan} isA={isUiVi} />
+        </div>
 
         {/* Tốc độ phát */}
-        <section className="bg-zinc-900/80 border border-zinc-800/80 rounded-2xl p-4 animate-fade-in">
+        <section
+          id="am-thanh"
+          className="scroll-mt-20 bg-zinc-900/80 border border-zinc-800/80 rounded-2xl p-4 animate-fade-in"
+        >
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-2">
               <Gauge className="w-4 h-4 text-accent-400" />
@@ -301,7 +320,10 @@ export default function EnglishSettings() {
           {isUiVi ? 'Môn tiếng Anh' : 'English subject'}
         </h2>
         {/* Tốc độ học: số từ mới/ngày */}
-        <section className="bg-zinc-900/80 border border-zinc-800/80 rounded-2xl p-4 animate-fade-in">
+        <section
+          id="toc-do-hoc"
+          className="scroll-mt-20 bg-zinc-900/80 border border-zinc-800/80 rounded-2xl p-4 animate-fade-in"
+        >
           <div className="flex items-center gap-2 mb-3">
             <Gauge className="w-4 h-4 text-accent-400" />
             <span className="text-sm font-semibold text-white">
@@ -335,7 +357,10 @@ export default function EnglishSettings() {
         </section>
 
         {/* Mục tiêu tuần: số ngày học/tuần */}
-        <section className="bg-zinc-900/80 border border-zinc-800/80 rounded-2xl p-4 animate-fade-in">
+        <section
+          id="muc-tieu-tuan"
+          className="scroll-mt-20 bg-zinc-900/80 border border-zinc-800/80 rounded-2xl p-4 animate-fade-in"
+        >
           <div className="flex items-center gap-2 mb-3">
             <CalendarCheck className="w-4 h-4 text-accent-400" />
             <span className="text-sm font-semibold text-white">
@@ -369,7 +394,9 @@ export default function EnglishSettings() {
         </section>
 
         {/* Tải để học ngoại tuyến (audit M14) — dữ liệu tải về là của môn Tiếng Anh. */}
-        <OfflineDownloadSetting isVi={isUiVi} />
+        <div id="ngoai-tuyen" className="scroll-mt-20">
+          <OfflineDownloadSetting isVi={isUiVi} />
+        </div>
       </PageShell>
     </div>
   )

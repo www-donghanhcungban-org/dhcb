@@ -12,6 +12,7 @@
 //
 // Tiến độ: mỗi module và mỗi tiêu chí rubric là một mục đánh dấu được, lưu qua
 // /api/programming/progress (khoá 'web-s2-m1' / 'web-s2-r3') — cùng bảng với bài học P1–P6.
+import JumpNav from '../../../components/JumpNav'
 import InlineCode from '../../../components/programming/InlineCode'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Navigate, useNavigate, useParams } from 'react-router-dom'
@@ -211,7 +212,10 @@ function BriefBlock({ brief }: { brief: SpecBrief }) {
     },
   ]
   return (
-    <section className="rounded-3xl border border-zinc-800 bg-zinc-900/80 p-5 space-y-3">
+    <section
+      id="dac-ta"
+      className="scroll-mt-20 rounded-3xl border border-zinc-800 bg-zinc-900/80 p-5 space-y-3"
+    >
       <h2 className="text-base font-bold text-white flex items-center gap-2">
         <FileSignature className="w-5 h-5 text-accent-400" aria-hidden="true" />
         <span>Đặc tả mẫu cho dự án chặng</span>
@@ -384,6 +388,14 @@ export default function ProgrammingSpecStagePage() {
           {stage.name}
         </h1>
 
+        <JumpNav
+          items={[
+            { id: 'module', label: 'Module' },
+            { id: 'du-an', label: 'Dự án & nghiệm thu' },
+            ...(detail ? [{ id: 'dac-ta', label: 'Đặc tả mẫu' }] : []),
+          ]}
+        />
+
         <section className="rounded-3xl border border-accent-500/40 bg-zinc-900 p-5 space-y-3">
           <h2 className="text-base font-bold text-white flex items-center gap-2">
             <Target className="w-5 h-5 text-accent-400" aria-hidden="true" />
@@ -429,7 +441,7 @@ export default function ProgrammingSpecStagePage() {
           </p>
         )}
 
-        <section className="space-y-3">
+        <section id="module" className="scroll-mt-20 space-y-3">
           <h2 className="text-base font-bold text-white flex items-center gap-2">
             <ListChecks className="w-5 h-5 text-accent-400" aria-hidden="true" />
             <span>Module của chặng</span>
@@ -449,7 +461,10 @@ export default function ProgrammingSpecStagePage() {
           </ol>
         </section>
 
-        <section className="rounded-3xl border border-emerald-500/40 bg-emerald-500/10 p-5 space-y-3">
+        <section
+          id="du-an"
+          className="scroll-mt-20 rounded-3xl border border-emerald-500/40 bg-emerald-500/10 p-5 space-y-3"
+        >
           <h2 className="text-base font-bold text-white flex items-center gap-2">
             <Trophy className="w-5 h-5 text-accent-400" aria-hidden="true" />
             <span>Dự án: {stage.project.name}</span>

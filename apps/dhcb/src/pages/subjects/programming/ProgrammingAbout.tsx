@@ -112,6 +112,15 @@ export default function ProgrammingAbout() {
   usePageTitle('Giới thiệu môn Lập trình | Đồng Hành Cùng Bạn')
   const nav = useNavigate()
   const { user } = useAuth()
+  const batDau = () =>
+    nav(
+      user
+        ? duongDanBaiHoc({
+            id: 'p1-u1-l1',
+            title: getLessonSummary('p1-u1-l1')?.title ?? '',
+          })
+        : '/login',
+    )
 
   // Đếm TẠI CHỖ từ dữ liệu giáo trình — xem ghi chú (2) ở đầu file.
   const soBai = LESSON_INDEX.length
@@ -138,6 +147,15 @@ export default function ProgrammingAbout() {
         <h1 tabIndex={-1} className="sr-only focus:outline-none">
           Lập trình — từ số 0 tới một sản phẩm chạy thật trên Internet
         </h1>
+
+        <button
+          type="button"
+          onClick={batDau}
+          className={buttonClass({ variant: 'secondary', className: 'w-full sm:w-auto' })}
+        >
+          <Rocket className="w-4 h-4" aria-hidden="true" />
+          <span>Vào học ngay</span>
+        </button>
 
         {/* Khối 2 — cầm được gì trên tay */}
         <section className={`${the} space-y-3`}>
@@ -258,7 +276,7 @@ export default function ProgrammingAbout() {
             <p className="text-sm text-zinc-100 leading-relaxed read-measure">
               Nội dung đã đủ —{' '}
               <strong>
-                {soBai} bài, cả {soBac} bậc đều mở
+                {soBai} bài (gồm cả khoá ngắn), cả {soBac} bậc đều đã có nội dung
               </strong>
               , không bậc nào còn chỗ trống. Nhưng <strong>chưa có ai đi hết môn này</strong>: toàn
               bộ vừa soạn xong, chưa hiệu chỉnh theo một người học thật nào. Nghĩa là mọi con số ở
@@ -290,19 +308,7 @@ export default function ProgrammingAbout() {
 
         {/* Khối 8 — hành động. Chưa đăng nhập thì đi qua /login trước. */}
         <section className="space-y-2.5">
-          <button
-            onClick={() =>
-              nav(
-                user
-                  ? duongDanBaiHoc({
-                      id: 'p1-u1-l1',
-                      title: getLessonSummary('p1-u1-l1')?.title ?? '',
-                    })
-                  : '/login',
-              )
-            }
-            className={buttonClass({ size: 'lg', fullWidth: true })}
-          >
+          <button onClick={batDau} className={buttonClass({ size: 'lg', fullWidth: true })}>
             <Rocket className="w-4 h-4" />
             <span>Bắt đầu bài đầu tiên</span>
           </button>

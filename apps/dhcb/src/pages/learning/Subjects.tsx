@@ -286,7 +286,7 @@ export default function Subjects() {
                 >
                   {/* Illustration nền mờ — góc phải trên */}
                   <div
-                    className="absolute top-0 right-0 opacity-[0.08] pointer-events-none select-none"
+                    className="hidden md:block absolute top-0 right-0 opacity-[0.08] pointer-events-none select-none"
                     aria-hidden="true"
                   >
                     <SubjectIllustration subjectId={sub.id} size="hero" />
