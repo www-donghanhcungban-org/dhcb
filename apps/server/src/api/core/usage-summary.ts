@@ -1,7 +1,7 @@
 // api/usage-summary.ts — Cho client đã đăng nhập đọc "hôm nay đã dùng bao nhiêu lượt AI".
 //
-// Tài khoản không bị giới hạn lượt (docs/specs/2026-12-26-bo-goi-theo-tai-khoan.md). Tên field và giá trị
-// `plan: 'vip'` giữ theo hợp đồng cũ để bản ứng dụng đang mở và cache đã phát hành không vỡ.
+// Đã xác minh email thì không giới hạn; chưa thì trả thêm `limit` (docs/specs/2026-12-26-gioi-han-chua-xac-minh.md).
+// Tên field `plan`/`freeWeekly*` giữ theo hợp đồng cũ để bản ứng dụng đang mở không vỡ.
 //
 // GET /api/usage-summary  (cần đăng nhập — cookie)
 
@@ -14,7 +14,12 @@ import {
   logSecurityEvent,
 } from '@dhcb/core-auth/security'
 import { jsonResponse, getClientIp } from '@dhcb/core-http/http'
-import { DEFAULT_SUBJECT, AI_USAGE_COLUMNS } from '@dhcb/core-billing/usage'
+import {
+  DEFAULT_SUBJECT,
+  AI_USAGE_COLUMNS,
+  UNVERIFIED_DAILY_LIMIT,
+  isContactVerified,
+} from '@dhcb/core-billing/usage'
 import { vnDateStr } from '@dhcb/core-db/date'
 
 export default async function handler(req: Request): Promise<Response> {
@@ -43,6 +48,19 @@ export default async function handler(req: Request): Promise<Response> {
     )
     const used = Number(rows[0]?.used ?? 0)
     if (!Number.isSafeInteger(used) || used < 0) throw new Error('Invalid usage total')
+    if (!(await isContactVerified(auth.userId))) {
+      return jsonResponse(
+        {
+          plan: 'free',
+          unlimited: false,
+          usedToday: used,
+          freeWeeklyCredit: Math.max(0, UNVERIFIED_DAILY_LIMIT - used),
+          freeWeeklyCap: UNVERIFIED_DAILY_LIMIT,
+        },
+        200,
+        { ...allHeaders, 'Cache-Control': 'no-store' },
+      )
+    }
     // Không gửi Infinity qua JSON; null + cờ tường minh khác với "chưa đọc được lượt".
     return jsonResponse(
       { plan: 'vip', unlimited: true, usedToday: used, freeWeeklyCredit: null, freeWeeklyCap: 0 },

@@ -11,6 +11,8 @@ Nhật ký: `docs/changelog/` (`npm run changelog`); nợ đã đóng: `docs/leg
 
 ## Tiếp theo
 
+- **[2026-12-26] Giới hạn tài khoản chưa xác minh email** — [0795](docs/changelog/0795-2026-12-26-gioi-han-chua-xac-minh.md): 30 lượt/ngày. Xác minh số điện thoại chưa làm (SMS tính tiền).
+
 - **[2026-12-26] Danh sách người đóng góp** — [0794](docs/changelog/0794-2026-12-26-danh-sach-dong-gop.md). Việc tay sau deploy: kiểm bộ lọc webhook SePay (phải gửi cả giao dịch không có mã đơn) và chuyển thử một khoản có điền tên.
 
 - **[2026-12-26] Miễn phí toàn bộ + đóng góp** — [0792](docs/changelog/0792-2026-12-26-mien-phi-va-dong-gop.md). Chờ chủ dự án: có hoàn tiền cho người đã mua VIP không. Đã bỏ quyền theo gói và xoá mã gói ([0793](docs/changelog/0793-2026-12-26-bo-goi-theo-tai-khoan.md), PR #1643); còn: cột/bảng gói trong CSDL chờ chủ dự án quyết, rồi tài khoản từ 18 tuổi.

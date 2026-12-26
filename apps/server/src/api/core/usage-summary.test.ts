@@ -12,8 +12,11 @@ vi.mock('@dhcb/core-auth/security', () => ({
   logSecurityEvent: () => {},
 }))
 
+let verified = true
 vi.mock('@dhcb/core-billing/usage', () => ({
   DEFAULT_SUBJECT: 'english',
+  UNVERIFIED_DAILY_LIMIT: 30,
+  isContactVerified: async () => verified,
   AI_USAGE_COLUMNS: ['chat_count', 'writing_count'],
 }))
 
@@ -28,6 +31,7 @@ const query = vi.fn()
 beforeEach(() => {
   authState.user = { userId: 'user-1' }
   rateLimitOk = true
+  verified = true
   query.mockReset()
   mockedGetPool.mockReturnValue({ query } as unknown as ReturnType<typeof getPgPool>)
 })
@@ -113,3 +117,16 @@ it.each(['NaN', '-1', '1.5', '9007199254740992'])(
     warn.mockRestore()
   },
 )
+
+it('chưa xác minh email → trả số còn lại trên hạn mức 30, không âm', async () => {
+  verified = false
+  query.mockResolvedValue({ rows: [{ used: '99' }] })
+  const res = await handler(new Request('http://localhost/api/usage-summary'))
+  expect(await res.json()).toEqual({
+    plan: 'free',
+    unlimited: false,
+    usedToday: 99,
+    freeWeeklyCredit: 0,
+    freeWeeklyCap: 30,
+  })
+})
