@@ -63,7 +63,7 @@ export async function sendEmailReminders(): Promise<EmailReminderResult> {
   // 4. Lọc tiếp theo cooldown 3 ngày của email reminder
   const cooldownLimit = new Date(Date.now() - EMAIL_COOLDOWN_DAYS * 86_400_000)
   const { rows: recentReminders } = await pool.query<{ user_id: string }>(
-    'select user_id from public.email_reminders where last_sent_at >= $1',
+    'select user_id from public.email_reminders where last_sent_at >= $1 or unsubscribed_at is not null',
     [cooldownLimit],
   )
   const usersInCooldown = new Set(recentReminders.map((r) => r.user_id))
@@ -158,11 +158,27 @@ export async function sendEmailReminders(): Promise<EmailReminderResult> {
       challengeActive: false, // email reminder không kiểm tra challenge để giữ đơn giản
     })
 
+    // Mã huỷ nhận: tạo hàng nếu chưa có, trả mã đang dùng.
+    // Không lấy được mã thì không gửi: thư nhắc nào cũng phải huỷ được.
+    const token = await unsubscribeToken(uid).catch((err) => {
+      console.error('[reminder:email] không tạo được mã huỷ nhận:', uid, err)
+      return ''
+    })
+    if (!token) {
+      failed++
+      continue
+    }
+    const unsubscribeUrl = `https://www.donghanhcungban.org/api/email-unsubscribe?token=${token}`
+
     // Gửi email nhắc học thông minh
     const mailResult = await sendMailWithQuota({
       to: email,
       subject: `📚 [Gia sư AI] ${msg.title}`,
-      text: `${msg.body}\n\nĐăng nhập ngay để tiếp tục lộ trình học của bạn: https://www.donghanhcungban.org${msg.url}`,
+      headers: {
+        'List-Unsubscribe': `<${unsubscribeUrl}>`,
+        'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+      },
+      text: `${msg.body}\n\nĐăng nhập ngay để tiếp tục lộ trình học của bạn: https://www.donghanhcungban.org${msg.url}\n\nKhông muốn nhận thư nữa: ${unsubscribeUrl}`,
       html: `
         <div style="font-family: sans-serif; max-width: 500px; margin: 0 auto; padding: 20px; border: 1px solid #e4e4e7; rounded: 12px;">
           <h2 style="color: #10b981; margin-top: 0;">${msg.title}</h2>
@@ -175,6 +191,7 @@ export async function sendEmailReminders(): Promise<EmailReminderResult> {
           <hr style="border: 0; border-top: 1px solid #e4e4e7; margin: 24px 0;" />
           <p style="font-size: 11px; color: #a1a1aa; text-align: center;">
             Thư nhắc học tự động từ Đồng Hành Cùng Bạn. Bạn nhận được thư này vì bạn đã đăng ký tài khoản học tiếng Anh.
+            <a href="${unsubscribeUrl}" style="color: #52525b;">Huỷ nhận thư nhắc học</a>
           </p>
         </div>
       `,
@@ -202,4 +219,15 @@ export async function sendEmailReminders(): Promise<EmailReminderResult> {
   }
 
   return { sent, skipped, failed }
+}
+
+async function unsubscribeToken(userId: string): Promise<string> {
+  const { rows } = await getPgPool().query<{ unsubscribe_token: string }>(
+    `insert into public.email_reminders (user_id, last_sent_at)
+     values ($1, null)
+     on conflict (user_id) do update set user_id = excluded.user_id
+     returning unsubscribe_token`,
+    [userId],
+  )
+  return rows[0]?.unsubscribe_token ?? ''
 }

@@ -582,3 +582,10 @@ export async function ensureProfileRow(userId: string, name: string): Promise<Pr
     isFounder: row?.is_founder === true,
   }
 }
+
+/** Ghi thời điểm người dùng xác nhận đủ 16 tuổi và đồng ý điều khoản lúc đăng ký. */
+export async function recordTermsAccepted(userId: string): Promise<void> {
+  await getPgPool().query('update public.users set terms_accepted_at = now() where id = $1', [
+    userId,
+  ])
+}
