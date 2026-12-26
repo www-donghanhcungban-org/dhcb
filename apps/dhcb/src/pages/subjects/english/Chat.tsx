@@ -37,7 +37,7 @@ import { useOnboarding, situationForGoal } from '../../../lib/onboarding'
 import { callClaude, parseJson, hasNumberFields } from '../../../lib/ai'
 import { effectivePlan } from '../../../lib/promo'
 import { hasReachedDailyLimit } from '../../../lib/appSettings'
-import { chatSystemPrompt, chatFullEvaluationPrompt, situationLabel } from '../../../prompts'
+import { situationLabel } from '@dhcb/subject-english/tutorPrompts'
 import {
   SITUATIONS,
   LEVELS,
@@ -593,15 +593,15 @@ function ChatFor() {
     setLoading(true)
     setError('')
     const targets = practiceWords.length > 0 ? practiceWords : undefined
-    const sys = chatSystemPrompt(
-      situationLabel(situation, dir),
-      level,
-      dir,
-      targets,
-      onboarding?.ageGroup,
-    )
     try {
-      const reply = await callClaude([], sys)
+      const reply = await callClaude([], {
+        id: 'chat',
+        dir,
+        level,
+        situation,
+        targetWords: targets,
+        ageGroup: onboarding?.ageGroup,
+      })
       const newSession: ChatSession = {
         id: crypto.randomUUID(),
         userId: user.id,
@@ -668,18 +668,19 @@ function ChatFor() {
     const history = updated.messages
       .slice(-MAX_AI_HISTORY)
       .map((m) => ({ role: m.role, content: m.content }))
-    const sys = chatSystemPrompt(
-      situationLabel(current.situation, dir),
-      current.level,
+    const prompt = {
+      id: 'chat' as const,
       dir,
-      current.targetWords,
-      onboarding?.ageGroup,
-    )
+      level: current.level,
+      situation: current.situation,
+      targetWords: current.targetWords,
+      ageGroup: onboarding?.ageGroup,
+    }
     const flagged: { notice?: CompanionSafetyNotice; card: boolean } = {
       card: !!opts && support?.afterId === userMsg.id, // thẻ của lần gửi trước
     }
     try {
-      const reply = await callClaude(history, sys, undefined, undefined, undefined, undefined, {
+      const reply = await callClaude(history, prompt, {
         onSafety: (n) => {
           flagged.notice = n
           flagged.card = true
@@ -768,18 +769,21 @@ function ChatFor() {
     }
     setEvaluating(true)
     setError('')
-    const sys = chatFullEvaluationPrompt(dir)
     const history = session.messages.map((m) => ({ role: m.role, content: m.content }))
     // Rời trang hoặc mở hội thoại khác trong lúc chờ → bỏ điểm và lỗi của phiên cũ.
     const stillHere = () => mountedRef.current && openChatRef.current === session.id
     let flagged = false
     try {
-      const raw = await callClaude(history, sys, 2048, 'chat', 'grade', 'chat_eval', {
-        onSafety: (n) => {
-          flagged = true
-          publishSafetyNotice(n)
+      const raw = await callClaude(
+        history,
+        { id: 'chat_eval', dir },
+        {
+          onSafety: (n) => {
+            flagged = true
+            publishSafetyNotice(n)
+          },
         },
-      })
+      )
       const data = parseJson<EvaluationResult>(raw)
       if (
         !data ||

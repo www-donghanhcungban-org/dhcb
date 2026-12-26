@@ -6,10 +6,10 @@
 // lượt. Với structured outputs, API GIẢI MÃ CÓ RÀNG BUỘC theo schema: câu trả lời luôn là
 // JSON hợp lệ, đủ khoá, đúng kiểu.
 //
-// AN TOÀN: client chỉ gửi TÊN schema (danh sách cho phép bên dưới), KHÔNG BAO GIỜ gửi schema
-// thô — schema lạ có thể đòi biên dịch tốn kém hoặc gây 400 cho mọi lượt.
+// AN TOÀN: máy chủ tự chọn schema theo mã chế độ (`apps/server/src/api/_lib/agentPrompts.ts`), client
+// không gửi tên lẫn nội dung schema — schema lạ có thể đòi biên dịch tốn kém hoặc gây 400 cho mọi lượt.
 //
-// Mỗi schema phải khớp ĐÚNG khuôn JSON mà prompt tương ứng ở `apps/dhcb/src/prompts/` mô tả
+// Mỗi schema phải khớp ĐÚNG khuôn JSON mà prompt tương ứng ở `packages/subject-english/` mô tả
 // và kiểu dữ liệu giao diện đang đọc (test `apps/dhcb/src/prompts/gradingSchemas.contract.test.ts` canh). Giới hạn của API:
 // mọi object phải `additionalProperties: false`; KHÔNG hỗ trợ minimum/maximum/minLength… nên
 // thang điểm ghi ở `description` và giao diện vẫn tự kiểm số (lớp phòng thủ thứ hai, cũng là
@@ -28,10 +28,6 @@ export const GRADING_SCHEMA_NAMES = [
 ] as const
 
 export type GradingSchemaName = (typeof GRADING_SCHEMA_NAMES)[number]
-
-export function isGradingSchemaName(v: unknown): v is GradingSchemaName {
-  return typeof v === 'string' && (GRADING_SCHEMA_NAMES as readonly string[]).includes(v)
-}
 
 const BAND = 'Band 0–9 (bước 0.5).'
 const OVERALL = 'Trung bình các tiêu chí, làm tròn tới 0.5.'

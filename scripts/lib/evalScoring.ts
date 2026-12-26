@@ -8,7 +8,7 @@
 
 import { z } from 'zod'
 
-// ─── Loại lỗi trong golden set (khớp các nhóm VIET_COMMON_ERRORS ở src/prompts) ───
+// ─── Loại lỗi trong golden set (khớp các nhóm VIET_COMMON_ERRORS ở packages/subject-english/tutorPrompts.ts) ───
 export const ERROR_TYPES = [
   'third_person_s', // thiếu -s/-es ngôi thứ 3 số ít (she go → she goes)
   'plural_s', // thiếu -s danh từ số nhiều (two book → two books)

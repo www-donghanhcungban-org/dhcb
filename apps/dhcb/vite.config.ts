@@ -227,7 +227,7 @@ export default defineConfig(({ mode }) => {
     if (env[key] && !process.env[key]) process.env[key] = env[key]
   }
 
-  // /api/agent giờ do dev middleware gọi thẳng handler api/ai.ts (xem API_ROUTES bên dưới)
+  // /api/agent giờ do dev middleware gọi thẳng handler apps/server/src/api/platform/agent.ts (xem API_ROUTES bên dưới)
   // — không proxy thẳng tới Anthropic nữa, để handler tự chọn nhà cung cấp (Gemini/Groq/Anthropic).
   return {
     // root = thư mục app (chứa index.html) — KHÔNG phụ thuộc cwd, để chạy được từ gốc repo
@@ -313,12 +313,13 @@ export default defineConfig(({ mode }) => {
             if (id.includes('modulepreload-polyfill')) {
               return 'vendor-misc'
             }
-            // Nhóm riêng: prompt gửi AI (`src/prompts/index.ts`) — chỉ các trang lười (Chat,
-            // Writing, Speaking, Lessons…) import, KHÔNG nạp lúc khởi động. Nếu để Rollup tự
-            // đặt tên, chunk lấy tên file facade là `index-<hash>.js` và bị glob
-            // `dist/js/index-*.js` của `.size-limit.json` đếm NHẦM vào "Initial JS" (đo
-            // 2026-09-22: 4,8 kB brotli tiêu oan ngân sách). Đặt tên riêng để phép đo đúng.
-            if (id.includes('/apps/dhcb/src/prompts/')) {
+            // Nhóm riêng: câu chữ cho giao diện nằm cạnh prompt (nhãn tình huống, lời chào) — chỉ
+            // trang lười import, KHÔNG nạp lúc khởi động. Chỉ dẫn gửi AI không vào bundle: máy chủ
+            // dựng nó, client chỉ gửi mã chế độ (changelog 0775).
+            if (
+              id.includes('/apps/dhcb/src/prompts/') ||
+              id.includes('/packages/subject-english/tutorPrompts')
+            ) {
               return 'prompts'
             }
             // Nhóm riêng: Sentry (error tracking) — CHỈ tải khi thực sự cần (dynamic import
@@ -443,7 +444,7 @@ const API_ROUTES: { prefix: string; module: string }[] = [
   },
   { prefix: '/api/tts', module: '/packages/core-ai/tts.ts' },
   { prefix: '/api/stt', module: '/packages/core-ai/stt.ts' },
-  { prefix: '/api/agent', module: '/packages/core-ai/ai.ts' },
+  { prefix: '/api/agent', module: '/apps/server/src/api/platform/agent.ts' },
   { prefix: '/api/dictionary', module: '/apps/server/src/api/subjects/english/dictionary.ts' },
   { prefix: '/api/leaderboard', module: '/apps/server/src/api/platform/leaderboard.ts' },
   {

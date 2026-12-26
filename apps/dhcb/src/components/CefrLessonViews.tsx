@@ -76,7 +76,6 @@ import { ACCENT, type AccentClasses } from '../lib/cefrAccent'
 import { startRecording, isRecordingSupported, type Recorder } from '../lib/sttServer'
 import { callClaude, parseJson } from '../lib/ai'
 import { shouldAlignPopoverRightFor } from '../lib/popoverAlign'
-import { speakingFullEvaluationPrompt } from '../prompts'
 import { effectivePlan } from '../lib/promo'
 import { isFeatureEnabled } from '../lib/planFeatures'
 import { useApiThrottle } from '../lib/useApiThrottle'
@@ -1085,13 +1084,12 @@ export function DialogueView({
     setRpEvaluating(true)
     setRpError('')
     const role = rolePlay.role
-    const sys = speakingFullEvaluationPrompt(isA ? 'A' : 'B')
     const history = dialogue.lines.map((ln, i) => ({
       role: ln.who === role ? ('user' as const) : ('assistant' as const),
       content: ln.who === role ? (rpTranscripts[i] ?? '') : isA ? ln.en : ln.vi,
     }))
     try {
-      const raw = await callClaude(history, sys, 2048, 'speaking', 'grade', 'speaking_eval')
+      const raw = await callClaude(history, { id: 'speaking_eval', dir: isA ? 'A' : 'B' })
       const data = parseJson<EvaluationResult>(raw)
       if (!data) {
         throw new Error(

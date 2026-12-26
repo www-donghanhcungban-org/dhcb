@@ -7,7 +7,6 @@ import {
   type Stage,
   type VoiceEvent,
 } from '../../packages/core-contracts/voiceMetrics'
-import { speakingSystemPrompt, situationLabel } from '../../apps/dhcb/src/prompts'
 import { USER_ID } from './auth'
 import { prepareVoice, type Direction } from './voiceLifecycle'
 
@@ -28,12 +27,18 @@ const bodySchemas = {
   stt: z.object({ audio_b64: z.string(), mime: z.string(), lang: z.enum(['en', 'vi']) }).strict(),
   agent: z
     .object({
-      max_tokens: z.literal(1024),
-      system: z.string(),
+      prompt: z
+        .object({
+          id: z.literal('speaking'),
+          dir: z.enum(['A', 'B']),
+          level: z.literal('beginner'),
+          situation: z.literal('small_talk'),
+          ageGroup: z.literal('nguoi_lon'),
+        })
+        .strict(),
       messages: z.array(
         z.object({ role: z.enum(['user', 'assistant']), content: z.string() }).strict(),
       ),
-      mode: z.literal('speaking'),
     })
     .strict(),
   companion: z.object({ message: z.string(), stream: z.literal(true) }).strict(),
@@ -57,18 +62,16 @@ function expectedBodies(flow: MetricsFlow, pending: boolean) {
   const speaking = flow !== 'companion-server'
   const dir: Direction = flow === 'speaking-native-B' ? 'B' : 'A'
   const lang = speaking && dir === 'A' ? 'en-US' : 'vi-VN'
-  const system = speakingSystemPrompt(
-    situationLabel('small_talk', dir),
-    'beginner',
+  const prompt = {
+    id: 'speaking',
     dir,
-    undefined,
-    'nguoi_lon',
-  )
+    level: 'beginner',
+    situation: 'small_talk',
+    ageGroup: 'nguoi_lon',
+  }
   const agent = (messages: { role: 'user' | 'assistant'; content: string }[]) => ({
-    max_tokens: 1024,
-    system,
+    prompt,
     messages,
-    mode: 'speaking',
   })
   return {
     stt:

@@ -7,7 +7,7 @@ import { SAFETY_GUIDANCE } from './safetyReply.js'
 
 const user = (content: unknown) => ({ role: 'user', content })
 const tutor = (content: string) => ({ role: 'assistant', content })
-const base = { system: '', task: 'converse' as const, outputSchema: null }
+const base = { task: 'converse' as const }
 
 describe('extractLearnerText — trò chuyện', () => {
   it('lượt hiện tại là câu cuối; câu cũ chỉ là bối cảnh; bỏ lời gia sư', () => {
@@ -51,18 +51,6 @@ describe('extractLearnerText — chấm bài', () => {
         messages: [user('a'), tutor('thoại mẫu'), user('b'), tutor('hết')],
       }),
     ).toEqual({ message: 'a\nb', recentUserTurns: [] })
-  })
-
-  it('thử thách 1 phút: lấy bản ghi trong system, không lấy hướng dẫn quanh nó', () => {
-    const system = 'Hướng dẫn\n"""\nlời "nói" của em\n"""\nTrả JSON'
-    const input = { ...grade, messages: [], system, outputSchema: 'challenge_feedback' as const }
-    expect(extractLearnerText(input).message).toBe('lời "nói" của em')
-  })
-
-  it('bản ghi dài bị cắt mất dấu đóng, hoặc khuôn đổi → vẫn kiểm', () => {
-    const input = { ...grade, messages: [], outputSchema: 'challenge_feedback' as const }
-    expect(extractLearnerText({ ...input, system: 'x """bị cắt' }).message).toBe('bị cắt')
-    expect(extractLearnerText({ ...input, system: 'khuôn lạ' }).message).toBe('khuôn lạ')
   })
 })
 

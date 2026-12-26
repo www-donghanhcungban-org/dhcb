@@ -14,8 +14,8 @@
 // riêng. Chỉ cần nhớ 1 passphrase — dùng lại cho mọi lần backup/khôi phục.
 //
 // Cách chạy:
-//   ENV_BACKUP_PASSPHRASE="..." npm run backup:env
-//   ENV_BACKUP_PASSPHRASE="..." npm run backup:env -- --dry-run
+//   ENV_BACKUP_PASSPHRASE='...' npm run backup:env
+//   ENV_BACKUP_PASSPHRASE='...' npm run backup:env -- --dry-run
 //
 // Khôi phục: xem scripts/restore-env-from-r2.ts
 

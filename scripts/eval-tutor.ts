@@ -2,7 +2,7 @@
 //
 // VÌ SAO: prompt/model hiện tốt nhưng KHÔNG đo được sửa đúng bao nhiêu %, bịa lỗi bao nhiêu —
 // đổi prompt/model là "đổi mù". Script này chạy golden set (scripts/eval-tutor-fixtures.json)
-// qua ĐÚNG prompt + model + guardrail production (api/_lib/aiConfig.ts, src/prompts) rồi chấm
+// qua ĐÚNG prompt + model + guardrail production (core-ai/aiConfig.ts, subject-english/tutorPrompts.ts) rồi chấm
 // tự động: recall (bắt lỗi thật) · precision (bịa lỗi ở câu đúng) · JSON hợp lệ (speaking) ·
 // feedback đúng tiếng Việt.
 //
@@ -28,14 +28,14 @@
 // Golden set = scripts/eval-tutor-fixtures.json (62 câu cũ, chiều A) + scripts/eval-tutor-fixtures-extra.json
 // (bộ mở rộng, cả hai chiều). `--limit 62` (không kèm --group) tái hiện đúng bộ 62 câu của baseline cũ.
 //
-// QUY TRÌNH (CLAUDE.md §8): mọi PR đổi prompt (src/prompts) hoặc model (aiConfig) PHẢI chạy lại
+// QUY TRÌNH (CLAUDE.md §8): mọi PR đổi prompt (tutorPrompts.ts) hoặc model (aiConfig) PHẢI chạy lại
 // eval và dán bảng so sánh với baseline vào mô tả PR.
 
 import { appendFileSync, readFileSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import * as path from 'node:path'
 import * as dotenv from 'dotenv'
-import { chatSystemPrompt, speakingSystemPrompt } from '../apps/dhcb/src/prompts/index.ts'
+import { chatSystemPrompt, speakingSystemPrompt } from '@dhcb/subject-english/tutorPrompts'
 import { callGemini } from '@dhcb/core-ai/geminiApi'
 import { fetchWithTimeout } from '@dhcb/core-http/fetchTimeout'
 import { groqKeyPool, isSkippableGroqKeyError } from '@dhcb/core-ai/groqKeyPool'

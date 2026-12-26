@@ -1,5 +1,9 @@
 {
-  "include": ["postgres/migrations/*.sql", "apps/dhcb/src/prompts/**/*.ts"],
+  "include": [
+    "postgres/migrations/*.sql",
+    "packages/subject-english/*Prompt*.ts",
+    "packages/subject-programming/*Prompt.ts"
+  ],
   "exclude": [
     "**/__snapshots__/**",
     "apps/dhcb/public/data/**",
@@ -19,7 +23,7 @@
       "merge_system_rule": true
     },
     {
-      "path": "apps/dhcb/src/prompts/**/*.ts",
+      "path": "packages/subject-english/*Prompt*.ts",
       "rule": "Prompt gửi AI của môn Anh. Thay đổi ở đây PHẢI đi kèm: cập nhật golden snapshot (apps/dhcb/src/prompts/__snapshots__/golden.test.ts.snap) và bảng eval `npm run eval:tutor` trong mô tả PR. Kiểm: giữ đúng hai chiều học A (Việt học Anh: giải thích bằng tiếng Việt) và B (người nước ngoài học Việt: giải thích bằng tiếng Anh) — không được hard-code một chiều; không chèn dữ liệu người dùng vào prompt mà không giới hạn độ dài/không thoát (prompt injection).",
       "merge_system_rule": true
     },

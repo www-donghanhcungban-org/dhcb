@@ -20,7 +20,7 @@ import * as dotenv from 'dotenv'
 import { callAnthropicText } from '@dhcb/core-ai/anthropicClient'
 import { SYSTEM_GUARDRAIL, getAnthropicRoute } from '@dhcb/core-ai/aiConfig'
 import { getGradingSchema } from '@dhcb/core-ai/gradingSchemas'
-import { writingSystemPrompt, writingUserMessage } from '../apps/dhcb/src/prompts/index.ts'
+import { writingSystemPrompt, writingUserMessage } from '@dhcb/subject-english/tutorPrompts'
 import {
   injectEssay,
   parseWritingFixtures,

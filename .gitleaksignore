@@ -1,0 +1,6 @@
+# Báo nhầm đã đọc từng chỗ. Mỗi dòng chỉ bỏ qua đúng một vị trí ở đúng một commit.
+# PR #1616: chuỗi giả LO1/LO4 trong test chứng minh khối kiểm kê không làm lộ bí mật. Mã hiện tại đã
+# viết lại nên quét không còn báo; các dòng dưới chỉ cần cho lịch sử commit của PR đó.
+631bbf7e86be0caf8fb129e054fd5395fcd15164:scripts/backup-docs.test.ts:curl-auth-user:229
+11acffa72df24dae6cdd37a8169d500ed501b6c0:scripts/backup-docs.test.ts:curl-auth-user:237
+11acffa72df24dae6cdd37a8169d500ed501b6c0:scripts/backup-docs.test.ts:curl-auth-user:255

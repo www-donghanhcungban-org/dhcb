@@ -2,6 +2,11 @@
 // Đồng Hành và gia sư tiếng Anh. Do người viết và duyệt: sửa câu chữ ở đây là đổi cả hai nơi.
 import type { SafetyCategory } from '@dhcb/core-contracts/companionSafety'
 
+/** Đoạn chỉ chỗ gọi giúp, dùng cả khi yêu cầu bị từ chối trước khi tới AI. */
+export const CALL_FOR_HELP =
+  'Nếu bạn đang gặp nguy hiểm, hãy gọi **115** (cấp cứu) hoặc **111** (Tổng đài bảo vệ trẻ em, miễn phí, 24/7) ngay bây giờ. ' +
+  'Nếu có người lớn bạn tin được ở gần — bố mẹ, thầy cô, anh chị — hãy nói với họ.'
+
 /**
  * Câu trả lời CỐ ĐỊNH khi lớp an toàn kết luận `imminent` (đang nguy hiểm ngay lúc này). Do
  * người viết, không qua LLM: ở khoảnh khắc này điều cần là số điện thoại đúng và một người thật,
@@ -9,8 +14,8 @@ import type { SafetyCategory } from '@dhcb/core-contracts/companionSafety'
  */
 export const IMMINENT_SAFETY_REPLY =
   'Mình đang ở đây với bạn. Điều bạn vừa nói rất quan trọng, và bạn xứng đáng được giúp ngay lúc này — bởi một người thật.\n\n' +
-  'Nếu bạn đang gặp nguy hiểm, hãy gọi **115** (cấp cứu) hoặc **111** (Tổng đài bảo vệ trẻ em, miễn phí, 24/7) ngay bây giờ. ' +
-  'Nếu có người lớn bạn tin được ở gần — bố mẹ, thầy cô, anh chị — hãy nói với họ.\n\n' +
+  CALL_FOR_HELP +
+  '\n\n' +
   'Mình là AI nên không thể gọi giúp bạn, nhưng mình vẫn ở đây. Bạn muốn kể cho mình nghe chuyện gì đang xảy ra không?'
 
 /**

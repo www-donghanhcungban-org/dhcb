@@ -1,17 +1,22 @@
 // safetyNotice.mounted.test.tsx — thẻ số hỗ trợ từ /api/agent phải tới được mắt người học ở mọi
 // màn: trò chuyện hiện ngay dưới lời đáp, màn khác hiện ở hộp chung. Mount trang thật, giả mạng.
+// Cuối file: mỗi màn gửi đúng `prompt` (nhóm tuổi, từ mục tiêu, chủ đề) — cùng bộ mount.
 import { act, StrictMode, type ReactNode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { buildSafetyNotice } from '@dhcb/core-contracts/companionSafety'
+import Challenge from './pages/subjects/english/Challenge'
 import Chat from './pages/subjects/english/Chat'
 import Speaking from './pages/subjects/english/Speaking'
 import Writing from './pages/subjects/english/Writing'
 import { ReverseInterview } from './pages/learning/practice/ReverseInterview'
 import PathStageQuiz from './components/PathStageQuiz'
-import Challenge from './pages/subjects/english/Challenge'
-import { getChallenge, startChallenge } from './lib/challenge'
+import { DialogueView } from './components/CefrLessonViews'
+import { LessonView } from './pages/subjects/english/lessons/LessonView'
+import { COLORS } from './pages/subjects/english/lessons/shared'
+import { ACCENT } from './lib/cefrAccent'
+import { getChallenge, saveEntry, startChallenge } from './lib/challenge'
 import { ACHIEVEMENTS } from './data/achievements'
 import { haptics } from './lib/haptics'
 import { sound } from './lib/sound'
@@ -30,6 +35,7 @@ import {
 } from './lib/safetyNotice'
 import { addMistake, addMistakes, scheduleMistakeSync } from './lib/mistakes'
 import { getChatSessions, getUsage } from './lib/storage'
+import { cacheOnboarding } from './lib/onboarding'
 
 Reflect.set(globalThis, 'IS_REACT_ACT_ENVIRONMENT', true)
 const edge = vi.hoisted(() => ({
@@ -57,6 +63,7 @@ vi.mock('./lib/appSettings', async (original) => ({
 vi.mock('./lib/tts', async (original) => ({
   ...(await original<typeof import('./lib/tts')>()),
   speakBilingual: edge.speakBilingual,
+  speak: vi.fn(async () => 0), // vai AI đọc ở màn đóng vai
   stopSpeaking: vi.fn(),
   isTTSSupported: () => true,
 }))
@@ -91,7 +98,8 @@ const IMMINENT = { safety: buildSafetyNotice('imminent', 'abuse') }
 
 let root: Root
 let box: HTMLDivElement
-const agent = vi.fn<() => Promise<Response>>()
+const CHAT = { id: 'chat', dir: 'A', level: 'beginner', situation: 'free' } as const
+const agent = vi.fn<(body?: unknown) => Promise<Response>>()
 let scrolled: { card: boolean; how: unknown }[]
 const CARD_TOP = { card: true, how: { block: 'start', behavior: 'smooth' } }
 const imminentRejection = () =>
@@ -112,8 +120,8 @@ async function settle() {
     for (let i = 0; i < 20; i++) await Promise.resolve()
   })
 }
-async function mount(node: ReactNode) {
-  act(() => root.render(<MemoryRouter>{node}</MemoryRouter>))
+async function mount(node: ReactNode, url = '/') {
+  act(() => root.render(<MemoryRouter initialEntries={[url]}>{node}</MemoryRouter>))
   await settle()
 }
 async function clickButton(match: RegExp) {
@@ -159,8 +167,8 @@ beforeEach(() => {
   edge.user.id = 'u1'
   edge.limitReached = false
   edge.stt = false
-  vi.stubGlobal('fetch', (url: string) =>
-    url === '/api/agent' ? agent() : Promise.resolve(Response.json({})),
+  vi.stubGlobal('fetch', (url: string, init?: { body?: string }) =>
+    url === '/api/agent' ? agent(JSON.parse(init!.body!)) : Promise.resolve(Response.json({})),
   )
   scrolled = []
   vi.spyOn(HTMLElement.prototype, 'scrollIntoView').mockImplementation(function (
@@ -191,7 +199,7 @@ describe('callClaude + SafetyNoticeHost', () => {
     await mount(<SafetyNoticeHost />)
     expect(dialog()).toBeNull()
     agent.mockResolvedValue(text('{"ok":1}', CONCERN))
-    await act(async () => expect(await callClaude([], 's')).toBe('{"ok":1}'))
+    await act(async () => expect(await callClaude([], CHAT)).toBe('{"ok":1}'))
     expect(dialog()?.querySelector('a[href="tel:111"]')).not.toBeNull()
     act(() => dialog()!.querySelector<HTMLButtonElement>('button[aria-label="Đóng"]')!.click())
     expect(dialog()).toBeNull()
@@ -203,9 +211,7 @@ describe('callClaude + SafetyNoticeHost', () => {
       Response.json({ error: { message: 'Hãy gọi 111' }, ...IMMINENT }, { status: 422 }),
     )
     await act(async () => {
-      await expect(callClaude([], 's', 1, 'writing', 'grade', 'writing_eval')).rejects.toThrow(
-        'Hãy gọi 111',
-      )
+      await expect(callClaude([], { id: 'writing_eval', dir: 'A' })).rejects.toThrow('Hãy gọi 111')
     })
     expect(dialog()?.textContent).toContain('Hãy gọi một người thật ngay bây giờ')
   })
@@ -213,7 +219,7 @@ describe('callClaude + SafetyNoticeHost', () => {
   it('màn tự hiện thẻ (onSafety) thì hộp chung im; phản hồi thường không có thẻ', async () => {
     const onSafety = vi.fn()
     agent.mockResolvedValueOnce(text('a', CONCERN)).mockResolvedValueOnce(text('b'))
-    const ask = () => callClaude([], 's', undefined, undefined, undefined, undefined, { onSafety })
+    const ask = () => callClaude([], CHAT, { onSafety })
     await ask()
     await ask()
     expect(onSafety).toHaveBeenCalledTimes(1)
@@ -231,7 +237,7 @@ describe('callClaude + SafetyNoticeHost', () => {
     const before = box.querySelector('button')!
     before.focus()
     agent.mockResolvedValue(text('a', CONCERN))
-    await act(async () => void (await callClaude([], 's')))
+    await act(async () => void (await callClaude([], CHAT)))
     expect(showModal).toHaveBeenCalledTimes(1)
     expect(document.activeElement?.getAttribute('aria-label')).toBe('Đóng')
     // Một vai trò hộp thoại, tên lấy từ tiêu đề.
@@ -252,7 +258,7 @@ describe('callClaude + SafetyNoticeHost', () => {
     document.body.appendChild(other)
     const onSafety = vi.fn()
     agent.mockImplementation(async () => text('a', CONCERN))
-    const ask = () => callClaude([], 's', undefined, undefined, undefined, undefined, { onSafety })
+    const ask = () => callClaude([], CHAT, { onSafety })
     await ask()
     expect(getSafetyNotice()).toBeNull() // hộp có sẵn trong trang nhưng đang đóng
     other.showModal()
@@ -477,6 +483,8 @@ describe('Chat', () => {
       agent.mockImplementationOnce(() => new Promise((_, reject) => (drop = reject)))
       await clickButton(/^Thử lại/)
       expect(cards()).toBe(1)
+      // Gửi lại y nguyên: cùng mã chế độ, tham số và hội thoại.
+      expect(agent.mock.calls.at(-1)).toEqual(agent.mock.calls.at(-2))
       drop(new TypeError('Failed to fetch'))
       await settle()
       expect(cards()).toBe(1)
@@ -1030,9 +1038,7 @@ describe('Thử thách 1 phút', () => {
 describe('Giải thích lại sau bài kiểm', () => {
   async function answerQuestion() {
     vi.mocked(submitPathQuiz).mockResolvedValue({ correct: 1, total: 1, passed: true })
-    await mount(
-      <PathStageQuiz pathId="principal-ai" stageId="ai-s1" stageName="Chặng 1" topics={[]} />,
-    )
+    await mount(<PathStageQuiz pathId="principal-ai" stageId="ai-s1" stageName="Chặng 1" />)
     await clickButton(/Mở bài kiểm/)
     const names = new Set([...box.querySelectorAll('input')].map((i) => i.name))
     for (const name of names) {
@@ -1052,6 +1058,8 @@ describe('Giải thích lại sau bài kiểm', () => {
     expect(box.querySelector('a[href="tel:111"]')).not.toBeNull()
     expect(getSafetyNotice()).toBeNull()
     expect(scrolled.at(-1)).toEqual(CARD_TOP)
+    const prompts = agent.mock.calls.map(([body]) => (body as { prompt: unknown }).prompt)
+    expect(prompts).toEqual(Array(2).fill({ id: 'path_check', stageId: 'ai-s1' }))
   })
 
   it('hết lượt: báo lỗi đứng ngay trên thẻ, cùng khối được cuộn tới; gửi lại hỏng thẻ vẫn còn', async () => {
@@ -1374,5 +1382,155 @@ describe('Phỏng vấn ngược', () => {
     await gradeWith(Response.json({ error: { message: 'provider down' } }, { status: 502 }))
     expect(box.textContent).toContain('Không chấm được câu trả lời')
     expect(getSafetyNotice()).toBeNull()
+  })
+})
+
+describe('`prompt` mỗi màn gửi lên máy chủ', () => {
+  const sent = () => agent.mock.calls.map(([body]) => (body as { prompt: unknown }).prompt)
+  beforeEach(() => {
+    // Trẻ nhỏ, trình độ khác mặc định: thiếu tham số nào là thấy ngay.
+    cacheOnboarding('u1', {
+      ageGroup: 'nhi_dong',
+      level: 'beginner',
+      goal: 'travel',
+      dailyMinutes: 10,
+    })
+    agent.mockImplementation(async () => text('{"speech":"Hi!","feedback":"","corrected":""}'))
+  })
+
+  it.each([
+    [
+      'chat',
+      'hotel_travel',
+      <Chat key="c" />,
+      /^Bắt đầu hội thoại/,
+      '#message-input',
+      /^Gửi tin nhắn/,
+    ],
+    [
+      'speaking',
+      'small_talk',
+      <Speaking key="s" />,
+      /^Bắt đầu luyện nói/,
+      'main input[inputmode="text"]',
+      /^(Gửi|Send)/,
+    ],
+  ])('%s: lúc mở và lượt sau đều đủ tham số', async (id, situation, page, start, input, send) => {
+    await mount(page, '/?words=apple,%20off%20the%20beaten%20path')
+    await clickButton(start)
+    await waitThrottle()
+    await typeAndSend(input, 'Hello', send)
+    const prompt = {
+      id,
+      dir: 'A',
+      level: 'beginner',
+      situation,
+      targetWords: ['apple', 'off the beaten path'],
+      ageGroup: 'nhi_dong',
+    }
+    expect(sent()).toEqual([prompt, prompt])
+  })
+
+  // Mỗi chiều một lượt: đảo A/B hay nhầm chế độ là máy chủ dựng sai khuôn chấm.
+  describe.each(['A', 'B'] as const)('lượt chấm, chiều %s', (dir) => {
+    beforeEach(() => localStorage.setItem('et_direction', dir))
+
+    it.each([
+      ['chat_eval', <Chat key="c" />, /^(Bắt đầu hội thoại|Start)/, '#message-input'],
+      [
+        'speaking_eval',
+        <Speaking key="s" />,
+        /^(Bắt đầu luyện nói|Start)/,
+        'main input[inputmode="text"]',
+      ],
+    ])('%s cuối phiên', async (id, page, start, input) => {
+      await mount(page)
+      await clickButton(start)
+      for (let i = 0; i < 3; i++) {
+        await waitThrottle()
+        await typeAndSend(input, 'Hello', /^(Gửi|Send)/)
+      }
+      await waitThrottle()
+      agent.mockClear()
+      await clickButton(/^(Kết thúc & chấm điểm|End & grade)/)
+      expect(sent()).toEqual([{ id, dir }])
+    })
+
+    const lines = [
+      { who: 'A' as const, en: 'Hi Tom', vi: 'Chào Tom' },
+      { who: 'B' as const, en: 'Hi Lan', vi: 'Chào Lan' },
+    ]
+    const lesson = {
+      id: 1,
+      title: 'Bài thử',
+      situation: 's',
+      speakerAName: { vi: 'Lan', en: 'Lan' },
+      speakerBName: { vi: 'Tom', en: 'Tom' },
+      turns: lines.map(({ who, ...line }) => ({ speaker: who, ...line })),
+    }
+    const learner = { isA: dir === 'A', plan: 'vip' as const, userId: 'u1' }
+    const speakers = {
+      speakerA: { vi: 'Lan', en: 'Lan' },
+      speakerB: { vi: 'Tom', en: 'Tom' },
+    }
+    it.each([
+      [
+        'hội thoại theo cấp',
+        <DialogueView
+          key="d"
+          {...learner}
+          dialogue={{ titleVi: 'Thử', titleEn: 'Try', ...speakers, lines }}
+          accent={ACCENT.sky}
+          onBack={() => {}}
+        />,
+      ],
+      ['bài hội thoại mẫu', <LessonView key="l" {...learner} lesson={lesson} color={COLORS[0]!} />],
+    ])('đóng vai ở %s', async (_name, page) => {
+      agent.mockResolvedValue(text(SCORES))
+      await mount(page)
+      await clickButton(/^(Đóng vai|Role-play)/)
+      await clickButton(/^Tom/)
+      await waitThrottle() // vai AI đọc xong thì tới lượt người học
+      await clickButton(/^(Bỏ qua|Skip)/)
+      await waitThrottle()
+      await clickButton(/^(Kết thúc & chấm điểm|Finish & grade)/)
+      expect(agent.mock.calls).toEqual([
+        [
+          {
+            prompt: { id: 'speaking_eval', dir },
+            messages: [
+              { role: 'assistant', content: dir === 'A' ? 'Hi Tom' : 'Chào Tom' },
+              { role: 'user', content: '' },
+            ],
+          },
+        ],
+      ])
+    })
+  })
+
+  it('Luyện viết gửi nhóm tuổi', async () => {
+    await mount(<Writing />)
+    fill('#prompt-input', 'Đề bài')
+    await typeAndSend('#essay-input', 'I like my school. '.repeat(10), /^Chấm bài ngay/)
+    expect(sent()).toEqual([{ id: 'writing_eval', dir: 'A', ageGroup: 'nhi_dong' }])
+  })
+
+  it('Thử thách gửi đúng chủ đề đang hiện, bản ghi là tin người học', async () => {
+    const entry = { transcript: 'x', feedback: null, durationSec: 0, wordCount: 1 }
+    for (const [i, day] of ['2026-01-05', '2026-01-06'].entries()) {
+      saveEntry('u1', { ...entry, day, challengeDay: i + 1, topicDay: i + 1 })
+    }
+    agent.mockResolvedValue(text('{"praise":"p","corrections":[],"upgrade":"u"}'))
+    await mount(<Challenge />)
+    if (!box.querySelector('textarea')) await clickButton(/Gõ thay|^Bắt đầu quay/)
+    await typeAndSend('textarea', 'My day was fun.', /^Nộp challenge/)
+    expect(agent.mock.calls).toEqual([
+      [
+        {
+          prompt: { id: 'challenge_feedback', dir: 'A', topicDay: 3 },
+          messages: [{ role: 'user', content: 'My day was fun.' }],
+        },
+      ],
+    ])
   })
 })

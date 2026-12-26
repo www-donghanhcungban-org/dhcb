@@ -269,7 +269,7 @@ lịch/kết quả tính ở CLIENT, server chỉ giữ ý định (cùng triế
 note · created_at`. Trang lộ trình có mục "Hồ sơ bằng chứng" liệt kê artifact đã nộp.
 - **Companion kiểm hiểu:** sau quiz đạt, MỘT lượt hội thoại tuỳ chọn "giải thích lại cho
   Bạn Đồng Hành" — đi qua `/api/agent` hiện có với prompt mới
-  `apps/dhcb/src/prompts/pathCheckPrompt.ts` (hỏi 1 câu đào sâu + phản hồi động viên,
+  `packages/subject-programming/pathCheckPrompt.ts` (hỏi 1 câu đào sâu + phản hồi động viên,
   tiếng Việt). Tính lượt vào mode `chat` hiện hành — KHÔNG thêm mode đếm lượt mới.
 
 **KHÔNG LÀM:**
@@ -288,7 +288,7 @@ note · created_at`. Trang lộ trình có mục "Hồ sơ bằng chứng" liệ
 | Thêm | migration `programming.path_artifacts`                                         |                                                            |
 | Sửa  | `pathProgressService.ts` + handler + `routes.ts`                               | thêm artifact CRUD (chỉ create/list/delete của chính mình) |
 | Thêm | `apps/dhcb/src/components/PathStageQuiz.tsx`, `PathArtifactVault.tsx` (+ test) |                                                            |
-| Thêm | `apps/dhcb/src/prompts/pathCheckPrompt.ts`                                     | prompt mới, KHÔNG sửa prompt cũ                            |
+| Thêm | `packages/subject-programming/pathCheckPrompt.ts`                              | prompt mới, KHÔNG sửa prompt cũ                            |
 | Sửa  | `ProgrammingPathPage.tsx`                                                      | gắn quiz + vault                                           |
 
 ## ③ Hợp đồng dữ liệu

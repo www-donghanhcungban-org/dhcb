@@ -40,7 +40,7 @@ chỉ chữ. Tính năng mới của môn Anh phải nghĩ cả chiều B — n�
 3. **Mở rộng & câu hỏi Socratic:** gợi một cấu trúc cao hơn một bậc và kết bằng một câu hỏi gợi mở
    để người học nói tiếp.
 
-Prompt gửi AI nằm ở `apps/dhcb/src/prompts/`. Sửa prompt → xem diff golden snapshot
+Prompt gửi AI nằm ở `packages/subject-english/tutorPrompts.ts`. Sửa prompt → xem diff golden snapshot
 (`apps/dhcb/src/prompts/golden.test.ts`) **và** chạy `npm run eval:tutor`, dán bảng so sánh vào PR
 (CLAUDE.md mục 8).
 

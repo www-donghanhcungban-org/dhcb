@@ -1,7 +1,7 @@
 // src/pages/Challenge.tsx — Thử thách "Challenge 1 phút" theo CHU KỲ TUẦN (Thứ 2 → CN).
 // Quyết định 2026-07-15: bỏ khung 30 ngày, chuyển tuần — đồng bộ luật tuần với mục tiêu
 // tuần (lib/weeklyGoal.ts). Mỗi ngày quay 1 video ngắn theo chủ đề gợi ý → audio gửi
-// /api/stt nhận diện → AI (prompts/challenge.ts) khen + sửa lỗi + gợi ý câu nâng cấp.
+// /api/stt nhận diện → AI (chỉ dẫn do máy chủ dựng) khen + sửa lỗi + gợi ý câu nâng cấp.
 // Video KHÔNG upload — chỉ lưu trên máy (IndexedDB, lib/challengeVideo.ts).
 import { thongDiepLoiThanThien } from '../../../lib/friendlyError'
 import { duongDanMonTiengAnh } from '../../../lib/subjectsHost'
@@ -34,8 +34,8 @@ import {
   getTopicForDay,
   CHALLENGE_TOPICS_TOTAL_DAYS,
   type ChallengeTopic,
-} from '../../../data/challengeTopics'
-import { challengeFeedbackSystemPrompt, type ChallengeFeedback } from '../../../prompts/challenge'
+} from '@dhcb/subject-english/challengeTopics'
+import type { ChallengeFeedback } from '@dhcb/subject-english/challengePrompt'
 import {
   getChallenge,
   startChallenge,
@@ -548,13 +548,16 @@ export default function Challenge() {
         }
       }
 
-      const sys = challengeFeedbackSystemPrompt(transcript, topic, dir)
-      const raw = await callClaude([], sys, 1024, 'chat', 'grade', 'challenge_feedback', {
-        onSafety: (n) => {
-          flagged = true
-          publishSafetyNotice(n)
+      const raw = await callClaude(
+        [{ role: 'user', content: transcript }],
+        { id: 'challenge_feedback', dir, topicDay: topic.day },
+        {
+          onSafety: (n) => {
+            flagged = true
+            publishSafetyNotice(n)
+          },
         },
-      })
+      )
       incrementUsage(uid, 'chatCount')
       throttle()
       const feedback = parseJson<ChallengeFeedback>(raw)
