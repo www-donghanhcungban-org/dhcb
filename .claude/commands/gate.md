@@ -24,7 +24,7 @@ npm test
 
 `git diff` (đã/chưa stage): đúng mục tiêu, không sửa nhầm · xoá `console.log` debug/code chết · **không bí mật trong code** (API key, mật khẩu — luôn dùng `.env`) · mọi input ngoài đã validate (Zod ở boundary) · mọi thao tác có thể lỗi đã xử lý (nhánh lỗi + trạng thái tải/rỗng/lỗi trên UI) · commit message theo **conventional commits** đúng regex ở `.github/workflows/pr-policy.yml`.
 
-Diff đổi `apps/dhcb/src/prompts/*` hoặc `packages/core-ai/aiConfig.ts` → PHẢI chạy lại `npm run eval:tutor` và dán bảng so sánh baseline vào mô tả PR (CLAUDE.md mục 8). Diff đổi `packages/subject-programming/feedbackPrompt.ts` → PHẢI chạy `npm run eval:code-feedback`. Diff chạm 9 hàm dựng prompt môn Anh → chạy `npx vitest run apps/dhcb/src/prompts/golden.test.ts` (không thay thế eval:tutor, hai cổng bổ sung nhau).
+Diff đổi `packages/subject-english/*Prompt*.ts` hoặc `packages/core-ai/aiConfig.ts` → PHẢI chạy lại `npm run eval:tutor` và dán bảng so sánh baseline vào mô tả PR (CLAUDE.md mục 8). Diff đổi `packages/subject-programming/feedbackPrompt.ts` → PHẢI chạy `npm run eval:code-feedback`. Diff chạm 9 hàm dựng prompt môn Anh → chạy `npx vitest run apps/dhcb/src/prompts/golden.test.ts` (không thay thế eval:tutor, hai cổng bổ sung nhau).
 
 Diff thêm/đổi bài học trong `packages/subject-programming/` → chạy `npm run gen:lesson-index` rồi commit `lessonsLazy.ts` cùng đợt (quên thì `lessonsLazy.test.ts` đỏ).
 

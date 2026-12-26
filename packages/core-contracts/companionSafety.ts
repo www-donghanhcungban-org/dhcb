@@ -32,6 +32,11 @@ export const CompanionSafetyNoticeSchema = z.object({
   level: z.enum(['concern', 'imminent']),
   category: SafetyCategorySchema,
   resources: z.array(SafetyResourceSchema).min(1),
+  /**
+   * Câu này không có dấu hiệu gì mới, thẻ chỉ đi theo một lượt nguy cấp trước đó của phiên. Màn đã
+   * đưa thẻ và có nút mở lại thì không cần bật hộp lần nữa; màn không biết cờ này cứ hiện như thường.
+   */
+  ongoing: z.boolean().optional(),
 })
 export type CompanionSafetyNotice = z.infer<typeof CompanionSafetyNoticeSchema>
 

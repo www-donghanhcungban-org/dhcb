@@ -31,9 +31,7 @@ export function SearchBar({
         aria-label={label}
         value={query}
         onChange={(e) => setQuery(e.target.value)}
-        placeholder={
-          isA ? 'Tìm bằng tiếng Anh hoặc tiếng Việt…' : 'Search in English or Vietnamese…'
-        }
+        placeholder={isA ? 'Tìm bài…' : 'Search lessons…'}
         className="tap-44-y w-full bg-zinc-900/80 border border-zinc-800 rounded-xl pl-9 pr-9 py-2.5 text-sm text-white placeholder:text-zinc-400 outline-none focus:border-accent-500/60 focus:bg-zinc-900 transition"
       />
       {query && (

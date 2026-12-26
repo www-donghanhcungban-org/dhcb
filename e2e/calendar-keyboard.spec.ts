@@ -141,7 +141,7 @@ for (const width of [320, 390]) {
       ).toBeLessThan(1)
     }
 
-    const goalCta = page.getByRole('button', { name: /Đổi mục tiêu ở Hồ sơ/ })
+    const goalCta = page.getByRole('button', { name: /Đổi mục tiêu ở Cài đặt/ })
     const goalBox = await goalCta.boundingBox()
     expect(goalBox).not.toBeNull()
     expect(goalBox!.width).toBeGreaterThanOrEqual(44)
@@ -196,7 +196,7 @@ test('calendar mở mặc định, giữ state/focus qua 1023→1024→1279→12
 test('resize khi focus ngoài calendar không cướp focus', async ({ page }) => {
   const grid = await openCalendar(page)
   await grid.locator('[role="gridcell"][tabindex="0"]').focus()
-  const goal = page.getByRole('button', { name: /Đổi mục tiêu ở Hồ sơ/ })
+  const goal = page.getByRole('button', { name: /Đổi mục tiêu ở Cài đặt/ })
   await goal.focus()
   await page.setViewportSize({ width: 390, height: 844 })
   await expect(goal).toBeFocused()

@@ -13,7 +13,7 @@ export function limbs(profile, side) {
   const sample = { cat: 1, chihuy: 1, la: 1, chrome: -1, bang: -1 }[profile.id] ?? side
   const width = Math.max(0.82, Math.min(1.16, radius / 48))
   function sleeve(rings, start, stop, x0, x1, length, depth = 1, flip = false) {
-    return surface(rings.length, 24, (i, t) => {
+    return surface(rings.length, 28, (i, t) => {
       const [v, r] = rings[i],
         angle = (2 * t - 1) * Math.PI
       const s = Math.sin(angle),

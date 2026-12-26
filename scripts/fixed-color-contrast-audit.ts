@@ -159,21 +159,63 @@ const OPAQUE_BG_RE = new RegExp(
 // 1.83:1, z-800 1.27:1 — rớt AA ở mọi theme, mọi bề mặt. Đây chính là khuôn lỗi PR #981:
 // màu cứng-theo-nghĩa-khác, hỏng ĐỀU cả 5 theme, mà cổng cũ không soi vì bỏ qua họ `zinc`.
 //
-// CỐ Ý chỉ soi 600/700/800. Các bậc tối hơn (900/950) là thành ngữ "chữ tối trên chip nhấn
-// sáng" (`bg-accent-500 text-zinc-950`) và nền đó thường nằm ở thẻ CHA — một script đọc theo
-// DÒNG không phán được, nên soi chúng sẽ chỉ sinh dương tính giả. Các bậc sáng hơn (≤ 500)
-// đã đo là đạt AA trên cả 5 theme.
+// Với class trần, CỐ Ý chỉ soi 600/700/800. Bậc 900/950 thường nằm trên nền nhấn ở thẻ CHA — một
+// script đọc theo DÒNG không phán được; chỉ đo khi nền đặc nằm cùng dòng (xem `auditSolidButton`).
+// Các bậc sáng hơn (≤ 500) đã đo là đạt AA trên cả 5 theme.
 const ZINC_DARK_STEPS = ['600', '700', '800'] as const
 const ZINC_RE = new RegExp(
   `(^|[\\s"'\`{(])text-zinc-(${ZINC_DARK_STEPS.join('|')})(?![\\w/-])`,
   'g',
 )
+// `theme-light:text-zinc-800` viết với ý "đậm lên cho nền sáng", nhưng thang zinc ĐẢO ở theme sáng
+// nên ra chữ gần trùng nền (dải nhắc khách, changelog 0784). Soi cả bản có `hover:` đứng cùng.
+const LIGHT_ZINC_RE =
+  /(?<=^|[\s"'`{(])(?:[a-z-]+:)*theme-light:(?:[a-z-]+:)*text-zinc-(600|700|800|900|950)(?![\w/-])/g
 // Nền nhấn thương hiệu / dải màu cũng là nền ĐẶC — chữ trên nó không đo theo nền trang.
 const ACCENT_BG_RE = /(^|[\s"'`{(])(bg-accent-[0-9]{2,3}(?![0-9/])|bg-gradient-to-)/
 
 const LIGHT_OVERRIDE_RE = new RegExp(
   `theme-light:text-(${FIXED_FAMILIES.join('|')})-([0-9]{2,3})\\b`,
 )
+
+const SOLID_BG_RE = new RegExp(
+  `(?<=^|[\\s"'\`{(])bg-(${FIXED_FAMILIES.join('|')}|accent)-([0-9]{2,3})(?![\\w/-])`,
+  'g',
+)
+const DARKEST_ZINC_RE = /(?<=^|[\s"'`{(])text-zinc-(900|950)(?![\w/-])/
+/** Màu chữ khai riêng cho theme sáng (không phải cỡ chữ); nhóm 1 là bậc nếu đó là zinc. */
+const LIGHT_TEXT_RE =
+  /(?<=^|[\s"'`{(])theme-light:text-(?:zinc-([0-9]{2,3})|[a-z]+-[0-9]{2,3}|\[#[0-9a-f]+\]|white|black|content)(?![\w/])/
+const LIGHT_BG_RE = /(?<=^|[\s"'`{(])theme-light:(?:bg|from|via|to)-/
+
+/**
+ * Chữ `text-zinc-900/950` trên nền đặc CÙNG DÒNG (`bg-amber-500 text-zinc-950`): chữ tối ở Xanh đêm
+ * nhưng đảo thành gần trắng ở theme sáng. Cách sửa: chữ tối cố định `text-[#09090b]`.
+ */
+function auditSolidButton(
+  file: string,
+  line: number,
+  text: string,
+  themes: Record<string, Record<string, Rgb>>,
+): Finding[] {
+  const base = DARKEST_ZINC_RE.exec(text)?.[1]
+  const light = LIGHT_TEXT_RE.exec(text)
+  const found: Finding[] = []
+  for (const [cls, family, bgStep] of text.matchAll(SOLID_BG_RE))
+    for (const [theme, tokens] of Object.entries(themes)) {
+      const isLight = (LIGHT_THEMES as readonly string[]).includes(theme)
+      const step = isLight && light ? light[1] : base
+      if (!step || (isLight && LIGHT_BG_RE.test(text))) continue
+      const fg = tokens[`z-${step}`]
+      const bg =
+        family === 'accent' ? tokens[`a-${bgStep}`] : paletteRgb(family as string, bgStep as string)
+      if (!fg || !bg) continue
+      const ratio = contrastRatio(fg, bg)
+      if (ratio < AA)
+        found.push({ file, line, cls: `text-zinc-${step}`, theme, surface: cls, ratio })
+    }
+  return found
+}
 
 /** Soi một dòng mã: trả về các phát hiện rớt ngưỡng AA trên bề mặt nào, theme nào. */
 export function auditLine(
@@ -182,8 +224,18 @@ export function auditLine(
   text: string,
   themes: Record<string, Record<string, Rgb>>,
 ): Finding[] {
-  const found: Finding[] = []
+  const found: Finding[] = auditSolidButton(file, line, text, themes)
   if (OPAQUE_BG_RE.test(text) || ACCENT_BG_RE.test(text)) return found
+
+  for (const [cls, step] of text.matchAll(LIGHT_ZINC_RE))
+    for (const theme of LIGHT_THEMES)
+      for (const surface of SURFACES) {
+        const fg = themes[theme]?.[`z-${step}`]
+        const bg = themes[theme]?.[surface.token]
+        if (!fg || !bg) continue
+        const ratio = contrastRatio(fg, bg)
+        if (ratio < AA) found.push({ file, line, cls, theme, surface: surface.name, ratio })
+      }
 
   // Thang zinc: màu chữ lấy thẳng token `z-<bậc>` của chính theme đang xét.
   ZINC_RE.lastIndex = 0

@@ -8,6 +8,12 @@ import {
   logSecurityEvent,
 } from '@dhcb/core-auth/security'
 import { analyzeAmbientScreenFrame } from '@dhcb/core-ai/ambientVisionService'
+import {
+  assessLearnerSafety,
+  IMMINENT_SAFETY_TEXT,
+  withKeywordSafety,
+  withSafetyNotice,
+} from '@dhcb/core-ai/learnerSafety'
 import { isAppError, toErrorBody } from '@dhcb/core-errors/appError'
 import { jsonResponse, getClientIp } from '@dhcb/core-http/http'
 import { checkAndConsumeUsage, refundUsage } from '@dhcb/core-billing/usage'
@@ -47,23 +53,35 @@ export default async function handler(req: Request): Promise<Response> {
   const parsed = validateBody(AmbientVisionRequestSchema, body.raw)
   if (!parsed.ok) return jsonResponse({ error: parsed.error.message }, parsed.error.status, headers)
 
+  const said = parsed.data.focusHint ?? ''
+
   // Đếm lượt như chế độ 'chat' — endpoint gọi Gemini Vision trả phí, phải chịu hạn mức
   // Free/Pro như mọi đường AI khác (vá lỗ hổng chi phí 2026-08-23, đề xuất N1 mục B3).
   const gate = await checkAndConsumeUsage(auth.userId, 'chat')
   if (!gate.ok) {
     logSecurityEvent('USAGE_LIMIT', clientIp, { path: '/api/ambient-vision' })
-    return jsonResponse({ error: gate.message }, 429, headers)
+    return jsonResponse(withKeywordSafety({ error: gate.message }, said), 429, headers)
+  }
+
+  // Lớp nhận biết khủng hoảng, chung với /api/agent (learnerSafety.ts). Chỉ đọc được lời dặn gõ tay:
+  // chữ nằm trong ảnh màn hình thì máy chủ không đọc.
+  const notice = await assessLearnerSafety({ message: said, recentUserTurns: [] })
+  const reply = (body: object, status: number) =>
+    jsonResponse(withSafetyNotice(body, notice), status, headers)
+  if (notice?.level === 'imminent') {
+    await refundUsage(auth.userId, 'chat', gate.day).catch(() => {})
+    return reply({ error: IMMINENT_SAFETY_TEXT }, 422)
   }
 
   try {
     const insight = await analyzeAmbientScreenFrame(parsed.data.imageBase64, parsed.data.focusHint)
-    return jsonResponse({ insight }, 200, headers)
+    return reply({ insight }, 200)
   } catch (err) {
     // Provider lỗi → trả lại lượt vừa trừ
     refundUsage(auth.userId, 'chat', gate.day).catch(() => {})
     if (isAppError(err)) {
-      return jsonResponse(toErrorBody(err), err.status, headers)
+      return reply(toErrorBody(err), err.status)
     }
-    return jsonResponse({ error: 'Lỗi phân tích thị giác môi trường' }, 500, headers)
+    return reply({ error: 'Lỗi phân tích thị giác môi trường' }, 500)
   }
 }

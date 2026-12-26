@@ -19,14 +19,14 @@ import { submitPathQuiz } from '../lib/programmingPathQuiz'
 import { callClaude } from '../lib/ai'
 import { revealSupportCard } from '../lib/revealSupportCard'
 import { publishSafetyNotice } from '../lib/safetyNotice'
+import { useGuestSafetyHandover } from '../lib/useGuestSafetyHandover'
 import { useMountedRef } from '../lib/useMountedRef'
-import { pathCheckSystemPrompt } from '../prompts/pathCheckPrompt'
+import { useToast } from '@core/ToastProvider'
 
 interface Props {
   pathId: string
   stageId: string
   stageName: string
-  topics: string[]
   /** Gọi khi quiz đạt yêu cầu — trang cha refetch tiến độ để hiện dấu "đã xong". */
   onPassed?: () => void
   /**
@@ -45,7 +45,6 @@ export default function PathStageQuiz({
   pathId,
   stageId,
   stageName,
-  topics,
   onPassed,
   inline = false,
 }: Props) {
@@ -172,7 +171,7 @@ export default function PathStageQuiz({
               Làm lại
             </button>
           </div>
-          {result.passed && <CompanionCheckIn stageName={stageName} topics={topics} />}
+          {result.passed && <CompanionCheckIn stageId={stageId} />}
         </div>
       )}
     </div>
@@ -222,32 +221,35 @@ export default function PathStageQuiz({
 }
 
 /** Bước Companion kiểm hiểu — TUỲ CHỌN, một lượt hỏi-đáp, không lưu lại nội dung. */
-function CompanionCheckIn({ stageName, topics }: { stageName: string; topics: string[] }) {
+function CompanionCheckIn({ stageId }: { stageId: string }) {
   const [started, setStarted] = useState(false)
   const [question, setQuestion] = useState<string | null>(null)
   const [answer, setAnswer] = useState('')
   const [reply, setReply] = useState<string | null>(null)
   const [support, setSupport] = useState<CompanionSafetyNotice | null>(null)
+  useGuestSafetyHandover(support)
   const [loading, setLoading] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const mountedRef = useMountedRef()
+  const toast = useToast()
   const supportRef = useRef<HTMLDivElement>(null)
   // Thẻ mọc ra dưới lời đáp, dễ nằm dưới mép màn hình điện thoại.
   useEffect(() => {
     if (support) revealSupportCard(supportRef.current)
   }, [support, reply, err])
+  // Dải ngoại tuyến hiện sau báo lỗi thì thanh đầu trang cao thêm và đè lên dòng lỗi trong trang.
+  useEffect(() => {
+    if (err) toast.error(err)
+  }, [err, toast])
 
   async function ask() {
     setStarted(true)
     setLoading(true)
     setErr(null)
     try {
-      const system = pathCheckSystemPrompt(stageName, topics)
       const text = await callClaude(
         [{ role: 'user', content: 'Hãy đặt câu hỏi đào sâu cho tôi.' }],
-        system,
-        400,
-        'chat',
+        { id: 'path_check', stageId },
       )
       setQuestion(text)
     } catch (e) {
@@ -262,17 +264,12 @@ function CompanionCheckIn({ stageName, topics }: { stageName: string; topics: st
     setLoading(true)
     setErr(null)
     try {
-      const system = pathCheckSystemPrompt(stageName, topics)
       const text = await callClaude(
         [
           { role: 'assistant', content: question },
           { role: 'user', content: answer },
         ],
-        system,
-        400,
-        'chat',
-        undefined,
-        undefined,
+        { id: 'path_check', stageId },
         {
           // Đã thu gọn bài kiểm hoặc rời trang → hiện ở hộp chung thay vì mất thẻ.
           onSafety: (n) => (mountedRef.current ? setSupport(n) : publishSafetyNotice(n)),
@@ -328,7 +325,7 @@ function CompanionCheckIn({ stageName, topics }: { stageName: string; topics: st
       {/* Lỗi đứng TRÊN thẻ, cùng một khối được cuộn tới: thẻ dài hơn nửa màn điện thoại, lỗi ở dưới
           thì không ai thấy. Chừa chỗ cho thanh đầu trang dính ở mép trên. */}
       {(err || support) && (
-        <div ref={supportRef} className="scroll-mt-16">
+        <div ref={supportRef} className="scroll-below-header">
           {err && <p className="text-xs text-rose-400 theme-light:text-rose-900">{err}</p>}
           {support && <CrisisSupportCard notice={support} />}
         </div>

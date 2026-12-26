@@ -41,10 +41,10 @@ export default function AppliedKnowledge() {
         </h1>
 
         {/* TABS NAVIGATION */}
-        <div className="flex gap-2 p-1.5 rounded-2xl bg-zinc-900 border border-zinc-800 overflow-x-auto">
+        <div className="flex gap-2 p-1.5 rounded-2xl bg-zinc-900 border border-zinc-800 flex-wrap">
           <button
             onClick={() => setActiveTab('simulators')}
-            className={`tap-44 flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold transition whitespace-nowrap ${
+            className={`tap-44 flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold transition text-left ${
               activeTab === 'simulators'
                 ? 'bg-accent-500 text-black shadow-md shadow-accent-500/20'
                 : 'text-zinc-400 hover:text-zinc-200'
@@ -55,7 +55,7 @@ export default function AppliedKnowledge() {
           </button>
           <button
             onClick={() => setActiveTab('library')}
-            className={`tap-44 flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold transition whitespace-nowrap ${
+            className={`tap-44 flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold transition text-left ${
               activeTab === 'library'
                 ? 'bg-accent-500 text-black shadow-md shadow-accent-500/20'
                 : 'text-zinc-400 hover:text-zinc-200'
@@ -66,7 +66,7 @@ export default function AppliedKnowledge() {
           </button>
           <button
             onClick={() => setActiveTab('explainer')}
-            className={`tap-44 flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold transition whitespace-nowrap ${
+            className={`tap-44 flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold transition text-left ${
               activeTab === 'explainer'
                 ? 'bg-accent-500 text-black shadow-md shadow-accent-500/20'
                 : 'text-zinc-400 hover:text-zinc-200'
@@ -77,7 +77,7 @@ export default function AppliedKnowledge() {
           </button>
           <button
             onClick={() => setActiveTab('projects')}
-            className={`tap-44 flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold transition whitespace-nowrap ${
+            className={`tap-44 flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold transition text-left ${
               activeTab === 'projects'
                 ? 'bg-accent-500 text-black shadow-md shadow-accent-500/20'
                 : 'text-zinc-400 hover:text-zinc-200'

@@ -39,6 +39,10 @@ updates:
       # worker domRunner vỡ (PR #1438). Chỉ chặn đúng bản này; bản sau vẫn được đề xuất.
       - dependency-name: linkedom
         versions: ['0.18.14']
+      # 4.14.1 đổi cách dựng lưới cho phần tử fixed/absolute → e2e/a11y-aaa.spec.ts đỏ hàng loạt
+      # (PR #1615). Chỉ chặn đúng bản này; bản sau vẫn được đề xuất.
+      - dependency-name: axe-core
+        versions: ['4.14.1']
     commit-message:
       prefix: 'chore(deps)'
   - package-ecosystem: github-actions

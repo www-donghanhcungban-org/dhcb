@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { thongDiepLoiThanThien } from '../../../lib/friendlyError'
 import { duongDanMonTiengAnh } from '../../../lib/subjectsHost'
-import { PenLine, Send, RotateCcw, ChevronDown, Trophy } from 'lucide-react'
+import { Send, RotateCcw, ChevronDown, Trophy } from 'lucide-react'
 import { usePageTitle } from '../../../lib/usePageTitle'
 import Layout from '../../../components/Layout'
 import { saveWritingSub, incrementUsage, getDirection } from '../../../lib/storage'
@@ -13,7 +13,7 @@ import { useCloudSync } from '../../../lib/useCloudSync'
 import { useApiThrottle } from '../../../lib/useApiThrottle'
 import { callClaude, parseJson, hasNumberFields } from '../../../lib/ai'
 import { publishSafetyNotice } from '../../../lib/safetyNotice'
-import { writingSystemPrompt, writingUserMessage } from '../../../prompts'
+import { writingUserMessage } from '@dhcb/subject-english/tutorPrompts'
 import { useOnboarding } from '../../../lib/onboarding'
 import type { WritingSubmission, Direction } from '../../../types'
 import { useEdgeAi } from '../../../lib/edgeAi/useEdgeAi.js'
@@ -272,7 +272,7 @@ export default function Writing() {
           : 'text-accent-400 theme-light:text-accent-800'
   const wordHint = isA
     ? wordCount === 0
-      ? '(cần 150–350 từ)'
+      ? '(tối thiểu 150, Task 2 nên 250+)'
       : wordCount < 150
         ? '(tối thiểu 150)'
         : wordCount < 250
@@ -309,17 +309,12 @@ export default function Writing() {
     // và trả số hỗ trợ kèm báo hết lượt.
     setLoading(true)
     setError('')
-    const sys = writingSystemPrompt(dir, onboarding?.ageGroup)
     const userMsg = writingUserMessage(dir, essayPrompt, essay)
     let flagged = false
     try {
       const raw = await callClaude(
         [{ role: 'user', content: userMsg }],
-        sys,
-        2048,
-        'writing',
-        'grade',
-        'writing_eval',
+        { id: 'writing_eval', dir, ageGroup: onboarding?.ageGroup },
         {
           onSafety: (n) => {
             flagged = true
@@ -526,7 +521,6 @@ export default function Writing() {
           </>
         ) : (
           <>
-            <PenLine className="w-4 h-4" />
             <Send className="w-4 h-4" />
             {isA ? 'Chấm bài ngay' : 'Grade my essay'}
           </>

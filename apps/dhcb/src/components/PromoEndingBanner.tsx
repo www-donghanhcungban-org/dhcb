@@ -48,21 +48,24 @@ export default function PromoEndingBanner() {
   return (
     <div
       role="status"
-      className="fixed inset-x-0 z-30 bg-accent-500/10 border-t border-accent-500/25 text-sm"
+      // Nền đặc: dải nổi trên trang, trong suốt thì chữ của trang lẫn vào chữ của dải.
+      className="fixed inset-x-0 z-30 bg-surface-base text-sm"
       style={{ bottom: 'var(--bnav-only-h)' }}
     >
-      <div className="max-w-3xl mx-auto px-4 py-2.5 flex items-center gap-3">
-        <p className="flex-1 min-w-0 text-zinc-200 theme-light:text-zinc-800">
-          Từ <strong className="font-semibold">{formatDateVN(promoUntil as string)}</strong>, app sẽ
-          áp hạn mức lượt dùng/ngày để duy trì lâu dài cho mọi người — cảm ơn bạn đã đồng hành!
-        </p>
-        <button
-          onClick={handleDismiss}
-          aria-label="Đóng thông báo"
-          className="tap-44 shrink-0 flex items-center justify-center text-zinc-400 hover:text-white theme-light:text-zinc-500 theme-light:hover:text-zinc-900 transition rounded-lg"
-        >
-          <X className="w-4 h-4" />
-        </button>
+      <div className="bg-accent-500/10 border-t border-accent-500/25">
+        <div className="max-w-3xl mx-auto px-4 py-2.5 flex items-center gap-3">
+          <p className="flex-1 min-w-0 text-content">
+            Từ <strong className="font-semibold">{formatDateVN(promoUntil as string)}</strong>, app
+            sẽ áp hạn mức lượt dùng/ngày để duy trì lâu dài cho mọi người — cảm ơn bạn đã đồng hành!
+          </p>
+          <button
+            onClick={handleDismiss}
+            aria-label="Đóng thông báo"
+            className="tap-44 shrink-0 flex items-center justify-center text-zinc-400 hover:text-white transition rounded-lg"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
       </div>
     </div>
   )

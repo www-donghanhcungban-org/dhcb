@@ -23,6 +23,8 @@ import { speak, stopSpeaking } from '../../lib/tts'
 import { useAuth } from '../../context/useAuth'
 import { useToast } from '@core/ToastProvider'
 import { getStoredToken } from '@core/authHeader'
+import { publishSafetyNotice } from '../../lib/safetyNotice'
+import { hasOpenModal } from '@core/useQuizKeyboard'
 import {
   sendCompanionMessageStream,
   confirmProposedAction,
@@ -34,9 +36,11 @@ import {
   updateCompanionMemorySettings,
 } from '../../lib/companionMemoryApi'
 import type { CompanionMemorySettings } from '@dhcb/core-contracts/consentGrant'
+import type { CompanionSafetyNotice } from '@dhcb/core-contracts/companionSafety'
 import type { ProposedAction } from '@dhcb/core-contracts/proposedAction'
 import type { ContextPackage } from '@dhcb/core-contracts/contextPackage'
 import {
+  portraitVoice,
   readPreference,
   writePreference,
   type Preference,
@@ -722,6 +726,13 @@ function CompanionSession() {
     }
     sendOwnerRef.current = owner
     let doneHandled = false
+    let safetySeen = false
+    // Hộp thoại (vd "Minh bạch ngữ cảnh") đang che trang thì thẻ trong trang không bấm được → hiện cả ở
+    // hộp chung, một lần cho mỗi lượt.
+    const showAboveDialog = (safety: CompanionSafetyNotice) => {
+      if (!safetySeen && hasOpenModal()) publishSafetyNotice(safety)
+      safetySeen = true
+    }
 
     try {
       if (!isSendCurrent(owner)) return
@@ -770,6 +781,7 @@ function CompanionSession() {
           onSafety: (safety) => {
             if (!isSendCurrent(owner)) return
             setMessages((prev) => prev.map((m) => (m.id === botMsgId ? { ...m, safety } : m)))
+            showAboveDialog(safety)
           },
           onDone: (finalResp) => {
             // Trang đã rời → không chạm state, không đọc. `companionApi` đã chặn `onDone` sau
@@ -777,6 +789,7 @@ function CompanionSession() {
             // lúc abort kịp có hiệu lực).
             if (!isSendCurrent(owner) || doneHandled) return
             doneHandled = true
+            if (finalResp.safety) showAboveDialog(finalResp.safety)
             setMessages((prev) =>
               prev.map((m) =>
                 m.id === botMsgId
@@ -805,14 +818,7 @@ function CompanionSession() {
                 const finishSpeech = () => finishVoiceOwner(voiceOwner)
                 // Lỗi TTS vẫn kết thúc owner hiện tại; không tạo fallback/request mới ở trang.
                 void speak(spoken, 'vi-VN', undefined, undefined, undefined, {
-                  ...(call
-                    ? {
-                        waveNet:
-                          preference.portrait === 'Minh' || preference.portrait === 'Khoa'
-                            ? ('male' as const)
-                            : ('female' as const),
-                      }
-                    : {}),
+                  ...(call ? { waveNet: portraitVoice(preference.portrait) } : {}),
                   ...(ephemeral ? { ephemeral: true } : {}),
                   turn: voiceOwner.metrics,
                   segment: 'speech',
@@ -830,6 +836,8 @@ function CompanionSession() {
           signal: owner.controller.signal,
           metrics: owner.metrics,
           isCurrent: () => isSendCurrent(owner) && (!voiceOwner || isVoiceCurrent(voiceOwner)),
+          // Đổi màn hay rời trang trong lúc chờ: thẻ về muộn hiện ở hộp chung.
+          onLateSafety: publishSafetyNotice,
         },
       )
       // Gửi trót lọt thì nháp hết vai trò. `clearDraft(id)` tự bỏ qua nếu trong lúc chờ đã có
@@ -851,7 +859,10 @@ function CompanionSession() {
       const message = thongDiepLoiThanThien(err, 'Lỗi khi gửi yêu cầu tới Companion')
       toast.error(message)
       setMessages((prev) =>
-        prev.map((m) => (m.id === botMsgId && !m.text ? { ...m, text: message } : m)),
+        prev.map((m) =>
+          // Luồng đứt giữa chừng thì giữ chữ dở và ghi lỗi ngay sau: thông báo nổi có thể bị cái mới thay.
+          m.id === botMsgId ? { ...m, text: m.text ? `${m.text}\n\n${message}` : message } : m,
+        ),
       )
       if (call && liveRef.current === call) stopLive(message)
       else if (voiceOwner) finishVoiceOwner(voiceOwner)

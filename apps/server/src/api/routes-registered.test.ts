@@ -24,7 +24,6 @@ type HandlerEntry = { importPath: string; urlPath: string }
 
 // Handler có đường dẫn URL KHÁC tên file — khai báo tường minh ở đây.
 const CUSTOM_PATH: Record<string, string> = {
-  ai: 'agent', // api/ai.ts phục vụ /api/agent
   healthDeep: 'health/deep',
   // Môn Lập trình gom dưới tiền tố /api/programming/* (PR-L3/L3b)
   progress: 'programming/progress',
@@ -39,7 +38,10 @@ const CUSTOM_PATH: Record<string, string> = {
 }
 
 // File trong api/ KHÔNG phải handler HTTP (không cần route). Thêm vào đây nếu có thêm.
-const NOT_A_HANDLER = new Set<string>([])
+const NOT_A_HANDLER = new Set<string>([
+  // Handler thật nhưng cố ý KHÔNG gắn route: kênh đang khoá (changelog 0785, closedLiveVoice.test.ts).
+  'platform/gemini-live',
+])
 
 // Tên file không kèm thư mục nhóm — URL /api/<tên-file> giữ nguyên sau PR-S4.
 function basename(rel: string): string {
@@ -67,7 +69,6 @@ function listApiHandlers(): HandlerEntry[] {
 const PACKAGE_HANDLERS: HandlerEntry[] = [
   { importPath: '@dhcb/core-ai/tts', urlPath: '/api/tts' },
   { importPath: '@dhcb/core-ai/stt', urlPath: '/api/stt' },
-  { importPath: '@dhcb/core-ai/ai', urlPath: '/api/agent' },
   { importPath: '@dhcb/core-auth/auth', urlPath: '/api/auth' },
 ]
 

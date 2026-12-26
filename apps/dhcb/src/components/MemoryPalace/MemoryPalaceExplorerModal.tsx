@@ -161,7 +161,7 @@ export default function MemoryPalaceExplorerModal({ onClose }: MemoryPalaceExplo
               onClick={() => handleSelectRoom(idx)}
               className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition flex items-center gap-1.5 ${
                 activeRoomIndex === idx
-                  ? 'bg-amber-500 text-zinc-950 shadow-md font-bold'
+                  ? 'bg-amber-500 text-[#09090b] shadow-md font-bold'
                   : 'bg-zinc-900 border border-zinc-800 text-zinc-400 hover:text-zinc-200'
               }`}
             >
@@ -206,7 +206,7 @@ export default function MemoryPalaceExplorerModal({ onClose }: MemoryPalaceExplo
             <button
               type="button"
               onClick={handleCreateRoom}
-              className="px-3 py-1.5 rounded-xl bg-amber-500 text-zinc-950 font-bold text-xs hover:bg-amber-400"
+              className="px-3 py-1.5 rounded-xl bg-amber-500 text-[#09090b] font-bold text-xs hover:bg-amber-400"
             >
               Tạo phòng
             </button>
@@ -253,7 +253,7 @@ export default function MemoryPalaceExplorerModal({ onClose }: MemoryPalaceExplo
                         }}
                         className={`absolute -translate-x-1/2 -translate-y-1/2 p-2 rounded-2xl transition transform hover:scale-125 flex items-center gap-1.5 shadow-lg ${
                           isSelected
-                            ? 'bg-amber-500 text-zinc-950 ring-4 ring-amber-500/30 scale-110 z-10 font-bold'
+                            ? 'bg-amber-500 text-[#09090b] ring-4 ring-amber-500/30 scale-110 z-10 font-bold'
                             : locus.mastered
                               ? 'bg-emerald-600/80 text-white border border-emerald-400/40'
                               : 'bg-zinc-800/90 text-amber-300 theme-light:text-amber-900 border border-amber-500/30 hover:border-amber-400'
@@ -362,7 +362,7 @@ export default function MemoryPalaceExplorerModal({ onClose }: MemoryPalaceExplo
                     type="button"
                     disabled={!recallInput.trim() || isVerifying}
                     onClick={handleVerifyRecall}
-                    className="w-full py-2 rounded-xl bg-gradient-to-r from-amber-500 to-yellow-600 hover:from-amber-400 hover:to-yellow-500 text-zinc-950 font-bold text-xs shadow-md transition active:scale-95 disabled:opacity-50"
+                    className="w-full py-2 rounded-xl bg-gradient-to-r from-amber-500 to-yellow-600 hover:from-amber-400 hover:to-yellow-500 text-[#09090b] font-bold text-xs shadow-md transition active:scale-95 disabled:opacity-50"
                   >
                     {isVerifying ? 'Đang đối chiếu đường mòn thần kinh...' : 'Xác thực điểm neo 🧠'}
                   </button>

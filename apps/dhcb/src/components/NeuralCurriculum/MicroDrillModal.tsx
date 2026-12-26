@@ -194,7 +194,7 @@ export default function MicroDrillModal({
                   type="button"
                   onClick={handleNext}
                   disabled={saving}
-                  className="self-end flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-sky-500 text-zinc-950 hover:bg-sky-400 transition shadow-lg"
+                  className="self-end flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-sky-500 text-[#09090b] hover:bg-sky-400 transition shadow-lg"
                 >
                   <span>
                     {saving
@@ -225,7 +225,7 @@ export default function MicroDrillModal({
             <button
               type="button"
               onClick={handleReset}
-              className="px-6 py-2.5 rounded-xl text-xs font-bold bg-sky-500 text-zinc-950 hover:bg-sky-400 transition shadow-lg"
+              className="px-6 py-2.5 rounded-xl text-xs font-bold bg-sky-500 text-[#09090b] hover:bg-sky-400 transition shadow-lg"
             >
               Đóng
             </button>

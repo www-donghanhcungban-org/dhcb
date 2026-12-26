@@ -21,6 +21,7 @@ import { installProcessSafetyNet } from './processSafetyNet.js'
 import { registerApiRoutes, applyCommonSecurityHeaders } from './routes.js'
 import { parseHubHostnames, resolveDistDir } from './staticApps.js'
 import { registerAgentDiscovery } from './agentDiscovery.js'
+import { createPageRenderer } from './seoPages.js'
 import {
   createRunnerHostMiddleware,
   parseRunnerHostnames,
@@ -61,13 +62,16 @@ warmUpRedis()
 import { attachChatWebSocketServer } from '@dhcb/core-chat/wsHandler'
 import { attachLocationWebSocketServer } from '@dhcb/core-location/wsLocation'
 import { purgeExpiredPositions } from '@dhcb/core-location/locationService'
-import { attachGeminiLiveWebSocketServer } from '@dhcb/core-ai/wsGeminiLiveHandler'
+import { rejectLiveVoiceUpgrades } from './closedLiveVoice.js'
 import { sendReminders, isLeakedVapidPublicKey } from './api/core/push.js'
 import { downgradeExpiredPlans } from './api/_lib/planExpiry.js'
 import { purgeOldSyncReceipts } from './api/_lib/syncReceipt.js'
 import { purgeExpiredAuthRows, purgeOldAnalyticsEvents } from './api/_lib/retentionCleanup.js'
 import { startOffers } from './offers/job.js'
 import { startDailyJob } from './dailyJob.js'
+import { startOpsAlertJob, type OpsAlertJob } from './opsAlertJob.js'
+import { runOpsAlertCheck } from './api/_lib/opsAlerts.js'
+import { flushProviderOutcomes } from '@dhcb/core-ai/providerHealth'
 import { backfillMemoryEmbeddings, purgeExpiredMemories } from '@dhcb/core-personal/memoryService'
 import { purgeOldDailyCards } from '@dhcb/core-personal/companionDailyCards'
 import { getEmbeddingProvider } from '@dhcb/core-ai/embeddings'
@@ -273,6 +277,21 @@ app.all('/.well-known/*splat', (_req, res) => {
 // Mọi route client SPA (Lập trình, Tiếng Anh, Lộ trình, Luyện nói, Đồng Hành, Simulators, v.v.) đều trả index.html đầy đủ
 // '/{*splat}' = khớp MỌI đường dẫn kể cả '/' (dấu {} làm phần splat thành tùy chọn). Viết
 // '/*splat' sẽ KHÔNG khớp trang gốc '/' — trang chủ trả 404, xem changelog đợt nâng Express 5.
+// App chính: chèn tiêu đề/canonical theo từng trang (seoPages.ts), trả từ bộ nhớ. Hub và trường
+// hợp chưa có bản build rơi xuống catch-all bên dưới.
+const renderAppPage = createPageRenderer(appDistDir)
+app.use((req, res, next) => {
+  const isPage = req.method === 'GET' || req.method === 'HEAD'
+  const isApp = distDirForHost(req.hostname) === appDistDir
+  const page = isPage && isApp ? renderAppPage(req.path) : undefined
+  if (!page) return next()
+  res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate')
+  res.setHeader('Pragma', 'no-cache')
+  res.setHeader('Expires', '0')
+  if (page.status === 301) return res.redirect(301, page.location)
+  res.status(page.status).type('html').send(page.html)
+})
+
 app.get('/{*splat}', (req, res) => {
   res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate')
   res.setHeader('Pragma', 'no-cache')
@@ -541,6 +560,7 @@ function startLocationPurgeScheduler() {
 
 // ── Khởi động ─────────────────────────────────────────────────────────────────
 const PORT = process.env.PORT || 3000
+let opsAlertJob: OpsAlertJob | undefined
 const server = app.listen(PORT, () => {
   console.log(`✅ Đồng Hành Cùng Bạn (DHCB) đang chạy tại http://localhost:${PORT}`)
   console.log(`   NODE_ENV : ${process.env.NODE_ENV || 'production'}`)
@@ -548,6 +568,13 @@ const server = app.listen(PORT, () => {
   // MỌI instance (không chỉ instance 0) nghe tin "admin vừa đổi cấu hình" để xoá cache 30s của
   // mình — cầu dao khẩn cấp có hiệu lực ở cả cụm PM2 ngay (xem api/_lib/settingsSync.ts).
   startSettingsSyncListener()
+  // Cảnh báo sự cố (changelog 0782): MỌI instance chạy nhịp này vì mỗi instance giữ số đếm lượt gọi AI
+  // riêng; khoá trong CSDL bảo đảm chỉ một instance kiểm và gửi thư. Chỉ bật khi NODE_ENV=production (ecosystem.config.cjs).
+  if (process.env.NODE_ENV === 'production')
+    opsAlertJob = startOpsAlertJob({
+      flush: () => flushProviderOutcomes(getPgPool()),
+      check: () => runOpsAlertCheck(getPgPool()),
+    })
   // PM2 cluster: chỉ instance 0 chạy scheduler — trước đây CẢ 3 instance cùng chạy nên
   // push/email nhắc học gửi 3 lần/người và downgradeExpiredPlans() chạy 3 lần
   // (vá 2026-08-23, đề xuất N1 mục B5). Chạy ngoài PM2 thì biến không tồn tại → vẫn chạy.
@@ -583,15 +610,21 @@ const server = app.listen(PORT, () => {
 // packages/core-chat/wsHandler.ts.
 attachChatWebSocketServer(server)
 attachLocationWebSocketServer(server)
-attachGeminiLiveWebSocketServer(server)
+rejectLiveVoiceUpgrades(server)
 
 // Tắt êm (graceful shutdown): PM2 gửi SIGINT khi stop/reload. Ngừng nhận kết nối mới,
 // đóng ngay kết nối keep-alive đang rảnh, chờ request đang chạy xong rồi thoát.
 // Quá 5s chưa xong thì thoát luôn (PM2 còn kill_timeout để SIGKILL nếu process kẹt).
+// Trước khi thoát, ghi nốt số đếm lượt gọi AI để cảnh báo sự cố không mất phút cuối mỗi lần triển khai.
 function shutdown() {
-  server.close(() => process.exit(0))
+  void opsAlertJob?.stop()
+  const exit = () => process.exit(0)
+  const finish = () => void (opsAlertJob?.stop() ?? Promise.resolve()).finally(exit)
+  server.close(finish)
   server.closeIdleConnections()
-  setTimeout(() => process.exit(0), 5000).unref()
+  // Kết nối WebSocket còn mở thì `server.close` không bao giờ xong: tới giây thứ 4 vẫn phải ghi nốt.
+  setTimeout(finish, 4000).unref()
+  setTimeout(exit, 5000).unref()
 }
 process.on('SIGINT', shutdown)
 process.on('SIGTERM', shutdown)

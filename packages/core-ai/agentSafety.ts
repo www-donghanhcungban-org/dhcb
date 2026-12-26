@@ -2,10 +2,9 @@
 // /api/agent: chọn đúng phần chữ do NGƯỜI HỌC viết trong một request, và lời dặn cho gia sư.
 //
 // /api/agent khác Companion ở hai điểm, nên cần file này:
-// - Client gửi lại cả lịch sử, và mỗi chế độ đặt chữ của người học ở một chỗ khác nhau.
+// - Client gửi lại cả lịch sử; lượt nào cần kết luận tuỳ đó là trò chuyện hay chấm bài.
 // - Chữ còn lại (lời gia sư, thoại mẫu trong bài) không phải lời người học, không được quét.
 import { SAFETY_GUIDANCE } from './safetyReply.js'
-import type { GradingSchemaName } from './gradingSchemas.js'
 import type { SafetyCategory } from '@dhcb/core-contracts/companionSafety'
 
 export interface LearnerText {
@@ -16,18 +15,6 @@ export interface LearnerText {
 }
 
 /**
- * Thử thách 1 phút gửi `messages` rỗng, bản ghi lời nói nằm giữa hai dấu `"""` của `system`
- * (apps/dhcb/src/prompts/challenge.ts; challengeSafety.contract.test.ts canh khuôn này).
- * Không thấy khuôn thì trả cả chuỗi: quét thừa còn hơn bỏ sót.
- */
-function challengeTranscript(system: string): string {
-  const start = system.indexOf('"""')
-  if (start === -1) return system
-  const end = system.lastIndexOf('"""')
-  return end > start ? system.slice(start + 3, end) : system.slice(start + 3)
-}
-
-/**
  * Lấy chữ người học từ body /api/agent.
  *
  * - Trò chuyện: các tin người học CHƯA được trả lời (thường là một). Tin trước đó đã được kiểm
@@ -35,14 +22,12 @@ function challengeTranscript(system: string): string {
  *   cuối cùng và được kiểm ở đây.
  * - Chấm bài: mọi tin của người học, vì có bài (đóng vai) chỉ tới server đúng ở lượt chấm.
  *
- * `messages` và `system` là bản client gửi, trước khi cắt độ dài: phần bị cắt vẫn được kiểm.
+ * `messages` là bản client gửi, trước khi cắt độ dài: phần bị cắt vẫn được kiểm.
  * Tin không phải chữ bị bỏ qua ở đây và cũng không tới AI (`toTextMessages` trong ai.ts).
  */
 export function extractLearnerText(input: {
   messages: unknown[]
-  system: string
   task: 'converse' | 'grade'
-  outputSchema: GradingSchemaName | null
 }): LearnerText {
   const turns: Array<{ learner: boolean; text: string }> = []
   for (const msg of input.messages) {
@@ -54,9 +39,6 @@ export function extractLearnerText(input: {
 
   if (input.task === 'grade') {
     const texts = turns.filter((t) => t.learner).map((t) => t.text)
-    if (input.outputSchema === 'challenge_feedback') {
-      texts.push(challengeTranscript(input.system).trim())
-    }
     return { message: texts.join('\n').trim(), recentUserTurns: [] }
   }
 

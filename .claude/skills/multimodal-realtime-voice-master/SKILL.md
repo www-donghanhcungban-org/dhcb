@@ -33,6 +33,8 @@ khẩu hình và các lab luyện phát âm.
   `apps/server/src/api/platform/gemini-live.ts`) ⇄ Gemini Live (`packages/core-ai/geminiLiveService.ts`).
   Cấp phép và đếm lượt: `packages/core-ai/geminiLiveAdmission.ts` (`reserveGeminiLiveUsage`).
   Kiểm khói: `scripts/smoke-gemini-live.ts`.
+- **ĐANG KHOÁ (changelog 0785):** máy chủ không nối kênh này; điều kiện mở lại ở
+  `apps/server/src/closedLiveVoice.ts`.
 - **Trạng thái:** kết nối WebSocket là THẬT nhưng **CHƯA test với API key thật** — nợ ghi trong
   `PROGRESS.md`. Đừng quảng bá như tính năng đã ổn định.
 - **CHƯA CÓ:** WebRTC song công, đo độ trễ khứ hồi, đo độ trễ ngắt lời. Ngắt lời (barge-in) và VAD

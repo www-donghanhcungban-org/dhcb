@@ -104,7 +104,7 @@ describe('packages/core-ui/clientAuth.ts', () => {
       localStorage.setItem('gsa_session_present_v1', 'session:fixture')
       vi.spyOn(global, 'fetch').mockResolvedValueOnce({
         ok: true,
-        json: async () => ({ success: true }),
+        json: async () => ({ ok: true }),
       } as unknown as Response)
 
       await logout()
@@ -129,6 +129,25 @@ describe('packages/core-ui/clientAuth.ts', () => {
       const user = await getCurrentUser()
       expect(user).toBeNull()
       expect(localStorage.getItem('gsa_session_present_v1')).toBeNull()
+    })
+
+    it('401 trả muộn của phiên cũ không xoá dấu phiên của người vừa đăng nhập', async () => {
+      const { getCurrentUser } = await import('./clientAuth.js')
+      const { getStoredToken, setStoredToken } = await import('./authHeader.js')
+      setStoredToken()
+      let late: (r: Response) => void = () => {}
+      const profile = { id: 'u2', email: 'b@example.com', name: 'B', plan: 'free', onboarded: true }
+      const fetchMock = vi
+        .spyOn(global, 'fetch')
+        .mockReturnValueOnce(new Promise<Response>((resolve) => (late = resolve)))
+        .mockResolvedValueOnce(Response.json(profile))
+      const asked = getCurrentUser()
+      setStoredToken()
+      const marker = getStoredToken()
+      late(new Response('{}', { status: 401 }))
+      expect(await asked).toMatchObject({ id: 'u2' })
+      expect(getStoredToken()).toBe(marker)
+      expect(fetchMock).toHaveBeenCalledTimes(2)
     })
 
     it('getCurrentUser trả user hợp lệ khi token đúng', async () => {

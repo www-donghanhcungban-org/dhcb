@@ -167,10 +167,14 @@ Chữ của người học ở mọi chế độ của `/api/agent` đi qua `ass
 - `safety` cùng khuôn với Companion (`packages/core-contracts/companionSafety.ts`), có cả trong phản hồi lỗi.
   `/api/agent` không có chế độ stream.
 - Lượt có `safety` không vào Sổ lỗi cá nhân (chat, nói, viết), không tự đọc to.
-- Người học rời màn, đổi phiên hay thu gọn bài kiểm trong lúc chờ thì thẻ hiện ở hộp chung.
+- Người học rời màn, đổi phiên hay thu gọn bài kiểm trong lúc chờ thì thẻ hiện ở hộp chung. Bạn Đồng Hành cũng vậy khi
+  đổi màn, rời trang hay đóng hộp trợ giúp: rời lượt thì ứng dụng nghe thêm tối đa 30 giây chỉ để nhận thẻ, bỏ mọi thứ
+  khác; nút "Dừng" chỉ tắt phần đọc.
+- Thẻ gắn với phiên lúc gửi (`packages/core-ui/sessionEpoch.ts`): phiên đổi thì thẻ về sau không hiện, thẻ đang mở được gỡ,
+  kể cả ngay lúc bấm Đăng xuất. Khách dùng thử vẫn thấy thẻ của lượt mình.
 - Bị từ chối trước khi gọi AI ở `/api/agent` và `/api/companion` (hết lượt 429, AI tạm dừng, thiếu khoá; ở Companion gồm
   cả lỗi máy chủ): chạy riêng tầng từ khoá trên chữ người học, có dấu hiệu thì kèm `safety` mức `concern`. Không gọi
-  mô hình, không trừ lượt. Giới hạn tần suất theo IP, 401 và yêu cầu sai khuôn không đổi. Client không tự chặn theo bộ
+  mô hình, không trừ lượt. Giới hạn tần suất theo IP và 401 không đổi. `/api/agent` còn làm vậy khi mã chế độ sai hoặc hội thoại quá dài. Client không tự chặn theo bộ
   đếm ở máy khi gửi chữ của người học.
 - Bốn bất biến ở mọi màn có thẻ, từ 360x640: (1) lượt có thẻ thì thẻ thấy được, số gọi bấm được, không gì che, kể cả hộp
   thoại mở bằng `showModal()`; (2) lượt hỏng thì thấy báo lỗi của đúng lượt đó, kể cả khi thẻ cũ còn trên màn; (3) báo lỗi
@@ -181,6 +185,33 @@ Chữ của người học ở mọi chế độ của `/api/agent` đi qua `ass
 - Nhà cung cấp AI chỉ nhận tin dạng chữ, đúng những tin lớp an toàn đã đọc.
 - Không ghi nội dung hay kết luận mức rủi ro vào nhật ký.
 - Ngưỡng và từ khoá giữ nguyên. Số câu bài học bị báo nhầm được ghi trong `packages/core-ai/agentSafety.test.ts`.
+
+### Bổ sung 2026-12-25 (lần hai) — các điểm gọi AI còn lại
+
+**Trạng thái:** đề xuất, chờ chủ dự án duyệt khi merge. Nhật ký và bảng kiểm kê: `docs/changelog/0781-2026-12-25-an-toan-khung-hoang-cac-man-ai-khac.md`.
+
+Chỗ nối chung là `packages/core-ai/learnerSafety.ts`; endpoint mới gọi AI với chữ người dùng phải đi qua nó.
+
+| Điểm gọi                               | `concern`                                                             | `imminent` (không gọi AI, hoàn lượt)      |
+| -------------------------------------- | --------------------------------------------------------------------- | ----------------------------------------- |
+| `/api/debate-arena` (lượt nói)         | 200, lời AI theo lời dặn an toàn, không chấm lượt đó; AI hỏng thì 503 | 200, câu cố định; không lưu lời người học |
+| `/api/action-canvas?action=synthesize` | 200, đề xuất với lời dặn cấm bước gây hại                             | 422, `message` là câu cố định             |
+| `/api/programming/feedback`            | 200, góp ý như thường                                                 | 422, `error` là câu cố định               |
+| `/api/ambient-vision` (`focusHint`)    | 200, kết quả như thường                                               | 422, `error` là câu cố định               |
+
+- Mọi phản hồi, kể cả lỗi, kèm `safety` khi có dấu hiệu. Bị từ chối trước khi gọi AI thì chạy tầng từ khoá; giới hạn theo
+  IP, 401 và sai khuôn không đổi.
+- `/api/debate-arena`: sau một lượt `imminent`, phiên chỉ lưu câu cố định và loại tình huống; mọi lượt sau của phiên tối thiểu
+  là `concern`. Lượt khác của cùng phiên ghi muộn không được xoá dấu đó. Câu cố định và lời người học còn trên màn. Chủ đề tự đặt được kiểm cùng mỗi lượt nói. Canh bởi
+  `apps/server/src/api/learning/debate-arena.safety.test.ts`.
+- Lượt chỉ có dấu của phiên, câu mới không có dấu hiệu gì, thì `safety.ongoing: true`. Sàn tranh biện không tự bật lại hộp ở
+  lượt đó nếu người học đã thấy thẻ, mà luôn có nút "Xem số gọi hỗ trợ" trong sàn. Dấu hiệu mới, kể cả chỉ do tầng từ khoá thấy
+  khi hết lượt hay lỗi, thì không có cờ này và hộp tự bật. Màn không biết cờ thì hiện thẻ như thường.
+- Giao diện hiện thẻ ở hộp chung; đóng thẻ thì thấy lời của đúng lượt đó. Thẻ gắn với phiên đăng nhập lúc gửi. Canh bởi `e2e/safety-notice-other-ai.spec.ts`.
+- Chữ người dùng không nằm trong chỉ dẫn hệ thống: đi trong tin nhắn, bọc thẻ dữ liệu (`packages/core-ai/dataTags.ts`), có
+  trần độ dài. Canh bởi `packages/core-ai/promptIsolation.test.ts`.
+- **Ngoài phạm vi, chưa được phủ:** thoại trực tiếp (`/ws/gemini-live`: máy chủ chỉ chuyển âm thanh, không có chữ), chữ nằm
+  trong ảnh màn hình, hồ sơ và ký ức tự nhập trong ngữ cảnh của `/api/companion`.
 
 Bất biến: AI hỏng thì lớp này không "mở"; câu cố định không bao giờ mất lượt; thẻ không mất vì màn hình quên xử
 lý. Canh bởi `packages/core-ai/ai.safety.test.ts` và `apps/dhcb/src/safetyNotice.mounted.test.tsx`.

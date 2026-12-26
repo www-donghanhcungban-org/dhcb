@@ -6,9 +6,12 @@ import {
   AmbientContextInsightSchema,
   AMBIENT_SCHEMA_VERSION,
 } from '@dhcb/core-contracts/ambientContext'
+import { dataTagRule, newDataNonce, tagData } from './dataTags.js'
 import { normalizePillarDomain, type PillarDomain } from '@dhcb/core-contracts/pillarDomain'
 
 const AMBIENT_TIMEOUT_MS = 25_000
+/** Trần độ dài lời dặn trọng tâm của người dùng. */
+export const FOCUS_HINT_MAX_CHARS = 300
 
 export function cleanBase64Image(raw: string): { data: string; mimeType: string } {
   let mimeType = 'image/jpeg'
@@ -112,9 +115,12 @@ export async function analyzeAmbientScreenFrame(
     })
   }
 
-  const prompt = `Bạn là Trợ lý Thị giác Môi trường (Ambient Vision Copilot) của Đồng Hành V3.
+  // Lời dặn của người dùng đi ở tin nhắn, bọc thẻ dữ liệu; chỉ dẫn hệ thống toàn chữ của mã nguồn.
+  const nonce = newDataNonce()
+  const hint = focusHint?.trim().slice(0, FOCUS_HINT_MAX_CHARS)
+  const system = `Bạn là Trợ lý Thị giác Môi trường (Ambient Vision Copilot) của Đồng Hành V3.
 Nhiệm vụ của bạn: Nhìn vào hình ảnh chụp màn hình đang làm việc của người dùng và đưa ra hỗ trợ ngữ cảnh tinh tế, không làm phiền.
-${focusHint ? `Gợi ý trọng tâm người dùng: ${focusHint}` : ''}
+${hint ? `Người dùng có dặn trọng tâm ở tin nhắn. ${dataTagRule(nonce)}` : ''}
 
 Hãy trả về DUY NHẤT một JSON hợp lệ dạng:
 \`\`\`json
@@ -139,9 +145,18 @@ Hãy trả về DUY NHẤT một JSON hợp lệ dạng:
   // key thật ở đây — cần người có key chạy thử trước khi tin tưởng hoàn toàn.
   const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.6-flash:generateContent?key=${apiKey}`
   const body = {
+    systemInstruction: { parts: [{ text: system }] },
     contents: [
       {
-        parts: [{ text: prompt }, { inlineData: { mimeType, data: cleanedData } }],
+        role: 'user',
+        parts: [
+          {
+            text: hint
+              ? `Phân tích ảnh màn hình này. Trọng tâm người dùng dặn:\n${tagData('trong_tam', hint, nonce)}`
+              : 'Phân tích ảnh màn hình này.',
+          },
+          { inlineData: { mimeType, data: cleanedData } },
+        ],
       },
     ],
     generationConfig: {

@@ -4,6 +4,7 @@
 import { fetchWithTimeout } from '@dhcb/core-http/fetchTimeout'
 import { parseGeminiUsage, type AiTokenUsage } from './aiTokenUsage.js'
 import { traceModelCall, type ModelTrace } from './modelTrace.js'
+import { outcomeFromHttp, recordProviderOutcome } from './providerHealth.js'
 
 // Thời gian chờ tối đa cho 1 lần gọi AI (ms) — tránh treo vô hạn khi nhà cung cấp chậm.
 const AI_TIMEOUT_MS = 30_000
@@ -41,16 +42,25 @@ export async function callGemini(
   // thay vì đổi kiểu trả về — 3 nơi đang gọi callGemini() chỉ cần text, giữ nguyên không sửa.
   onUsage?: (usage: AiTokenUsage | null) => void,
 ): Promise<string> {
-  return traceModelCall(
-    'gemini',
-    model,
-    (observer) =>
-      callGeminiObserved(
-        [apiKey, model, system, messages, maxTokens, cachedContent, onUsage],
-        observer,
-      ),
-    (text) => Boolean(text.trim()),
-  )
+  try {
+    const text = await traceModelCall(
+      'gemini',
+      model,
+      (observer) =>
+        callGeminiObserved(
+          [apiKey, model, system, messages, maxTokens, cachedContent, onUsage],
+          observer,
+        ),
+      (t) => Boolean(t.trim()),
+    )
+    recordProviderOutcome('gemini', 'ok')
+    return text
+  } catch (err) {
+    const status =
+      err instanceof Error ? /^Gemini API error \((\d{3})\)/.exec(err.message)?.[1] : null
+    recordProviderOutcome('gemini', status ? outcomeFromHttp(Number(status)) : 'error')
+    throw err
+  }
 }
 
 async function callGeminiObserved(

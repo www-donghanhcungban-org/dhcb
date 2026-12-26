@@ -1,7 +1,8 @@
 // api/admin-feature-status.ts — Kiểm tra & báo trạng thái hoạt động các tính năng dùng API
 // bên thứ ba (AI chat, STT, TTS, R2 storage, SePay) và không dùng API (Postgres) của dự án.
 //
-// GET  /api/admin-feature-status            — Admin xem lượt kiểm tra gần nhất + lịch sử.
+// GET  /api/admin-feature-status            — Admin xem lượt kiểm tra gần nhất + lịch sử, kèm sự cố
+//   đang mở và lần tự kiểm cuối (`alerts`, xem ../_lib/opsAlerts.ts; null = không đọc được).
 // POST /api/admin-feature-status            — Chạy 1 lượt kiểm tra ngay, lưu kết quả. Hai
 //   đường vào: (1) Admin đã đăng nhập bấm nút "Kiểm tra thủ công" (Bearer token, như các
 //   endpoint admin khác). (2) crontab trên VPS gọi tự động 2 lần/ngày, xác thực bằng header
@@ -22,6 +23,7 @@ import { isAdminUser } from '@dhcb/core-auth/adminAuth'
 import { secretMatches } from '@dhcb/core-auth/secretCompare'
 import { jsonResponse, getClientIp } from '@dhcb/core-http/http'
 import { runAllFeatureChecks, summarizeOverallStatus } from '../_lib/featureStatusChecks.js'
+import { getOpsAlertStatus } from '../_lib/opsAlerts.js'
 
 const HISTORY_LIMIT = 30
 
@@ -52,7 +54,12 @@ export default async function handler(req: Request): Promise<Response> {
        limit $1`,
       [HISTORY_LIMIT],
     )
-    return jsonResponse({ latest: rows[0] ?? null, history: rows }, 200, allHeaders)
+    // Phần cảnh báo hỏng thì vẫn trả phần cũ; giao diện hiện "không đọc được".
+    const alerts = await getOpsAlertStatus(pool).catch((err: unknown) => {
+      console.error('[admin-feature-status] không đọc được trạng thái cảnh báo:', err)
+      return null
+    })
+    return jsonResponse({ latest: rows[0] ?? null, history: rows, alerts }, 200, allHeaders)
   }
 
   if (req.method === 'POST') {

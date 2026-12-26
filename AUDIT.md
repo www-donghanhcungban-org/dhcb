@@ -132,9 +132,9 @@ Theo quy định nghiêm ngặt của W3C (_Understanding Conformance_):
 
 ### TẦNG 9: AI Gateway, Guardrails & Kiểm Soát Chi Phí
 
-- **Giới hạn độ dài Input/Output**: Giới hạn 2.000 ký tự mỗi TIN NHẮN, 40.000 ký tự tổng nội dung và 64 KB thân request (`packages/core-ai/ai.ts`) để tránh cạn kiệt token và tấn công DoS chi phí.
+- **Giới hạn độ dài Input/Output**: Giới hạn 2.000 ký tự mỗi TIN NHẮN (riêng bản ghi Thử thách 1 phút: 5.000, `apps/server/src/api/_lib/agentPrompts.ts`), 40.000 ký tự tổng nội dung và 64 KB thân request (`packages/core-ai/ai.ts`) để tránh cạn kiệt token và tấn công DoS chi phí.
 - **Chuỗi Fallback Đa Tầng**: Gateway AI tự động chuyển đổi nhà cung cấp dự phòng (`Groq Whisper` ⇄ `OpenAI Whisper`, `Gemini` ⇄ `Groq LLaMA` ⇄ `Claude`) với timeout xác định (tối đa 30s).
-- **Đánh giá Prompt Regression**: Mỗi khi thay đổi prompt trong `src/prompts/`, bắt buộc chạy `npm run eval:tutor` để chứng minh precision/recall không bị suy giảm.
+- **Đánh giá Prompt Regression**: Mỗi khi thay đổi prompt môn Anh (`packages/subject-english/*Prompt*.ts`), bắt buộc chạy `npm run eval:tutor` để chứng minh precision/recall không bị suy giảm.
 
 ---
 

@@ -118,7 +118,7 @@ export default function NeuralMicroCurriculumCard() {
           <button
             type="button"
             onClick={() => setDrillModalOpen(true)}
-            className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold bg-sky-500 text-zinc-950 hover:bg-sky-400 transition shadow-md"
+            className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold bg-sky-500 text-[#09090b] hover:bg-sky-400 transition shadow-md"
           >
             <Zap className="w-3.5 h-3.5 fill-current" />
             Luyện Nhanh 2 Phút
