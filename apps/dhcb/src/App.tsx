@@ -61,6 +61,7 @@ const History = lazyWithRetry(() => import('./pages/core/History'))
 const Dashboard = lazyWithRetry(() => import('./pages/core/Dashboard'))
 const Profile = lazyWithRetry(() => import('./pages/core/Profile'))
 const Contribute = lazyWithRetry(() => import('./pages/core/Contribute'))
+const Legal = lazyWithRetry(() => import('./pages/core/Legal'))
 const Onboarding = lazyWithRetry(() => import('./pages/core/Onboarding'))
 const Intake = lazyWithRetry(() => import('./pages/core/Intake'))
 const StartByIntent = lazyWithRetry(() => import('./pages/core/StartByIntent'))
@@ -403,6 +404,8 @@ export default function App() {
                         }
                       />
                       <Route path="/dong-gop" element={<Contribute />} />
+                      <Route path="/quyen-rieng-tu" element={<Legal doc="privacy" />} />
+                      <Route path="/dieu-khoan" element={<Legal doc="terms" />} />
                       {/* Đã ngừng bán gói — link cũ về trang đóng góp. */}
                       <Route path="/nang-cap" element={<Navigate to="/dong-gop" replace />} />
                       <Route

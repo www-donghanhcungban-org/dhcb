@@ -3,7 +3,12 @@ import { sendEmailReminders } from './emailReminders.js'
 
 vi.mock('@dhcb/core-db/pgPool', () => {
   const query = vi.fn()
-  return { getPgPool: () => ({ query }) }
+  // Câu cấp mã huỷ nhận không chiếm lượt trong hàng đợi mock theo thứ tự của các ca.
+  const run = (sql: string, params?: unknown[]) =>
+    sql.includes('returning unsubscribe_token')
+      ? Promise.resolve({ rows: [{ unsubscribe_token: 'tok' }] })
+      : query(sql, params)
+  return { getPgPool: () => ({ query: Object.assign(run, { mock: query }) }) }
 })
 
 vi.mock('@dhcb/core-http/mailQuota', () => ({
@@ -14,7 +19,7 @@ import { getPgPool } from '@dhcb/core-db/pgPool'
 import { sendMailWithQuota } from '@dhcb/core-http/mailQuota'
 
 describe('sendEmailReminders', () => {
-  const queryMock = getPgPool().query as unknown as ReturnType<typeof vi.fn>
+  const queryMock = (getPgPool().query as unknown as { mock: ReturnType<typeof vi.fn> }).mock
 
   beforeEach(() => {
     vi.clearAllMocks()
@@ -56,6 +61,9 @@ describe('sendEmailReminders', () => {
     expect(res.sent).toBe(1)
     expect(res.skipped).toBe(0)
     expect(sendMailWithQuota).toHaveBeenCalledOnce()
+    const mail = vi.mocked(sendMailWithQuota).mock.calls[0]![0]
+    expect(mail.text).toContain('/api/email-unsubscribe?token=tok')
+    expect(mail.headers?.['List-Unsubscribe']).toContain('token=tok')
   })
 
   it('trả về {sent:0, skipped:0} khi tất cả active user đã học hôm nay', async () => {

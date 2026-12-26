@@ -7,6 +7,7 @@
 //   2. Bản xuất chỉ được TẢI VỀ — giao diện không đọc/hiển thị nội dung (Luật số 1: hồ sơ năng lực
 //      ẩn không bao giờ hiện lên màn hình).
 
+import LegalLinks from './LegalLinks'
 import { ChevronDown } from 'lucide-react'
 import { useId, useState } from 'react'
 import { buttonClass } from '@core/buttonStyles'
@@ -366,6 +367,10 @@ export default function AccountDataSection({
               </button>
             </div>
           )}
+
+          <p className="text-xs text-content">
+            <LegalLinks isA={isA} />
+          </p>
 
           {load.kind === 'ready' && load.options.methods.length === 0 && (
             <p className="text-sm text-content">

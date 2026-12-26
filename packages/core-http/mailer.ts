@@ -98,6 +98,7 @@ export async function sendMail(
     subject: string
     text: string
     html?: string
+    headers?: Record<string, string>
   },
   channel: MailChannel = 'primary',
 ): Promise<MailResult> {
@@ -117,6 +118,7 @@ export async function sendMail(
       subject: opts.subject,
       text: opts.text,
       html: opts.html,
+      headers: opts.headers,
     })) as { accepted?: unknown[]; rejected?: unknown[]; response?: string }
 
     if ((info.rejected?.length ?? 0) > 0 && (info.accepted?.length ?? 0) === 0) {

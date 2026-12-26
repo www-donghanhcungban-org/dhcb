@@ -4,7 +4,7 @@
 // (packages/core-auth/sessionCookie.ts) làm cơ chế DUY NHẤT — mọi endpoint "cần đăng nhập"
 // dưới đây giờ xác thực qua cookie trình duyệt tự gửi, không còn qua header Authorization.
 //
-// POST /api/auth  body { action: 'register', email, name, password }
+// POST /api/auth  body { action: 'register', email, name, password, acceptTerms: true }
 // POST /api/auth  body { action: 'login', email, password }
 // POST /api/auth  body { action: 'google', idToken }             (One Tap — cũ, giữ tương thích)
 // POST /api/auth  body { action: 'google-token', accessToken }   (popup OAuth2 — dùng cho Safari/iOS/PWA)
@@ -35,6 +35,7 @@ import {
   ensureProfileRow,
   getUserById,
   validateSessionToken,
+  recordTermsAccepted,
 } from './authService.js'
 import type { Plan } from '@dhcb/core-billing/plan'
 import {
@@ -68,6 +69,8 @@ const NewPasswordSchema = z
 
 const RegisterSchema = z.object({
   action: z.literal('register'),
+  // Đủ 16 tuổi và đồng ý Điều khoản + Quyền riêng tư (đặc tả 2026-12-26). Kiểm ở server, không tin client.
+  acceptTerms: z.literal(true),
   email: z.string().trim().toLowerCase().email(),
   name: z
     .string()
@@ -326,6 +329,7 @@ export default async function handler(req: Request): Promise<Response> {
       // Không nói rõ "email đã tồn tại" để tránh dò email hàng loạt — trả lỗi chung.
       return jsonResponse({ error: 'Không đăng ký được tài khoản này' }, 409, allHeaders)
     }
+    await recordTermsAccepted(user.id)
     const profile = await ensureProfileRow(user.id, name)
     const token = await createSession(user.id)
     // Gửi mã xác thực ngay sau khi tạo tài khoản. KHÔNG chặn đăng ký nếu gửi lỗi/chưa cấu hình

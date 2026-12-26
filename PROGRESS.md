@@ -10,10 +10,10 @@ dưới **chờ chủ dự án**. Nhật ký: `docs/changelog/` (`npm run change
 
 ## Tiếp theo
 
-- **Tài khoản chưa xác minh email** — 30 lượt/ngày (`0795`); xác minh số điện thoại chưa làm (SMS tính tiền).
+- **Chờ merge** — #1651 (hook), #1654 (chính sách, đồng ý, huỷ thư; migration `0103`); #1652, #1653 đã đóng (thay bằng #1654).
+- **Sau merge #1654** — thử trang chính sách, đăng ký, huỷ thư; nhờ người hiểu luật xem (`docs/legal/`).
 - **Người đóng góp** (`0794`) — sau deploy: bộ lọc webhook SePay phải gửi cả giao dịch không mã đơn; chuyển thử một khoản có tên.
-- **Miễn phí + đóng góp** (`0792`, `0793`) — chờ chủ dự án: hoàn tiền người đã mua VIP? Cột/bảng gói trong CSDL giữ nguyên;
-  tài khoản từ 18 tuổi chưa có đặc tả.
+- **Miễn phí + đóng góp** (`0792`, `0793`) — chờ chủ dự án: hoàn tiền người đã mua VIP? Cột/bảng gói trong CSDL giữ nguyên.
 - **Rà giao diện** (`0790`, `0791`) — còn chọn giữ lối vào Đồng Hành nào ở trang chủ.
 - **SEO/GEO** (`0787`–`0789`) — sơ đồ đã gửi Search Console; còn làm hằng tháng theo `docs/ops/seo-geo-hang-thang.md`.
 - **X-gaming** (`0768`) — xác minh sau phát hành theo `docs/goals/GOAL-2026-1222.md`.
@@ -21,8 +21,7 @@ dưới **chờ chủ dự án**. Nhật ký: `docs/changelog/` (`npm run change
   ngoài hệ thống; thưởng giới thiệu cho Lập trình cần đặc tả.
 - **Trợ giúp 3D trong bài** (`0749`) — kiểm thiết bị thật.
 - **Khám phá tác tử AI** (`0709`) — việc tay: quét lại isitagentready.com, DNS-AID (rủi ro DNSSEC, `docs/ops/dns-aid.md`).
-- **Pha HARDEN** (`0712`–`0719`) — còn 2 🟠; NO-GO chờ chủ dự án: `BLUEPRINT.md`, AUD-HAR-003 (SEC-005 đã đóng 2026-12-24), gỡ ask
-  `gh pr merge`.
+- **Pha HARDEN** (`0712`–`0719`) — NO-GO chờ chủ dự án: `BLUEPRINT.md`, gỡ ask `gh pr merge`.
 - **Nâng cấp từ stored** S01–S06 đã deploy; chờ chủ dự án: nhãn tay + floor S05, benchmark vector thật, đo acoustic S06
   (`docs/goals/2026-10-16-stored-upgrades.md`). L107
 - **Rà soát chéo** — mục 1 (`opusplan`) chờ chủ dự án quyết chi phí (`0630`). L128
@@ -56,8 +55,8 @@ dưới **chờ chủ dự án**. Nhật ký: `docs/changelog/` (`npm run change
 
 ## Quyết định quan trọng
 
-- **[2026-12-26] Miễn phí toàn bộ, không quyền theo gói** — đóng góp tự nguyện ở `/dong-gop`; trần AI 365 lượt/ngày (chưa xác minh email: 30)
-  (chưa xác minh: 30/ngày), khách hạn mức thử, Studio/ElevenLabs tắt (`0793`, `0795`).
+- **[2026-12-26] Miễn phí toàn bộ, không quyền theo gói** — đóng góp tự nguyện ở `/dong-gop`; trần AI 365 lượt/ngày (chưa xác minh email: 30), khách hạn mức thử, Studio/ElevenLabs tắt (`0793`, `0795`).
+- **[2026-12-26] Không nhận người dưới 16 tuổi**; email công khai `admin@donghanhcungban.org` (`0803`).
 - **[2026-12-26] Chấp nhận tra được đáp án hội thoại CEFR** từ `dialogues.json`; đoán mò vẫn bị chặn (`0559`).
 - **[2026-10-09] Claude là AI chính**, model theo nhiệm vụ (Anthropic → Groq → Gemini), chấm bằng structured outputs (`0568`). L722
 - **[2026-09-05] Tầng 8b bắt buộc** — chụp 1440/390 trước/sau mọi đợt chạm UI. L736
@@ -68,7 +67,6 @@ dưới **chờ chủ dự án**. Nhật ký: `docs/changelog/` (`npm run change
 
 ## Nợ kỹ thuật còn mở
 
-- 🟠 **[2026-12-05] Audit: HAR-003 còn mở** (`docs/ops/AUDIT-STATUS.md`). L944
 - 🟡 **[2026-10-12] Red-team AI: còn eval injection với key thật** (`0622`). L970
 - 🟡 **[2026-10-08] Xuất/xoá dữ liệu cá nhân: mã xong** — còn việc tay `ERASED_BENEFIT_LEDGER_KEY` (`0527`). L996
 - 🟡 **[2026-09-30] Audit UI/UX: còn rail mục lục trước h1 + thử trình đọc màn hình thật** (`0512`). L1046
@@ -86,3 +84,9 @@ dưới **chờ chủ dự án**. Nhật ký: `docs/changelog/` (`npm run change
 - 🟡 **[2026-08-26] Nhiễu eval: chạy `eval:tutor --runs 3 --write-baseline`** (`docs/research/eval-tutor-baseline.md`). L1337
 - 🟡 **[2026-08-23] Mã hoá dữ liệu CŨ chưa backfill** — chờ chốt nơi cất `USER_DATA_MASTER_KEY` (`docs/van-hanh-khoa-ma-hoa.md`). L1362
 - 🟡 **[2026-08-21] Gemini Live chưa test key thật, chưa có client** — đã KHOÁ hai đường vào, giữ mã; mở lại khi có lớp an toàn (`0785`). L1398
+
+## Bàn giao phiên
+
+- **2026-12-27** · `main` = `940dbdf0` (#1650, đã triển khai) · autopilot không bật.
+- **Người quyết:** merge #1651 và #1654.
+- **Số đo 7 ngày** (`pr stats`): 44 PR merge · lead time trung vị 1,36 giờ, P95 91,12 giờ · xanh lần đầu 31/44 (70%) · revert 0.

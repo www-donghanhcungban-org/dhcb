@@ -135,7 +135,8 @@ export async function register(
   name: string,
   password: string,
 ): Promise<AppUser | null> {
-  return signIn({ action: 'register', email, name, password })
+  // Chỉ gọi sau khi người dùng đã đánh dấu ô đồng ý (Login.tsx).
+  return signIn({ action: 'register', email, name, password, acceptTerms: true })
 }
 
 export async function login(email: string, password: string): Promise<AppUser | null> {

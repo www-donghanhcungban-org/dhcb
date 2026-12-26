@@ -26,8 +26,6 @@ type OnboardLevel = 'beginner' | 'intermediate' | 'advanced'
 type OnboardGoal = 'daily' | 'travel' | 'work' | 'ielts'
 
 const AGE_GROUPS: { value: AgeGroup; emoji: string; label: string; desc: string }[] = [
-  { value: 'nhi_dong', emoji: '🧸', label: 'Nhi đồng', desc: 'Dưới 10 tuổi' },
-  { value: 'thieu_nien', emoji: '🎒', label: 'Thiếu niên', desc: '10–15 tuổi' },
   { value: 'thanh_nien', emoji: '🎓', label: 'Thanh niên', desc: '16–22 tuổi' },
   { value: 'nguoi_lon', emoji: '💼', label: 'Người lớn', desc: '23 tuổi trở lên' },
 ]
