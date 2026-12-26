@@ -7,6 +7,8 @@ vi.mock('./errorTracking.js', () => ({ captureException: vi.fn().mockResolvedVal
 import { callClaude, parseJson } from './ai'
 import { captureException } from './errorTracking'
 
+const CHAT = { id: 'chat', dir: 'A', level: 'beginner', situation: 'free' } as const
+
 describe('callClaude — xử lý lỗi thân thiện (song ngữ, không phơi lỗi kỹ thuật ra UI)', () => {
   beforeEach(() => {
     vi.clearAllMocks()
@@ -17,7 +19,7 @@ describe('callClaude — xử lý lỗi thân thiện (song ngữ, không phơi 
       ok: true,
       json: () => Promise.resolve({ content: [{ text: 'Hello!' }] }),
     }) as unknown as typeof fetch
-    const text = await callClaude([], 'system')
+    const text = await callClaude([], CHAT)
     expect(text).toBe('Hello!')
   })
 
@@ -32,45 +34,26 @@ describe('callClaude — xử lý lỗi thân thiện (song ngữ, không phơi 
           ],
         }),
     }) as unknown as typeof fetch
-    expect(await callClaude([], 'system')).toBe('Đáp án')
+    expect(await callClaude([], CHAT)).toBe('Đáp án')
   })
 
-  it('gửi mode + task cho server, KHÔNG gửi tên model (server tự chọn theo nhiệm vụ)', async () => {
+  it('chỉ gửi mã chế độ + tham số và tin nhắn, không gửi chỉ dẫn hệ thống hay lựa chọn model', async () => {
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,
       json: () => Promise.resolve({ content: [{ type: 'text', text: 'ok' }] }),
     })
     global.fetch = fetchMock as unknown as typeof fetch
-    await callClaude([{ role: 'user', content: 'bài viết' }], 'sys', 2048, 'writing', 'grade')
-    const body = JSON.parse((fetchMock.mock.calls[0]![1] as RequestInit).body as string) as Record<
-      string,
-      unknown
-    >
-    expect(body).toMatchObject({ mode: 'writing', task: 'grade', max_tokens: 2048 })
-    expect(body).not.toHaveProperty('model')
-    // Không truyền schema → không có khoá output_schema trong body (JSON.stringify bỏ undefined).
-    expect(body).not.toHaveProperty('output_schema')
-  })
-
-  it('lượt chấm điểm gửi TÊN schema (output_schema), không gửi schema thô', async () => {
-    const fetchMock = vi.fn().mockResolvedValue({
-      ok: true,
-      json: () => Promise.resolve({ content: [{ type: 'text', text: '{}' }] }),
-    })
-    global.fetch = fetchMock as unknown as typeof fetch
-    await callClaude([], 'sys', 2048, 'writing', 'grade', 'writing_eval')
-    const body = JSON.parse((fetchMock.mock.calls[0]![1] as RequestInit).body as string) as Record<
-      string,
-      unknown
-    >
-    expect(body.output_schema).toBe('writing_eval')
+    const messages = [{ role: 'user' as const, content: 'bài viết' }]
+    await callClaude(messages, { id: 'writing_eval', dir: 'A' })
+    const body: unknown = JSON.parse((fetchMock.mock.calls[0]![1] as RequestInit).body as string)
+    expect(body).toEqual({ prompt: { id: 'writing_eval', dir: 'A' }, messages })
   })
 
   it('fetch ném lỗi mạng → thông điệp song ngữ thân thiện, không phải "Failed to fetch"', async () => {
     global.fetch = vi
       .fn()
       .mockRejectedValue(new TypeError('Failed to fetch')) as unknown as typeof fetch
-    await expect(callClaude([], 'system')).rejects.toThrow(/Không kết nối được máy chủ/)
+    await expect(callClaude([], CHAT)).rejects.toThrow(/Không kết nối được máy chủ/)
     expect(captureException).toHaveBeenCalled()
   })
 
@@ -80,7 +63,7 @@ describe('callClaude — xử lý lỗi thân thiện (song ngữ, không phơi 
       status: 429,
       json: () => Promise.resolve({ error: { message: 'Bạn đã dùng hết lượt hôm nay.' } }),
     }) as unknown as typeof fetch
-    await expect(callClaude([], 'system')).rejects.toThrow('Bạn đã dùng hết lượt hôm nay.')
+    await expect(callClaude([], CHAT)).rejects.toThrow('Bạn đã dùng hết lượt hôm nay.')
   })
 
   it('server trả lỗi KHÔNG có message → thông điệp chung, không lộ status thô', async () => {
@@ -89,7 +72,7 @@ describe('callClaude — xử lý lỗi thân thiện (song ngữ, không phơi 
       status: 500,
       json: () => Promise.resolve({}),
     }) as unknown as typeof fetch
-    await expect(callClaude([], 'system')).rejects.toThrow(/Không kết nối được máy chủ/)
+    await expect(callClaude([], CHAT)).rejects.toThrow(/Không kết nối được máy chủ/)
   })
 
   it('phản hồi 200 nhưng thiếu field "content" → thông điệp thân thiện, KHÔNG phải "Invalid API response: missing content"', async () => {
@@ -97,7 +80,7 @@ describe('callClaude — xử lý lỗi thân thiện (song ngữ, không phơi 
       ok: true,
       json: () => Promise.resolve({}),
     }) as unknown as typeof fetch
-    await expect(callClaude([], 'system')).rejects.toThrow(/Phản hồi từ AI bị lỗi định dạng/)
+    await expect(callClaude([], CHAT)).rejects.toThrow(/Phản hồi từ AI bị lỗi định dạng/)
     expect(captureException).toHaveBeenCalledWith(
       expect.objectContaining({ reason: 'missing content' }),
       { where: 'callClaude' },
@@ -109,7 +92,7 @@ describe('callClaude — xử lý lỗi thân thiện (song ngữ, không phơi 
       ok: true,
       json: () => Promise.resolve({ content: [] }),
     }) as unknown as typeof fetch
-    await expect(callClaude([], 'system')).rejects.toThrow(/Phản hồi từ AI bị lỗi định dạng/)
+    await expect(callClaude([], CHAT)).rejects.toThrow(/Phản hồi từ AI bị lỗi định dạng/)
   })
 
   it('text không phải string → thông điệp thân thiện', async () => {
@@ -117,7 +100,7 @@ describe('callClaude — xử lý lỗi thân thiện (song ngữ, không phơi 
       ok: true,
       json: () => Promise.resolve({ content: [{ text: 123 }] }),
     }) as unknown as typeof fetch
-    await expect(callClaude([], 'system')).rejects.toThrow(/Phản hồi từ AI bị lỗi định dạng/)
+    await expect(callClaude([], CHAT)).rejects.toThrow(/Phản hồi từ AI bị lỗi định dạng/)
   })
 })
 

@@ -115,9 +115,9 @@ thì sửa cả hai bản. Danh sách các skill bản cũ: `docs/claude-md-chi-
   giữ VĨNH VIỄN, KHÔNG xoá theo LRU** — chỉ xoá orphan qua
   `npm run seed:all -- --verify --clean-orphans --yes`; gần hết R2 thì trả phí thêm.
 - **Miễn phí toàn bộ, KHÔNG bán gói** (chốt 2026-12-26, `docs/specs/2026-12-26-mien-phi-va-dong-gop.md`):
-  mọi bài, cấp, bậc đều mở; đóng góp tự nguyện (trang Đóng góp) không đổi lấy quyền lợi. `free`/`vip`
-  (`packages/core-billing/plan.ts`) chỉ còn quyết hạn mức AI: `free` 30 lượt/ngày (đổi ở `/admin`),
-  `vip` không giới hạn; giọng Studio/ElevenLabs chỉ cho `vip`.
+  mọi bài, cấp, bậc mở; đóng góp tự nguyện, không đổi lấy quyền lợi. `free`/`vip`
+  (`packages/core-billing/plan.ts`) chỉ quyết hạn mức AI: `free` 30 lượt/ngày (đổi ở `/admin`),
+  `vip` không giới hạn, có giọng Studio/ElevenLabs.
 - **Ba thứ CHƯA nâng vì RÀNG BUỘC THẬT — đừng thử lại trước khi ràng buộc mất:** TypeScript 7
   (`@typescript-eslint/parser` chỉ hỗ trợ `<6.1.0`) · ESLint 10 (`eslint-plugin-jsx-a11y` chỉ khai
   peer tới ESLint 9) · Node 26 (repo đã chạy xanh trên 26.13 — chỉ chờ nâng VPS, changelog 0689). **rolldown kiểm `exports` NGHIÊM:** viết đủ
@@ -137,7 +137,8 @@ thì sửa cả hai bản. Danh sách các skill bản cũ: `docs/claude-md-chi-
   Lịch sử cải tổ + mô tả từng gói: `docs/claude-md-chi-tiet.md` §6.
 
 - **Đặt tên:** component PascalCase (`apps/dhcb/src/components`), tiện ích camelCase
-  (`apps/dhcb/src/lib`), prompt gửi AI để riêng trong `apps/dhcb/src/prompts/`.
+  (`apps/dhcb/src/lib`), prompt gửi AI chỉ dựng ở máy chủ
+  (`apps/server/src/api/_lib/agentPrompts.ts`).
 
 ## 7. Quy ước khi viết code & cách làm việc
 
@@ -202,7 +203,7 @@ trình đồng bộ vòng từ vựng:** `docs/claude-md-chi-tiet.md` §8.
 phải `npm test`.
 
 **Đổi prompt/model AI ⇒ chạy eval (cần key trong `.env`) và dán kết quả vào mô tả PR:**
-`apps/dhcb/src/prompts/*` hoặc `packages/core-ai/aiConfig.ts` ⇒ `npm run eval:tutor`, so với
+`packages/subject-english/*Prompt*.ts` hoặc `packages/core-ai/aiConfig.ts` ⇒ `npm run eval:tutor`, so với
 `docs/research/eval-tutor-baseline.md` (recall/precision không được tụt) ·
 `packages/subject-programming/feedbackPrompt.ts` ⇒ `npm run eval:code-feedback` ·
 `packages/core-personal/actionCanvasPrompt.ts`/`goalDecomposition.ts` ⇒ `npm run eval:action-canvas`.

@@ -13,7 +13,7 @@
 // thức nó.
 //
 // `age_group` thuộc NỀN TẢNG chứ không thuộc môn (0036 xếp nhầm): nó quyết định giọng
-// Companion (`prompts/index.ts` → ageGroupToneBlock), nội dung theo lứa tuổi, và băng tuổi
+// Companion (`subject-english/tutorPrompts.ts` → ageGroupToneBlock), nội dung theo lứa tuổi, và băng tuổi
 // trong hồ sơ năng lực — dùng cho MỌI môn. Migration 0059 đã xoá cột trùng bên bảng môn.
 //
 // Chiến lược chuyển đổi AN TOÀN, đảo ngược được: GHI CẢ HAI nơi (dual-write, trong cùng một

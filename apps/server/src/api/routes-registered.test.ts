@@ -24,7 +24,6 @@ type HandlerEntry = { importPath: string; urlPath: string }
 
 // Handler có đường dẫn URL KHÁC tên file — khai báo tường minh ở đây.
 const CUSTOM_PATH: Record<string, string> = {
-  ai: 'agent', // api/ai.ts phục vụ /api/agent
   healthDeep: 'health/deep',
   // Môn Lập trình gom dưới tiền tố /api/programming/* (PR-L3/L3b)
   progress: 'programming/progress',
@@ -70,7 +69,6 @@ function listApiHandlers(): HandlerEntry[] {
 const PACKAGE_HANDLERS: HandlerEntry[] = [
   { importPath: '@dhcb/core-ai/tts', urlPath: '/api/tts' },
   { importPath: '@dhcb/core-ai/stt', urlPath: '/api/stt' },
-  { importPath: '@dhcb/core-ai/ai', urlPath: '/api/agent' },
   { importPath: '@dhcb/core-auth/auth', urlPath: '/api/auth' },
 ]
 

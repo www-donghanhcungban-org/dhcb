@@ -17,22 +17,25 @@
 
 ## 0. Trước khi bắt đầu — thông tin cần có sẵn
 
-| Mục                     | Giá trị                                                                                                                         |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| Nhà cung cấp VPS mới    | _(điền)_                                                                                                                        |
-| IP VPS mới              | _(điền sau khi tạo máy)_                                                                                                        |
-| Domain                  | `en-vi.donghanhcungban.com` (đổi DNS A record sang IP mới ở Bước 9)                                                             |
-| Backup Postgres         | ưu tiên lấy từ **R2** (`R2_BACKUP_BUCKET`, xem Bước 10) — không cần còn giữ VPS cũ                                              |
-| `.env` cũ               | ưu tiên khôi phục từ R2 (Bước 10a) bằng `ENV_BACKUP_PASSPHRASE`                                                                 |
-| `ENV_BACKUP_PASSPHRASE` | passphrase mã hoá `.env` khi backup — **không nằm trong chính `.env`** (theo thiết kế), lấy từ nơi lưu riêng (password manager) |
-| SSH key                 | dùng key cũ nếu còn giữ, hoặc tạo cặp mới rồi cập nhật `~/.ssh/config`                                                          |
-| Repo                    | `https://github.com/seeker19110/bilingual-english-vietnamese.git`                                                               |
+| Mục                     | Giá trị                                                                                                                                 |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| Nhà cung cấp VPS mới    | _(điền)_                                                                                                                                |
+| IP VPS mới              | _(điền sau khi tạo máy)_                                                                                                                |
+| Domain                  | `en-vi.donghanhcungban.com` (đổi DNS A record sang IP mới ở Bước 9)                                                                     |
+| Backup Postgres         | ưu tiên lấy từ **R2** (`R2_BACKUP_BUCKET`, xem Bước 10) — không cần còn giữ VPS cũ                                                      |
+| `.env` cũ               | ưu tiên khôi phục từ R2 (Bước 10a) bằng `ENV_BACKUP_PASSPHRASE`                                                                         |
+| `ENV_BACKUP_PASSPHRASE` | passphrase mã hoá `.env` và CSDL khi backup — **không nằm trong chính `.env`** (theo thiết kế), lấy từ nơi lưu riêng (password manager) |
+| SSH key                 | dùng key cũ nếu còn giữ, hoặc tạo cặp mới rồi cập nhật `~/.ssh/config`                                                                  |
+| Repo                    | `https://github.com/seeker19110/bilingual-english-vietnamese.git`                                                                       |
 
 > Nếu **mất luôn cả `.env` lẫn không khôi phục được từ R2** (chưa từng bật cron backup, hoặc mất
 > `ENV_BACKUP_PASSPHRASE`) → phải tạo lại **toàn bộ secret mới** (xem Bước 6). `TTS_ENCRYPTION_MASTER_KEY`
 > mới nghĩa là audio cache cũ không giải mã được nữa (chấp nhận được — TTS tự tạo lại khi có request
 > mới). Mật khẩu người dùng KHÔNG phụ thuộc secret app (hash nằm trong DB) — chỉ cần restore đúng DB
 > ở Bước 10 là user cũ đăng nhập lại được, dù `.env` là bản hoàn toàn mới.
+>
+> ⚠️ Nhưng bản sao DB đuôi `.sql.gz.enc` trên R2 **cũng cần `ENV_BACKUP_PASSPHRASE`**: mất passphrase là
+> mất mọi bản sao đã mã hoá, chỉ còn trông vào bản rõ cũ chưa hết hạn hoặc file local (Bước 10b).
 
 ---
 
@@ -174,7 +177,7 @@ npm install   # cần chạy trước để có lệnh npm run restore:env dùng
 ### 6a. Cách 1 (ưu tiên) — khôi phục `.env` từ R2
 
 ```bash
-ENV_BACKUP_PASSPHRASE="passphrase-that-cua-ban" npm run restore:env
+ENV_BACKUP_PASSPHRASE='passphrase-that-cua-ban' npm run restore:env
 # → ghi ra .env.restored — TỰ ĐỌC LẠI nội dung rồi mới đổi tên (tránh restore nhầm bản môi trường khác):
 mv .env.restored .env
 
@@ -300,16 +303,34 @@ cd /var/www/dhcb
 RESTORE_PSQL_URL=postgresql://postgres:MAT_KHAU_SUPERUSER@localhost:5432/postgres \
   npm run restore:r2 -- --list
 
-# Khôi phục thật — backup tự tạo lại toàn bộ schema, KHÔNG cần migrate:pg trước
-RESTORE_PSQL_URL=postgresql://postgres:MAT_KHAU_SUPERUSER@localhost:5432/postgres \
-  npm run restore:r2 -- --restore-into dhcb --yes
+```
 
+Bản đuôi `.sql.gz.enc` cần passphrase (bản tạo trước lần đổi passphrase thì dùng passphrase cũ). Dán cả
+khối dưới, **kể cả cặp ngoặc** (nó giữ passphrase khỏi lọt vào `pm2 start` ở Bước 11). Khi hiện
+`Passphrase:` thì gõ hoặc dán passphrase rồi Enter, màn hình không hiện chữ:
+
+```bash
+# Khôi phục thật — backup tự tạo lại toàn bộ schema, KHÔNG cần migrate:pg trước
+(
+  IFS= read -rsp 'Passphrase: ' ENV_BACKUP_PASSPHRASE; echo; export ENV_BACKUP_PASSPHRASE
+  RESTORE_PSQL_URL=postgresql://postgres:MAT_KHAU_SUPERUSER@localhost:5432/postgres \
+    npm run restore:r2 -- --restore-into dhcb --yes
+)
+```
+
+Lệnh trên báo `✅` rồi mới làm tiếp:
+
+```bash
 # Xác nhận dữ liệu thật, không phải bảng rỗng
 sudo -u postgres psql dhcb -c "select count(*) from public.users;"
 
 # Chạy migration còn thiếu (backup có thể cũ hơn schema mới nhất)
 npm run migrate:pg
 ```
+
+⚠️ **"Mới nhất" là bản đưa lên R2 sau cùng**, không phải ngày trong tên. Xem `--list` trước. Nếu
+bản khác mang ngày mới hơn trong tên (hoặc bản sau cùng không có ngày trong tên), lệnh dừng khi database còn nguyên và in sẵn `--key <tên>` để
+chọn rõ. Dump `truoc-deploy` làm tay cùng ngày thì không bị chặn: muốn bản khác thì tự truyền `--key`.
 
 ⚠️ **Reset lại mật khẩu role `tutor_app` — BẮT BUỘC, hay bị bỏ sót:** dump/restore theo database
 **không mang theo mật khẩu role** (Postgres lưu hash mật khẩu ở catalog hệ thống riêng, ngoài phạm
@@ -441,24 +462,43 @@ curl -I --http2 https://en-vi.donghanhcungban.com
 ## 13. Thiết lập lại cron backup (máy mới KHÔNG tự có — phải tạo lại)
 
 ```bash
-sudo mkdir -p /var/backups && sudo chown postgres:postgres /var/backups
+sudo mkdir -p /var/backups && sudo chown postgres:postgres /var/backups && sudo chmod 750 /var/backups
 sudo -u postgres crontab -e
 ```
 
-Thêm 3 dòng:
+Crontab của `postgres`:
 
 ```cron
-0 3 * * * pg_dump dhcb | gzip > /var/backups/dhcb_$(date +\%Y\%m\%d).sql.gz && find /var/backups -name 'dhcb_*.sql.gz' -mtime +7 -delete
-5 3 * * * cd /var/www/dhcb && npm run backup:r2 >> /var/log/pg-backup-r2.log 2>&1
-10 3 * * * . /root/.dhcb-cron-env && cd /var/www/dhcb && npm run backup:env >> /var/log/env-backup-r2.log 2>&1
+0 3 * * * bash -c 'set -o pipefail; f=/var/backups/dhcb_$(date +\%Y\%m\%d).sql.gz; if pg_dump dhcb | gzip > "$f.part" && gzip -t "$f.part" && mv -f "$f.part" "$f"; then echo "Dump xong: $f"; find /var/backups -name "dhcb_*.sql.gz" -mtime +7 -delete; else echo "Dump LỖI: $f"; rm -f "$f.part"; exit 1; fi' >> /var/backups/pg-dump.log 2>&1
 0 4 * * 0 bash /var/www/dhcb/scripts/verify-pg-backup.sh >> /var/log/pg-restore-test.log 2>&1
+```
+
+Crontab của **root** (`sudo crontab -e`) — chỉ root đọc được file passphrase:
+
+```cron
+5 3 * * * { set -a; . /root/.dhcb-cron-env; set +a; cd /var/www/dhcb && npm run backup:r2 -- --require-encryption; } >> /var/log/pg-backup-r2.log 2>&1
+10 3 * * * { set -a; . /root/.dhcb-cron-env; set +a; cd /var/www/dhcb && npm run backup:env; } >> /var/log/env-backup-r2.log 2>&1
 ```
 
 > **`/root/.dhcb-cron-env` là gì:** file `chmod 600` chứa `ENV_BACKUP_PASSPHRASE` (và
 > `FEATURE_STATUS_CRON_KEY`). Cách tạo: `docs/deploy-vps-ubuntu.md` **Bước 2b**.
 > Không viết passphrase thẳng vào crontab — `crontab -l` là lệnh người ta chạy hằng ngày,
 > nên bí mật sẽ lộ trong những tình huống hoàn toàn bình thường (dán output đi hỏi, chụp
-> màn hình). Passphrase này giải mã được **toàn bộ `.env`** từ bản backup trên R2.
+> màn hình). Passphrase này giải mã được **toàn bộ `.env`** và **cơ sở dữ liệu** từ bản backup trên R2.
+
+Chạy tay dòng `pg_dump` một lần (khối ở `docs/setup-postgresql-vps.md` mục 7) tới khi thấy `Dump xong: …`.
+Rồi trong shell root (`sudo -i`) chạy tay phần của root, mỗi lệnh phải in `✅`:
+
+```bash
+(
+  set -a; . /root/.dhcb-cron-env; set +a
+  cd /var/www/dhcb && npm run backup:r2 -- --require-encryption && npm run backup:env
+)
+```
+
+Sau đó kiểm passphrase **lấy từ nơi cất ngoài máy chủ** mở được bản
+vừa tạo (lệnh ở cuối **Bước 2b** của `docs/deploy-vps-ubuntu.md`). Log báo thành công không chứng minh
+điều đó: shell có thể đã đọc sai passphrase trong file.
 
 ---
 
@@ -482,7 +522,9 @@ BASE_URL=https://en-vi.donghanhcungban.com npm run prefetch:tts-patterns
 - [ ] `pm2 status` ổn định, không restart loop (`↺` không tăng thêm sau vài phút)
 - [ ] SSL hợp lệ: `sudo certbot certificates`
 - [ ] `df -h /` còn nhiều dung lượng trống
-- [ ] Cron backup (Bước 13) đã chạy thử 1 lần thành công, không lỗi
+- [ ] Cron backup (Bước 13) đã chạy thử 1 lần thành công, không lỗi; log `backup:r2` ghi `.sql.gz.enc`
+      và không có `CẢNH BÁO`
+- [ ] Passphrase cất ngoài máy chủ giải mã được bản `.sql.gz.enc` vừa tạo (Bước 13)
 - [ ] Nếu dùng `STORAGE_DRIVER=r2`: `.env` máy mới vẫn trỏ đúng R2 bucket audio cũ (độc lập VPS,
       không cần khôi phục riêng)
 

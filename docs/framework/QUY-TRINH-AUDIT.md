@@ -203,11 +203,11 @@ ls postgres/migrations/*.sql | xargs -n1 basename | sed -E 's/^([0-9]+)_.*/\1/' 
 
 ### Tầng 4 — Chất lượng AI (chỉ khi liên quan)
 
-- **Kích hoạt khi:** `apps/dhcb/src/prompts/*` hoặc `packages/core-ai/aiConfig.ts` đổi NỘI DUNG kể từ
+- **Kích hoạt khi:** `packages/subject-english/*Prompt*.ts` hoặc `packages/core-ai/aiConfig.ts` đổi NỘI DUNG kể từ
   lần cập nhật baseline gần nhất. Xác định bằng lệnh, đừng đoán:
 
   ```bash
-  git log -1 --format=%ad --date=short -- apps/dhcb/src/prompts packages/core-ai/aiConfig.ts
+  git log -1 --format=%ad --date=short -- 'packages/subject-english/*Prompt*.ts' packages/core-ai/aiConfig.ts
   git log -1 --format=%ad --date=short -- docs/research/eval-tutor-baseline.md
   ```
 

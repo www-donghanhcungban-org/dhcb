@@ -2,8 +2,8 @@
 // docs/phases/06-evidence-engine.md). 1 quan sát THẬT (đúng/sai 1 lần) làm căn cứ cập nhật
 // Mastery — nguyên tắc kiến trúc #2 của MASTER_SPEC.md: "Evidence precedes state changes"
 // (không được đổi Mastery mà không có Evidence đứng sau). `source` liệt kê đúng các luồng SINH
-// RA quan sát hiện có trong app (chat/writing/speaking đã có trong `CallMode` ở
-// apps/dhcb/src/lib/ai.ts; srs_review khớp `apps/dhcb/src/lib/srs.ts`).
+// RA quan sát hiện có trong app (chat/writing/speaking là ba cột đếm lượt AI, xem
+// apps/server/src/api/_lib/agentPrompts.ts; srs_review khớp `apps/dhcb/src/lib/srs.ts`).
 
 import { z } from 'zod'
 import { versionedObject } from './version.js'

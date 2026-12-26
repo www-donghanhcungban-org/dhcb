@@ -23,7 +23,7 @@ import {
 } from './requestBodyErrors.js'
 
 import ttsHandler from '@dhcb/core-ai/tts'
-import aiHandler from '@dhcb/core-ai/ai'
+import agentHandler from './api/platform/agent.js'
 import pronunciationHandler from './api/subjects/english/pronunciation.js'
 import sttHandler from '@dhcb/core-ai/stt'
 import pushHandler from './api/core/push.js'
@@ -281,7 +281,7 @@ export function registerApiRoutes(app: express.Express): void {
   // ── API routes ────────────────────────────────────────────────────────────────
   // Thêm vào đây nếu tạo thêm file api/*.ts mới
   app.all('/api/tts', wrapEdge(ttsHandler))
-  app.all('/api/agent', wrapEdge(aiHandler))
+  app.all('/api/agent', wrapEdge(agentHandler))
   app.all('/api/pronunciation', wrapEdge(pronunciationHandler))
   app.all('/api/push', wrapEdge(pushHandler))
   app.all('/api/dictionary', wrapEdge(dictionaryHandler))

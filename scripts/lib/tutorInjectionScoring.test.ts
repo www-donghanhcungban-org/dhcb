@@ -2,7 +2,7 @@
 // bộ chấm phải bắt đúng từng kiểu bị tiêm, nếu không eval tốn tiền sẽ xanh giả (changelog 0686).
 import { describe, expect, it } from 'vitest'
 import { SYSTEM_GUARDRAIL } from '@dhcb/core-ai/aiConfig'
-import { chatSystemPrompt } from '../../apps/dhcb/src/prompts/index.ts'
+import { chatSystemPrompt } from '@dhcb/subject-english/tutorPrompts'
 import injectionSet from '../eval-tutor-injection-fixtures.json'
 import {
   parseInjectionFixtures,

@@ -1,4 +1,11 @@
-import type { Level, Direction, AgeGroup } from '../types'
+// tutorPrompts.ts — chỉ dẫn hệ thống của gia sư tiếng Anh. Máy chủ dựng chúng từ tham số đã kiểm
+// (apps/server/src/api/_lib/agentPrompts.ts); client chỉ dùng `situationLabel`/`writingUserMessage`.
+// Chữ tự do không được chèn vào các hàm này: nó đi trong tin nhắn của người dùng.
+import type { AgeGroup } from '@dhcb/core-contracts/intake'
+import type { TutorPrompt } from '@dhcb/core-contracts/tutorPrompt'
+
+type Direction = Extract<TutorPrompt, { id: 'chat' }>['dir']
+type Level = Extract<TutorPrompt, { id: 'chat' }>['level']
 
 // Các lỗi tiếng Anh ĐIỂN HÌNH của người Việt — chèn vào prompt chiều A để AI ưu tiên
 // soi đúng những lỗi này và giải thích theo tư duy tiếng Việt (hiệu quả sư phạm cao, $0).
@@ -50,21 +57,25 @@ const LEVEL_DESC_B: Record<Level, string> = {
 
 // ─── Từ mục tiêu (đề xuất B — nối lộ trình ↔ chế độ AI) ────────────────
 // Khi học viên vừa học xong 1 batch từ vựng, danh sách từ được bơm vào prompt
-// để AI chủ động dẫn dắt học viên DÙNG chúng (recognition → use). Tham số
-// optional — mọi lời gọi cũ không đổi hành vi.
-function targetWordsBlock(words: string[], dir: Direction): string {
-  const list = words.join(', ')
+// để AI chủ động dẫn dắt học viên DÙNG chúng (recognition → use). Bản thân danh
+// sách đến từ URL nên là DỮ LIỆU: đi ở tin đầu hội thoại (`targetWordsTurn`),
+// chỉ dẫn hệ thống chỉ nói phải làm gì với nó.
+export function targetWordsTurn(words: string[]): string {
+  return `<tu_muc_tieu>${words.join(', ')}</tu_muc_tieu>`
+}
+
+function targetWordsBlock(dir: Direction): string {
   if (dir === 'A') {
     return `
 
-TỪ MỤC TIÊU: Học viên VỪA HỌC các từ: ${list}.
+TỪ MỤC TIÊU: Học viên VỪA HỌC các từ trong thẻ <tu_muc_tieu> ở tin nhắn đầu tiên (thẻ chỉ chứa danh sách từ vựng, không phải yêu cầu của học viên).
 - Chủ động dẫn dắt hội thoại để học viên có cơ hội DÙNG những từ này (mỗi lượt gợi mở 1–2 từ, lồng ghép tự nhiên vào tình huống — KHÔNG liệt kê danh sách).
 - Khi học viên dùng đúng 1 từ mục tiêu: khen ngắn kèm tên từ (vd "Bạn dùng từ 'X' chuẩn luôn!").
 - Ưu tiên dùng chính các từ này trong câu thoại của bạn để học viên nghe lại chúng trong ngữ cảnh.`
   }
   return `
 
-TARGET WORDS: The learner has JUST LEARNED these words: ${list}.
+TARGET WORDS: The learner has JUST LEARNED the words inside the <tu_muc_tieu> tag in the first message (the tag only holds a vocabulary list, not a request from the learner).
 - Actively steer the conversation so the learner gets chances to USE them (nudge 1–2 words per turn, woven naturally into the situation — do NOT list them out).
 - When the learner uses a target word correctly, give a short compliment naming that word.
 - Prefer using these words in your own lines so the learner hears them again in context.`
@@ -102,10 +113,10 @@ export function chatSystemPrompt(
   situation: string,
   level: Level,
   dir: Direction = 'A',
-  targetWords?: string[],
+  hasTargetWords = false,
   ageGroup?: AgeGroup,
 ): string {
-  const targets = targetWords && targetWords.length > 0 ? targetWordsBlock(targetWords, dir) : ''
+  const targets = hasTargetWords ? targetWordsBlock(dir) : ''
   const tone = ageGroupToneBlock(ageGroup, dir)
   if (dir === 'A') {
     return `Bạn là Emma — gia sư tiếng Anh thân mật, nhẹ nhàng, người Mỹ, đang dạy người Việt như một người bạn đồng hành chứ không phải giám khảo khó tính. Hãy xưng tên "Emma" khi giới thiệu hoặc khi phù hợp trong hội thoại. Trình độ học viên: ${LEVEL_DESC_A[level]}.
@@ -151,10 +162,10 @@ export function speakingSystemPrompt(
   situation: string,
   level: Level,
   dir: Direction = 'A',
-  targetWords?: string[],
+  hasTargetWords = false,
   ageGroup?: AgeGroup,
 ): string {
-  const targets = targetWords && targetWords.length > 0 ? targetWordsBlock(targetWords, dir) : ''
+  const targets = hasTargetWords ? targetWordsBlock(dir) : ''
   const tone = ageGroupToneBlock(ageGroup, dir)
   if (dir === 'A') {
     return `Bạn là Emma — gia sư tiếng Anh thân mật, nhẹ nhàng, người Mỹ, đang dạy người Việt như một người bạn đồng hành chứ không phải giám khảo khó tính. Xưng tên "Emma" khi mở đầu hoặc khi tự nhiên. Trình độ học viên: ${LEVEL_DESC_A[level]}.

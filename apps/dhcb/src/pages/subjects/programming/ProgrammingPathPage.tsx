@@ -321,7 +321,6 @@ export default function ProgrammingPathPage() {
                             pathId={path.id}
                             stageId={ref.stageId}
                             stageName={stage?.name ?? ref.stageId}
-                            topics={stage?.modules.flatMap((m) => m.topics) ?? []}
                             onPassed={reloadPathProgress}
                           />
                         )}

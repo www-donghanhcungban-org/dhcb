@@ -2,8 +2,8 @@
 // Dùng khi VPS mới bị mất/hỏng .env — xem scripts/backup-env-to-r2.ts để biết cách backup.
 //
 // Cách chạy:
-//   ENV_BACKUP_PASSPHRASE="..." npm run restore:env                 # lấy bản mới nhất
-//   ENV_BACKUP_PASSPHRASE="..." npm run restore:env -- env_20260729.enc   # chỉ định bản cụ thể
+//   ENV_BACKUP_PASSPHRASE='...' npm run restore:env                 # lấy bản mới nhất
+//   ENV_BACKUP_PASSPHRASE='...' npm run restore:env -- env_20260729.enc   # chỉ định bản cụ thể
 //
 // Kết quả ghi ra .env.restored (KHÔNG ghi đè .env trực tiếp — tự kiểm tra rồi mới đổi tên tay).
 

@@ -81,7 +81,9 @@ PLAN.md
 .autopilot/
 
 # File tạm/giải mã của restore:* (audit AUD-SEC-004) — chứa dữ liệu thật, không bao giờ commit.
-.restore-*.sql.gz
+.restore-*
+*.sql.gz
+*.sql.gz.enc
 system-restored.tar.gz
 /.dhcb-offers/
 .seed-story-models.json

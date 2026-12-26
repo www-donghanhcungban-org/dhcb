@@ -159,7 +159,7 @@ import { saveAudio } from '@dhcb/core-ai/fileStorage'
 import type { QueryResultRow } from 'pg'
 import { getPgPool } from '@dhcb/core-db/pgPool'
 import { FOUNDATION } from '../apps/dhcb/src/data/curriculum.ts'
-import { CHALLENGE_TOPICS } from '../apps/dhcb/src/data/challengeTopics.ts'
+import { CHALLENGE_TOPICS } from '@dhcb/subject-english/challengeTopics'
 import {
   loadSubjectsInDisplayOrder,
   loadPatternSeedIndex,

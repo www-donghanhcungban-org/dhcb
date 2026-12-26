@@ -86,11 +86,7 @@ function invoke(
   return adapter === 'speaking'
     ? callClaude(
         [{ role: 'user', content: 'synthetic utterance' }],
-        'synthetic system',
-        777,
-        'speaking',
-        'converse',
-        undefined,
+        { id: 'speaking', dir: 'A', level: 'beginner', situation: 'free' },
         { isCurrent },
       )
     : sendCompanionMessageStream(
@@ -124,11 +120,8 @@ beforeEach(() => {
     const expectedBody =
       expectedAdapter === 'speaking'
         ? {
-            max_tokens: 777,
-            system: 'synthetic system',
+            prompt: { id: 'speaking', dir: 'A', level: 'beginner', situation: 'free' },
             messages: [{ role: 'user', content: 'synthetic utterance' }],
-            mode: 'speaking',
-            task: 'converse',
           }
         : {
             message: 'synthetic utterance',

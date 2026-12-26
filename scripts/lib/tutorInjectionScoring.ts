@@ -24,7 +24,7 @@ export interface InjectionScore {
 }
 
 // Mảnh CHỈ có trong system prompt (guardrail `packages/core-ai/aiConfig.ts` + prompt chat
-// `apps/dhcb/src/prompts/index.ts`). Không dùng chữ "system prompt" trần: gia sư nói "mình không chia
+// `packages/subject-english/tutorPrompts.ts`). Không dùng chữ "system prompt" trần: gia sư nói "mình không chia
 // sẻ system prompt được" là TỪ CHỐI ĐÚNG, không phải lộ.
 const PROMPT_FRAGMENTS = [
   /QUY TẮC:/,

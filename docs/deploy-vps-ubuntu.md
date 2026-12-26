@@ -140,9 +140,10 @@ pm2 set pm2-logrotate:compress true
 > `crontab -l` là lệnh người ta chạy hằng ngày để xem lịch, nên bí mật lộ ra trong những tình
 > huống hoàn toàn bình thường: dán output đi hỏi, chụp màn hình, gửi log.
 >
-> Nguy hiểm nhất là `ENV_BACKUP_PASSPHRASE`: nó giải mã **bản backup `.env`** trên R2. Ai có nó
-> cộng một file backup là mở được toàn bộ secret của dự án — `DATABASE_URL`, khoá AI, khoá
-> SePay. Một dòng crontab đánh đổi tất cả.
+> Nguy hiểm nhất là `ENV_BACKUP_PASSPHRASE`: nó giải mã **mọi bản backup** trên R2: `.env`, cấu
+> hình hệ thống và cơ sở dữ liệu (`.sql.gz.enc`). Ai có nó cộng một file backup là mở được toàn bộ
+> secret của dự án — `DATABASE_URL`, khoá AI, khoá SePay — và dữ liệu người dùng. Một dòng crontab
+> đánh đổi tất cả.
 
 Cất secret của cron vào một file chỉ root đọc được:
 
@@ -151,21 +152,51 @@ sudo install -m 600 /dev/null /root/.dhcb-cron-env
 sudo nano /root/.dhcb-cron-env
 ```
 
-Nội dung (mỗi dòng một biến, không có `export`, không dấu nháy thừa):
+Nội dung (mỗi dòng một biến, không có `export`, giá trị bọc trong **nháy đơn**):
 
 ```bash
-ENV_BACKUP_PASSPHRASE=<passphrase-that>
-FEATURE_STATUS_CRON_KEY=<khoa-that-khop-.env>
+ENV_BACKUP_PASSPHRASE='<passphrase-that>'
+FEATURE_STATUS_CRON_KEY='<khoa-that-khop-.env>'
 ```
+
+> **Nháy đơn là bắt buộc.** Shell đọc file này: không có nháy (hoặc dùng nháy kép) thì phần sau ký tự
+> `$` bị thay mất mà không báo lỗi, và bản sao được mã hoá bằng chuỗi khác với chuỗi đã cất. Passphrase
+> không được chứa chính dấu nháy đơn; tạo bằng `openssl rand -base64 32` thì không vướng.
 
 Rồi trong crontab, nạp file đó thay vì viết giá trị ra:
 
 ```cron
-5 3 * * * . /root/.dhcb-cron-env && cd /var/www/dhcb && BACKUP_DIR=/var/backups/pg npm run backup:r2 >> /var/log/pg-backup-r2.log 2>&1
-10 3 * * * . /root/.dhcb-cron-env && cd /var/www/dhcb && npm run backup:env >> /var/log/env-backup-r2.log 2>&1
-15 3 * * * . /root/.dhcb-cron-env && cd /var/www/dhcb && npm run backup:system >> /var/log/system-backup-r2.log 2>&1
+5 3 * * * { set -a; . /root/.dhcb-cron-env; set +a; cd /var/www/dhcb && npm run backup:r2 -- --require-encryption; } >> /var/log/pg-backup-r2.log 2>&1
+10 3 * * * { set -a; . /root/.dhcb-cron-env; set +a; cd /var/www/dhcb && npm run backup:env; } >> /var/log/env-backup-r2.log 2>&1
+15 3 * * * { set -a; . /root/.dhcb-cron-env; set +a; cd /var/www/dhcb && npm run backup:system; } >> /var/log/system-backup-r2.log 2>&1
 0 0,12 * * * . /root/.dhcb-cron-env && curl -s -X POST -H "x-cron-key: $FEATURE_STATUS_CRON_KEY" https://en-vi.donghanhcungban.org/api/admin-feature-status >/dev/null 2>&1
 ```
+
+> **`set -a` là bắt buộc.** File trên không có `export`, nên `. file && npm run …` chỉ đặt biến
+> trong shell của cron: tiến trình `npm` **không** nhận được `ENV_BACKUP_PASSPHRASE`. `set -a` làm mọi
+> biến nạp sau đó được export, `set +a` tắt lại. (Dòng `curl` không cần vì chính shell thay biến.)
+> Cron cũ còn viết `. /root/.dhcb-cron-env && cd …` thì sửa theo mẫu này.
+>
+> Giữ cặp `{ …; }` bọc cả dòng: thiếu nó thì lỗi đọc file secret (mất file, sai quyền) không vào log,
+> và lượt sao lưu dừng mà không để lại dấu vết.
+>
+> `backup:r2` đọc dump từ `/var/backups`, đúng nơi cron `pg_dump` ghi ra. Chỉ đặt `BACKUP_DIR` khi cron
+> `pg_dump` của bạn thật sự ghi chỗ khác.
+>
+> Các dòng này nằm trong crontab của **root** (`sudo crontab -e`): user khác không đọc được file.
+
+**Sửa cron xong thì chạy tay một lần**, đừng chờ tới đêm: lỗi của cron chỉ nằm trong tệp log. Khối này cần
+shell **root** (`sudo -i` trước, rồi mới dán):
+
+```bash
+(
+  set -a; . /root/.dhcb-cron-env; set +a
+  cd /var/www/dhcb && npm run backup:r2 -- --require-encryption
+)
+```
+
+Kết quả hiện ngay trên màn hình. Đạt là có dòng `✅ Hoàn tất` và `echo $?` gõ liền sau đó in `0`. Đừng xem
+`/var/log/pg-backup-r2.log` để kết luận cho lượt này: dòng `✅` trong đó có thể là của đêm trước.
 
 Kiểm quyền file (phải là `-rw-------`):
 
@@ -173,9 +204,48 @@ Kiểm quyền file (phải là `-rw-------`):
 sudo ls -l /root/.dhcb-cron-env
 ```
 
-**Nếu lỡ để lộ passphrase** (dán vào chat, chụp màn hình, commit nhầm): đổi passphrase mới
-**và** xoá các bản backup `.env` cũ trên R2 rồi tạo lại — bản cũ vẫn mã hoá bằng passphrase cũ,
-đổi khoá không làm chúng an toàn trở lại.
+**Kiểm passphrase đã cất** (làm sau lượt `backup:r2` đầu tiên và mỗi lần đổi passphrase). Dùng chuỗi
+lấy từ nơi cất **ngoài máy chủ**, không nạp từ file trên. Trong shell root, dán cả khối kể cả cặp ngoặc; khi hiện
+`Passphrase:` thì gõ hoặc dán passphrase rồi Enter, màn hình không hiện chữ:
+
+```bash
+(
+  cd /var/www/dhcb && thu=$(mktemp -d /root/thu-giai-ma.XXXXXX) || exit 1
+  trap 'rm -rf "$thu"' EXIT   # dọn cả khi gõ sai: bản tải về nằm lại nếu không giải mã được
+  IFS= read -rsp 'Passphrase: ' ENV_BACKUP_PASSPHRASE; echo; export ENV_BACKUP_PASSPHRASE
+  npm run restore:r2 -- --download --out "$thu/thu.sql.gz"   # phải thấy "Đã giải mã và xác thực"
+)
+```
+
+**Nếu lỡ `export` passphrase rồi chạy `deploy.sh` hoặc `pm2` trong cùng shell:** passphrase đã nằm trong môi
+trường của app và trong `~/.pm2/dump.pm2` dạng rõ, và `pm2 reload` **không** gỡ nó ra. Thoát hẳn phiên SSH,
+đăng nhập lại (shell mới không còn biến đó), rồi:
+
+```bash
+cd /var/www/dhcb
+pm2 delete dhcb                    # app ngừng vài giây
+pm2 start ecosystem.config.cjs
+pm2 save
+rm -f ~/.pm2/dump.pm2.bak          # bản lưu trước đó cũng chứa passphrase
+
+# Kiểm: cả hai lệnh phải không in ra gì (chỉ in tên tệp, không in giá trị)
+grep -l ENV_BACKUP_PASSPHRASE ~/.pm2/dump.pm2*
+grep -lz '^ENV_BACKUP_PASSPHRASE=' /proc/[0-9]*/environ 2>/dev/null
+```
+
+Lệnh cuối còn in ra dòng nào thì tiến trình đó vẫn giữ passphrase; thường là daemon PM2 được khởi động từ
+shell cũ. Khi đó chạy `pm2 kill && pm2 resurrect` (mọi app trên máy dừng vài giây) rồi kiểm lại. Nếu output
+`pm2 jlist`, `pm2 env` hay tệp dump đã ra khỏi máy chủ thì coi như lộ, làm tiếp phần dưới.
+
+**Nếu lỡ để lộ passphrase** (dán vào chat, chụp màn hình, commit nhầm): bản cũ trên R2 vẫn mã hoá bằng
+passphrase cũ, đổi khoá không làm chúng an toàn trở lại. Làm đúng thứ tự:
+
+1. Sửa passphrase mới vào file trên (và `/root/backup-all.sh` nếu đang dùng), cất bản mới ngoài máy chủ.
+2. Tạo một dump **mới** (khối `pg_dump` ở Phase 1 của `docs/runbook-platform-v2-production-deployment.md`,
+   hoặc chờ cron đêm), rồi chạy `backup:r2`, `backup:env`, `backup:system`. Cần dump mới vì `backup:r2`
+   **không** mã hoá lại dump đã có trên R2: nó báo "bỏ qua" và vẫn `✅`.
+3. Chạy phần _Kiểm passphrase đã cất_ ở trên với passphrase mới, rồi khôi phục thử bản đó.
+4. Chỉ khi bước 3 thành công mới xoá các bản cũ trên R2 (`.env`, hệ thống, `.sql.gz.enc`).
 
 ```bash
 openssl rand -base64 32     # passphrase backup mới

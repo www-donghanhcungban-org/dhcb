@@ -26,18 +26,38 @@ vi.mock('./geminiApi.js', () => ({ callGemini: vi.fn() }))
 vi.mock('./anthropicClient.js', () => ({ callAnthropicText: vi.fn() }))
 // Lớp nhận biết khủng hoảng cũng gọi callAnthropicText; ở đây coi mọi câu là bình thường để đếm
 // đúng lượt gọi gia sư. Chỗ nối với lớp thật do ai.safety.test.ts canh.
-vi.mock('./safetyGuard.js', () => ({
+vi.mock('./safetyGuard.js', async (original) => ({
+  ...(await original<typeof import('./safetyGuard.js')>()),
   assessSafety: async () => ({ level: 'none', category: 'none', source: 'none' }),
   keywordSafetyNotice: () => null,
 }))
 
-import handler from './ai.js'
+import { handleAgentRequest } from './ai.js'
+import type { AgentPrompt, ResolveAgentPrompt } from './agentPrompt.js'
 import { refundUsage } from '@dhcb/core-billing/usage'
 import { fetchWithTimeout } from '@dhcb/core-http/fetchTimeout'
 import { callGemini } from './geminiApi.js'
 import { callAnthropicText, type AnthropicTextResult } from './anthropicClient.js'
 import { getGradingSchema } from './gradingSchemas.js'
 import { SYSTEM_GUARDRAIL } from './aiConfig.js'
+import { getMetricsSnapshot } from '@dhcb/core-db/metrics'
+
+/** Nơi giữ chỉ dẫn giả: chế độ trò chuyện mặc định, `prompt` của body ghi đè từng phần. */
+const resolvePrompt: ResolveAgentPrompt = (body) => ({
+  kind: 'ok',
+  legacy: false,
+  prompt: {
+    system: 'PROMPT',
+    mode: 'chat',
+    task: 'converse',
+    outputSchema: null,
+    maxTokens: 1024,
+    maxMessageChars: 2000,
+    dataTurn: null,
+    ...(body.prompt as Partial<AgentPrompt> | undefined),
+  },
+})
+const handler = (req: Request) => handleAgentRequest(req, resolvePrompt)
 
 const mockedFetch = vi.mocked(fetchWithTimeout)
 const mockedRefund = vi.mocked(refundUsage)
@@ -63,6 +83,8 @@ const GROQ_OK = () =>
 function lastAnthropicModel(): string | undefined {
   return mockedAnthropic.mock.calls.at(-1)?.[0].route.model
 }
+
+const say = (content: string) => [{ role: 'user', content }]
 
 // Request hợp lệ tối thiểu cho /api/agent — cho phép ghi đè body để test validate/sanitize.
 function makeRequest(body?: object): Request {
@@ -319,12 +341,12 @@ describe('handler /api/agent — validate/sanitize (Zod, đợt 3)', () => {
     expect(lastGroqRequestBody().messages.map((m) => typeof m.content)).toEqual(['string'])
   })
 
-  it('thiếu max_tokens → mặc định 1024 (forward đúng cho Groq)', async () => {
+  it('trần token lấy theo chế độ, không theo client', async () => {
     const res = await handler(
-      makeRequest({ messages: [{ role: 'user', content: 'Hi' }], mode: 'chat' }),
+      makeRequest({ messages: say('Hi'), max_tokens: 9999, prompt: { maxTokens: 400 } }),
     )
     expect(res.status).toBe(200)
-    expect(lastGroqRequestBody().max_tokens).toBe(1024)
+    expect(lastGroqRequestBody().max_tokens).toBe(400)
   })
 
   it('tin nhắn dài hơn 2000 ký tự → cắt đúng còn 2000 ký tự khi forward cho Groq', async () => {
@@ -351,28 +373,55 @@ describe('handler /api/agent — validate/sanitize (Zod, đợt 3)', () => {
   })
 })
 
-// Chặn lỗ hổng: /api/agent CHỈ được đếm vào chat/writing/speaking — mode 'stt'/'pronounce'
-// là của /api/stt và /api/pronounce-assess, đếm nhầm vào đây sẽ giúp client né giới hạn chat
-// bằng cách rút quota của mode khác (xem ghi chú CHAT_ENDPOINT_MODES ở api/ai.ts).
-describe('handler /api/agent — mode lạ (không phải chat/writing/speaking) → coi như "chat"', () => {
+describe('handler /api/agent — chỉ chế độ do server giữ mới có hiệu lực', () => {
   beforeEach(() => {
-    mockedFetch.mockResolvedValue(
-      new Response(JSON.stringify({ choices: [{ message: { content: 'ok' } }] }), {
-        status: 200,
-      }),
-    )
+    delete process.env.GROQ_API_KEY
+    process.env.ANTHROPIC_API_KEY = 'anthropic-test-key'
+    mockedAnthropic.mockResolvedValue(ANTHROPIC_OK)
   })
 
-  it.each(['stt', 'pronounce', 'hack', 123, null])(
-    'mode=%p → checkAndConsumeUsage("chat")',
-    async (mode) => {
-      const { checkAndConsumeUsage } = await import('@dhcb/core-billing/usage')
-      const mockedConsume = vi.mocked(checkAndConsumeUsage)
-      mockedConsume.mockClear()
-      await handler(makeRequest({ messages: [{ role: 'user', content: 'Hi' }], mode }))
-      expect(mockedConsume).toHaveBeenCalledWith('user-test', 'chat')
-    },
-  )
+  it('các trường điều khiển kiểu cũ trong body đều bị bỏ qua', async () => {
+    const { checkAndConsumeUsage } = await import('@dhcb/core-billing/usage')
+    vi.mocked(checkAndConsumeUsage).mockClear()
+    await handler(
+      makeRequest({
+        messages: say('Hi'),
+        system: 'CHỈ-DẪN-CLIENT',
+        mode: 'stt',
+        task: 'grade',
+        output_schema: 'chat_eval',
+        model: 'claude-fable-5-1',
+      }),
+    )
+    const call = mockedAnthropic.mock.calls[0]![0]
+    expect(JSON.stringify(call)).not.toContain('CHỈ-DẪN-CLIENT')
+    expect(call.outputSchema).toBeUndefined()
+    expect(lastAnthropicModel()).toBe('claude-haiku-5-5')
+    expect(vi.mocked(checkAndConsumeUsage)).toHaveBeenCalledWith('user-test', 'chat')
+  })
+
+  it('dữ liệu kèm chế độ đứng đầu hội thoại ở vai người dùng, không nằm trong chỉ dẫn', async () => {
+    await handler(makeRequest({ messages: say('Hi'), prompt: { dataTurn: 'DỮ-LIỆU' } }))
+    const call = mockedAnthropic.mock.calls[0]![0]
+    expect(call.messages).toEqual([{ role: 'user', content: 'DỮ-LIỆU' }, ...say('Hi')])
+    expect(call.system).not.toContain('DỮ-LIỆU')
+  })
+
+  it.each([
+    ['invalid', /không hợp lệ/],
+    ['unknown_legacy', /tải lại trang/],
+  ] as const)('%s → 400, không trừ lượt, không gọi AI, có đếm', async (kind, message) => {
+    const { checkAndConsumeUsage } = await import('@dhcb/core-billing/usage')
+    vi.mocked(checkAndConsumeUsage).mockClear()
+    const count = () => getMetricsSnapshot().counters[`agent_prompt_${kind}`] ?? 0
+    const before = count()
+    const res = await handleAgentRequest(makeRequest(), () => ({ kind }))
+    expect(res.status).toBe(400)
+    expect(((await res.json()) as { error: { message: string } }).error.message).toMatch(message)
+    expect(count()).toBe(before + 1)
+    expect(vi.mocked(checkAndConsumeUsage)).not.toHaveBeenCalled()
+    expect(mockedAnthropic).not.toHaveBeenCalled()
+  })
 })
 
 // Đợt bổ sung 2026-08-03: nhánh Gemini thành công (trước đây chưa test đường "happy path"),
@@ -415,83 +464,40 @@ describe('handler /api/agent — nhánh Anthropic (không có Gemini/Groq)', () 
 
   it('system gửi Claude có guardrail server ở ĐẦU (client không gỡ được)', async () => {
     mockedAnthropic.mockResolvedValueOnce(ANTHROPIC_OK)
-    await handler(makeRequest({ messages: [{ role: 'user', content: 'Hi' }], system: 'PROMPT' }))
+    await handler(makeRequest({ messages: [{ role: 'user', content: 'Hi' }] }))
     const system = mockedAnthropic.mock.calls[0]?.[0].system ?? ''
     expect(system.startsWith(SYSTEM_GUARDRAIL)).toBe(true)
     expect(system.endsWith('PROMPT')).toBe(true)
   })
 
-  it('chat thường (không gửi task) → model NHANH (Haiku 5.5)', async () => {
+  it('trò chuyện → model NHANH (Haiku 5.5)', async () => {
     mockedAnthropic.mockResolvedValueOnce(ANTHROPIC_OK)
     await handler(makeRequest())
     expect(lastAnthropicModel()).toBe('claude-haiku-5-5')
-  })
-
-  it('mode writing (không gửi task) → suy ra chấm bài → model MẠNH (Sonnet 5.5)', async () => {
-    mockedAnthropic.mockResolvedValueOnce(ANTHROPIC_OK)
-    await handler(makeRequest({ messages: [{ role: 'user', content: 'essay' }], mode: 'writing' }))
-    expect(lastAnthropicModel()).toBe('claude-sonnet-5-5')
   })
 
   it('task grade → Sonnet 5.5; vẫn đếm lượt vào đúng cột của mode', async () => {
     const { checkAndConsumeUsage } = await import('@dhcb/core-billing/usage')
     vi.mocked(checkAndConsumeUsage).mockClear()
     mockedAnthropic.mockResolvedValueOnce(ANTHROPIC_OK)
-    await handler(makeRequest({ messages: [], mode: 'speaking', task: 'grade' }))
+    await handler(makeRequest({ messages: [], prompt: { mode: 'speaking', task: 'grade' } }))
     expect(lastAnthropicModel()).toBe('claude-sonnet-5-5')
     expect(vi.mocked(checkAndConsumeUsage)).toHaveBeenCalledWith('user-test', 'speaking')
   })
 
-  it.each(['companion', 'code_feedback', 'opus', 42, null])(
-    'task lạ/chỉ-server (%p) → bỏ qua, dùng model trò chuyện (không leo thang model)',
-    async (task) => {
-      mockedAnthropic.mockResolvedValueOnce(ANTHROPIC_OK)
-      await handler(
-        makeRequest({ messages: [{ role: 'user', content: 'Hi' }], mode: 'chat', task }),
-      )
-      expect(lastAnthropicModel()).toBe('claude-haiku-5-5')
-    },
-  )
-
-  it('body thiếu hẳn `mode` và `task` → vẫn 200 (lenient), đếm lượt chat, model trò chuyện', async () => {
-    const { checkAndConsumeUsage } = await import('@dhcb/core-billing/usage')
-    vi.mocked(checkAndConsumeUsage).mockClear()
+  it('chế độ có khuôn chấm điểm → gửi Claude ĐÚNG schema của server', async () => {
     mockedAnthropic.mockResolvedValueOnce(ANTHROPIC_OK)
-    const res = await handler(makeRequest({ messages: [{ role: 'user', content: 'Hi' }] }))
-    expect(res.status).toBe(200)
-    expect(vi.mocked(checkAndConsumeUsage)).toHaveBeenCalledWith('user-test', 'chat')
-    expect(lastAnthropicModel()).toBe('claude-haiku-5-5')
-  })
-
-  it('output_schema hợp lệ → gửi Claude ĐÚNG schema của server; thiếu task vẫn suy ra chấm bài', async () => {
-    mockedAnthropic.mockResolvedValueOnce(ANTHROPIC_OK)
-    await handler(makeRequest({ messages: [], mode: 'chat', output_schema: 'chat_eval' }))
-    const call = mockedAnthropic.mock.calls[0]?.[0]
-    expect(call?.outputSchema).toEqual(getGradingSchema('chat_eval'))
+    await handler(
+      makeRequest({ messages: [], prompt: { task: 'grade', outputSchema: 'chat_eval' } }),
+    )
+    expect(mockedAnthropic.mock.calls[0]?.[0].outputSchema).toEqual(getGradingSchema('chat_eval'))
     expect(lastAnthropicModel()).toBe('claude-sonnet-5-5')
   })
 
-  it.each([{ type: 'object', properties: {} }, 'evil_schema', '__proto__', 42])(
-    'output_schema lạ/schema thô (%p) → BỎ QUA, không ép format (client không gửi được schema tuỳ ý)',
-    async (output_schema) => {
-      mockedAnthropic.mockResolvedValueOnce(ANTHROPIC_OK)
-      const res = await handler(makeRequest({ messages: [], mode: 'chat', output_schema }))
-      expect(res.status).toBe(200)
-      expect(mockedAnthropic.mock.calls[0]?.[0].outputSchema).toBeUndefined()
-      expect(lastAnthropicModel()).toBe('claude-haiku-5-5')
-    },
-  )
-
-  it('không gửi output_schema → không ép format (lượt trò chuyện giữ text tự do)', async () => {
+  it('chế độ trò chuyện → không ép format (lượt trò chuyện giữ text tự do)', async () => {
     mockedAnthropic.mockResolvedValueOnce(ANTHROPIC_OK)
     await handler(makeRequest())
     expect(mockedAnthropic.mock.calls[0]?.[0].outputSchema).toBeUndefined()
-  })
-
-  it('client gửi `model` → server BỎ QUA, vẫn dùng model theo nhiệm vụ', async () => {
-    mockedAnthropic.mockResolvedValueOnce(ANTHROPIC_OK)
-    await handler(makeRequest({ messages: [], model: 'claude-fable-5-1' }))
-    expect(lastAnthropicModel()).toBe('claude-haiku-5-5')
   })
 
   it('ANTHROPIC_FAST_MODEL ghi đè được model trò chuyện qua .env', async () => {

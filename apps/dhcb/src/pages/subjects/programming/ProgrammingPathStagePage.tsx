@@ -155,12 +155,7 @@ export default function ProgrammingPathStagePage() {
         {/* Quiz cổng của lộ trình */}
         {user &&
           (stageHasQuiz(stage.id) ? (
-            <PathStageQuiz
-              pathId={path.id}
-              stageId={stage.id}
-              stageName={stage.name}
-              topics={stage.modules.flatMap((m) => m.topics)}
-            />
+            <PathStageQuiz pathId={path.id} stageId={stage.id} stageName={stage.name} />
           ) : (
             <p className="text-[0.6875rem] text-zinc-500">Chặng này chưa có bài kiểm.</p>
           ))}

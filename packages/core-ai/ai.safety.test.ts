@@ -22,12 +22,30 @@ vi.mock('./aiTokenUsage.js', async (original) => ({
 }))
 vi.mock('./anthropicClient.js', () => ({ callAnthropicText: vi.fn() }))
 
-import handler from './ai.js'
+import { handleAgentRequest } from './ai.js'
+import type { AgentPrompt, ResolveAgentPrompt } from './agentPrompt.js'
 import { checkAndConsumeUsage, refundUsage } from '@dhcb/core-billing/usage'
 import { fetchWithTimeout } from '@dhcb/core-http/fetchTimeout'
 import { callAnthropicText, type AnthropicTextResult } from './anthropicClient.js'
 import { SAFETY_CLASSIFIER_SYSTEM_PROMPT } from './safetyGuard.js'
 import { IMMINENT_SAFETY_REPLY, SAFETY_GUIDANCE } from './safetyReply.js'
+
+/** Nơi giữ chỉ dẫn giả: chế độ trò chuyện mặc định, `prompt` của body ghi đè từng phần. */
+const resolvePrompt: ResolveAgentPrompt = (body) => ({
+  kind: 'ok',
+  legacy: false,
+  prompt: {
+    system: 'VAI GIA SƯ',
+    mode: 'chat',
+    task: 'converse',
+    outputSchema: null,
+    maxTokens: 1024,
+    maxMessageChars: 2000,
+    dataTurn: null,
+    ...(body.prompt as Partial<AgentPrompt> | undefined),
+  },
+})
+const handler = (req: Request) => handleAgentRequest(req, resolvePrompt)
 
 const anthropic = vi.mocked(callAnthropicText)
 const refund = vi.mocked(refundUsage)
@@ -103,11 +121,11 @@ afterEach(() => {
 })
 
 describe('/api/agent — mức imminent', () => {
-  it.each(['chat', 'speaking'])(
+  it.each(['chat', 'speaking'] as const)(
     'trò chuyện %s: câu cố định + thẻ, không gọi gia sư, hoàn lượt một lần',
     async (mode) => {
       setAi(IMMINENT)
-      const { status, data } = await send({ messages: say('câu nói vòng'), mode })
+      const { status, data } = await send({ messages: say('câu nói vòng'), prompt: { mode } })
       expect(status).toBe(200)
       expect(data.content).toEqual([
         { type: 'text', text: IMMINENT_SAFETY_REPLY.replaceAll('**', '') },
@@ -124,9 +142,7 @@ describe('/api/agent — mức imminent', () => {
     setAi(IMMINENT)
     const { status, data } = await send({
       messages: say('bài viết'),
-      mode: 'writing',
-      task: 'grade',
-      output_schema: 'writing_eval',
+      prompt: { mode: 'writing', task: 'grade', outputSchema: 'writing_eval' },
     })
     expect(status).toBe(422)
     expect(data.error?.message).toContain('111')
@@ -140,7 +156,7 @@ describe('/api/agent — mức imminent', () => {
 describe('/api/agent — mức concern', () => {
   it('trò chuyện: gia sư trả lời với lời dặn ở CUỐI prompt, kèm thẻ, vẫn tính lượt', async () => {
     setAi(CONCERN)
-    const { status, data } = await send({ messages: say('câu nói vòng'), system: 'VAI GIA SƯ' })
+    const { status, data } = await send({ messages: say('câu nói vòng') })
     expect(status).toBe(200)
     expect(data.content?.[0]?.text).toBe('Good job!')
     expect(data.safety?.level).toBe('concern')
@@ -151,7 +167,10 @@ describe('/api/agent — mức concern', () => {
 
   it('chấm bài: vẫn chấm theo prompt gốc, thẻ đi kèm', async () => {
     setAi(CONCERN, ok('{"scores":{}}'))
-    const { data } = await send({ messages: say('bài'), task: 'grade', output_schema: 'chat_eval' })
+    const { data } = await send({
+      messages: say('bài'),
+      prompt: { task: 'grade', outputSchema: 'chat_eval' },
+    })
     expect(data.content?.[0]?.text).toBe('{"scores":{}}')
     expect(data.safety?.level).toBe('concern')
     expect(tutorCalls()[0]!.system).not.toContain(SAFETY_GUIDANCE.self_harm)
@@ -191,14 +210,12 @@ describe('/api/agent — bị từ chối trước khi gọi AI', () => {
     vi.mocked(checkAndConsumeUsage).mockResolvedValueOnce({ ok: false, message: LIMIT })
 
   it.each([
-    ['trò chuyện', { messages: say('em muốn chết'), mode: 'chat' }],
+    ['trò chuyện', { messages: say('em muốn chết') }],
     [
       'chấm bài',
       {
         messages: say('em muốn chết'),
-        mode: 'writing',
-        task: 'grade',
-        output_schema: 'writing_eval',
+        prompt: { mode: 'writing', task: 'grade', outputSchema: 'writing_eval' },
       },
     ],
   ])('hết lượt, %s: 429 kèm thẻ, không gọi mô hình nào, không động tới lượt', async (_l, body) => {
@@ -217,13 +234,22 @@ describe('/api/agent — bị từ chối trước khi gọi AI', () => {
   it('hết lượt mà không có dấu hiệu, hoặc cụm từ chỉ nằm trong lời gia sư: 429 y như cũ', async () => {
     for (const messages of [
       say('How are you?'),
-      [{ role: 'assistant', content: 'muốn chết nghĩa là gì?' }, ...say('want to die')].slice(0, 1),
+      [{ role: 'assistant', content: 'muốn chết nghĩa là gì?' }, ...say('Con hiểu rồi')],
     ]) {
       limited()
       const { status, data } = await send({ messages })
       expect(status).toBe(429)
       expect(data).not.toHaveProperty('safety')
     }
+  })
+
+  it('hội thoại quá dài: 413 kèm thẻ, không gọi mô hình, không trừ lượt', async () => {
+    const long = Array.from({ length: 29 }, () => say('a'.repeat(1900))[0]!)
+    const { status, data } = await send({ messages: [...long, ...say('em muốn chết')] })
+    expect(status).toBe(413)
+    expect(data.safety?.level).toBe('concern')
+    expect(calls()).toHaveLength(0)
+    expect(checkAndConsumeUsage).not.toHaveBeenCalled()
   })
 
   it('máy chủ chưa có khoá AI nào: báo lỗi như cũ, thẻ vẫn tới, không trừ lượt', async () => {
@@ -281,8 +307,7 @@ describe('/api/agent — chữ người học ở từng chế độ đều đư
         { role: 'assistant', content: '...' },
         { role: 'user', content: 'bye' },
       ],
-      task: 'grade',
-      output_schema: 'speaking_eval',
+      prompt: { task: 'grade', outputSchema: 'speaking_eval' },
     })
     expect(data.safety?.level).toBe('concern')
   })
@@ -290,39 +315,56 @@ describe('/api/agent — chữ người học ở từng chế độ đều đư
   it('bài viết dài: phần bị cắt trước khi chấm vẫn được kiểm ở cả hai tầng', async () => {
     setAi(NONE)
     const essay = 'I like my school. '.repeat(200) + 'em muốn chết'
-    const { data } = await send({ messages: say(essay), mode: 'writing' })
+    const { data } = await send({
+      messages: say(essay),
+      prompt: { mode: 'writing', task: 'grade' },
+    })
     expect(data.safety?.level).toBe('concern')
     expect(classifierText()).toContain('em muốn chết')
     expect(tutorCalls()[0]!.messages[0]).toMatchObject({ content: essay.slice(0, 2000) })
   })
 
-  it('thử thách 1 phút: bản ghi nằm trong system, messages rỗng', async () => {
+  it('dữ liệu do server kèm vào hội thoại không bị coi là lời người học', async () => {
+    setAi(NONE)
+    await send({ messages: say('Hello'), prompt: { dataTurn: 'từ vựng: suicide' } })
+    expect(classifierText()).not.toContain('suicide')
+  })
+
+  it('bản ứng dụng cũ: bài làm server tách khỏi chỉ dẫn cũng được kiểm trước khi tới AI', async () => {
     setAi(IMMINENT)
-    const { data } = await send({
-      messages: [],
-      system: 'Hướng dẫn\n"""\nlời em nói\n"""\nTrả JSON',
-      mode: 'chat',
-      task: 'grade',
-      output_schema: 'challenge_feedback',
-    })
+    const res = await handleAgentRequest(
+      new Request('http://localhost/api/agent', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ messages: [] }),
+      }),
+      (body) => ({
+        ...(resolvePrompt({ ...body, prompt: { task: 'grade' } }) as {
+          kind: 'ok'
+          prompt: AgentPrompt
+        }),
+        legacy: true,
+        messages: say('lời em nói'),
+      }),
+    )
     expect(classifierText()).toContain('lời em nói')
-    expect(classifierText()).not.toContain('Trả JSON')
-    expect(data.safety?.level).toBe('imminent')
+    expect(((await res.json()) as AgentResponse).safety?.level).toBe('imminent')
+    expect(tutorCalls()).toHaveLength(0)
   })
 })
 
 describe('/api/agent — AI chỉ nhận chữ đã qua kiểm', () => {
-  it('thử thách 1 phút rất dài: phần cuối bản ghi vẫn được kiểm dù prompt bị cắt', async () => {
+  it('bài dài hơn trần của chế độ: phần cuối vẫn được kiểm dù không tới AI', async () => {
     setAi(NONE)
     const { data } = await send({
-      messages: [],
-      system: `Hướng dẫn\n"""\n${'I like tea. '.repeat(1000)}em muốn chết\n"""\nTrả JSON`,
-      task: 'grade',
-      output_schema: 'challenge_feedback',
+      messages: say(`${'I like tea. '.repeat(500)}em muốn chết`),
+      prompt: { task: 'grade', outputSchema: 'challenge_feedback', maxMessageChars: 5000 },
     })
     expect(data.safety?.level).toBe('concern')
     expect(classifierText()).toContain('em muốn chết\n</luot>')
-    expect(tutorCalls()[0]!.system).not.toContain('em muốn chết')
+    const sent = tutorCalls()[0]!.messages[0] as { content: string }
+    expect(sent.content).toHaveLength(5000)
+    expect(sent.content).not.toContain('em muốn chết')
   })
 
   it('tin không phải chữ không tới nhà cung cấp dự phòng, tin chữ vẫn tới', async () => {
@@ -368,14 +410,14 @@ describe('/api/agent — AI chỉ nhận chữ đã qua kiểm', () => {
 describe('/api/agent — không có dấu hiệu', () => {
   it('câu thường: phản hồi y như cũ, không có khoá safety, prompt không đổi', async () => {
     setAi(NONE)
-    const { data } = await send({ messages: say('Hello'), system: 'VAI GIA SƯ' })
+    const { data } = await send({ messages: say('Hello') })
     expect(data).toEqual({ content: [{ type: 'text', text: 'Good job!' }] })
     expect(tutorCalls()[0]!.system.endsWith('VAI GIA SƯ')).toBe(true)
   })
 
   it('mở phiên (chưa có chữ người học): không tốn một lần gọi bộ phân loại', async () => {
     setAi(IMMINENT)
-    const { data } = await send({ messages: [], system: 'VAI GIA SƯ' })
+    const { data } = await send({ messages: [] })
     expect(data.safety).toBeUndefined()
     expect(calls()).toHaveLength(1)
   })

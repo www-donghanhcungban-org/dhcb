@@ -5,7 +5,7 @@
 // parse KHÔNG kiểm tra runtime (chỉ `as T`):
 //   - `FeedbackData`/`WritingFeedback` (Writing.tsx/stats.ts) — chấm bài viết kiểu IELTS.
 //   - `EvaluationResult` (types.ts, dùng ở Chat/Speaking/Lessons "Kết thúc & chấm điểm").
-//   - `ChallengeFeedback` (prompts/challenge.ts) — chấm challenge nói 1 phút/ngày.
+//   - `ChallengeFeedback` (subject-english/challengePrompt.ts) — chấm challenge nói 1 phút/ngày.
 // Đây chính là ranh giới "critical AI output" mà Phase 02 mục 3–4 nói tới: điểm số/nhận xét hiện
 // hiện thị thẳng cho người học và (Writing) được LƯU vào lịch sử mà không qua validate nào.
 //

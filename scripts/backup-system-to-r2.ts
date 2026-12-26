@@ -16,8 +16,8 @@
 // dùng CHUNG với backup:env) KHÔNG được lưu trong .env.
 //
 // Cách chạy (trên VPS, cần quyền đọc /etc/nginx + crontab của user khác — chạy bằng root/sudo):
-//   ENV_BACKUP_PASSPHRASE="..." npm run backup:system
-//   ENV_BACKUP_PASSPHRASE="..." npm run backup:system -- --dry-run
+//   ENV_BACKUP_PASSPHRASE='...' npm run backup:system
+//   ENV_BACKUP_PASSPHRASE='...' npm run backup:system -- --dry-run
 //
 // Biến môi trường tuỳ chỉnh (không bắt buộc):
 //   NGINX_CONFIG_DIR   — mặc định /etc/nginx

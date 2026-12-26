@@ -27,13 +27,17 @@ Xác nhận biến môi trường đã có trong `.env` (không commit vào git)
   ví dụ `postgres://postgres:<mật khẩu>@localhost:5432/postgres`. Cần quyền `DROP`/`CREATE
 DATABASE`.
 
+Bản sao đuôi `.sql.gz.enc` cần thêm passphrase. Biến này **không** đặt trong `.env`; lấy từ nơi cất
+ngoài máy chủ (để kiểm luôn rằng bản cất đó đúng). Lệnh ở bước 4 sẽ hỏi.
+
 ## Bước 2 — Liệt kê backup có sẵn (không đụng gì)
 
 ```bash
 npm run restore:r2 -- --list
 ```
 
-Ghi lại tên file backup mới nhất (dạng `pg-backups/dhcb_YYYYMMDD.sql.gz`).
+Ghi lại tên file backup mới nhất (dạng `pg-backups/dhcb_YYYYMMDD.sql.gz.enc`,
+hoặc `.sql.gz` nếu là bản rõ tạo trước khi bật mã hoá).
 
 ## Bước 3 — Ghi lại số liệu đối chiếu từ database THẬT (chỉ đọc, không sửa)
 
@@ -48,11 +52,18 @@ Lưu 3 con số này ra một chỗ (ghi tay hoặc `> /tmp/counts-before.txt`).
 
 ## Bước 4 — Chạy nhánh phá huỷ NHẮM VÀO DATABASE TẠM
 
+Dán cả khối, kể cả cặp ngoặc (nó giữ passphrase khỏi nằm lại trong shell). Khi hiện `Passphrase:` thì gõ
+hoặc dán passphrase rồi Enter, màn hình không hiện chữ:
+
 ```bash
-npm run restore:r2 -- --restore-into dhcb_restore_test --yes
+(
+  IFS= read -rsp 'Passphrase: ' ENV_BACKUP_PASSPHRASE; echo; export ENV_BACKUP_PASSPHRASE
+  npm run restore:r2 -- --restore-into dhcb_restore_test --yes
+)
 ```
 
-Kỳ vọng thấy log tuần tự: tải file `.sql.gz` về `.restore-*.sql.gz` → `drop database if exists
+Kỳ vọng thấy log tuần tự: tải file về thư mục tạm `.restore-*` → giải mã và xác thực (bản
+`.enc`) → kiểm gzip → `drop database if exists
 dhcb_restore_test` → `create database dhcb_restore_test` → `gunzip | psql`
 chạy không lỗi và cả ba bảng `public.users`, `public.profiles`, `public.app_settings` có dữ liệu → dòng `✅ Khôi phục xong vào database "dhcb_restore_test"`.
 
@@ -61,6 +72,9 @@ Việc kiểm tra ba bảng diễn ra sau khi đã nạp dump. Nếu kiểm tra 
 **Nếu lệnh báo lỗi** (thiếu quyền, sai connection string, gunzip lỗi định dạng…) — đây chính là
 mục tiêu của bài test: phát hiện lỗi TRƯỚC lúc sự cố thật, không phải lúc server đang sập. Sửa
 nguyên nhân rồi chạy lại bước 4.
+
+**Ca âm nên thử một lần** (với bản `.enc`): chạy lại lệnh trên với passphrase sai. Lệnh phải báo
+`Giải mã thất bại` và dừng **trước** dòng `Xoá + tạo lại database`; database tạm vẫn còn dữ liệu.
 
 ## Bước 5 — Đối chiếu dữ liệu database tạm với số liệu đã ghi ở bước 3
 
