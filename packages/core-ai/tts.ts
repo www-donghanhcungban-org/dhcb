@@ -23,6 +23,7 @@
 // qua endpoint này, nên mọi response thành công đều kèm khoá giải mã đúng như trước.
 // Chi tiết suy khoá: xem api/_lib/ttsCrypto.ts.
 
+import { recordSpeechCost, ttsCostUsd } from './speechCost.js'
 import { z } from 'zod'
 import { getPgPool } from '@dhcb/core-db/pgPool'
 import {
@@ -475,6 +476,16 @@ export default async function handler(req: Request): Promise<Response> {
       console.error(`[tts] ${providerLabel} TTS generation failed:`, err)
       return jsonResponse({ error: 'Không thể tạo audio — thử lại sau' }, 500, allHeaders)
     }
+
+    void recordSpeechCost(
+      'google',
+      'tts',
+      providerLabel,
+      ttsCostUsd(
+        waveNet ? 'wavenet' : isValidGeminiVoice(voice) ? 'gemini' : 'chirp3-hd',
+        text.length,
+      ),
+    )
 
     // ── BƯỚC 3: Mã hóa AES-256-GCM rồi lưu file (local VPS hoặc Cloudflare R2 tùy
     // STORAGE_DRIVER) ── Mã hóa TRƯỚC khi lưu — file luôn là ciphertext, không phải mp3 gốc.

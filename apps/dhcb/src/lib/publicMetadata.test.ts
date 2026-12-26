@@ -56,7 +56,7 @@ describe('apps/dhcb/index.html', () => {
   })
 
   it('FAQ nói rõ miễn phí, có mức dùng AI, đóng góp tự nguyện và không nhắc gói', () => {
-    expect(APP_HTML).toMatch(/lượt AI mỗi ngày theo mức hiển thị/)
+    expect(APP_HTML).toMatch(/365 lượt AI mỗi ngày, chưa xác minh có 30/)
     expect(APP_HTML).toMatch(/đóng góp tự nguyện, không đổi lấy quyền lợi/)
     expect(APP_HTML).not.toMatch(/VIP/)
   })

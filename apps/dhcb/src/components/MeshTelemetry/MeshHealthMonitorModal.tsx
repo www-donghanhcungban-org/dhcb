@@ -120,7 +120,7 @@ export default function MeshHealthMonitorModal({
               <span>Budget Quota Guard (Circuit Breaker)</span>
             </div>
             <span className="text-[0.6875rem] text-zinc-400 font-mono">
-              Hạn mức phiên: theo gói
+              Hạn mức phiên: theo tài khoản
             </span>
           </div>
 
