@@ -34,7 +34,7 @@ export const ActivityKindSchema = z.enum([
   'cefr_vocab_circle', // đã có ở /api/progress (learned)
   'cefr_grammar', // đã có ở /api/progress (cefrGrammar)
   'cefr_dialogue', // đã có ở /api/progress (cefrDialogues)
-  'cefr_level_exam', // đã có ở /api/progress (cefrExams) + computeUnlockedLevels
+  'cefr_level_exam', // đã có ở /api/progress (cefrExams)
 ])
 export type ActivityKind = z.infer<typeof ActivityKindSchema>
 

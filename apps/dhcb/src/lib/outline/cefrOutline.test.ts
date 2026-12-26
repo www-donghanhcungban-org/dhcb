@@ -28,7 +28,6 @@ const ctxRong = (): CefrOutlineCtx => ({
   viewedDialogues: new Set<string>(),
   learnedDialogues: new Set<string>(),
   circles,
-  lockedMap: new Map(),
 })
 
 const hoatDong = (outline: { nodes: readonly { kind: string }[] }) =>
@@ -229,17 +228,13 @@ describe('buildCefrOutline — dữ liệu cefr.json thật', () => {
     expect(outline.nodes.some((n) => n.progress === 'completed')).toBe(false)
   })
 
-  it('cấp KHOÁ: đọc bản đồ khoá của server, hoạt động không có href', () => {
-    const level = levels.find((l) => l.id === 'A2')!
-    const outline = buildCefrOutline(level, {
-      ...ctxRong(),
-      lockedMap: new Map([['A2', true]]),
-      prevLevelId: 'A1',
-    })
-    OutlineSchema.parse(outline)
-    expect(outline.nodes.every((n) => n.availability === 'locked')).toBe(true)
-    expect(outline.nodes[0]!.lockReason).toContain('cuối cấp A1')
-    expect(hoatDong(outline).every((n) => (n as { href?: string }).href === undefined)).toBe(true)
+  it('chưa học, chưa thi: cả sáu cấp đều mở, hoạt động nào cũng có đường dẫn', () => {
+    expect(levels).toHaveLength(6)
+    for (const level of levels) {
+      const outline = buildCefrOutline(level, ctxRong())
+      expect(outline.nodes.every((n) => n.availability === 'available')).toBe(true)
+      expect(hoatDong(outline).every((n) => !!(n as { href?: string }).href)).toBe(true)
+    }
   })
 
   it('duongDanHoatDongCefr: trang cấp + ngữ cảnh trên query', () => {

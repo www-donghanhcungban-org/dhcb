@@ -16,8 +16,6 @@ import DesktopSidebar from './components/DesktopSidebar'
 import SafetyNoticeHost from './components/SafetyNoticeHost'
 import { SkipLink } from '@core/SkipLink'
 import { SignOutNotice } from '@core/SignOutNotice'
-import PromoEndingBanner from './components/PromoEndingBanner'
-import PlanExpiryBanner from './components/PlanExpiryBanner'
 import GuestBanner from './components/GuestBanner'
 import TopStrip from './components/TopStrip'
 import { lazyWithRetry } from './lib/lazyWithRetry'
@@ -31,7 +29,6 @@ import {
 import { LEGACY_NOTES_PATHS, REMOVED_DOMAIN_PATHS } from './lib/navPaths'
 import { refreshAppSettings } from './lib/appSettings'
 import { refreshPlanFeatures } from './lib/planFeatures'
-import { refreshPlanMarketing } from './lib/planMarketing'
 import FeatureGate from './components/FeatureGate'
 import LegacyProgrammingRedirect from './components/LegacyProgrammingRedirect'
 import LegacyEnglishRedirect from './components/LegacyEnglishRedirect'
@@ -62,7 +59,7 @@ const GuestHomePage = lazyWithRetry(() => import('./pages/core/GuestHomePage'))
 const History = lazyWithRetry(() => import('./pages/core/History'))
 const Dashboard = lazyWithRetry(() => import('./pages/core/Dashboard'))
 const Profile = lazyWithRetry(() => import('./pages/core/Profile'))
-const Pricing = lazyWithRetry(() => import('./pages/core/Pricing'))
+const Contribute = lazyWithRetry(() => import('./pages/core/Contribute'))
 const Onboarding = lazyWithRetry(() => import('./pages/core/Onboarding'))
 const Intake = lazyWithRetry(() => import('./pages/core/Intake'))
 const StartByIntent = lazyWithRetry(() => import('./pages/core/StartByIntent'))
@@ -187,18 +184,8 @@ function AllowGuest({ children }: { children: React.ReactNode }) {
   if (!user.onboarded) return <Navigate to="/onboarding" replace />
   return (
     <>
-      {/* Khách: nhắc tiến độ đang ở máy này + mời đăng ký. Hai banner kia chỉ có nghĩa với
-          người đã đăng nhập (khuyến mãi, hạn gói) nên khách không thấy. */}
-      <TopStrip name="banner">
-        {isGuest ? (
-          <GuestBanner />
-        ) : (
-          <>
-            <PromoEndingBanner />
-            <PlanExpiryBanner />
-          </>
-        )}
-      </TopStrip>
+      {/* Khách: nhắc tiến độ đang ở máy này + mời đăng ký. */}
+      <TopStrip name="banner">{isGuest && <GuestBanner />}</TopStrip>
       {/* Tài khoản rời đi ngay trên trang (đăng xuất ở thẻ trình duyệt khác) thì dựng lại trang, để
           chữ đang gõ và kết quả của người trước không nằm lại cho người sau. */}
       <Fragment key={personKey}>{children}</Fragment>
@@ -219,18 +206,7 @@ function RequireAccount({ children }: { children: React.ReactNode }) {
   // vẫn giữ nguyên, không xoá — chỉ không còn route nào điều hướng người dùng mới tới đó nữa.
   // Người đã onboarded từ trước KHÔNG bị chạm tới — họ không bao giờ vào nhánh này.
   if (!user.onboarded) return <Navigate to="/onboarding" replace />
-  return (
-    <>
-      <TopStrip name="banner">
-        {/* Chỉ hiện cho user đã đăng nhập + đã onboard — banner báo trước sắp hết
-            khuyến mãi, không cần thiết ở landing/login/onboarding. */}
-        <PromoEndingBanner />
-        {/* Banner "còn X ngày dùng gói VIP" (trial hoặc gói trả phí sắp hết hạn) */}
-        <PlanExpiryBanner />
-      </TopStrip>
-      {children}
-    </>
-  )
+  return <>{children}</>
 }
 
 // Bảo vệ route quản trị (/admin-s): ngoài đăng nhập + onboard (RequireAccount), còn cần cờ
@@ -345,7 +321,6 @@ export default function App() {
   useEffect(() => {
     void refreshAppSettings()
     void refreshPlanFeatures()
-    void refreshPlanMarketing()
     // Dọn nháp phiên học đã quá hạn (7 ngày) — một lần lúc khởi động, chỉ quét khoá
     // `dhcb_lsession_v1_*`, không đụng khoá khác. Xem lib/learningSession.ts. Nạp ĐỘNG: module
     // đó kéo zod (~24 kB brotli) mà việc dọn không gấp — đừng đưa lại vào bundle khởi động.
@@ -364,13 +339,11 @@ export default function App() {
     const interval = setInterval(() => {
       void refreshAppSettings()
       void refreshPlanFeatures()
-      void refreshPlanMarketing()
     }, APP_SETTINGS_POLL_MS)
     const onVisible = () => {
       if (document.visibilityState === 'visible') {
         void refreshAppSettings()
         void refreshPlanFeatures()
-        void refreshPlanMarketing()
       }
     }
     document.addEventListener('visibilitychange', onVisible)
@@ -428,16 +401,9 @@ export default function App() {
                           </RequireAccount>
                         }
                       />
-                      {/* Bảng giá / nâng cấp gói — tách khỏi trang Hồ sơ để so sánh 4 gói
-                          cạnh nhau trên desktop (audit UI/UX 2026-08-31 mục B9). */}
-                      <Route
-                        path="/nang-cap"
-                        element={
-                          <RequireAccount>
-                            <Pricing />
-                          </RequireAccount>
-                        }
-                      />
+                      <Route path="/dong-gop" element={<Contribute />} />
+                      {/* Đã ngừng bán gói — link cũ về trang đóng góp. */}
+                      <Route path="/nang-cap" element={<Navigate to="/dong-gop" replace />} />
                       <Route
                         path={`${ENGLISH_PREFIX}/on-thi`}
                         element={

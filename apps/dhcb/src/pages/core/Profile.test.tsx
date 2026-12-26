@@ -18,8 +18,6 @@ vi.mock('../../components/CompanionLinkSection.js', () => ({ default: () => null
 vi.mock('../../components/QuestsPanel.js', () => ({ default: () => null }))
 vi.mock('../../components/EmailVerifySection.js', () => ({ default: () => null }))
 vi.mock('../../components/TwoFactorSection.js', () => ({ default: () => null }))
-vi.mock('../../components/UpgradeSection.js', () => ({ default: () => null }))
-vi.mock('../../components/PricePromoBanner.js', () => ({ default: () => null }))
 vi.mock('../../components/FeedbackModal.js', () => ({ default: () => null }))
 vi.mock('../../components/ThemeToggle.js', () => ({ default: () => null }))
 vi.mock('@core/useTheme', () => ({ useTheme: () => ({ theme: 'blue-sky' }) }))

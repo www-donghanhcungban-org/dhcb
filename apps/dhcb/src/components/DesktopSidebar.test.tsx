@@ -227,9 +227,9 @@ describe('DesktopSidebar — P1-7: 10 → 6 mục cấp 1, + 1 mục Ưu đãi c
     }
   })
 
-  it('AC-6: link "Nâng cấp" vẫn tồn tại (href="/nang-cap")', () => {
+  it('AC-6: có lối vào trang Đóng góp', () => {
     const html = render('/tien-do')
-    expect(html).toContain('href="/nang-cap"')
+    expect(html).toContain('href="/dong-gop"')
   })
 })
 
@@ -259,33 +259,14 @@ describe('DesktopSidebar — dải desktop hẹp 1024–1279px', () => {
   })
 })
 
-// [2026-10-01, audit M8] Nhãn gói ở chân sidebar theo gói THẬT — trước đây ghi cứng
-// "Free · Nâng cấp" cho cả người dùng VIP, và "VIP" cho cả người dùng Free khi thu gọn.
-describe('DesktopSidebar — nhãn gói theo phiên', () => {
-  it('tài khoản Free: "Free · Nâng cấp" (mở rộng) / "Nâng cấp" (thu gọn), không hiện chữ VIP', () => {
-    planGiaLap = 'free'
+// Nền tảng miễn phí (2026-12-26): chân thanh bên không còn nói về gói, với bất kỳ tài khoản nào.
+describe('DesktopSidebar — lối vào Đóng góp', () => {
+  it.each(['free', 'vip'] as const)('tài khoản %s: không nhắc gói hay nâng cấp', (plan) => {
+    planGiaLap = plan
     const moRong = render('/tien-do')
-    expect(moRong).toContain('Free · Nâng cấp')
+    expect(moRong).toContain('>Đóng góp vì cộng đồng</a>')
+    expect(moRong).not.toMatch(/VIP|Nâng cấp|Free/)
     setViewportWidth(1024)
-    const thuGon = render('/tien-do')
-    expect(thuGon).toContain('>Nâng cấp</a>')
-    expect(thuGon).not.toContain('>VIP</a>')
-  })
-
-  // [2026-10-05, đợt U5] VIP không có ngày hết hạn = VIP vĩnh viễn — nói rõ như vậy.
-  it('tài khoản VIP vĩnh viễn: "VIP vĩnh viễn" / "VIP", không bao giờ ghi "Free"', () => {
-    planGiaLap = 'vip'
-    const moRong = render('/tien-do')
-    expect(moRong).toContain('>VIP vĩnh viễn</a>')
-    expect(moRong).not.toContain('Free · Nâng cấp')
-    setViewportWidth(1024)
-    expect(render('/tien-do')).toContain('>VIP</a>')
-  })
-
-  it('tài khoản VIP có hạn: ghi ngày hết hạn theo giờ Việt Nam', () => {
-    planGiaLap = 'vip'
-    // 17:30 UTC ngày 31/12 = 00:30 ngày 01/01 giờ VN — phải ra ngày theo giờ VN.
-    hanGoiGiaLap = '2026-12-31T17:30:00.000Z'
-    expect(render('/tien-do')).toContain('>VIP đến 01/01/2027</a>')
+    expect(render('/tien-do')).toContain('>Góp</a>')
   })
 })

@@ -93,7 +93,7 @@ const ROUTE_NODES: readonly RouteNode[] = [
   // đốt cha là Góc học tập chứ không phải một môn cụ thể.
   { path: '/goc-hoc-tap/on-tap', label: 'Ôn tập', parent: SUBJECTS },
   { path: '/tien-do', label: 'Tiến độ' },
-  { path: '/nang-cap', label: 'Nâng cấp' },
+  { path: '/dong-gop', label: 'Đóng góp' },
   { path: '/trang-ca-nhan', label: 'Hồ sơ' },
   { path: '/cai-dat', label: 'Cài đặt', parent: '/trang-ca-nhan' },
   { path: '/lich-su-hoc', label: 'Lịch sử học', parent: '/tien-do' },

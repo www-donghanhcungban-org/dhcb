@@ -83,8 +83,8 @@ describe('getStoryVoice — hạ giọng theo gói', () => {
     expect(getStoryVoice('myth', 'vip')).toBe('Gemini-Orus')
   })
 
-  it('gói free chưa mở khoá Gemini → hạ về giọng mặc định cùng giới tính', () => {
-    expect(getStoryVoice('fairy-tale', 'free')).toBe('Kore') // Leda = nữ
-    expect(getStoryVoice('myth', 'free')).toBe('Puck') // Orus = nam
+  it('tài khoản không VIP cũng nghe được giọng đọc truyện', () => {
+    expect(getStoryVoice('fairy-tale', 'free')).toBe('Gemini-Leda')
+    expect(getStoryVoice('myth', 'free')).toBe('Gemini-Orus')
   })
 })

@@ -39,12 +39,9 @@ import { mergeSrsMap } from '@dhcb/core-learner/srsMerge'
 const LEARNED = (uid: string) => `et_learned_${uid}`
 const HARD = (uid: string) => `et_hard_${uid}`
 const SRS = (uid: string) => `srs_${uid}`
-// PHẢI khớp key trong lib/cefrProgress.ts (GRAMMAR_KEY/DIALOGUE_KEY/UNLOCKED_KEY).
+// PHẢI khớp key trong lib/cefrProgress.ts (GRAMMAR_KEY/DIALOGUE_KEY).
 const CEFR_GRAMMAR = (uid: string) => `et_cefr_grammar_${uid}`
 const CEFR_DIALOGUE = (uid: string) => `et_cefr_dialogue_${uid}`
-// GĐ2a (2026-09-12): key này giờ là BỘ ĐỆM ĐỌC danh sách cấp do SERVER cấp, không phải dữ liệu
-// client tự khai — ta chỉ GHI XUỐNG từ response, không bao giờ GỬI LÊN nữa (xem cefrProgress.ts).
-const CEFR_UNLOCKED = (uid: string) => `et_cefr_unlocked_${uid}`
 // Kết quả bài thi cuối cấp (map levelId → {passed,bestPct,attempts,lastAt}) —
 // migration 0009. Khớp key trong lib/cefrExam.ts (EXAM_KEY).
 const CEFR_EXAMS = (uid: string) => `et_cefr_exams_${uid}`
@@ -239,7 +236,6 @@ function buildProgressBody(userId: string, attemptId: string): Record<string, un
     srs: readObj(SRS(userId)),
     cefrGrammar: readArr(CEFR_GRAMMAR(userId)),
     cefrDialogues: readArr(CEFR_DIALOGUE(userId)),
-    // CỐ Ý KHÔNG gửi `cefrUnlocked`: server tự tính quyền mở cấp (GĐ2a) và bỏ qua nếu có.
     cefrExams: readExamMap(CEFR_EXAMS(userId)),
     placement: readPlacement(PLACEMENT(userId)) ?? {},
     weeklyGoal: readWeeklyGoal(WEEKLY_GOAL(userId)) ?? {},
@@ -258,7 +254,6 @@ function buildProgressBody(userId: string, attemptId: string): Record<string, un
 
 // Response của POST /api/progress sau S09-1.
 interface ProgressPostResult {
-  cefrUnlocked?: unknown
   version?: unknown
   conflict?: unknown
   replayed?: unknown
@@ -268,14 +263,6 @@ interface ProgressPostResult {
 // Xử lý response khi server đã nhận bản chụp.
 async function onProgressPushed(userId: string, body: unknown): Promise<void> {
   const res = (body ?? {}) as ProgressPostResult
-  // Server trả kèm danh sách cấp nó vừa tính → cập nhật bộ đệm NGAY, để vừa thi đạt là cấp
-  // sau mở ra mà không phải chờ lượt pullProgress kế tiếp.
-  try {
-    if (Array.isArray(res.cefrUnlocked))
-      localStorage.setItem(CEFR_UNLOCKED(userId), JSON.stringify(res.cefrUnlocked))
-  } catch {
-    /* response không phải JSON / hết dung lượng — bỏ qua, lượt pull sau sẽ đồng bộ lại */
-  }
   // Thiết bị khác đã ghi chen vào giữa: server trả BẢN GỘP đầy đủ. Áp bản đó xuống localStorage
   // bằng ĐÚNG đường hợp nhất của `doPull` (không viết luật merge thứ hai ở client) — vì mọi
   // trường đều là union/"tốt hơn thắng" nên giao diện chỉ có thể NHIỀU THÊM, không bao giờ lùi.
@@ -409,7 +396,6 @@ export interface CloudProgressDoc {
   srs?: Record<string, SRSLike>
   cefrGrammar?: string[]
   cefrDialogues?: string[]
-  cefrUnlocked?: string[]
   cefrExams?: Record<string, ExamResultLike>
   placement?: PlacementLike
   weeklyGoal?: WeeklyGoalLike
@@ -453,9 +439,6 @@ function applyCloudProgress(userId: string, cloud: CloudProgressDoc): void {
     hasExtra(localHard, cloud.hard) ||
     hasExtra(localCefrGrammar, cloud.cefrGrammar) ||
     hasExtra(localCefrDialogues, cloud.cefrDialogues)
-  // cefrUnlocked: KHÔNG hợp nhất với bản local nữa — server là nguồn sự thật duy nhất (GĐ2a),
-  // lấy union sẽ giữ lại đúng những cấp giả mạo/hết hạn mà server vừa gỡ.
-  const cefrUnlocked = cloud.cefrUnlocked ?? []
   const localAchievements = readArr(ACHIEVEMENTS(userId))
   const achievements = new Set<string>([...localAchievements, ...(cloud.achievements ?? [])])
   changed = changed || hasExtra(localAchievements, cloud.achievements)
@@ -519,7 +502,6 @@ function applyCloudProgress(userId: string, cloud: CloudProgressDoc): void {
     localStorage.setItem(SRS(userId), JSON.stringify(merged))
     localStorage.setItem(CEFR_GRAMMAR(userId), JSON.stringify([...cefrGrammar]))
     localStorage.setItem(CEFR_DIALOGUE(userId), JSON.stringify([...cefrDialogues]))
-    localStorage.setItem(CEFR_UNLOCKED(userId), JSON.stringify(cefrUnlocked))
     localStorage.setItem(CEFR_EXAMS(userId), JSON.stringify(cefrExams))
     localStorage.setItem(ACHIEVEMENTS(userId), JSON.stringify([...achievements]))
     if (placement) localStorage.setItem(PLACEMENT(userId), JSON.stringify(placement))

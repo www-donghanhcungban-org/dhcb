@@ -31,7 +31,6 @@ import { PageShell } from '@core/PageShell'
 import { buttonClass } from '@core/buttonStyles'
 import { SECTION_TITLE_CLASS as TIEU_DE_MUC } from '@core/cardStyles'
 import { ContinueCard } from '../../../components/learning/ContinueCard'
-import PricePromoBanner from '../../../components/PricePromoBanner.js'
 import RewardTipBanner from '../../../components/RewardTipBanner.js'
 import { getDirection } from '../../../lib/storage'
 import type { Direction } from '../../../types'
@@ -63,7 +62,7 @@ import {
   GOI_Y_LO_TRINH_EN,
 } from '../../../lib/curriculumMessages'
 import { getLearnedWords, getRecentlyLearnedWords } from '../../../lib/vocab'
-import { getDoneGrammar, computeLockedMapFromServer } from '../../../lib/cefrProgress'
+import { getDoneGrammar } from '../../../lib/cefrProgress'
 import { englishNext, duongDanCapCefr } from '../../../lib/today/englishNext'
 import { getPassedExamLevels } from '../../../lib/cefrExam'
 import { getSRSStats } from '../../../lib/srs'
@@ -111,9 +110,6 @@ export default function EnglishHome() {
   const doneGrammar = getDoneGrammar(uid)
   const examPassed = getPassedExamLevels(uid)
 
-  // Quyền mở cấp do SERVER cấp (GĐ2a) — client chỉ đọc danh sách server trả về.
-  const lockedMap = computeLockedMapFromServer(uid, cefrLevels, examPassed)
-
   // [S06-3] MỘT luật "học tiếp" cho cả ba nơi hiển thị (Trang chủ · thẻ "Hôm nay" · trang môn
   // này): adapter `englishNext` bọc `findNextStep`. Trước đây trang chép lại nguyên vòng lặp
   // chọn cấp + đoạn dựng nhãn của `Home.tsx`, nên mỗi lần sửa luật là phải nhớ sửa hai chỗ.
@@ -123,7 +119,6 @@ export default function EnglishHome() {
     circleById,
     learned,
     doneGrammar,
-    lockedMap,
     isA,
   })
   const nextLabel = nextItem?.title ?? ''
@@ -554,8 +549,6 @@ export default function EnglishHome() {
 
         {/* ── Mẹo kiếm huy hiệu & thưởng ── */}
         {uid && <RewardTipBanner uid={uid} isA={isA} />}
-
-        <PricePromoBanner isA={isA} />
       </PageShell>
     </div>
   )

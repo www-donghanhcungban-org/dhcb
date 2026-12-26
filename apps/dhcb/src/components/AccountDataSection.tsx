@@ -290,7 +290,9 @@ export default function AccountDataSection({
     }
     if (options.vipActive && !ackNoRefund) {
       setDeleteError(
-        isA ? 'Hãy đánh dấu ô xác nhận về gói VIP.' : 'Please tick the VIP confirmation box.',
+        isA
+          ? 'Hãy đánh dấu ô xác nhận về quyền không giới hạn lượt AI.'
+          : 'Please tick the confirmation box.',
       )
       return
     }
@@ -486,7 +488,9 @@ export default function AccountDataSection({
                 {load.options.vipActive && (
                   <div className="space-y-2 rounded-xl border border-line-strong p-3">
                     <p className="text-sm font-semibold text-content">
-                      {isA ? 'Gói VIP còn hạn' : 'Your VIP plan is still active'}
+                      {isA
+                        ? 'Quyền không giới hạn lượt AI còn hạn'
+                        : 'Your unlimited AI access is still active'}
                       {load.options.planExpiresAt
                         ? ` (${isA ? 'tới' : 'until'} ${new Date(load.options.planExpiresAt).toLocaleDateString(isA ? 'vi-VN' : 'en-GB')})`
                         : isA
@@ -495,8 +499,8 @@ export default function AccountDataSection({
                     </p>
                     <p className="text-sm text-content">
                       {isA
-                        ? 'Xoá tài khoản sẽ mất phần gói VIP còn lại và KHÔNG được hoàn tiền.'
-                        : 'Deleting your account forfeits the remaining VIP time and is NOT refunded.'}
+                        ? 'Xoá tài khoản sẽ mất phần thời hạn không giới hạn lượt AI còn lại và KHÔNG được hoàn tiền.'
+                        : 'Deleting your account forfeits the remaining unlimited AI time and is NOT refunded.'}
                     </p>
                     <label className="tap-44 flex items-center gap-3 text-sm text-content">
                       <input
@@ -507,8 +511,8 @@ export default function AccountDataSection({
                         className="h-5 w-5 shrink-0"
                       />
                       {isA
-                        ? 'Tôi hiểu gói VIP còn lại sẽ mất và không hoàn tiền.'
-                        : 'I understand the remaining VIP time is lost and not refunded.'}
+                        ? 'Tôi hiểu thời hạn không giới hạn lượt AI còn lại sẽ mất và không hoàn tiền.'
+                        : 'I understand the remaining unlimited AI time is lost and not refunded.'}
                     </label>
                   </div>
                 )}

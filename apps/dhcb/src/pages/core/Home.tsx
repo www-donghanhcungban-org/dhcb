@@ -8,7 +8,6 @@ import FirstTaskCard from '../../components/FirstTaskCard'
 import { useNavigate } from 'react-router-dom'
 import { ChevronRight, History, TrendingUp, StickyNote } from 'lucide-react'
 import Layout from '../../components/Layout.js'
-import PricePromoBanner from '../../components/PricePromoBanner.js'
 import RewardTipBanner from '../../components/RewardTipBanner.js'
 import HomeAiBriefingCard, { type HomeComeback } from '../../components/Home/HomeAiBriefingCard.js'
 import TodayCard from '../../components/Home/TodayCard.js'
@@ -27,7 +26,7 @@ import type { CircleSummary } from '../../data/curriculum'
 import { loadCefr } from '../../data/cefrLoader'
 import { loadFoundationIndex } from '../../data/curriculumLoader'
 import { getLearnedWords } from '../../lib/vocab'
-import { getDoneGrammar, computeLockedMapFromServer } from '../../lib/cefrProgress'
+import { getDoneGrammar } from '../../lib/cefrProgress'
 import { getPassedExamLevels } from '../../lib/cefrExam'
 import { getSRSStats } from '../../lib/srs'
 import { getDailyLearned, getDailyMax } from '../../lib/curriculum'
@@ -43,10 +42,6 @@ import {
   COMEBACK_NEW_WORDS,
 } from '../../lib/comeback'
 import { duongDanHubOnTap } from '../../lib/reviewRoutes'
-import { pickHomeBanner } from '../../lib/home/pickHomeBanner'
-import { daysUntilPlanExpires } from '../../lib/planExpiryBanner'
-import { daysUntilPromoEnds } from '../../lib/promoEndingBanner'
-import { getAppSettings } from '../../lib/appSettings'
 import { shouldShowRewardTip } from '../../lib/rewardTip'
 import { getWeekDays } from '../../lib/weeklyGoal'
 import { getStreak } from '../../lib/storage'
@@ -125,12 +120,6 @@ export default function Home() {
     return getPassedExamLevels(uid)
   }, [uid, syncVersion])
 
-  // Quyền mở cấp do SERVER cấp (GĐ2a) — client chỉ đọc danh sách server trả về.
-  const lockedMap = useMemo(
-    () => computeLockedMapFromServer(uid, cefrLevels, examPassed),
-    [uid, cefrLevels, examPassed],
-  )
-
   // "Hôm nay": mọi luật chọn việc nằm ở `useTodayPlan` + `buildTodayPlan` (thuần, test bảng).
   // Home chỉ lắp ráp — gọi hook TRƯỚC mọi `return` sớm để thứ tự hook không đổi giữa các lần vẽ.
   const { plan: todayPlan, state: todayState, retry: todayRetry } = useTodayPlan(uid)
@@ -145,7 +134,6 @@ export default function Home() {
     circleById,
     learned,
     doneGrammar,
-    lockedMap,
     isA: vi,
   })
   const continueHref = continueLevelId ? duongDanCapCefr(continueLevelId) : ''
@@ -235,31 +223,9 @@ export default function Home() {
     </div>
   )
 
-  // [P0-1] ĐÚNG MỘT banner phụ cho trang chủ (thay vì hiện cả mẹo thưởng lẫn khuyến mãi giá
-  // cùng lúc như trước) — luật ưu tiên thuần ở `pickHomeBanner` (test bảng riêng). `planExpiry`/
-  // `promoEnding` đã có bản TOÀN CỤC ở App.tsx (`PlanExpiryBanner`/`PromoEndingBanner`, hiện ở
-  // mọi trang kể cả trang chủ) — khi luật chọn 1 trong 2 kind đó, trang chủ NHƯỜNG chỗ, không vẽ
-  // thêm bản riêng đè lên; chỉ `pricePromo`/`rewardTip` mới có bản "của trang chủ" (2 banner này
-  // vốn chỉ hiện ở Home/Profile, không có bản toàn cục).
-  const planExpiresInDays =
-    !isGuestUser && user.plan !== 'free' && user.planExpiresAt
-      ? daysUntilPlanExpires(user.planExpiresAt, new Date())
-      : null
-  const { promoUntil } = getAppSettings()
-  const promoEndsInDays = promoUntil ? daysUntilPromoEnds(promoUntil, new Date()) : null
-  const hasRewardTip = !isGuestUser && !!uid && shouldShowRewardTip(uid)
-  const homeBanner = pickHomeBanner({
-    isGuest: isGuestUser,
-    planExpiresInDays,
-    promoEndsInDays,
-    hasRewardTip,
-  })
+  // Dải phụ duy nhất của trang chủ: mẹo thưởng, chỉ cho người đã đăng nhập.
   const homeBannerNode =
-    homeBanner?.kind === 'pricePromo' ? (
-      <div data-home-banner data-home-banner-kind="pricePromo">
-        <PricePromoBanner isA={vi} />
-      </div>
-    ) : homeBanner?.kind === 'rewardTip' ? (
+    !isGuestUser && !!uid && shouldShowRewardTip(uid) ? (
       <div data-home-banner data-home-banner-kind="rewardTip">
         <RewardTipBanner uid={uid} isA={vi} />
       </div>

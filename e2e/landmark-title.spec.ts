@@ -27,7 +27,7 @@ const PUBLIC_ROUTES: RouteCase[] = [
 const AUTHED_ROUTES: RouteCase[] = [
   { path: '/ban-dong-hanh', title: 'Bạn Đồng Hành' },
   { path: '/bat-dau', title: 'Bắt đầu' },
-  { path: '/nang-cap', title: 'Nâng cấp VIP' },
+  { path: '/dong-gop', title: 'Đóng góp vì cộng đồng' },
   { path: '/tin-nhan', title: 'Tin nhắn' },
   { path: '/goc-hoc-tap/english/tro-truyen', title: 'Trò chuyện với gia sư AI' },
   { path: '/goc-hoc-tap/english/luyen-noi', title: 'Luyện nói song ngữ' },

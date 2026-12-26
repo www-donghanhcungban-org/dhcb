@@ -39,7 +39,6 @@ export const AGENT_PATHS = {
   aiCatalog: '/.well-known/ai-catalog.json',
   llmsTxt: '/llms.txt',
   health: '/api/health',
-  planPrices: '/api/plan-prices',
 } as const
 
 /** Skill dùng làm "tài liệu API" (service-doc) — phải có thật trong public/agent-skills. */
@@ -144,17 +143,6 @@ export function buildApiCatalog(origin: string = SITE_ORIGIN) {
 
 // ── OpenAPI 3.1 cho phần API công khai ──────────────────────────────────────────────────────
 
-const PRICE_ENTRY_SCHEMA = {
-  type: 'object',
-  required: ['priceVnd', 'salePriceVnd', 'saleUntil', 'effectiveVnd'],
-  properties: {
-    priceVnd: { type: 'integer', description: 'Giá niêm yết (VND)' },
-    salePriceVnd: { type: ['integer', 'null'], description: 'Giá khuyến mãi theo lịch (VND)' },
-    saleUntil: { type: ['string', 'null'], format: 'date-time' },
-    effectiveVnd: { type: 'integer', description: 'Giá đang áp dụng thật (VND)' },
-  },
-} as const
-
 export function buildOpenApi(origin: string = SITE_ORIGIN) {
   return {
     openapi: '3.1.0',
@@ -187,53 +175,6 @@ export function buildOpenApi(origin: string = SITE_ORIGIN) {
                 },
               },
             },
-          },
-        },
-      },
-      [AGENT_PATHS.planPrices]: {
-        get: {
-          operationId: 'getPlanPrices',
-          summary: 'Bảng giá gói VIP hiện hành',
-          description: 'Giá tính bằng VND. Giới hạn 30 yêu cầu/phút/IP.',
-          responses: {
-            '200': {
-              description: 'Bảng giá',
-              content: {
-                'application/json': {
-                  schema: {
-                    type: 'object',
-                    required: ['promoPercent', 'promoEndsAt', 'vip'],
-                    properties: {
-                      promoPercent: {
-                        type: ['number', 'null'],
-                        description: 'Phần trăm khuyến mãi đang hiệu lực, null nếu không có',
-                      },
-                      promoEndsAt: { type: ['string', 'null'], format: 'date-time' },
-                      vip: {
-                        type: 'object',
-                        required: ['10day', 'month', 'year'],
-                        properties: {
-                          '10day': PRICE_ENTRY_SCHEMA,
-                          month: PRICE_ENTRY_SCHEMA,
-                          year: {
-                            ...PRICE_ENTRY_SCHEMA,
-                            properties: {
-                              ...PRICE_ENTRY_SCHEMA.properties,
-                              yearTotals: {
-                                type: 'array',
-                                items: { type: 'integer' },
-                                description: 'Tổng tiền khi mua 1..5 năm liền (VND)',
-                              },
-                            },
-                          },
-                        },
-                      },
-                    },
-                  },
-                },
-              },
-            },
-            '429': { description: 'Vượt giới hạn tần suất' },
           },
         },
       },
@@ -402,11 +343,11 @@ export function buildAiCatalog(origin: string = SITE_ORIGIN) {
       {
         identifier: ardId('dhcb-public-api', 'api'),
         displayName: 'DHCB — API HTTP công khai (OpenAPI)',
-        description: 'Kiểm tra tình trạng dịch vụ và đọc bảng giá gói VIP. Chỉ-đọc.',
+        description: 'Kiểm tra tình trạng dịch vụ. Chỉ-đọc.',
         type: OPENAPI_MEDIA_TYPE,
         url: siteUrl(AGENT_PATHS.openApi, origin),
         representativeQueries: [
-          'giá gói VIP của Đồng Hành Cùng Bạn',
+          'Đồng Hành Cùng Bạn có đang hoạt động không',
           'kiểm tra dịch vụ DHCB còn hoạt động không',
           'DHCB public API health check and pricing',
         ],

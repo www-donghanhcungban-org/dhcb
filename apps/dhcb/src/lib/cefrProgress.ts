@@ -6,7 +6,7 @@
 //   - Đánh dấu BÀI NGỮ PHÁP đã học xong (nút "Đã học xong" trong bài).
 //   - Đánh dấu HỘI THOẠI đã xem (tự ghi khi mở) và ĐÃ HỌC (đạt kiểm tra hiểu sau khi xem).
 //   - Đếm tiến độ từ vựng / ngữ pháp theo unit + theo cấp.
-//   - Luật mở khóa cấp (A1 luôn mở; cấp sau cần ≥70% từ vựng cấp trước).
+//   - Điều kiện dự thi cuối cấp (≥70% từ vựng + 100% ngữ pháp).
 //   - Tìm "mục học tiếp theo" (vòng từ vựng / bài ngữ pháp đầu tiên chưa xong).
 //
 // Dữ liệu lưu localStorage theo từng user (giống vocab.ts) và ĐỒNG BỘ lên
@@ -26,9 +26,7 @@ import { pushProgress } from './progressSync'
 import { addGrammarToSRS } from './srs'
 import { readLocalArray } from './localJson'
 
-// Ngưỡng mở khóa cấp tiếp theo: thuộc ≥70% từ vựng của cấp trước.
-// Con số nằm ở `@dhcb/core-learner/unlockThreshold` — DÙNG CHUNG với luật mở bậc môn Lập trình
-// (GĐ3, 2026-09-12) để cả nền tảng chỉ có MỘT ngưỡng, đổi một chỗ là đổi hết.
+// Tỉ lệ từ vựng phải thuộc để được dự thi cuối cấp.
 export { UNLOCK_PCT }
 
 const GRAMMAR_KEY = (uid: string) => `et_cefr_grammar_${uid}`
@@ -196,8 +194,7 @@ export function levelGrammarCounts(level: CefrLevel, doneGrammar: Set<string>): 
 
 // ── Điều kiện DỰ THI cuối cấp ────────────────────────────────────────────
 // Đã học đủ để được thi: ≥70% từ vựng (UNLOCK_PCT) VÀ 100% ngữ pháp của cấp.
-// (Trước đây đây CHÍNH là điều kiện tự mở khóa cấp sau; nay chỉ để bật nút "Thi
-// cuối cấp" — cấp sau mở khóa khi THI ĐẠT, xem computeLockedMap.)
+// Chỉ để bật nút "Thi cuối cấp" — mọi cấp đều mở sẵn, không cần thi mới học được cấp sau.
 export function isExamEligible(
   level: CefrLevel,
   byId: Record<string, CircleSummary>,
@@ -209,59 +206,6 @@ export function isExamEligible(
   const vocabOk = vocab.total === 0 || vocab.done / vocab.total >= UNLOCK_PCT
   const grammarOk = grammar.total === 0 || grammar.done === grammar.total
   return vocabOk && grammarOk
-}
-
-// ── Khóa cấp ────────────────────────────────────────────────────────────
-// A1 luôn mở; cấp sau bị khóa cho tới khi THI ĐẠT bài thi cuối cấp TRƯỚC
-// (examPassed = tập id cấp đã thi đạt, xem lib/cefrExam.ts getPassedExamLevels).
-// Người dùng đã mở khóa từ trước (grandfather) được giữ ở computeLockedMapPersisted.
-export function computeLockedMap(
-  levels: CefrLevel[],
-  examPassed: Set<string>,
-): Map<CefrLevel['id'], boolean> {
-  const map = new Map<CefrLevel['id'], boolean>()
-  levels.forEach((l, idx) => {
-    const prev = idx > 0 ? levels[idx - 1] : undefined
-    map.set(l.id, prev ? !examPassed.has(prev.id) : false)
-  })
-  return map
-}
-
-// ── Quyền mở cấp: SERVER là nguồn sự thật (GĐ2a, 2026-09-12) ────────────
-// Đặc tả: docs/specs/2026-09-12-gd2-vip-hoc-tu-do-mon-anh.md
-//
-// TRƯỚC ĐÂY client tự tính tập cấp đã mở rồi GHI vào `et_cefr_unlocked_*` và đẩy lên server —
-// server ghi hộ mà không kiểm chứng. Ai sửa localStorage (hoặc POST thẳng /api/progress) là mở
-// được mọi cấp. Nay việc tính nằm ở server (`apps/server/src/api/core/progress.ts`, dùng chung
-// hàm thuần `@dhcb/core-learner/cefrUnlock`), client CHỈ ĐỌC danh sách server trả về.
-//
-// `et_cefr_unlocked_*` từ đây là BỘ ĐỆM ĐỌC của danh sách server (progressSync.ts ghi khi kéo/đẩy
-// tiến độ), không còn là lời khai của client. Grandfather cho người dùng cũ đã chuyển sang cột DB
-// `cefr_unlocked_grandfathered` (migration 0077) nên KHÔNG ai mất quyền đã có.
-const UNLOCKED_KEY = (uid: string) => `et_cefr_unlocked_${uid}`
-
-/** Danh sách cấp server cho phép, đọc từ bộ đệm. Rỗng = chưa đồng bộ lần nào. */
-export function getUnlockedLevels(uid: string): Set<string> {
-  return readSet(UNLOCKED_KEY(uid))
-}
-
-/**
- * Bản đồ khoá cấp để HIỂN THỊ. Nguồn chính là danh sách server; chưa có bộ đệm (lần đầu mở app,
- * đang offline) thì tạm dùng luật sống tính từ kết quả thi trên máy — chỉ là hiển thị lạc quan,
- * server vẫn cưỡng chế thật nên đoán sai cũng không cấp thêm quyền gì.
- *
- * THUẦN: không ghi localStorage, không gọi mạng — gọi được trong render/useMemo.
- */
-export function computeLockedMapFromServer(
-  uid: string,
-  levels: CefrLevel[],
-  examPassed: Set<string>,
-): Map<CefrLevel['id'], boolean> {
-  const serverUnlocked = getUnlockedLevels(uid)
-  if (serverUnlocked.size === 0) return computeLockedMap(levels, examPassed)
-  const result = new Map<CefrLevel['id'], boolean>()
-  for (const l of levels) result.set(l.id, !serverUnlocked.has(l.id))
-  return result
 }
 
 // ── Mục học tiếp theo trong 1 cấp ───────────────────────────────────────

@@ -3,7 +3,7 @@
 > Nền tảng đồng hành cá nhân giúp mọi người học hỏi và từng bước nâng cao khả năng tự học: bài học, thực hành, ôn tập ngắt quãng và AI hỗ trợ giải thích bằng tiếng Việt. Dùng thử không cần tài khoản.
 > A personal learning companion for Vietnamese learners (and foreigners learning Vietnamese through English): lessons, practice, spaced review and an AI tutor that explains in the learner's native language.
 
-Nền tảng có hai trụ — **Học tập** (nhiều môn) và **Ghi chú** — cùng "Bạn Đồng Hành", tác tử AI nhớ ngữ cảnh việc học. Giao diện chính bằng tiếng Việt. Gói dịch vụ: Miễn phí (hạn mức lượt AI mỗi ngày) và VIP (tự chọn bài, không giới hạn lượt AI khi gói còn hiệu lực). Mọi lệnh gọi AI đi qua máy chủ của DHCB; trình duyệt không gọi thẳng nhà cung cấp AI.
+Nền tảng có hai trụ — **Học tập** (nhiều môn) và **Ghi chú** — cùng "Bạn Đồng Hành", tác tử AI nhớ ngữ cảnh việc học. Giao diện chính bằng tiếng Việt. Miễn phí cho mọi người học; AI có mức dùng hợp lý mỗi ngày. Dự án nhận đóng góp tự nguyện, không đổi lấy quyền lợi (/dong-gop). Mọi lệnh gọi AI đi qua máy chủ của DHCB; trình duyệt không gọi thẳng nhà cung cấp AI.
 
 ## Bắt đầu
 

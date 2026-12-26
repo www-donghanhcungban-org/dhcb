@@ -91,7 +91,7 @@ describe('QuestsPanel — phân biệt chưa đăng nhập với lỗi tải', (
     getStoredToken.mockReturnValue('session:fixture')
     const el = await render({ isA: true })
     expect(el.textContent).toContain('Chuỗi ngày học của bạn: 8 ngày.')
-    expect(el.textContent).toContain('Mục này hiện không có thưởng VIP.')
+    expect(el.textContent).toContain('Mục này hiện không có thưởng.')
     expect(el.textContent).not.toContain('Nhận thưởng')
     expect(el.textContent).not.toContain('+0 ngày')
     expect(el.textContent).toContain('Chia sẻ kết quả')

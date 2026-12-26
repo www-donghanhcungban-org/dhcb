@@ -1,13 +1,10 @@
-// useProgrammingOutlineCtx — gom ĐÚNG MỘT LẦN ba thứ mà adapter cây môn Lập trình cần:
-// tiến độ bài, trạng thái tải tiến độ, và bản đồ khoá bậc.
+// useProgrammingOutlineCtx — gom ĐÚNG MỘT LẦN hai thứ mà adapter cây môn Lập trình cần:
+// tiến độ bài và trạng thái tải tiến độ.
 //
 // Ba trang (bài · bậc · khoá ngắn) đều phải có đủ bộ này. Chép tay ba lần là ba cơ hội để
-// một trang quên `seedGrandfather` (chống hồi tố luật khoá) hoặc quên phân biệt "lỗi mạng"
-// với "chưa học" — đúng loại lỗi mà spec S07 §3.4 gọi tên.
+// một trang quên phân biệt "lỗi mạng" với "chưa học" — đúng loại lỗi mà spec S07 §3.4 gọi tên.
 import { useEffect, useState } from 'react'
 import { fetchProgressWithState, type ProgrammingLessonProgress } from './programmingProgress'
-import { levelLockMap, seedGrandfather } from './programmingLevelLock'
-import { effectivePlan } from './promo'
 import { useAuth } from '../context/useAuth'
 import type { ProgrammingOutlineCtx } from './outline/programmingOutline'
 
@@ -31,9 +28,6 @@ export function useProgrammingOutlineCtx(): ProgrammingOutlineCtx & { reload: ()
     let huy = false
     void fetchProgressWithState(user.id).then(({ lessons, state }) => {
       if (huy) return
-      // Chống hồi tố: bậc đã từng vào được thì không bị luật khoá mới lấy lại (cùng luật với
-      // ProgrammingLevelPage — xem lib/programmingLevelLock.ts).
-      seedGrandfather(user.id, lessons)
       setKetQua({ uid: user.id, lessons, state })
     })
     return () => {
@@ -53,8 +47,5 @@ export function useProgrammingOutlineCtx(): ProgrammingOutlineCtx & { reload: ()
       ? ketQua.state
       : 'loading'
 
-  const plan = user ? effectivePlan(user.plan) : 'free'
-  const lockMap = levelLockMap(user?.id, progress, plan)
-
-  return { progress, progressState, lockMap, reload: () => setLan((n) => n + 1) }
+  return { progress, progressState, reload: () => setLan((n) => n + 1) }
 }

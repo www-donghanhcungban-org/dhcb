@@ -120,13 +120,11 @@ export default function StartByIntent() {
   /** Tính lại "một việc" từ ý định + tiến độ hiện tại. Ý định `null` ⇒ dẫn về danh mục môn. */
   const tinhGoiY = useCallback(
     async (intent: LearnerIntent | null) => {
-      const outlines = intent
-        ? await buildIntentOutlines(intent, uid, user?.plan === 'vip' ? 'vip' : 'free')
-        : new Map()
+      const outlines = intent ? await buildIntentOutlines(intent, uid) : new Map()
       setKetQua(pickStartAction(intent, { outlines, catalogPath: CATALOG_PATH }))
       setDangTinh(false)
     },
-    [uid, user?.plan],
+    [uid],
   )
 
   // Đã có ý định (trên máy hoặc trên tài khoản) → KHÔNG hỏi lại, hiện thẳng màn gợi ý.

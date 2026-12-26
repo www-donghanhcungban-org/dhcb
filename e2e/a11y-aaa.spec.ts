@@ -49,7 +49,7 @@ const ROUTES = [
   '/cau-thong-dung',
   '/lo-trinh-hoc',
   '/lo-trinh-hoc/a1', // trang riêng cấp CEFR (6 cấp dùng chung layout)
-  '/lo-trinh-hoc/c1', // cấp nâng cao (accent rose) — gồm cả màn khóa
+  '/lo-trinh-hoc/c1', // cấp nâng cao (accent rose)
   '/tro-truyen',
   '/luyen-viet',
   '/luyen-noi',

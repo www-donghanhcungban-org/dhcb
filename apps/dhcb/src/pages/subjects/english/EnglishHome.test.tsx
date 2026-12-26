@@ -17,7 +17,6 @@ vi.mock('../../../components/Layout.js', () => ({
     return null
   },
 }))
-vi.mock('../../../components/PricePromoBanner.js', () => ({ default: () => null }))
 vi.mock('../../../components/RewardTipBanner.js', () => ({ default: () => null }))
 vi.mock('../../../context/useAuth', () => ({
   useAuth: () => ({

@@ -105,11 +105,16 @@ test.describe('mục lục cấp CEFR — desktop', () => {
     await expect(page.getByRole('button', { name: 'Đã học xong bài này' })).toHaveCount(0)
   })
 
-  test('cấp còn khoá: không có mục lục, nói rõ lý do của server', async ({ page }) => {
+  // docs/specs/2026-12-26-mien-phi-va-dong-gop.md AC-1.
+  test('tài khoản free chưa thi: cấp C1 mở, học được ngay và có mục lục', async ({ page }) => {
     await mockLogin(page, 'vi', 'dark-blue')
     await moTrangCap(page, '/goc-hoc-tap/english/lo-trinh/c1')
-    await expect(page.getByText(/Cấp C1 đang bị khóa/).first()).toBeVisible()
-    await expect(mucLuc(page)).toHaveCount(0)
+    await expect(page.getByText(/đang bị khóa/)).toHaveCount(0)
+    await page
+      .getByRole('button', { name: /Học tiếp/ })
+      .first()
+      .click()
+    await expect(mucLuc(page).first()).toBeVisible()
   })
 })
 

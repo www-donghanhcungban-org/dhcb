@@ -2,7 +2,6 @@
 // PHẢI khớp tay với api/_lib/googleTts.ts (VOICE_IDS) — dự án không share code giữa
 // api/ và src/ (2 tsconfig riêng), nên đổi 1 bên phải đổi bên kia.
 import type { Plan } from '../types'
-import { effectivePlan } from './promo'
 
 export type VoiceId =
   | 'Kore'
@@ -155,36 +154,21 @@ export const DEFAULT_SEED_VOICE_IDS: VoiceId[] = [
 // PHẢI KHỚP TAY với VOICE_TIERS trong api/_lib/voiceAccess.ts (server là nguồn sự thật —
 // lệch nhau thì UI cho chọn giọng mà server âm thầm hạ về DEFAULT_VOICE).
 //
-// Free: 4 giọng (2 nữ Kore/Aoede + 2 nam Puck/Charon), đều đã seed sẵn nên phát ngay.
-// Pro: đúng 8 giọng đã seed sẵn + 6 giọng Gemini (đọc truyện).
-// VIP: tất cả (14 Chirp3-HD + ElevenLabs + 2 Studio, VOICE_IDS liệt kê đủ) + 6 giọng Gemini.
-//
-// Quyết định 2026-07-27: giọng Studio chuyển từ Pro/VIP sang CHỈ VIP (chi phí Studio
-// $24/1 triệu ký tự và không có hạn mức miễn phí, đắt gấp 12 lần Chirp3-HD $2).
+// free: 8 giọng đã seed sẵn + 6 giọng Gemini đọc truyện.
+// vip:  tất cả. Studio ($24/1 triệu ký tự, không có hạn mức miễn phí) và ElevenLabs tính tiền theo ký
+//       tự nên không mở cho mọi người khi nền tảng miễn phí (2026-12-26); giao diện ẩn chúng.
 // Xuất ra để test đối chiếu tự động với bảng bên server (api/_lib/voiceTierParity.test.ts) —
 // trước đây chỉ có ghi chú "PHẢI khớp tay", không có gì chặn khi lệch.
 export const VOICE_TIERS: Record<Plan, VoiceId[]> = {
-  free: ['Kore', 'Aoede', 'Puck', 'Charon'],
+  free: [...DEFAULT_SEED_VOICE_IDS, ...GEMINI_VOICE_IDS],
   // Giọng Gemini (đọc truyện) mở cho VIP, ĐÚNG như bảng server. Chúng KHÔNG hiện trong
   // VoicePicker vì mọi nơi chọn giọng đều lọc theo VOICE_OPTIONS (không chứa Gemini) — có mặt
   // ở đây chỉ để client biết gói nào được giữ giọng Gemini, gói nào phải hạ (getStoryVoice).
   vip: [...VOICE_IDS, ...GEMINI_VOICE_IDS],
 }
 
-// Đang trong giai đoạn khuyến mãi ra mắt hay không — xem src/lib/promo.ts.
-export { isFullAccessPromoActive as isVoicePromoActive } from './promo'
-
-// Bộ giọng cấp cho gói Free TRONG LÚC KHUYẾN MÃI — CỐ Ý không phải bộ VIP đầy đủ.
-// GĐ1 2026-09-12 xoá gói Pro nên `effectivePlan()` nâng Free thẳng lên VIP khi tính HẠN MỨC.
-// Nhưng quyền GIỌNG thì không được nâng theo: giọng Studio giá $24/1 triệu ký tự, không có
-// hạn mức miễn phí (đắt gấp 12 lần Chirp3-HD) — mở cho toàn bộ người dùng Free trong một đợt
-// khuyến mãi là rủi ro chi phí thật. Bộ này giữ ĐÚNG danh sách mà Free từng được nâng lên
-// trước GĐ1, nên hành vi/chi phí không đổi. PHẢI khớp packages/core-ai/voiceAccess.ts.
-const PROMO_FREE_VOICES: VoiceId[] = [...DEFAULT_SEED_VOICE_IDS, ...GEMINI_VOICE_IDS]
-
-// Danh sách giọng user THỰC SỰ được chọn ngay bây giờ (đã áp khuyến mãi nếu còn hiệu lực).
-export function getAllowedVoices(plan: Plan, now: Date = new Date()): VoiceId[] {
-  if (plan === 'free' && effectivePlan(plan, now) !== 'free') return PROMO_FREE_VOICES
+// Danh sách giọng user được chọn.
+export function getAllowedVoices(plan: Plan): VoiceId[] {
   return VOICE_TIERS[plan]
 }
 
@@ -209,12 +193,8 @@ export function clampVoiceToAllowed(voice: VoiceId, allowed: VoiceId[]): VoiceId
 // giọng thực sự phát ra). Dùng cho màn hội thoại 2 nhân vật (DialogueView/LessonView) để mỗi
 // lần mở nghe được giọng khác nhau, giúp người dùng thử nhiều giọng rồi chọn giọng ưng ý làm
 // mặc định (setVoicePref) thay vì luôn cố định 1 giọng như trước.
-export function pickRandomVoice(
-  gender: 'female' | 'male',
-  plan: Plan,
-  now: Date = new Date(),
-): VoiceId {
-  const allowed = new Set(getAllowedVoices(plan, now))
+export function pickRandomVoice(gender: 'female' | 'male', plan: Plan): VoiceId {
+  const allowed = new Set(getAllowedVoices(plan))
   // Bỏ giọng không bao giờ tự nhảy vào bể random (Studio/ElevenLabs — xem
   // RANDOM_EXCLUDED_VOICES), giống mọi đường random khác.
   const byGender = VOICE_OPTIONS.filter(
@@ -234,8 +214,8 @@ const ALLOWED_CACHE_KEY = 'voice_allowed_cache'
 // Gói Free — an toàn trước khi có cache. PHẢI khớp VOICE_TIERS.free ở trên.
 const SAFE_DEFAULT_ALLOWED: VoiceId[] = ['Kore', 'Aoede', 'Puck', 'Charon']
 
-export function cacheAllowedVoices(plan: Plan, now: Date = new Date()): void {
-  localStorage.setItem(ALLOWED_CACHE_KEY, JSON.stringify(getAllowedVoices(plan, now)))
+export function cacheAllowedVoices(plan: Plan): void {
+  localStorage.setItem(ALLOWED_CACHE_KEY, JSON.stringify(getAllowedVoices(plan)))
 }
 
 export function getCachedAllowedVoices(): VoiceId[] {

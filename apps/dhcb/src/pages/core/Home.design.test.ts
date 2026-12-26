@@ -69,13 +69,12 @@ describe('UX-R2 — motion guard cho bốn file runtime', () => {
   })
 })
 
-// [P0-1] Canh thứ tự khối: `pickHomeBanner` chọn ĐÚNG MỘT banner phụ, và mọi banner phụ đứng
+// [P0-1] Canh thứ tự khối: tối đa MỘT banner phụ (mẹo thưởng), đứng
 // SAU khối "Bộ môn & không gian" trong mã nguồn nhánh mobile (nhánh render 1 cột — bố cục thấy
 // trên di động, nơi thứ tự khối thật sự ảnh hưởng tới trải nghiệm cuộn).
 describe('Home.tsx — P0-1: đúng MỘT banner phụ, đứng dưới phần môn', () => {
-  it('gọi pickHomeBanner đúng một lần để chọn banner, không tự hiện nhiều banner cùng lúc', () => {
-    expect(src).toContain('pickHomeBanner(')
-    expect(src.match(/pickHomeBanner\(/g) ?? []).toHaveLength(1)
+  it('chỉ có một khối banner phụ trong mã nguồn', () => {
+    expect(src.match(/data-home-banner-kind=/g) ?? []).toHaveLength(1)
   })
 
   it('nhánh mobile: {spacesSection} đứng TRƯỚC {!isDesktop && homeBannerNode} trong mã nguồn', () => {

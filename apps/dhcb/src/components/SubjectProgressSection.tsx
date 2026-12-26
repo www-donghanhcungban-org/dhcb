@@ -16,20 +16,17 @@ import { Layers } from 'lucide-react'
 import LoadError from './LoadError'
 import { nhanNguonBangChung, rutGonPhamVi } from '../lib/progressSummary'
 import { buildSubjectProgressBoard, type SubjectProgressCard } from '../lib/subjectProgressBoard'
-import type { LockPlan } from '@dhcb/subject-programming/levelLock'
 
 export interface SubjectProgressSectionProps {
   uid: string
-  plan: LockPlan
   /** Chỉ để test tiêm dữ liệu sẵn; sản phẩm luôn dùng bản thật. */
-  loader?: (uid: string, plan: LockPlan) => Promise<readonly SubjectProgressCard[]>
+  loader?: (uid: string) => Promise<readonly SubjectProgressCard[]>
 }
 
 type TrangThai = 'loading' | 'ready' | 'error'
 
 export default function SubjectProgressSection({
   uid,
-  plan,
   loader = buildSubjectProgressBoard,
 }: SubjectProgressSectionProps) {
   // Giữ CẢ khoá của lần tải sinh ra kết quả. Nhờ vậy "đang tải" là thứ SUY RA (khoá hiện tại
@@ -42,23 +39,23 @@ export default function SubjectProgressSection({
   } | null>(null)
   const [lan, setLan] = useState(0)
 
-  const khoa = `${uid}#${plan}#${lan}`
+  const khoa = `${uid}#${lan}`
 
   useEffect(() => {
     if (!uid) return
     let con = true
-    loader(uid, plan)
+    loader(uid)
       .then((ds) => {
-        if (con) setKetQua({ khoa: `${uid}#${plan}#${lan}`, cards: ds, status: 'ready' })
+        if (con) setKetQua({ khoa: `${uid}#${lan}`, cards: ds, status: 'ready' })
       })
       .catch(() => {
         // Hỏng cả khối (không phải một môn) — nói thật, đừng hiện khối rỗng giả vờ là "chưa học".
-        if (con) setKetQua({ khoa: `${uid}#${plan}#${lan}`, cards: [], status: 'error' })
+        if (con) setKetQua({ khoa: `${uid}#${lan}`, cards: [], status: 'error' })
       })
     return () => {
       con = false
     }
-  }, [uid, plan, lan, loader])
+  }, [uid, lan, loader])
 
   const thuLai = useCallback(() => setLan((n) => n + 1), [])
 

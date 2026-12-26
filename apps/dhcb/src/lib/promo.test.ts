@@ -1,7 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { getAppSettings } from './appSettings'
 import { isFullAccessPromoActive, effectivePlan } from './promo'
-import { getAllowedVoices } from './voiceTiers'
 
 vi.mock('./appSettings.js', () => ({ getAppSettings: vi.fn() }))
 const mockedGetAppSettings = vi.mocked(getAppSettings)
@@ -57,28 +56,5 @@ describe('effectivePlan (phải khớp api/_lib/promo.ts)', () => {
     mockedGetAppSettings.mockReturnValue(settingsWith(null))
     expect(effectivePlan('free', NOW)).toBe('free')
     expect(effectivePlan('vip', NOW)).toBe('vip')
-  })
-})
-
-describe('getAllowedVoices trong lúc khuyến mãi', () => {
-  it('free KHÔNG được mở giọng chỉ-VIP (Rachel/Studio) — server sẽ hạ về giọng mặc định', () => {
-    mockedGetAppSettings.mockReturnValue(settingsWith('2099-01-01T00:00:00Z'))
-    const allowed = getAllowedVoices('free', NOW)
-    expect(allowed).not.toContain('Rachel')
-    expect(allowed).not.toContain('Studio-O')
-    expect(allowed).not.toContain('Studio-Q')
-    expect(allowed).toContain('Zephyr') // vẫn được nâng lên đủ 8 giọng seed sẵn
-  })
-
-  // Bất biến CHI PHÍ: khuyến mãi nâng HẠN MỨC của Free lên VIP nhưng KHÔNG mở giọng đắt tiền
-  // (Studio $24/1 triệu ký tự, không có hạn mức miễn phí) — xem PROMO_FREE_VOICES.
-  it('gói VIP thật vẫn được toàn bộ giọng VIP', () => {
-    mockedGetAppSettings.mockReturnValue(settingsWith('2099-01-01T00:00:00Z'))
-    expect(getAllowedVoices('vip', NOW)).toContain('Studio-O')
-  })
-
-  it('hết khuyến mãi → free chỉ còn 4 giọng', () => {
-    mockedGetAppSettings.mockReturnValue(settingsWith(null))
-    expect(getAllowedVoices('free', NOW)).toEqual(['Kore', 'Aoede', 'Puck', 'Charon'])
   })
 })

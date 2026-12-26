@@ -21,8 +21,6 @@ export interface EnglishNextCtx {
   circleById: Record<string, CircleSummary>
   learned: Set<string>
   doneGrammar: Set<string>
-  /** `computeLockedMapFromServer` — cấp bị khoá thì bỏ qua, y như Trang chủ đang làm. */
-  lockedMap: ReadonlyMap<CefrLevel['id'], boolean>
   /** Chiều A (người Việt học tiếng Anh) → nhãn nội dung tiếng Việt. */
   isA: boolean
   /**
@@ -38,7 +36,7 @@ export interface EnglishNextResult {
   next?: TodayItem
   review?: TodayItem
   /**
-   * Cấp CEFR người học đang đi tới — cấp MỞ đầu tiên còn bước chưa xong.
+   * Cấp CEFR người học đang đi tới — cấp đầu tiên (A1→C2) còn bước chưa xong.
    *
    * [S06-3] Có mặt để `Home` và `EnglishHome` bỏ được bản chép vòng lặp `continueLevel`. Nó bám
    * đúng ngữ nghĩa cũ: cấp đầu tiên `findNextStep` trả về một bước, KỂ CẢ khi không dựng nổi
@@ -63,7 +61,6 @@ export function englishNext(ctx: EnglishNextCtx): EnglishNextResult {
   const srsDue = ctx.srsDue ?? 0
   let levelId: CefrLevel['id'] | undefined
   for (const level of ctx.levels) {
-    if (ctx.lockedMap.get(level.id)) continue
     const step = findNextStep(level, ctx.circleById, ctx.learned, ctx.doneGrammar)
     if (!step) continue
     levelId ??= level.id

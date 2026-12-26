@@ -255,7 +255,7 @@ export default function Dashboard() {
           </h1>
 
           <div className="lg:col-start-1 lg:row-start-2">
-            <SubjectProgressSection uid={user.id} plan={effectivePlan(user.plan)} />
+            <SubjectProgressSection uid={user.id} />
           </div>
 
           <div

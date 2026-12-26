@@ -12,10 +12,10 @@ describe('planFeatures — ma trận tính năng theo gói', () => {
   })
 
   it('chưa có cache localStorage → dùng mặc định (flags rỗng)', async () => {
-    const { getPlanFeatureMatrix, isFeatureEnabled } = await import('./planFeatures')
+    const { getPlanFeatureMatrix, isFeatureOnForAnyPlan } = await import('./planFeatures')
     expect(getPlanFeatureMatrix().flags).toEqual({})
     // fail-open: chưa có dữ liệu → coi như bật
-    expect(isFeatureEnabled('free', 'chat')).toBe(true)
+    expect(isFeatureOnForAnyPlan('chat')).toBe(true)
   })
 
   it('có cache localStorage hợp lệ → hydrate ngay lúc import', async () => {
@@ -23,14 +23,13 @@ describe('planFeatures — ma trận tính năng theo gói', () => {
       'plan_features_cache',
       JSON.stringify({
         catalog: [{ key: 'chat', label: 'Chat', description: null, sortOrder: 0 }],
-        flags: { chat: { free: false, pro: true, vip: true } },
+        flags: { chat: { free: false, vip: false } },
         updatedAt: '2026-01-01T00:00:00.000Z',
       }),
     )
-    const { getPlanFeatureMatrix, isFeatureEnabled } = await import('./planFeatures')
+    const { getPlanFeatureMatrix, isFeatureOnForAnyPlan } = await import('./planFeatures')
     expect(getPlanFeatureMatrix().updatedAt).toBe('2026-01-01T00:00:00.000Z')
-    expect(isFeatureEnabled('free', 'chat')).toBe(false)
-    expect(isFeatureEnabled('pro', 'chat')).toBe(true)
+    expect(isFeatureOnForAnyPlan('chat')).toBe(false)
   })
 
   it('cache localStorage hỏng (JSON lỗi) → không sập, dùng mặc định', async () => {
@@ -84,5 +83,33 @@ describe('planFeatures — ma trận tính năng theo gói', () => {
     vi.mocked(fetch).mockRejectedValue(new Error('network down'))
     await expect(refreshPlanFeatures()).resolves.toBeUndefined()
     expect(getPlanFeatureMatrix()).toEqual(before)
+  })
+})
+
+// Đóng vai mở cho mọi tài khoản, nhưng CSDL đang chạy vẫn giữ dòng "free = tắt" từ thời bán gói
+// (migration 0024). Chỉ coi là admin TẮT khi mọi gói đều tắt.
+describe('isFeatureOnForAnyPlan — công tắc chung, không xét gói', () => {
+  async function voiCo(flags: Record<string, boolean> | undefined) {
+    localStorage.setItem(
+      'plan_features_cache',
+      JSON.stringify({
+        catalog: [],
+        flags: flags ? { dialogue_roleplay: flags } : {},
+        updatedAt: '2026-12-26T00:00:00.000Z',
+      }),
+    )
+    vi.resetModules()
+    const { isFeatureOnForAnyPlan } = await import('./planFeatures')
+    return isFeatureOnForAnyPlan('dialogue_roleplay')
+  }
+
+  it('dòng cũ "free tắt, vip bật" → vẫn bật cho mọi người', async () => {
+    expect(await voiCo({ free: false, vip: true })).toBe(true)
+  })
+  it('admin tắt ở mọi gói → tắt', async () => {
+    expect(await voiCo({ free: false, vip: false })).toBe(false)
+  })
+  it('chưa tải được ma trận → bật', async () => {
+    expect(await voiCo(undefined)).toBe(true)
   })
 })

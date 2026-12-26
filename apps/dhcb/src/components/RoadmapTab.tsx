@@ -2,7 +2,7 @@
 // BẢN ĐỒ LỘ TRÌNH — TỔNG QUAN 6 CẤP CEFR (A1 → C2)
 //
 // Là nội dung chính của trang /learning-path (Learn.tsx): mỗi cấp 1 thẻ
-// (tiến độ từ vựng + ngữ pháp, trạng thái khóa, nhãn "Bạn đang ở đây") —
+// (tiến độ từ vựng + ngữ pháp, nhãn "Bạn đang ở đây") —
 // bấm vào để mở TRANG RIÊNG của cấp (/learning-path/a1…c2).
 // Các màn chi tiết (bài ngữ pháp, flashcard, hội thoại) ở
 // src/components/CefrLessonViews.tsx + src/pages/CefrLevelPage.tsx;
@@ -17,7 +17,6 @@ import {
   CheckCircle2,
   GraduationCap,
   Layers,
-  Lock,
   MapPin,
   Sparkles,
 } from 'lucide-react'
@@ -34,14 +33,7 @@ import {
 } from '../lib/curriculumMessages'
 import { getLearnedWords } from '../lib/vocab'
 import { duongDanLoTrinh } from '../lib/englishRoutes'
-import {
-  getDoneGrammar,
-  computeLockedMapFromServer,
-  computeLockedMap,
-  levelVocabCounts,
-  levelGrammarCounts,
-} from '../lib/cefrProgress'
-import { useAuth } from '../context/useAuth'
+import { getDoneGrammar, levelVocabCounts, levelGrammarCounts } from '../lib/cefrProgress'
 import { getExamMap } from '../lib/cefrExam'
 import { ACCENT } from '../lib/cefrAccent'
 
@@ -53,7 +45,6 @@ const NO_CIRCLES: Record<string, CircleSummary> = {}
 
 export default function RoadmapTab({ uid, isA }: { uid: string; isA: boolean }) {
   const nav = useNavigate()
-  const { user } = useAuth()
   // [changelog 0602] Bản cũ `Promise.all(...).then(set)` không có nhánh lỗi: tải hỏng là kẹt
   // "Đang tải lộ trình…" vĩnh viễn. Nay lỗi → khối lỗi + Thử lại.
   const { state, retry } = useAsyncLoad(loadCefrOverview, {
@@ -70,26 +61,9 @@ export default function RoadmapTab({ uid, isA }: { uid: string; isA: boolean }) 
   const learned = useMemo(() => getLearnedWords(uid), [uid, ready])
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const doneGrammar = useMemo(() => getDoneGrammar(uid), [uid, ready])
-  // Kết quả thi cuối cấp (map levelId → kết quả) — để mở khóa + huy hiệu "đã qua".
+  // Kết quả thi cuối cấp (map levelId → kết quả) — cho huy hiệu "đã qua".
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const examMap = useMemo(() => getExamMap(uid), [uid, ready])
-  const examPassed = useMemo(
-    () => new Set(Object.keys(examMap).filter((id) => examMap[id]?.passed)),
-    [examMap],
-  )
-  // Quyền mở cấp do SERVER cấp (GĐ2a) — client chỉ đọc, không tự tính rồi ghi ngược lên nữa.
-  const lockedMap = useMemo(
-    () => computeLockedMapFromServer(uid, levels, examPassed),
-    [uid, levels, examPassed],
-  )
-
-  // Cấp mà NGƯỜI DÙNG FREE sẽ thấy ổ khoá — để gắn nhãn "Mở tự do (VIP)" cho người dùng VIP,
-  // cho họ thấy rõ quyền lợi đang được hưởng thay vì tưởng ai cũng vào được (GĐ2a §① mục 4).
-  const isVip = user?.plan === 'vip'
-  const freeRuleLockedMap = useMemo(
-    () => computeLockedMap(levels, examPassed),
-    [levels, examPassed],
-  )
 
   if (state.status === 'error') {
     return (
@@ -109,9 +83,8 @@ export default function RoadmapTab({ uid, isA }: { uid: string; isA: boolean }) 
     )
   }
 
-  // Cấp "đang học" = cấp đầu tiên KHÔNG khóa và chưa xong 100% (từ vựng + ngữ pháp).
+  // Cấp "đang học" = cấp đầu tiên chưa xong 100% (từ vựng + ngữ pháp).
   const currentId = levels.find((l) => {
-    if (lockedMap.get(l.id)) return false
     const v = levelVocabCounts(l, circleById, learned)
     const g = levelGrammarCounts(l, doneGrammar)
     return v.done < v.total || g.done < g.total
@@ -134,26 +107,17 @@ export default function RoadmapTab({ uid, isA }: { uid: string; isA: boolean }) 
     <div className="animate-fade-in grid grid-cols-1 lg:grid-cols-2 gap-3 items-start">
       {levels.map((level) => {
         const a = ACCENT[level.accent]
-        const locked = lockedMap.get(level.id) ?? false
-        // Mở ra nhờ gói VIP: cấp này Free sẽ thấy khoá, nhưng người dùng đang vào được.
-        const unlockedByVip = isVip && !locked && (freeRuleLockedMap.get(level.id) ?? false)
         const v = levelVocabCounts(level, circleById, learned)
         const g = levelGrammarCounts(level, doneGrammar)
         const grammarTotal = level.units.reduce((s, u) => s + u.grammar.length, 0)
         const started = v.done > 0 || g.done > 0
         const complete = v.done >= v.total && g.done >= g.total && v.total > 0
         const isCurrent = level.id === currentId
-        const prev = levels[levels.indexOf(level) - 1]
         const exam = examMap[level.id]
 
         return (
           <div
             key={level.id}
-            // KHÔNG dùng opacity để làm mờ thẻ khóa: opacity nhân vào cả chữ bên trong,
-            // làm tương phản chữ (đã sát ngưỡng AA) tụt dưới 4.5:1 ở theme nền sáng
-            // (Blue sky/Pink) — bắt được khi /learning-path hiện thẳng bản đồ lộ trình
-            // (trước đây tab "Lộ trình" không phải mặc định nên chưa lộ). Trạng thái khóa
-            // đã có Lock icon + dòng "Thuộc ≥70%..." bên dưới, không cần làm mờ cả thẻ.
             className={`glass rounded-2xl p-4 border ${isCurrent ? a.ring : 'border-transparent'}`}
           >
             <div className="flex items-start gap-3">
@@ -254,41 +218,24 @@ export default function RoadmapTab({ uid, isA }: { uid: string; isA: boolean }) 
               </ul>
             </div>
 
-            {/* Vào trang cấp / trạng thái khóa */}
-            {locked ? (
-              <p className="mt-3 flex items-center gap-1.5 text-xs text-zinc-400">
-                <Lock className="w-3.5 h-3.5 shrink-0" />
-                {isA
-                  ? `Thi đạt bài cuối cấp ${prev?.id ?? ''} để mở khóa`
-                  : `Pass the ${prev?.id ?? 'previous'} end-of-level exam to unlock`}
-              </p>
-            ) : (
-              <>
-                {unlockedByVip && (
-                  <p className="mt-3 flex items-center gap-1.5 text-xs text-accent-300 theme-light:text-accent-800">
-                    <Sparkles className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                    {isA ? 'Mở tự do (VIP)' : 'Open access (VIP)'}
-                  </p>
-                )}
-                <button
-                  onClick={() => nav(duongDanLoTrinh(level.id))}
-                  className="tap-44-y mt-3 w-full flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-accent-500/20 hover:bg-accent-500/30 text-accent-300 theme-light:text-accent-800 text-sm font-medium transition"
-                >
-                  {complete
-                    ? isA
-                      ? 'Ôn lại'
-                      : 'Review'
-                    : started
-                      ? isA
-                        ? 'Tiếp tục học'
-                        : 'Continue'
-                      : isA
-                        ? 'Bắt đầu học'
-                        : 'Start'}
-                  <ChevronRight className="w-4 h-4" />
-                </button>
-              </>
-            )}
+            {/* Vào trang cấp */}
+            <button
+              onClick={() => nav(duongDanLoTrinh(level.id))}
+              className="tap-44-y mt-3 w-full flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-accent-500/20 hover:bg-accent-500/30 text-accent-300 theme-light:text-accent-800 text-sm font-medium transition"
+            >
+              {complete
+                ? isA
+                  ? 'Ôn lại'
+                  : 'Review'
+                : started
+                  ? isA
+                    ? 'Tiếp tục học'
+                    : 'Continue'
+                  : isA
+                    ? 'Bắt đầu học'
+                    : 'Start'}
+              <ChevronRight className="w-4 h-4" />
+            </button>
           </div>
         )
       })}

@@ -46,7 +46,6 @@ import {
 } from '../lib/navTree'
 import { STUDIOS, isNavHidden, isNavHiddenPath } from '../lib/studios'
 import { useMediaQuery } from '../lib/useIsDesktopViewport'
-import { sidebarPlanLabel } from '../lib/planLabel'
 import {
   COMPANION_PATHS,
   LEARNING_PATHS,
@@ -432,21 +431,14 @@ export default function DesktopSidebar() {
         </ul>
       </nav>
 
-      {/* Bảng giá tách khỏi trang Hồ sơ (audit 2026-08-31 mục B9) nên vẫn cần lối vào riêng —
-          nay chỉ là dòng chữ nhỏ, không còn mục cấp 1 riêng (P1-7, rút 10 → 7 mục).
-          [2026-10-01, audit M8] Nhãn đọc GÓI THẬT của phiên (`user.plan` — server đã xét hạn
-          gói qua `resolvePlan`). Trước đây ghi cứng "Free · Nâng cấp" (thu gọn: "VIP") cho MỌI
-          người, nên người dùng VIP thấy chữ "Free" ngay cạnh trang ghi "Bạn đang dùng gói VIP",
-          còn người dùng Free ở thanh thu gọn lại thấy chữ "VIP" như một huy hiệu.
-          [2026-10-05, đợt U5] VIP vĩnh viễn ghi rõ "VIP vĩnh viễn", VIP có hạn ghi ngày hết hạn
-          — cùng hàm `sidebarPlanLabel` với trang /nang-cap để hai nơi không nói khác nhau. */}
+      {/* Lối vào trang đóng góp — dòng chữ nhỏ, không phải mục cấp 1. */}
       <Link
-        to="/nang-cap"
+        to="/dong-gop"
         className={`tap-44-coarse-y flex items-center px-3 py-2 text-xs text-content-muted hover:text-content transition ${
           collapsed ? 'justify-center text-center' : ''
         }`}
       >
-        {sidebarPlanLabel(user?.plan, user?.planExpiresAt, collapsed)}
+        {collapsed ? 'Góp' : 'Đóng góp vì cộng đồng'}
       </Link>
     </aside>
   )

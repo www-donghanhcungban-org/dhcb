@@ -12,7 +12,6 @@
 
 import { thongDiepLoiThanThien } from '../lib/friendlyError'
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react'
-import { Link } from 'react-router-dom'
 import { useQuizKeyboard } from '@dhcb/core-ui/useQuizKeyboard'
 import QuizOptionKey from './QuizOptionKey'
 import {
@@ -33,7 +32,6 @@ import {
   Zap,
   RotateCcw,
   Mic,
-  Lock,
   Drama,
   Award,
   ClipboardCheck,
@@ -77,8 +75,7 @@ import { startRecording, isRecordingSupported, type Recorder } from '../lib/sttS
 import { callClaude, parseJson } from '../lib/ai'
 import { shouldAlignPopoverRightFor } from '../lib/popoverAlign'
 import { speakingFullEvaluationPrompt } from '../prompts'
-import { effectivePlan } from '../lib/promo'
-import { isFeatureEnabled } from '../lib/planFeatures'
+import { isFeatureOnForAnyPlan } from '../lib/planFeatures'
 import { useApiThrottle } from '../lib/useApiThrottle'
 import { shuffle } from '@dhcb/core-contracts/shuffle'
 import MixedLangText from './MixedLangText'
@@ -906,9 +903,8 @@ export function DialogueView({
   // từ STT theo lô nên mô phỏng bằng bộ đếm giờ theo số từ, cùng thang tốc độ 0.75/1/1.25×
   // người dùng đã chọn ở thanh điều khiển). Hết hội thoại → gọi AI chấm điểm 1 lần bằng
   // đúng prompt speakingFullEvaluationPrompt() đang dùng ở trang Luyện nói (Speaking.tsx).
-  // Bật/tắt qua ma trận tính năng theo gói (feature key "dialogue_roleplay"), admin chỉnh ở
-  // tab "Tính năng theo gói" trong /admin — xem src/lib/planFeatures.ts.
-  const isPro = isFeatureEnabled(effectivePlan(plan), 'dialogue_roleplay')
+  // Mở cho mọi tài khoản; admin tắt được bằng công tắc "dialogue_roleplay" — lib/planFeatures.ts.
+  const rpEnabled = isFeatureOnForAnyPlan('dialogue_roleplay')
   const canRecord = isRecordingSupported()
   const [rolePlay, setRolePlay] = useState<{ role: 'A' | 'B' } | null>(null)
   const [rolePicker, setRolePicker] = useState(false)
@@ -1268,13 +1264,12 @@ export function DialogueView({
 
           <div aria-hidden="true" className="hidden lg:block h-3.5 w-px bg-zinc-700" />
 
-          {/* Đóng vai — chỉ VIP. Free thấy nút khoá + link nâng cấp. */}
-          {!rolePlay && (
+          {/* Đóng vai — ẩn khi admin tắt tính năng. */}
+          {rpEnabled && !rolePlay && (
             <div className="relative">
               <button
                 type="button"
                 onClick={(e) => {
-                  // Gói Free cũng mở panel — để hiện thông báo nâng cấp.
                   setRpAlignRight(shouldAlignPopoverRightFor(e.currentTarget))
                   setRolePicker((o) => !o)
                 }}
@@ -1285,56 +1280,38 @@ export function DialogueView({
                     : 'bg-zinc-800 text-zinc-300 hover:text-white'
                 }`}
               >
-                {isPro ? <Drama className="w-3 h-3" /> : <Lock className="w-3 h-3 text-zinc-500" />}
+                <Drama className="w-3 h-3" />
                 {isA ? 'Đóng vai' : 'Role-play'}
               </button>
               {rolePicker && (
                 <div
                   className={`absolute ${rpAlignRight ? 'right-0' : 'left-0'} z-20 mt-1.5 w-64 glass rounded-xl p-3 animate-fade-in shadow-xl`}
                 >
-                  {isPro ? (
-                    <>
-                      <p className="text-xs text-zinc-400 mb-2">
-                        {isA
-                          ? 'Chọn vai bạn muốn đọc — AI sẽ đọc vai còn lại, bạn nói vai của mình.'
-                          : 'Pick the role you want to read — AI reads the other role, you speak yours.'}
-                      </p>
-                      <div className="flex flex-col gap-1.5">
-                        <button
-                          onClick={() => void startRolePlay('A')}
-                          className="tap-44-y text-left px-3 py-2 rounded-lg bg-zinc-900/80 border border-zinc-800 hover:border-accent-500/50 text-sm text-zinc-100 transition"
-                        >
-                          {speakerName('A')}
-                        </button>
-                        <button
-                          onClick={() => void startRolePlay('B')}
-                          className="tap-44-y text-left px-3 py-2 rounded-lg bg-zinc-900/80 border border-zinc-800 hover:border-accent-500/50 text-sm text-zinc-100 transition"
-                        >
-                          {speakerName('B')}
-                        </button>
-                      </div>
-                      {!canRecord && (
-                        <p className="text-[0.6875rem] text-amber-400 theme-light:text-amber-900 mt-2">
-                          {isA
-                            ? 'Trình duyệt này không hỗ trợ ghi âm.'
-                            : 'This browser does not support recording.'}
-                        </p>
-                      )}
-                    </>
-                  ) : (
-                    <>
-                      <p className="text-xs text-zinc-300 mb-2">
-                        {isA
-                          ? 'Đóng vai đọc hội thoại + AI chấm điểm là tính năng dành cho gói VIP.'
-                          : 'Dialogue role-play + AI grading is a VIP feature.'}
-                      </p>
-                      <Link
-                        to="/cai-dat"
-                        className="tap-44-y inline-flex items-center gap-1 text-xs font-semibold text-accent-400 theme-light:text-accent-700 hover:underline"
-                      >
-                        {isA ? 'Nâng cấp VIP →' : 'Upgrade to VIP →'}
-                      </Link>
-                    </>
+                  <p className="text-xs text-zinc-400 mb-2">
+                    {isA
+                      ? 'Chọn vai bạn muốn đọc — AI sẽ đọc vai còn lại, bạn nói vai của mình.'
+                      : 'Pick the role you want to read — AI reads the other role, you speak yours.'}
+                  </p>
+                  <div className="flex flex-col gap-1.5">
+                    <button
+                      onClick={() => void startRolePlay('A')}
+                      className="tap-44-y text-left px-3 py-2 rounded-lg bg-zinc-900/80 border border-zinc-800 hover:border-accent-500/50 text-sm text-zinc-100 transition"
+                    >
+                      {speakerName('A')}
+                    </button>
+                    <button
+                      onClick={() => void startRolePlay('B')}
+                      className="tap-44-y text-left px-3 py-2 rounded-lg bg-zinc-900/80 border border-zinc-800 hover:border-accent-500/50 text-sm text-zinc-100 transition"
+                    >
+                      {speakerName('B')}
+                    </button>
+                  </div>
+                  {!canRecord && (
+                    <p className="text-[0.6875rem] text-amber-400 theme-light:text-amber-900 mt-2">
+                      {isA
+                        ? 'Trình duyệt này không hỗ trợ ghi âm.'
+                        : 'This browser does not support recording.'}
+                    </p>
                   )}
                 </div>
               )}

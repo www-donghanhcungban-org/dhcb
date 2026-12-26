@@ -1,16 +1,9 @@
-// Cổng cho GIAO DIỆN khoá bậc (GĐ3 — docs/specs/2026-09-12-gd3-khoa-bai-mon-lap-trinh.md).
-//
-// Luật thuần đã có test riêng; ở đây kiểm đúng thứ chỉ lộ ra trên trang:
-//   · Free vào bậc chưa mở → thấy ổ khoá KÈM câu giải thích (ổ khoá câm là lỗi sản phẩm)
-//     và KHÔNG thấy nút "Học bài".
-//   · VIP vào cùng bậc đó → học bình thường.
-//   · Bậc đầu (P1) không bao giờ khoá.
+// Mọi bậc mở cho mọi tài khoản (docs/specs/2026-12-26-mien-phi-va-dong-gop.md AC-1).
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { MemoryRouter, Routes, Route } from 'react-router-dom'
 import { getProgrammingLevel } from '@dhcb/subject-programming/curriculum'
 import { buildSlugSegment } from '@core/slug'
-import type { Plan } from '../../../types'
 import ProgrammingLevelPage from './ProgrammingLevelPage'
 
 vi.mock('../../../components/Layout', () => ({ default: () => null }))
@@ -22,9 +15,8 @@ vi.mock('../../../lib/programmingProgress', async () => {
   return { ...thuc, fetchProgress: () => Promise.resolve([]) }
 })
 
-let plan: Plan = 'free'
 vi.mock('../../../context/useAuth', () => ({
-  useAuth: () => ({ user: { id: 'u1', plan }, loading: false }),
+  useAuth: () => ({ user: { id: 'u1', plan: 'free' }, loading: false }),
 }))
 
 function render(levelId: string) {
@@ -41,27 +33,17 @@ function render(levelId: string) {
 
 beforeEach(() => {
   localStorage.clear()
-  plan = 'free'
 })
 
-describe('ProgrammingLevelPage — khoá bậc', () => {
-  it('Free chưa học gì: P2 khoá, có câu giải thích còn thiếu bao nhiêu bài ở P1', () => {
-    const html = render('p2')
-    expect(html).toContain('Bậc này chưa mở')
-    expect(html).toMatch(/Còn \d+ bài ở P1 nữa là mở/)
-    expect(html).not.toContain('Học bài:')
-  })
-
-  it('Free: P1 luôn mở — vẫn thấy nút học bài', () => {
-    const html = render('p1')
-    expect(html).not.toContain('Bậc này chưa mở')
-    expect(html).toContain('Học bài:')
-  })
-
-  it('VIP chưa học gì: P2 vẫn vào học được', () => {
-    plan = 'vip'
-    const html = render('p2')
-    expect(html).not.toContain('Bậc này chưa mở')
-    expect(html).toContain('Học bài:')
-  })
+describe('ProgrammingLevelPage — mọi bậc đều mở', () => {
+  it.each(['p1', 'p2', 'p3', 'p4', 'p5', 'p6'])(
+    'free chưa học gì vào %s: có nút học bài, không câu nào nói khoá hay VIP',
+    (bac) => {
+      const html = render(bac)
+      expect(html).toContain('Học bài:')
+      expect(html).not.toContain('Bậc này chưa mở')
+      expect(html).not.toContain('nữa là mở')
+      expect(html).not.toContain('VIP')
+    },
+  )
 })

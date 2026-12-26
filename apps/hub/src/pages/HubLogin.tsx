@@ -263,12 +263,6 @@ export default function HubLogin() {
 
             <div className="p-3 rounded-xl bg-zinc-900/60 border border-zinc-800 text-left text-xs text-zinc-300 space-y-1.5">
               <div className="flex items-center justify-between">
-                <span className="text-zinc-400">Gói cước:</span>
-                <span className="font-semibold uppercase text-accent-400 theme-light:text-accent-700">
-                  {currentUser.plan}
-                </span>
-              </div>
-              <div className="flex items-center justify-between">
                 <span className="text-zinc-400">Trạng thái SSO:</span>
                 <span className="text-emerald-400 theme-light:text-emerald-800 font-medium flex items-center gap-1">
                   <CheckCircle2 className="w-3.5 h-3.5" /> Sẵn sàng

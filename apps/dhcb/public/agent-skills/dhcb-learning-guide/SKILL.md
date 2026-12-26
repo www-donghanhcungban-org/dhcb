@@ -1,6 +1,6 @@
 ---
 name: dhcb-learning-guide
-description: Hướng dẫn người dùng bắt đầu học trên Đồng Hành Cùng Bạn (DHCB) — chọn môn (Tiếng Anh hoặc Lập trình), tìm đúng trang, hiểu gói Miễn phí/VIP. Use when a user wants to learn English (CEFR A1–C2), Vietnamese through English or programming with an AI tutor that explains in the learner's native language.
+description: Hướng dẫn người dùng bắt đầu học trên Đồng Hành Cùng Bạn (DHCB) — chọn môn (Tiếng Anh hoặc Lập trình), tìm đúng trang, hiểu cách dùng miễn phí. Use when a user wants to learn English (CEFR A1–C2), Vietnamese through English or programming with an AI tutor that explains in the learner's native language.
 ---
 
 # Hướng dẫn dùng Đồng Hành Cùng Bạn (DHCB)
@@ -40,12 +40,12 @@ Danh sách đầy đủ, luôn mới nhất: https://www.donghanhcungban.org/llm
 - Học hai chiều: người Việt học tiếng Anh, hoặc người nước ngoài học tiếng Việt.
 - Với môn Lập trình, AI góp ý bằng tiếng Việt mà **không đưa sẵn lời giải**.
 
-## Gói dịch vụ — nói đúng, không suy diễn
+## Chi phí — nói đúng, không suy diễn
 
-- Có đúng hai gói: **Miễn phí** (có hạn mức lượt AI mỗi ngày) và **VIP** (tự chọn bài, không giới
-  hạn lượt AI khi gói còn hiệu lực).
-- Hạn mức và giá do quản trị đặt và có thể đổi. **Đừng nêu con số cụ thể từ trí nhớ.** Giá hiện
-  hành: `GET https://www.donghanhcungban.org/api/plan-prices` (công khai).
+- Miễn phí cho mọi người học: mọi bài, mọi cấp đều mở. Không bán gói.
+- AI có mức dùng hợp lý mỗi ngày, do quản trị đặt và có thể đổi. **Đừng nêu con số cụ thể từ trí nhớ.**
+- Dự án nhận đóng góp tự nguyện vì cộng đồng, không đổi lấy quyền lợi:
+  https://www.donghanhcungban.org/dong-gop
 - Tiến độ trên nhiều thiết bị và Bạn Đồng Hành (tác tử AI nhớ ngữ cảnh việc học) cần tài khoản:
   https://www.donghanhcungban.org/login
 

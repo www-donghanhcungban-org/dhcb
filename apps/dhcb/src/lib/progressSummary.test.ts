@@ -6,7 +6,6 @@
 import { describe, it, expect, beforeAll, vi } from 'vitest'
 import type { Outline } from '@dhcb/core-contracts/outline'
 import { OutlineSchema } from '@dhcb/core-contracts/outline'
-import type { LevelLockInfo } from '@dhcb/subject-programming/levelLock'
 import { loadCefr } from '../data/cefrLoader'
 import { loadFoundation } from '../data/curriculumLoader'
 import type { CefrLevel } from '../data/cefrTypes'
@@ -23,8 +22,6 @@ beforeAll(async () => {
   circles = new Map((await loadFoundation()).map((c) => [c.id, c]))
 })
 
-const LOCK_RONG = new Map<string, LevelLockInfo>()
-
 describe('summarizeOutline — cây THẬT môn Lập trình', () => {
   const capP1 = (
     progress: readonly { lessonId: string; status: 'completed' | 'in_progress' }[],
@@ -33,7 +30,6 @@ describe('summarizeOutline — cây THẬT môn Lập trình', () => {
     buildLevelOutline('p1', {
       progress: progress.map((p) => ({ ...p, completedAt: null })),
       progressState,
-      lockMap: LOCK_RONG,
     })!
 
   it('P1 với 2 bản ghi completed → 2/n và nguồn programming.progress', () => {
@@ -81,7 +77,6 @@ describe('summarizeOutline — cây THẬT môn Tiếng Anh', () => {
       viewedDialogues: new Set(),
       learnedDialogues: new Set(),
       circles,
-      lockedMap: new Map(),
     })
     const s = summarizeOutline(cay)
     expect(s.subjectId).toBe('english')
@@ -101,7 +96,6 @@ describe('summarizeOutline — cây THẬT môn Tiếng Anh', () => {
         viewedDialogues: new Set(),
         learnedDialogues: new Set(),
         circles,
-        lockedMap: new Map(),
       }),
     )
     expect(s.completed).toBe(1)
@@ -114,9 +108,7 @@ describe('bất biến: hàm THUẦN', () => {
   it('không ghi localStorage, không fetch', () => {
     const setItem = vi.spyOn(Storage.prototype, 'setItem')
     const fetchSpy = vi.spyOn(globalThis, 'fetch')
-    summarizeOutline(
-      buildLevelOutline('p1', { progress: [], progressState: 'ready', lockMap: LOCK_RONG })!,
-    )
+    summarizeOutline(buildLevelOutline('p1', { progress: [], progressState: 'ready' })!)
     expect(setItem).not.toHaveBeenCalled()
     expect(fetchSpy).not.toHaveBeenCalled()
     setItem.mockRestore()

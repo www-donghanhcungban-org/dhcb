@@ -5,9 +5,8 @@
 không khôi phục các trụ Sự nghiệp, Khởi nghiệp và Đời sống đã gỡ.
 
 Ứng dụng chính: <https://www.donghanhcungban.org>. Khách có thể bắt đầu không đăng nhập,
-trải nghiệm AI trong hạn mức riêng được kiểm soát ở server. Tài khoản Free có hạn mức AI/ngày.
-VIP mở quyền chọn thứ tự bài trong nội dung đã có và không giới hạn lượt AI/ngày khi gói còn
-hiệu lực; vẫn giữ xác thực, chống lạm dụng, thống kê và cầu dao chi phí. Triển khai phải qua CI
+trải nghiệm AI trong hạn mức riêng được kiểm soát ở server. Mọi bài học miễn phí và đều
+mở; tài khoản có hạn mức AI/ngày. Dự án không bán gói, nhận đóng góp tự nguyện vì cộng đồng; vẫn giữ xác thực, chống lạm dụng, thống kê và cầu dao chi phí. Triển khai phải qua CI
 và xác minh bản deploy, không chỉ đổi nội dung quảng cáo.
 
 ## Hiện tại: Learning production
@@ -15,7 +14,7 @@ và xác minh bản deploy, không chỉ đổi nội dung quảng cáo.
 - Chat gia sư AI, luyện viết và chấm điểm, luyện nói qua STT + phản hồi bằng giọng nói.
 - Lộ trình từ vựng, SRS, phát âm và CEFR A1 → C2; từ điển 12.000+ mục.
 - Tiến độ, streak, thử thách, huy hiệu, referral, thông báo và quản trị.
-- Gói Free / VIP; thanh toán VietQR qua SePay, webhook cấp quyền atomic và idempotent.
+- Miễn phí toàn bộ; trang đóng góp tự nguyện qua VietQR. Webhook SePay còn phục vụ đơn cũ.
 - Hai chiều Việt ⇄ Anh, giao diện song ngữ, mobile-first và bốn theme đạt WCAG AA.
 - PostgreSQL tự host, Express, React/Vite; triển khai VPS sau Cloudflare với CI đầy đủ.
 

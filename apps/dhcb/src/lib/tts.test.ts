@@ -744,8 +744,8 @@ describe('getNativeVoicePref — giọng đọc phần sửa lỗi', () => {
   it('giọng chọn tay NGOÀI quyền gói → về mặc định khác giới tính', async () => {
     const { getNativeVoicePref, setNativeVoicePref } = await import('./tts')
     const { cacheAllowedVoices } = await import('./voiceTiers')
-    cacheAllowedVoices('free', new Date('2020-01-01'))
-    setNativeVoicePref('Fenrir') // chỉ Pro/VIP
+    cacheAllowedVoices('free')
+    setNativeVoicePref('Umbriel') // chỉ VIP
     expect(getNativeVoicePref('Kore')).toBe('Puck')
   })
 

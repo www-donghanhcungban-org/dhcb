@@ -16,7 +16,7 @@ function yDinh(subjectIds: LearnerIntent['subjectIds'], grade?: LearnerIntent['g
 describe('buildIntentOutlines — môn đã gỡ', () => {
   it('không dựng mục lục cho bốn môn cũ', async () => {
     const ids = ['mathematics', 'physics', 'chemistry', 'biology'] as const
-    const cay = await buildIntentOutlines(yDinh([...ids]), 'u1', 'free')
+    const cay = await buildIntentOutlines(yDinh([...ids]), 'u1')
     for (const id of ids) expect(cay.get(id)).toBeUndefined()
   })
 })

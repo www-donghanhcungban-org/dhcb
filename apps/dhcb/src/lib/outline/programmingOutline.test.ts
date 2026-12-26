@@ -3,7 +3,6 @@ import { OutlineSchema } from '@dhcb/core-contracts/outline'
 import { PROGRAMMING_LEVELS, nhomUnitTheoTrack } from '@dhcb/subject-programming/curriculum'
 import { getShortCourse } from '@dhcb/subject-programming/courses/registry'
 import * as lessonsLoader from '@dhcb/subject-programming/lessonsLoader'
-import type { LevelLockInfo } from '@dhcb/subject-programming/levelLock'
 import {
   buildCourseOutline,
   buildLevelOutline,
@@ -13,7 +12,6 @@ import {
 const CTX_RONG: ProgrammingOutlineCtx = {
   progress: [],
   progressState: 'ready',
-  lockMap: new Map<string, LevelLockInfo>(),
 }
 
 const la = (outline: { nodes: readonly { kind: string }[] }) =>
@@ -107,22 +105,12 @@ describe('buildLevelOutline', () => {
     }
   })
 
-  it('bậc khoá: lấy lý do từ LevelLockInfo, bài khoá không có href', () => {
-    const info: LevelLockInfo = {
-      locked: true,
-      requiredLevelId: 'p1',
-      doneInRequired: 2,
-      neededInRequired: 5,
-      remaining: 3,
+  it('chưa học gì: cả sáu bậc đều mở, bài nào cũng có đường dẫn', () => {
+    for (const level of PROGRAMMING_LEVELS) {
+      const outline = buildLevelOutline(level.id, CTX_RONG)!
+      expect(outline.nodes.every((n) => n.availability === 'available')).toBe(true)
+      expect(la(outline).every((n) => !!(n as { href?: string }).href)).toBe(true)
     }
-    const outline = buildLevelOutline('p2', {
-      ...CTX_RONG,
-      lockMap: new Map([['p2', info]]),
-    })!
-    OutlineSchema.parse(outline)
-    expect(outline.nodes.every((n) => n.availability === 'locked')).toBe(true)
-    expect(outline.nodes[0]!.lockReason).toContain('Còn 3 bài ở P1')
-    expect(la(outline).every((n) => (n as { href?: string }).href === undefined)).toBe(true)
   })
 
   it('KHÔNG nạp nội dung bài để dựng cây (bất biến AC-6)', () => {

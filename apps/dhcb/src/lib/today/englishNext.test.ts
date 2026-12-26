@@ -51,12 +51,30 @@ const levelA2: CefrLevel = { ...levelA1, id: 'A2', units: [{ ...levelA1.units[0]
 
 const circleById: Record<string, Circle> = { c1: circle('c1', 10) }
 
+/** A2 với nội dung RIÊNG (vòng c2, bài g2) — để phân biệt "xong A1" với "xong A2". */
+const a2Rieng: CefrLevel = {
+  ...levelA1,
+  id: 'A2',
+  units: [
+    {
+      ...levelA1.units[0]!,
+      id: 'a2-u1',
+      grammar: [{ ...levelA1.units[0]!.grammar[0]!, id: 'g2' }],
+      vocabCircleIds: ['c2'],
+    },
+  ],
+}
+const vongC2 = circle('c2', 3)
+const haiVong: Record<string, Circle> = {
+  ...circleById,
+  c2: { ...vongC2, words: vongC2.words.map((w) => ({ ...w, word: `a2-${w.word}` })) },
+}
+
 const base = {
   levels: [levelA1],
   circleById,
   learned: new Set<string>(),
   doneGrammar: new Set<string>(),
-  lockedMap: new Map<CefrLevel['id'], boolean>(),
   isA: true,
   srsDue: 0,
 }
@@ -87,10 +105,30 @@ describe('englishNext', () => {
     expect(next?.hint).toBe('Ngữ pháp · Cấp A1')
   })
 
-  it('cấp bị khoá bị bỏ qua, nhảy sang cấp mở tiếp theo', () => {
-    const lockedMap = new Map<CefrLevel['id'], boolean>([['A1', true]])
-    const { next } = englishNext({ ...base, levels: [levelA1, levelA2], lockedMap })
-    expect(next?.href).toBe('/goc-hoc-tap/english/lo-trinh/a2?unit=a2-u1&hd=vocab%3Ac1')
+  it('người mới, mọi cấp đều mở → vẫn gợi ý A1, không nhảy cấp', () => {
+    const ket = englishNext({ ...base, levels: [levelA1, levelA2] })
+    expect(ket.levelId).toBe('A1')
+    expect(ket.next?.hint).toBe('Từ vựng · Cấp A1')
+  })
+
+  it('học dở A1 → gợi ý phần còn lại của A1, không sang A2', () => {
+    const learned = new Set(circleById.c1.words.map((w) => w.word))
+    const ket = englishNext({ ...base, levels: [levelA1, a2Rieng], circleById: haiVong, learned })
+    expect(ket.levelId).toBe('A1')
+    expect(ket.next?.contentId).toBe('g1')
+  })
+
+  it('học xong A1 mà chưa thi → sang thẳng A2 (trước đây free bị dừng ở đây)', () => {
+    const learned = new Set(circleById.c1.words.map((w) => w.word))
+    const ket = englishNext({
+      ...base,
+      levels: [levelA1, a2Rieng],
+      circleById: haiVong,
+      learned,
+      doneGrammar: new Set(['g1']),
+    })
+    expect(ket.levelId).toBe('A2')
+    expect(ket.next?.href).toBe('/goc-hoc-tap/english/lo-trinh/a2?unit=a2-u1&hd=vocab%3Ac2')
   })
 
   it('xong hết mọi cấp → không mục nào (kể cả khi còn thẻ SRS)', () => {
@@ -115,11 +153,6 @@ describe('englishNext', () => {
   })
 
   // ── [S06-3] `levelId` — cấp "đang đi tới" mà Trang chủ và trang môn dùng cho luồng quay lại.
-  it('levelId là cấp MỞ đầu tiên còn bước chưa xong, không phải cấp đầu danh sách', () => {
-    const lockedMap = new Map<CefrLevel['id'], boolean>([['A1', true]])
-    expect(englishNext({ ...base, levels: [levelA1, levelA2], lockedMap }).levelId).toBe('A2')
-  })
-
   it('xong hết → không levelId (luồng quay lại tắt, y như bản chép cũ)', () => {
     const learned = new Set(circleById.c1.words.map((w) => w.word))
     expect(englishNext({ ...base, learned, doneGrammar: new Set(['g1']) }).levelId).toBeUndefined()

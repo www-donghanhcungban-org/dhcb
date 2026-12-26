@@ -6,13 +6,10 @@
 // POST /api/progress  body { learned, hard, srs, cefrGrammar, cefrDialogues,
 //                             cefrExams, placement, weeklyGoal, achievements }
 //
-// GĐ2a (2026-09-12, đặc tả docs/specs/2026-09-12-gd2-vip-hoc-tu-do-mon-anh.md):
-// `cefrUnlocked` là trường CHỈ ĐỌC — server tự tính từ gói (VIP → mở cả 6 cấp) + `cefr_exams` +
-// tập grandfather, KHÔNG nhận giá trị client gửi lên nữa. Sửa localStorage hay POST thẳng mảng
-// `cefrUnlocked` giả không vượt được cửa này.
+// `cefrUnlocked` là trường CHỈ ĐỌC, luôn đủ sáu cấp (docs/specs/2026-12-26-mien-phi-va-dong-gop.md).
+// Giữ lại vì ứng dụng bản cũ đang mở còn đọc nó; KHÔNG nhận giá trị client gửi lên.
 
 import { z } from 'zod'
-import type { Pool } from 'pg'
 import { getPgPool } from '@dhcb/core-db/pgPool'
 import {
   getCorsHeaders,
@@ -27,7 +24,6 @@ import { vnDateStr } from '@dhcb/core-db/date'
 import { FREE_WEEKLY_BONUS_PER_DAY } from '@dhcb/core-billing/usage'
 import { withTransaction } from '@dhcb/core-db/transaction'
 import { lockLearningProgress } from '../_lib/learningProgressLock.js'
-import { resolvePlan } from '@dhcb/core-billing/plan'
 import { computeUnlockedLevels } from '@dhcb/core-learner/cefrUnlock'
 import { SyncEnvelopeSchema } from '@dhcb/core-contracts/sync'
 import { isLearnedDialogueEntry } from '@dhcb/core-contracts/cefrDialogueCheck'
@@ -56,8 +52,8 @@ const ProgressSchema = z.object({
   // khoá do server ghi là 8 ("learned|") + 64 (ownerId) + 1 + 200 (titleEn) = 273. Lấy 300 để
   // KHÔNG BAO GIỜ từ chối một khoá hợp lệ (từ chối = hỏng cả lượt đồng bộ), mà chặn chuỗi rác.
   cefrDialogues: z.array(z.string().max(MAX_DIALOGUE_ENTRY_LEN)).max(MAX_ARR).default([]),
-  // CỐ Ý KHÔNG có `cefrUnlocked`: Zod object mặc định LOẠI BỎ khoá lạ, nên client cũ (hoặc kẻ
-  // giả mạo) vẫn gửi trường này thì nó bị vứt im lặng — server tính lại từ plan + cefr_exams.
+  // CỐ Ý KHÔNG có `cefrUnlocked`: Zod object mặc định LOẠI BỎ khoá lạ, nên client cũ
+  // vẫn gửi trường này thì nó bị vứt im lặng.
   cefrExams: z.record(z.string(), z.unknown()).default({}),
   placement: z.record(z.string(), z.unknown()).default({}),
   weeklyGoal: z.record(z.string(), z.unknown()).default({}),
@@ -76,8 +72,6 @@ interface ProgressRow {
   cefr_grammar: string[]
   cefr_dialogues: string[]
   cefr_unlocked: string[]
-  /** Quyền mở cấp ĐÃ CẤP trước GĐ2a (migration 0077) — chỉ đọc, không handler nào ghi. */
-  cefr_unlocked_grandfathered: string[]
   cefr_exams: Record<string, unknown>
   placement: Record<string, unknown>
   weekly_goal: Record<string, unknown>
@@ -159,30 +153,6 @@ function countCompletedDueVocabularyCards(
   return count
 }
 
-/**
- * Gói ĐANG có hiệu lực của người dùng, dùng cho luật mở cấp CEFR.
- *
- * FAIL-SAFE ĐÚNG CHIỀU (bất biến §⑤ của đặc tả): đọc lỗi → coi như `free` (KHOÁ CHẶT). Khác
- * `checkAndConsumeUsage` vốn fail-open: ở đây fail-open nghĩa là phát không gói VIP cho mọi người
- * mỗi lần CSDL trục trặc. `degraded: true` = kết quả là giá trị thay thế, KHÔNG được lưu vào biên
- * nhận idempotent (audit 2026-10-10, E1.9 — xem nơi gọi `saveReceipt`).
- */
-async function readEffectivePlan(
-  pool: Pool,
-  userId: string,
-): Promise<{ plan: 'free' | 'vip'; degraded: boolean }> {
-  try {
-    const { rows } = await pool.query<{ plan: string | null; plan_expires_at: Date | null }>(
-      'select plan, plan_expires_at from public.profiles where id = $1',
-      [userId],
-    )
-    return { plan: resolvePlan(rows[0]?.plan, rows[0]?.plan_expires_at), degraded: false }
-  } catch (err) {
-    console.warn('[progress] đọc plan lỗi → coi như Free (khoá chặt):', err)
-    return { plan: 'free', degraded: true }
-  }
-}
-
 export default async function handler(req: Request): Promise<Response> {
   const allHeaders = { ...getCorsHeaders(req), ...SECURITY_HEADERS }
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: allHeaders })
@@ -206,7 +176,7 @@ export default async function handler(req: Request): Promise<Response> {
   if (req.method === 'GET') {
     const { rows } = await pool.query<ProgressRow>(
       `select learned, hard, srs, cefr_grammar, cefr_dialogues, cefr_unlocked,
-              cefr_unlocked_grandfathered, cefr_exams,
+              cefr_exams,
               placement, weekly_goal, achievements, settings, streak_freeze_dates, version
          from english.learning_progress where user_id = $1`,
       [auth.userId],
@@ -215,9 +185,6 @@ export default async function handler(req: Request): Promise<Response> {
     const row: Partial<ProgressRow> = rows[0] ?? {}
     if (!rows[0] && Object.keys(verifiedExams).length === 0)
       return jsonResponse(null, 200, allHeaders)
-    // TÍNH LẠI mỗi lần đọc, không trả thẳng cột đã lưu: có vậy VIP hết hạn mới bị khoá lại đúng
-    // lúc (tiêu chí 6) mà không cần job dọn dữ liệu chạy trước.
-    const { plan } = await readEffectivePlan(pool, auth.userId)
     return jsonResponse(
       {
         learned: row.learned ?? [],
@@ -225,11 +192,7 @@ export default async function handler(req: Request): Promise<Response> {
         srs: withoutRetiredSubjectCards(row.srs ?? {}),
         cefrGrammar: row.cefr_grammar ?? [],
         cefrDialogues: row.cefr_dialogues ?? [],
-        cefrUnlocked: computeUnlockedLevels({
-          plan,
-          exams: verifiedExams,
-          grandfathered: row.cefr_unlocked_grandfathered ?? [],
-        }),
+        cefrUnlocked: computeUnlockedLevels(),
         cefrExams: verifiedExams,
         placement: row.placement ?? {},
         weeklyGoal: row.weekly_goal ?? {},
@@ -298,10 +261,6 @@ export default async function handler(req: Request): Promise<Response> {
   // không còn tác dụng lâu dài, vì máy khác đồng bộ lại sẽ tự thêm lại mục vừa bỏ (xem
   // _lib/progressMerge.ts). Riêng `hard` (nhãn từ khó, chỉ là lọc hiển thị — không phải tiến
   // độ) VẪN ghi đè theo client như cũ.
-  // Đọc gói TRƯỚC transaction: nó nằm ở bảng khác (public.profiles), không cần nằm trong phạm vi
-  // row lock của learning_progress và giữ vùng khoá gọn nhất có thể.
-  const { plan, degraded: planDegraded } = await readEffectivePlan(pool, auth.userId)
-
   const {
     didGrowLearning: grewLearning,
     cefrUnlocked,
@@ -315,7 +274,7 @@ export default async function handler(req: Request): Promise<Response> {
     // Khoá state hiện tại để hai thiết bị không cùng suy completion từ một bản trước merge.
     const { rows: existingRows } = await client.query<ProgressRow>(
       `select learned, hard, srs, cefr_grammar, cefr_dialogues, cefr_unlocked,
-              cefr_unlocked_grandfathered, cefr_exams,
+              cefr_exams,
               placement, weekly_goal, achievements, settings, streak_freeze_dates, version,
               client_updated_at
          from english.learning_progress where user_id = $1 for update`,
@@ -345,13 +304,8 @@ export default async function handler(req: Request): Promise<Response> {
       srs: withoutRetiredSubjectCards(mergeSrsMap(existing?.srs ?? {}, d.srs)),
       cefrGrammar: mergeArrayUnion(existing?.cefr_grammar ?? [], d.cefrGrammar),
       cefrDialogues: mergeArrayUnion(existing?.cefr_dialogues ?? [], d.cefrDialogues),
-      // KHÔNG merge từ client nữa (GĐ2a): server TÍNH LẠI từ gói + kết quả thi + grandfather.
-      // Cột `cefr_unlocked` từ đây chỉ là bản chụp kết quả tính, không phải lời khai của client.
-      cefrUnlocked: computeUnlockedLevels({
-        plan,
-        exams: mergedExams,
-        grandfathered: existing?.cefr_unlocked_grandfathered ?? [],
-      }),
+      // KHÔNG merge từ client. Cột `cefr_unlocked` vẫn được ghi để hoàn tác bản này không vướng dữ liệu.
+      cefrUnlocked: computeUnlockedLevels(),
       cefrExams: mergedExams,
       placement: mergeByTimestamp(existing?.placement ?? {}, d.placement, 'lastAt', {
         existing: existingClientUpdatedAt,
@@ -442,11 +396,7 @@ export default async function handler(req: Request): Promise<Response> {
     // không cái nào — không có cửa sổ "đã merge nhưng chưa có biên nhận" (F2 của đặc tả).
     // Cố ý KHÔNG lưu `merged` vào biên nhận để dòng receipt nhỏ; lần gửi lại chỉ cần biết
     // version/cefrUnlocked, còn bản gộp đầy đủ lấy bằng `pullProgress` như thường lệ.
-    // Đọc gói LỖI thì KHÔNG ghi biên nhận: `cefrUnlocked` lúc này là danh sách hẹp tạm thời
-    // (coi như Free) — lưu vào biên nhận thì mọi lần replay trả mãi bản hẹp đó cho VIP. Bỏ biên
-    // nhận an toàn vì merge là hợp nhất (gửi lại không mất/nhân đôi gì) và cột `cefr_unlocked`
-    // tự lành ở lần ghi kế tiếp.
-    if (sync && !planDegraded) {
+    if (sync) {
       await saveReceipt(client, auth.userId, sync.attemptId, 'progress', {
         ok: true,
         cefrUnlocked: merged.cefrUnlocked,
@@ -454,8 +404,6 @@ export default async function handler(req: Request): Promise<Response> {
         conflict,
       })
     }
-    // Trả kèm danh sách cấp server VỪA tính để client cập nhật ngay (vừa thi đạt là mở cấp sau,
-    // không phải chờ lượt pullProgress kế tiếp).
     return {
       didGrowLearning,
       cefrUnlocked: merged.cefrUnlocked,

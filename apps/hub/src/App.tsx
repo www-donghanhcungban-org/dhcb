@@ -222,7 +222,7 @@ function Navbar({ stats }: { stats: HubStats | null }) {
     { href: '#companion', label: 'Bạn Đồng Hành' },
     { href: '#mon-hoc', label: 'Môn học' },
     { href: '#cach-hoat-dong', label: 'Cách hoạt động' },
-    { href: '#bang-gia', label: 'Bảng giá' },
+    { href: '#dong-gop', label: 'Đóng góp' },
     { href: '#hoi-dap', label: 'Hỏi đáp' },
   ]
 
@@ -913,109 +913,27 @@ function HowItWorksSection() {
   )
 }
 
-// ── Bảng giá ─────────────────────────────────────────────────────────────────────
+// ── Miễn phí & đóng góp ─────────────────────────────────────────────────────────
 function PricingSection({ stats }: { stats: HubStats | null }) {
   const isLoggedIn = !!stats?.loggedIn
 
   return (
-    <section id="bang-gia" className="px-4 sm:px-6 py-16 sm:py-20 max-w-5xl mx-auto">
-      <div className="text-center max-w-2xl mx-auto mb-14">
-        <span className="text-xs uppercase font-bold tracking-widest text-accent-300 theme-light:text-accent-800 mb-2 block">
-          Bảng giá
-        </span>
-        <h2 className="text-2xl sm:text-4xl font-bold tracking-tight text-white mb-3">
-          Một tài khoản cho cả nền tảng
-        </h2>
-        <p className="text-zinc-200 text-sm sm:text-base">
-          Bắt đầu miễn phí để trải nghiệm cách học. Nâng cấp VIP khi cần tự chọn thứ tự bài và sử
-          dụng AI không giới hạn lượt trong thời gian gói còn hiệu lực.
-        </p>
-      </div>
-
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-8 max-w-4xl mx-auto items-stretch">
-        <div className="bg-zinc-900 rounded-2xl p-6 sm:p-8 border border-zinc-800 flex flex-col justify-between">
-          <div>
-            <div className="flex justify-between items-center mb-4">
-              <h3 className="text-lg font-bold text-white">Gói Miễn phí</h3>
-              <span className="text-xs px-2.5 py-1 rounded-full bg-zinc-800 text-zinc-200">
-                Không giới hạn thời gian
-              </span>
-            </div>
-            <div className="mb-6">
-              <span className="text-3xl sm:text-4xl font-extrabold text-white">0đ</span>
-              <span className="text-zinc-200 text-xs sm:text-sm"> / mãi mãi</span>
-            </div>
-            <p className="text-xs sm:text-sm text-zinc-200 mb-6">
-              Dùng được cả nền tảng với một số lượt gọi AI mỗi ngày, để nhiều người cùng dùng được.
-            </p>
-            <ul className="space-y-3 text-xs sm:text-sm text-zinc-100 mb-8">
-              {[
-                'Thử nội dung học không cần đăng nhập; AI dùng thử có hạn mức',
-                'Học Tiếng Anh và Lập trình với lượt AI hằng ngày',
-                'Trọn lộ trình CEFR A1 → C2 và từ điển',
-                'Ôn tập ngắt quãng, học ngoại tuyến trên điện thoại',
-              ].map((t) => (
-                <li key={t} className="flex items-start gap-2.5">
-                  <CheckCircle2 className="w-4 h-4 text-accent-300 theme-light:text-accent-800 shrink-0 mt-0.5" />
-                  <span>{t}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
-          <a
-            href={isLoggedIn ? APP_URL : START_URL}
-            className={buttonClass({ variant: 'outline', fullWidth: true })}
-          >
-            {isLoggedIn ? 'Vào nền tảng' : 'Dùng thử miễn phí'}
-          </a>
-        </div>
-
-        <div className="bg-gradient-to-b from-zinc-900 via-zinc-900 to-accent-500/10 rounded-2xl p-6 sm:p-8 border-2 border-accent-500/60 shadow-xl shadow-accent-500/10 flex flex-col justify-between relative">
-          <div className="absolute -top-3 right-6 bg-accent-500 text-[#09090b] font-bold text-[0.6875rem] uppercase tracking-wider px-3 py-0.5 rounded-full shadow">
-            Khuyên dùng
-          </div>
-          <div>
-            <div className="flex justify-between items-center mb-4">
-              <h3 className="text-lg font-bold text-white flex items-center gap-2">
-                <span>Gói VIP</span>
-                <Sparkles className="w-4 h-4 text-accent-300 theme-light:text-accent-800" />
-              </h3>
-              <span className="text-xs px-2.5 py-1 rounded-full bg-accent-500/10 text-accent-200 theme-light:text-accent-900 font-semibold border border-accent-500/20">
-                Cả nền tảng
-              </span>
-            </div>
-            <div className="mb-6">
-              <span className="text-3xl sm:text-4xl font-extrabold text-accent-300 theme-light:text-accent-800">
-                Học tự do
-              </span>
-              <span className="text-zinc-200 text-xs sm:text-sm"> / 10 ngày · tháng · năm</span>
-            </div>
-            <p className="text-xs sm:text-sm text-zinc-100 mb-6">
-              Tự chọn bài trong nội dung đã mở và không giới hạn lượt AI trong thời gian gói có hiệu
-              lực. Xem giá theo thời hạn trước khi thanh toán. Các kiểm soát an toàn, chống lạm dụng
-              và gián đoạn kỹ thuật vẫn áp dụng.
-            </p>
-            <ul className="space-y-3 text-xs sm:text-sm text-zinc-100 mb-8">
-              {[
-                'Không giới hạn lượt AI/ngày khi gói còn hiệu lực',
-                'Tự do chọn thứ tự bài, không phải học lại chỉ để mở khóa',
-                'Hỏi, nhận phản hồi và luyện tập theo nhu cầu',
-                'Quyền mở bài không thay thế việc thực hành và tự đánh giá',
-              ].map((t) => (
-                <li key={t} className="flex items-start gap-2.5">
-                  <CheckCircle2 className="w-4 h-4 text-accent-300 theme-light:text-accent-800 shrink-0 mt-0.5" />
-                  <span>{t}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
-          <a
-            href={isLoggedIn ? PROFILE_URL : `${APP_URL}/login`}
-            className={buttonClass({ size: 'lg', fullWidth: true })}
-          >
-            {isLoggedIn ? 'Xem giá & nâng cấp trong hồ sơ →' : 'Đăng nhập để xem bảng giá →'}
-          </a>
-        </div>
+    <section id="dong-gop" className="px-4 sm:px-6 py-16 sm:py-20 max-w-3xl mx-auto text-center">
+      <h2 className="text-2xl sm:text-4xl font-bold tracking-tight text-white mb-3">
+        Miễn phí cho mọi người học
+      </h2>
+      <p className="text-zinc-200 text-sm sm:text-base mb-6">
+        Mọi bài học đều mở. AI có mức dùng hợp lý mỗi ngày để nhiều người cùng dùng được. Dự án sống
+        nhờ những người góp sức vì cộng đồng; đóng góp là tự nguyện và không đổi lấy quyền lợi
+        riêng.
+      </p>
+      <div className="flex flex-col sm:flex-row justify-center gap-3">
+        <a href={isLoggedIn ? APP_URL : START_URL} className={buttonClass({ size: 'lg' })}>
+          {isLoggedIn ? 'Vào nền tảng' : 'Học miễn phí'}
+        </a>
+        <a href={`${APP_URL}/dong-gop`} className={buttonClass({ variant: 'outline', size: 'lg' })}>
+          Đóng góp cho dự án
+        </a>
       </div>
     </section>
   )
@@ -1032,7 +950,7 @@ function FaqSection() {
     },
     {
       q: 'Tôi có phải đăng ký trước khi dùng không?',
-      a: 'Không. Bạn có thể bắt đầu với nội dung học và các hoạt động được mở cho khách. AI dùng thử có hạn mức. Tiến độ khách lưu trên trình duyệt này; tạo tài khoản khi cần đồng bộ, dùng Ghi chú, Bạn Đồng Hành hoặc quản lý gói dịch vụ.',
+      a: 'Không. Bạn có thể bắt đầu với nội dung học và các hoạt động được mở cho khách. AI dùng thử có hạn mức. Tiến độ khách lưu trên trình duyệt này; tạo tài khoản khi cần đồng bộ, dùng Ghi chú, hoặc Bạn Đồng Hành.',
     },
     {
       q: 'Hiện tại những môn nào đã mở?',
@@ -1040,11 +958,11 @@ function FaqSection() {
     },
     {
       q: 'Tôi đã biết cơ bản, có phải học lại từ đầu không?',
-      a: 'VIP cho phép tự chọn thứ tự bài trong nội dung đã mở; các cấp tiếng Anh và bậc lập trình được mở mà không bắt học lại chỉ để mở khóa. Lộ trình vẫn là gợi ý. Quyền mở bài không có nghĩa là đã thành thạo; bạn vẫn có thể luyện tập và tự kiểm tra.',
+      a: 'Không. Các cấp tiếng Anh và bậc lập trình đều mở, bạn chọn bài mình cần. Lộ trình là gợi ý. Mở được bài không có nghĩa là đã thành thạo; bạn vẫn có thể luyện tập và tự kiểm tra.',
     },
     {
-      q: 'Miễn phí và VIP khác nhau thế nào?',
-      a: 'Miễn phí có hạn mức AI để làm quen và học tập. VIP cho phép tự chọn bài và không giới hạn lượt AI trong thời gian gói còn hiệu lực. Không giới hạn lượt không có nghĩa mọi nội dung tương lai đã có sẵn, truy cập vĩnh viễn sau một lần mua hoặc bỏ các kiểm soát an toàn, chống lạm dụng.',
+      q: 'Dùng có mất tiền không?',
+      a: 'Không. Mọi bài học đều miễn phí. AI có mức dùng hợp lý mỗi ngày. Bạn có thể đóng góp để duy trì và phát triển dự án; đóng góp là tự nguyện và không đổi lấy quyền lợi riêng.',
     },
     {
       q: 'AI có luôn đưa ra đáp án đúng không?',

@@ -166,7 +166,7 @@ export default async function handler(req: Request): Promise<Response> {
     if (vip.vipActive && body.acknowledgeNoRefund !== true) {
       return jsonResponse(
         errorBody(
-          'Gói VIP của bạn còn hạn và sẽ mất khi xoá tài khoản, không hoàn tiền. Hãy đánh dấu xác nhận trước.',
+          'Quyền không giới hạn lượt AI của bạn còn hạn và sẽ mất khi xoá tài khoản, không hoàn tiền. Hãy đánh dấu xác nhận trước.',
           'VIP_ACK_REQUIRED',
         ),
         409,

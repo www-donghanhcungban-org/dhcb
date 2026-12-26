@@ -6,7 +6,7 @@
 // độc lập tại `/ghi-chu` — không còn chế độ `embedded`, không còn tab nào để chọn.
 // Bố cục, kiểu dữ liệu và API (`/api/work`) giữ NGUYÊN, chỉ đổi tên hiển thị.
 import { thongDiepLoiThanThien } from '../../../lib/friendlyError'
-import { formatDateVN } from '../../../lib/promoEndingBanner'
+import { formatDateVN } from '../../../lib/date'
 import { WORK_PROJECT_STATUS_LABEL, WORK_TASK_PRIORITY_LABEL } from '../../../lib/workTaskLabels'
 import { useEffect, useState, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'

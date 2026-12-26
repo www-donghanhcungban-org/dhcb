@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest'
 
 import {
   isValidVoiceId,
+  DEFAULT_SEED_VOICE_IDS,
   getAllowedVoices,
   pickRandomVoice,
   cacheAllowedVoices,
@@ -24,36 +25,30 @@ describe('isValidVoiceId', () => {
   })
 })
 
-describe('getAllowedVoices — theo gói (không khuyến mãi)', () => {
-  const noPromo = new Date('2020-01-01')
-
-  it('free: 4 giọng', () => {
-    expect(getAllowedVoices('free', noPromo)).toEqual(['Kore', 'Aoede', 'Puck', 'Charon'])
+describe('getAllowedVoices', () => {
+  it('tài khoản không VIP: 8 giọng seed sẵn + giọng đọc truyện, không có giọng tính tiền theo ký tự', () => {
+    const allowed = getAllowedVoices('free')
+    expect(allowed).toEqual([...DEFAULT_SEED_VOICE_IDS, ...GEMINI_VOICE_IDS])
+    for (const paid of ['Rachel', 'Studio-O', 'Studio-Q'] as const) {
+      expect(allowed).not.toContain(paid)
+    }
   })
 
-  // Từ 2026-08-10 bảng tier client có thêm giọng Gemini (đọc truyện) cho khớp bảng server —
-  // chúng KHÔNG hiện trong VoicePicker (mọi nơi chọn giọng lọc theo VOICE_OPTIONS).
-  // GĐ1 2026-09-12: gói Pro bị xoá. Bộ giọng của nó nay là mức KHUYẾN MÃI của Free (giữ đúng
-  // chi phí cũ, không mở giọng Studio/ElevenLabs đắt tiền) — ca đó kiểm ở promo.test.ts, nơi
-  // đã mock sẵn getAppSettings để bật/tắt khuyến mãi.
-
   it('vip: tất cả giọng + giọng Gemini', () => {
-    expect(getAllowedVoices('vip', noPromo)).toEqual([...VOICE_IDS, ...GEMINI_VOICE_IDS])
+    expect(getAllowedVoices('vip')).toEqual([...VOICE_IDS, ...GEMINI_VOICE_IDS])
   })
 })
 
 describe('pickRandomVoice', () => {
-  const noPromo = new Date('2020-01-01')
-
   it('luôn chọn đúng giới tính trong phạm vi gói được phép', () => {
     for (let i = 0; i < 20; i++) {
-      const v = pickRandomVoice('female', 'free', noPromo)
-      expect(['Kore', 'Aoede']).toContain(v)
+      const v = pickRandomVoice('female', 'free')
+      expect(['Kore', 'Aoede', 'Leda', 'Zephyr']).toContain(v)
     }
   })
 
   it('gói vip → có thể ra bất kỳ giọng nam nào trong VOICE_IDS', () => {
-    const v = pickRandomVoice('male', 'vip', noPromo)
+    const v = pickRandomVoice('male', 'vip')
     expect(VOICE_IDS).toContain(v)
   })
 })

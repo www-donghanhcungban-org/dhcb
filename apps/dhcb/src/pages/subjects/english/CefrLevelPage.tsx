@@ -15,8 +15,7 @@ import { useCefrCompanionScope } from '../../../components/learning/cefrCompanio
 //   Bài học · Hôm nay · Ôn SRS · Từ khó · Kiểm tra · Nghe — 5 tab học lấy dữ liệu
 //   THEO TỪ VỰNG CỦA CẤP (components/StudyTabs.tsx); cấp cuối (B2) học tiếp
 //   cả phần ngoài lộ trình CEFR. Tab "Nghe" (③ N3, thêm 2026-07-16) dùng thêm
-//   hội thoại TOÀN CẤP (levelDialogues) cho dạng bài dictation. Cấp còn khóa thì
-//   ẩn thanh tab.
+//   hội thoại TOÀN CẤP (levelDialogues) cho dạng bài dictation.
 // ──────────────────────────────────────────────────────────────────────
 
 import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
@@ -36,7 +35,6 @@ import {
   CheckCircle2,
   Check,
   Layers,
-  Lock,
   MessageCircle,
   Play,
   PartyPopper,
@@ -95,8 +93,6 @@ import {
   circleDoneCount,
   levelVocabCounts,
   levelGrammarCounts,
-  computeLockedMapFromServer,
-  computeLockedMap,
   findNextStep,
   isExamEligible,
   UNLOCK_PCT,
@@ -458,24 +454,9 @@ export default function CefrLevelPage() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const learnedDialogues = useMemo(() => getLearnedDialogues(uid), [uid, refresh])
 
-  // Kết quả thi cuối cấp (để mở khóa + hiện điểm/huy hiệu + CTA "Thi cuối cấp").
+  // Kết quả thi cuối cấp (để hiện điểm/huy hiệu + CTA "Thi cuối cấp").
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const examMap = useMemo(() => getExamMap(uid), [uid, refresh])
-  const examPassed = useMemo(
-    () => new Set(Object.keys(examMap).filter((id) => examMap[id]?.passed)),
-    [examMap],
-  )
-  // Quyền mở cấp do SERVER cấp (GĐ2a) — client chỉ đọc danh sách server trả về.
-  const lockedMap = useMemo(
-    () => computeLockedMapFromServer(uid, levels, examPassed),
-    [uid, levels, examPassed],
-  )
-
-  // Cấp mà người dùng FREE sẽ thấy ổ khoá — dùng để gắn nhãn "Mở tự do (VIP)" (GĐ2a §① mục 4).
-  const freeRuleLockedMap = useMemo(
-    () => computeLockedMap(levels, examPassed),
-    [levels, examPassed],
-  )
 
   // Số thứ tự "Bài N" liên tục trong cả cấp (ổn định dù có ẩn bài đã xong).
   const lessonNumberOf = useMemo(() => {
@@ -582,8 +563,6 @@ export default function CefrLevelPage() {
         : undefined,
     [dialoguesByUnit],
   )
-  const chiSoCap = level ? levels.findIndex((l) => l.id === level.id) : -1
-  const maCapTruoc = chiSoCap > 0 ? levels[chiSoCap - 1]?.id : undefined
   const outline = useMemo(
     () =>
       level
@@ -594,8 +573,6 @@ export default function CefrLevelPage() {
             learnedDialogues,
             ...(dialogueTitlesByUnit ? { dialogueTitlesByUnit } : {}),
             circles: circleMap,
-            lockedMap,
-            ...(maCapTruoc ? { prevLevelId: maCapTruoc } : {}),
           })
         : undefined,
     [
@@ -606,8 +583,6 @@ export default function CefrLevelPage() {
       learnedDialogues,
       dialogueTitlesByUnit,
       circleMap,
-      lockedMap,
-      maCapTruoc,
     ],
   )
 
@@ -765,10 +740,6 @@ export default function CefrLevelPage() {
   if (ready && !level) return <Navigate to={duongDanLoTrinh()} replace />
 
   const accent: AccentClasses = level ? ACCENT[level.accent] : ACCENT.emerald
-  const locked = level ? (lockedMap.get(level.id) ?? false) : false
-  // Cấp này mở ra là NHỜ gói VIP (Free sẽ thấy ổ khoá) — nói rõ quyền lợi đang được hưởng.
-  const unlockedByVip =
-    user.plan === 'vip' && !locked && !!level && (freeRuleLockedMap.get(level.id) ?? false)
 
   // Đánh số bài ngữ pháp liên tục trong cả cấp (Bài 1, Bài 2, …) — cần TRƯỚC các early-return
   // màn con bên dưới vì danh sách unit của cột phải dùng lại số này.
@@ -792,8 +763,8 @@ export default function CefrLevelPage() {
   // Cột trái ở desktop (≥1024px) khi đang xem 1 màn con (từ vựng/ngữ pháp/hội thoại):
   // MỤC LỤC CÂY của cả cấp (S07-3). Trước đây là danh sách unit đầy đủ dựng bằng `UnitSection`
   // — mỗi phần một thẻ cao gần bằng màn hình, nên "nhảy sang mục khác" vẫn phải cuộn rất xa.
-  // KHÔNG hiện khi thi cuối cấp (màn thi cố tình toàn màn hình) hay khi cấp bị khóa.
-  const mucLuc = level && !locked ? rail : null
+  // KHÔNG hiện khi thi cuối cấp (màn thi cố tình toàn màn hình).
+  const mucLuc = level ? rail : null
 
   // ── Khung trang chung ──────────────────────────────────────────────────
   // headerBack: đích của nút back trên THANH HEADER trên cùng (khác nút "Quay lại"/"Back" bên
@@ -1002,7 +973,7 @@ export default function CefrLevelPage() {
           ageGroup={onboarding?.ageGroup}
           onClose={() => {
             setExaming(false)
-            bump() // cập nhật kết quả thi + mở khóa cấp sau nếu vừa đạt
+            bump() // cập nhật kết quả thi
           }}
           onOpenLesson={(id) => {
             setExaming(false)
@@ -1016,18 +987,17 @@ export default function CefrLevelPage() {
 
   const vocab = levelVocabCounts(level, circleById, learned)
   const grammar = levelGrammarCounts(level, doneGrammar)
-  const next = locked ? null : findNextStep(level, circleById, learned, doneGrammar)
+  const next = findNextStep(level, circleById, learned, doneGrammar)
 
   // Bài thi cuối cấp: đủ điều kiện dự thi (≥70% từ vựng + 100% ngữ pháp) + kết quả.
   const examResult = examMap[level.id]
   const examPassedThis = examResult?.passed ?? false
-  const examEligible = !locked && isExamEligible(level, circleById, learned, doneGrammar)
+  const examEligible = isExamEligible(level, circleById, learned, doneGrammar)
 
   // Banner gợi ý test-out (U-3): chỉ ở A1, người khai trình độ ≥ Trung cấp, chưa
-  // bấm đóng, và từ vựng A1 chưa đạt ngưỡng mở A2 (đạt rồi thì gợi ý hết tác dụng).
+  // bấm đóng, và từ vựng A1 chưa đạt ngưỡng dự thi (đạt rồi thì gợi ý hết tác dụng).
   const showTestoutBanner =
     level.id === 'A1' &&
-    !locked &&
     !testoutDismissed &&
     onboarding != null &&
     onboarding.level !== 'beginner' &&
@@ -1055,10 +1025,6 @@ export default function CefrLevelPage() {
   // Cấp kế tiếp (để gợi ý khi hoàn thành cấp này).
   const levelIdx = levels.findIndex((l) => l.id === level.id)
   const nextLevel = levels[levelIdx + 1]
-  const prevLevel = levelIdx > 0 ? levels[levelIdx - 1] : undefined
-
-  // Cấp còn khóa → chỉ hiện màn khóa (không có thanh tab / tab học).
-  const activeTab: StudyTab = locked ? 'lessons' : tab
 
   // Thanh tab của trang cấp (kiểu dáng giữ nguyên từ trang /lo-trinh-hoc cũ).
   type TabDef = {
@@ -1128,8 +1094,8 @@ export default function CefrLevelPage() {
   ]
 
   // Tiêu đề thanh header: chỉ ở tab "Bài học" — các tab học khác đã có ngữ cảnh riêng
-  // (vd "Từ 3/10") nên không cần tiêu đề to (xem khối `activeTab === 'lessons'` bên dưới).
-  const pageTitle = activeTab === 'lessons' ? (isA ? level.titleVi : level.titleEn) : undefined
+  // (vd "Từ 3/10") nên không cần tiêu đề to (xem khối `tab === 'lessons'` bên dưới).
+  const pageTitle = tab === 'lessons' ? (isA ? level.titleVi : level.titleEn) : undefined
 
   return shell(
     <div className="animate-fade-in">
@@ -1137,7 +1103,7 @@ export default function CefrLevelPage() {
 
       {/* Mở hội thoại từ mục lục mà tải hỏng → báo lỗi + Thử lại (changelog 0530). */}
       {loiHoiThoaiUrl?.khoa === khoaManCon &&
-        !(activeTab === 'lessons' && levelDialoguesState.status === 'error') && (
+        !(tab === 'lessons' && levelDialoguesState.status === 'error') && (
           <div className="mb-4">
             <DialogueLoadError
               isA={isA}
@@ -1147,33 +1113,31 @@ export default function CefrLevelPage() {
           </div>
         )}
 
-      {/* Thanh tab học của cấp — ẩn khi cấp còn khóa */}
-      {!locked && (
-        <div className="grid grid-cols-3 min-[340px]:grid-cols-6 gap-1.5 mb-4">
-          {TABS.map(({ key, icon: Icon, labelA, labelB, badge, active, inactive }) => (
-            <button
-              key={key}
-              onClick={() => setTab(key)}
-              // Nút chuyển trạng thái (không phải tablist ARIA đầy đủ) → `aria-pressed` là cách
-              // đúng để trình đọc màn hình biết tab nào đang bật; trước đây chỉ có màu sắc.
-              aria-pressed={activeTab === key}
-              className={`relative flex flex-col items-center justify-center gap-0.5 py-2 px-1 rounded-xl text-xs font-medium transition ${activeTab === key ? active : inactive}`}
-            >
-              <Icon className="w-4 h-4" />
-              {/* whitespace-nowrap: "Kiểm tra" bị bẻ 2 dòng trong pill ở màn hẹp,
+      {/* Thanh tab học của cấp */}
+      <div className="grid grid-cols-3 min-[340px]:grid-cols-6 gap-1.5 mb-4">
+        {TABS.map(({ key, icon: Icon, labelA, labelB, badge, active, inactive }) => (
+          <button
+            key={key}
+            onClick={() => setTab(key)}
+            // Nút chuyển trạng thái (không phải tablist ARIA đầy đủ) → `aria-pressed` là cách
+            // đúng để trình đọc màn hình biết tab nào đang bật; trước đây chỉ có màu sắc.
+            aria-pressed={tab === key}
+            className={`relative flex flex-col items-center justify-center gap-0.5 py-2 px-1 rounded-xl text-xs font-medium transition ${tab === key ? active : inactive}`}
+          >
+            <Icon className="w-4 h-4" />
+            {/* whitespace-nowrap: "Kiểm tra" bị bẻ 2 dòng trong pill ở màn hẹp,
                   làm các tab cao thấp so le. */}
-              <span className="whitespace-nowrap">{isA ? labelA : labelB}</span>
-              {badge != null && badge > 0 && (
-                <span className={countBadgeClass()}>{badgeCount(badge)}</span>
-              )}
-            </button>
-          ))}
-        </div>
-      )}
+            <span className="whitespace-nowrap">{isA ? labelA : labelB}</span>
+            {badge != null && badge > 0 && (
+              <span className={countBadgeClass()}>{badgeCount(badge)}</span>
+            )}
+          </button>
+        ))}
+      </div>
 
       {/* Tiêu đề: to + phụ đề ở tab "Bài học"; gọn 1 dòng ở 4 tab học (đỡ chiếm chỗ,
           vì các tab đó đã có ngữ cảnh riêng — vd "Từ 3/10" — không cần tiêu đề to). */}
-      {activeTab === 'lessons' ? (
+      {tab === 'lessons' ? (
         <h1 tabIndex={-1} className="sr-only focus:outline-none">
           {isA ? level.titleVi : level.titleEn}
         </h1>
@@ -1186,7 +1150,7 @@ export default function CefrLevelPage() {
       )}
 
       {/* 5 tab học theo cấp — cần từ điển nạp xong mới render */}
-      {activeTab !== 'lessons' &&
+      {tab !== 'lessons' &&
         (!dictReady && curriculumState.status === 'error' ? (
           <LoadError
             message={curriculumState.message}
@@ -1204,7 +1168,7 @@ export default function CefrLevelPage() {
           // key={level.id}: đổi cấp (điều hướng giữa các trang cấp) → remount để
           // batch/câu hỏi khởi tạo lại theo đúng từ vựng của cấp mới.
           <Suspense fallback={<LoadingNotice isA={isA} />}>
-            {activeTab === 'today' && (
+            {tab === 'today' && (
               <TodayLesson
                 key={level.id}
                 uid={uid}
@@ -1214,7 +1178,7 @@ export default function CefrLevelPage() {
                 sessionCap={sessionCap}
               />
             )}
-            {activeTab === 'srs' && (
+            {tab === 'srs' && (
               <SRSReview
                 key={level.id}
                 uid={uid}
@@ -1225,10 +1189,10 @@ export default function CefrLevelPage() {
                 sessionCap={sessionCap}
               />
             )}
-            {activeTab === 'hard' && (
+            {tab === 'hard' && (
               <HardWords key={level.id} uid={uid} isA={isA} pool={studyPool} onUpdate={bump} />
             )}
-            {activeTab === 'quiz' && (
+            {tab === 'quiz' && (
               <QuizTab
                 key={level.id}
                 uid={uid}
@@ -1239,7 +1203,7 @@ export default function CefrLevelPage() {
                 sessionScope={level.id}
               />
             )}
-            {activeTab === 'listening' && levelDialoguesState.status === 'error' && (
+            {tab === 'listening' && levelDialoguesState.status === 'error' && (
               <div className="mb-4">
                 <DialogueLoadError
                   isA={isA}
@@ -1248,7 +1212,7 @@ export default function CefrLevelPage() {
                 />
               </div>
             )}
-            {activeTab === 'listening' && (
+            {tab === 'listening' && (
               <ListeningTab
                 key={level.id}
                 isA={isA}
@@ -1262,7 +1226,7 @@ export default function CefrLevelPage() {
           </Suspense>
         ))}
 
-      {activeTab === 'lessons' && (
+      {tab === 'lessons' && (
         <>
           {/* Thẻ tổng quan cấp độ */}
           <div className={`glass rounded-2xl p-5 mb-4 border ${accent.ring}`}>
@@ -1342,249 +1306,207 @@ export default function CefrLevelPage() {
                 ))}
               </ul>
             </details>
-
-            {/* Nhãn quyền lợi VIP: cấp này người dùng Free sẽ thấy ổ khoá (GĐ2a). */}
-            {unlockedByVip && (
-              <p className="mt-4 flex items-center gap-1.5 text-sm text-accent-300 theme-light:text-accent-800">
-                <Sparkles className="w-4 h-4 shrink-0" aria-hidden="true" />
-                {isA
-                  ? 'Mở tự do (VIP) — bạn vào thẳng cấp này mà không cần thi cấp trước.'
-                  : 'Open access (VIP) — you can jump straight in without passing the previous exam.'}
-              </p>
-            )}
           </div>
 
-          {locked ? (
-            /* Màn khóa — cấp này chưa mở */
-            <div className="glass rounded-2xl p-6 text-center space-y-3 border border-zinc-700/60">
-              <Lock className="w-8 h-8 text-zinc-400 mx-auto" />
-              <p className="text-white font-semibold text-lg">
-                {isA ? `Cấp ${level.id} đang bị khóa` : `${level.id} is locked`}
+          {/* Gợi ý test-out cho người đã có nền (U-3) */}
+          {showTestoutBanner && (
+            <div className="glass rounded-2xl p-4 mb-4 border border-sky-500/30 flex items-start gap-3 animate-fade-in">
+              <Zap className="w-5 h-5 text-sky-400 theme-light:text-sky-700 shrink-0 mt-0.5" />
+              <p className="flex-1 text-sm text-zinc-300 leading-relaxed">
+                {isA ? (
+                  <>
+                    Bạn khai trình độ{' '}
+                    <strong className="text-white">
+                      {onboarding?.level === 'advanced' ? 'Nâng cao' : 'Trung cấp'}
+                    </strong>{' '}
+                    khi bắt đầu? Không cần học lại từng thẻ — mở một vòng từ vựng rồi bấm{' '}
+                    <strong className="text-white">“Tôi đã biết vòng này — kiểm tra nhanh”</strong>{' '}
+                    để vượt nhanh các vòng đã biết.
+                  </>
+                ) : (
+                  <>
+                    You said your level is{' '}
+                    <strong className="text-white">
+                      {onboarding?.level === 'advanced' ? 'Advanced' : 'Intermediate'}
+                    </strong>
+                    ? No need to relearn every card — open a vocabulary set and tap{' '}
+                    <strong className="text-white">“I already know this set — quick test”</strong>{' '}
+                    to skip ahead.
+                  </>
+                )}
               </p>
-              <p className="text-sm text-zinc-400 leading-relaxed">
-                {isA
-                  ? `Thi đạt bài kiểm tra cuối cấp ${prevLevel?.id ?? ''} (≥70%) để mở khóa.`
-                  : `Pass the ${prevLevel?.id ?? 'previous level'} end-of-level exam (≥70%) to unlock.`}
-              </p>
-              {prevLevel && (
-                <button
-                  onClick={() => nav(duongDanLoTrinh(prevLevel.id))}
-                  className="tap-44-y inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-accent-500/20 hover:bg-accent-500/30 text-accent-300 theme-light:text-accent-800 text-sm font-medium transition"
-                >
-                  {isA ? `Học tiếp cấp ${prevLevel.id}` : `Continue ${prevLevel.id}`}
-                  <ChevronRight className="w-4 h-4" />
-                </button>
-              )}
+              <button
+                onClick={dismissTestout}
+                aria-label={isA ? 'Đóng gợi ý' : 'Dismiss suggestion'}
+                className="tap-44 shrink-0 text-zinc-400 hover:text-zinc-200 transition"
+              >
+                <X className="w-4 h-4" />
+              </button>
             </div>
-          ) : (
-            <>
-              {/* Gợi ý test-out cho người đã có nền (U-3) */}
-              {showTestoutBanner && (
-                <div className="glass rounded-2xl p-4 mb-4 border border-sky-500/30 flex items-start gap-3 animate-fade-in">
-                  <Zap className="w-5 h-5 text-sky-400 theme-light:text-sky-700 shrink-0 mt-0.5" />
-                  <p className="flex-1 text-sm text-zinc-300 leading-relaxed">
-                    {isA ? (
-                      <>
-                        Bạn khai trình độ{' '}
-                        <strong className="text-white">
-                          {onboarding?.level === 'advanced' ? 'Nâng cao' : 'Trung cấp'}
-                        </strong>{' '}
-                        khi bắt đầu? Không cần học lại từng thẻ — mở một vòng từ vựng rồi bấm{' '}
-                        <strong className="text-white">
-                          “Tôi đã biết vòng này — kiểm tra nhanh”
-                        </strong>{' '}
-                        để vượt nhanh các vòng đã biết.
-                      </>
-                    ) : (
-                      <>
-                        You said your level is{' '}
-                        <strong className="text-white">
-                          {onboarding?.level === 'advanced' ? 'Advanced' : 'Intermediate'}
-                        </strong>
-                        ? No need to relearn every card — open a vocabulary set and tap{' '}
-                        <strong className="text-white">
-                          “I already know this set — quick test”
-                        </strong>{' '}
-                        to skip ahead.
-                      </>
-                    )}
-                  </p>
-                  <button
-                    onClick={dismissTestout}
-                    aria-label={isA ? 'Đóng gợi ý' : 'Dismiss suggestion'}
-                    className="tap-44 shrink-0 text-zinc-400 hover:text-zinc-200 transition"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                </div>
-              )}
+          )}
 
-              {/* Học tiếp / hoàn thành cấp
+          {/* Học tiếp / hoàn thành cấp
                   THỨ TỰ VÀ ĐỘ NẶNG THỊ GIÁC LÀ CÓ CHỦ ĐÍCH (sửa 2026-09-02): trước đây thẻ
                   "Thi cuối cấp" đứng TRÊN thẻ này và có cùng kiểu, cùng cỡ, nên hai hành động
                   trông ngang nhau — người học đủ điều kiện thi rất dễ bấm thi trước khi học
                   hết phần còn lại. Việc đúng gần như luôn là "học tiếp", nên nó đứng trước và
                   mang nền accent (hành động chính); thẻ thi lùi xuống sau, giữ nền trung tính
                   (hành động phụ). Đây là phân cấp bằng thị giác, không phải trang trí. */}
-              {nextOnClick ? (
+          {nextOnClick ? (
+            <button
+              onClick={nextOnClick}
+              className={`w-full rounded-2xl p-4 mb-4 flex items-center gap-3 text-left border ${accent.soft} ${accent.ring} hover:brightness-110 transition shadow-lg shadow-black/5`}
+            >
+              <div
+                className={`w-10 h-10 rounded-xl ${accent.soft} flex items-center justify-center shrink-0`}
+              >
+                <Play className={`w-5 h-5 fill-current ${accent.text}`} />
+              </div>
+              <div className="flex-1 min-w-0">
+                <p className="text-xs text-zinc-400">
+                  {isA ? 'Học tiếp' : 'Continue'} · {isA ? 'Phần' : 'Part'}{' '}
+                  {(next?.unitIndex ?? 0) + 1} — {isA ? next?.unit.titleVi : next?.unit.titleEn}
+                </p>
+                <p className="text-sm font-semibold text-white break-words mt-0.5">{nextLabel}</p>
+              </div>
+              <ChevronRight className="w-5 h-5 text-zinc-400 shrink-0" />
+            </button>
+          ) : (
+            <div className="glass rounded-2xl p-5 mb-4 text-center space-y-2">
+              <PartyPopper className="w-8 h-8 text-amber-400 theme-light:text-amber-900 mx-auto" />
+              <p className="text-white font-semibold">
+                {isA
+                  ? `Chúc mừng! Bạn đã hoàn thành cấp ${level.id} 🎉`
+                  : `Congrats! You finished ${level.id} 🎉`}
+              </p>
+              {nextLevel && (
                 <button
-                  onClick={nextOnClick}
-                  className={`w-full rounded-2xl p-4 mb-4 flex items-center gap-3 text-left border ${accent.soft} ${accent.ring} hover:brightness-110 transition shadow-lg shadow-black/5`}
+                  onClick={() => nav(duongDanLoTrinh(nextLevel.id))}
+                  className="tap-44-y inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-accent-500/20 hover:bg-accent-500/30 text-accent-300 theme-light:text-accent-800 text-sm font-medium transition"
                 >
-                  <div
-                    className={`w-10 h-10 rounded-xl ${accent.soft} flex items-center justify-center shrink-0`}
-                  >
-                    <Play className={`w-5 h-5 fill-current ${accent.text}`} />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="text-xs text-zinc-400">
-                      {isA ? 'Học tiếp' : 'Continue'} · {isA ? 'Phần' : 'Part'}{' '}
-                      {(next?.unitIndex ?? 0) + 1} — {isA ? next?.unit.titleVi : next?.unit.titleEn}
-                    </p>
-                    <p className="text-sm font-semibold text-white break-words mt-0.5">
-                      {nextLabel}
-                    </p>
-                  </div>
-                  <ChevronRight className="w-5 h-5 text-zinc-400 shrink-0" />
-                </button>
-              ) : (
-                <div className="glass rounded-2xl p-5 mb-4 text-center space-y-2">
-                  <PartyPopper className="w-8 h-8 text-amber-400 theme-light:text-amber-900 mx-auto" />
-                  <p className="text-white font-semibold">
-                    {isA
-                      ? `Chúc mừng! Bạn đã hoàn thành cấp ${level.id} 🎉`
-                      : `Congrats! You finished ${level.id} 🎉`}
-                  </p>
-                  {nextLevel && !(lockedMap.get(nextLevel.id) ?? false) && (
-                    <button
-                      onClick={() => nav(duongDanLoTrinh(nextLevel.id))}
-                      className="tap-44-y inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-accent-500/20 hover:bg-accent-500/30 text-accent-300 theme-light:text-accent-800 text-sm font-medium transition"
-                    >
-                      {isA ? `Sang cấp ${nextLevel.id}` : `Go to ${nextLevel.id}`}
-                      <ChevronRight className="w-4 h-4" />
-                    </button>
-                  )}
-                </div>
-              )}
-
-              {/* Thẻ CTA bài thi cuối cấp — khi đủ điều kiện dự thi hoặc đã qua */}
-              {(examEligible || examPassedThis) && (
-                <button
-                  onClick={() => setExaming(true)}
-                  className={`w-full glass rounded-2xl p-4 mb-4 flex items-center gap-3 text-left border transition hover:border-zinc-500 ${examPassedThis ? 'border-amber-500/40' : accent.ring} animate-fade-in`}
-                >
-                  <div
-                    className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${examPassedThis ? 'bg-amber-500/15' : accent.soft}`}
-                  >
-                    <GraduationCap
-                      className={`w-5 h-5 ${examPassedThis ? 'text-amber-300 theme-light:text-amber-800' : accent.text}`}
-                    />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="text-sm font-semibold text-white">
-                      {examPassedThis
-                        ? isA
-                          ? `🎓 Đã qua cấp ${level.id} · điểm cao nhất ${examResult?.bestPct}%`
-                          : `🎓 ${level.id} passed · best ${examResult?.bestPct}%`
-                        : isA
-                          ? `🎓 Sẵn sàng — Thi cuối cấp ${level.id}`
-                          : `🎓 Ready — take the ${level.id} exam`}
-                    </p>
-                    <p className="text-xs text-zinc-400 mt-0.5">
-                      {examPassedThis
-                        ? isA
-                          ? 'Thi lại để cải thiện điểm (không bắt buộc).'
-                          : 'Retake to improve your score (optional).'
-                        : isA
-                          ? 'Đạt ≥70% để qua cấp và mở khóa cấp tiếp theo.'
-                          : 'Score ≥70% to pass and unlock the next level.'}
-                    </p>
-                  </div>
-                  <ChevronRight className="w-5 h-5 text-zinc-400 shrink-0" />
+                  {isA ? `Sang cấp ${nextLevel.id}` : `Go to ${nextLevel.id}`}
+                  <ChevronRight className="w-4 h-4" />
                 </button>
               )}
+            </div>
+          )}
 
-              {/* Mục lục nhảy nhanh — trang này có thể dài gấp nhiều lần khung nhìn khi
+          {/* Thẻ CTA bài thi cuối cấp — khi đủ điều kiện dự thi hoặc đã qua */}
+          {(examEligible || examPassedThis) && (
+            <button
+              onClick={() => setExaming(true)}
+              className={`w-full glass rounded-2xl p-4 mb-4 flex items-center gap-3 text-left border transition hover:border-zinc-500 ${examPassedThis ? 'border-amber-500/40' : accent.ring} animate-fade-in`}
+            >
+              <div
+                className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${examPassedThis ? 'bg-amber-500/15' : accent.soft}`}
+              >
+                <GraduationCap
+                  className={`w-5 h-5 ${examPassedThis ? 'text-amber-300 theme-light:text-amber-800' : accent.text}`}
+                />
+              </div>
+              <div className="flex-1 min-w-0">
+                <p className="text-sm font-semibold text-white">
+                  {examPassedThis
+                    ? isA
+                      ? `🎓 Đã qua cấp ${level.id} · điểm cao nhất ${examResult?.bestPct}%`
+                      : `🎓 ${level.id} passed · best ${examResult?.bestPct}%`
+                    : isA
+                      ? `🎓 Sẵn sàng — Thi cuối cấp ${level.id}`
+                      : `🎓 Ready — take the ${level.id} exam`}
+                </p>
+                <p className="text-xs text-zinc-400 mt-0.5">
+                  {examPassedThis
+                    ? isA
+                      ? 'Thi lại để cải thiện điểm (không bắt buộc).'
+                      : 'Retake to improve your score (optional).'
+                    : isA
+                      ? 'Đạt ≥70% để được ghi nhận qua cấp.'
+                      : 'Score ≥70% to pass this level.'}
+                </p>
+              </div>
+              <ChevronRight className="w-5 h-5 text-zinc-400 shrink-0" />
+            </button>
+          )}
+
+          {/* Mục lục nhảy nhanh — trang này có thể dài gấp nhiều lần khung nhìn khi
                   nhiều "Phần" chưa hoàn thành (audit UI/UX 2026-09-19: A1 cao ~6 lần khung
                   nhìn desktop, không có cách nào tới thẳng một Phần giữa danh sách ngoài
                   cuộn tay). Thu gọn mặc định để không chiếm chỗ ở cấp có ít unit. */}
-              {level.units.length > 4 && (
-                <details className="glass rounded-2xl p-4 mb-4 group">
-                  <summary className="tap-44-y cursor-pointer list-none text-sm font-semibold text-zinc-300 flex items-center gap-1.5 select-none">
-                    <Layers className={`w-4 h-4 shrink-0 ${accent.text}`} />
-                    <span className="flex-1">
-                      {isA
-                        ? `Mục lục ${level.units.length} phần`
-                        : `Table of contents (${level.units.length} parts)`}
-                    </span>
-                    <ChevronDown className="w-4 h-4 text-zinc-400 transition-transform group-open:rotate-180" />
-                  </summary>
-                  <ul className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-                    {level.units.map((unit, ui) => (
-                      <li key={unit.id}>
-                        <a
-                          href={`#cefr-unit-${unit.id}`}
-                          onClick={(e) => {
-                            e.preventDefault()
-                            document
-                              .getElementById(`cefr-unit-${unit.id}`)
-                              ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-                          }}
-                          className="tap-44 flex items-center gap-2 px-2.5 py-2 rounded-xl text-sm text-zinc-300 hover:bg-zinc-800/80 hover:text-white transition"
-                        >
-                          <span className={`text-[0.6875rem] font-bold shrink-0 ${accent.text}`}>
-                            {ui + 1}
-                          </span>
-                          <span className="text-base shrink-0">{unit.emoji}</span>
-                          <span className="flex-1 min-w-0 break-words">
-                            {isA ? unit.titleVi : unit.titleEn}
-                          </span>
-                        </a>
-                      </li>
-                    ))}
-                  </ul>
-                </details>
-              )}
-
-              {/* Hội thoại cả cấp tải lỗi → MỘT khối lỗi + Thử lại (changelog 0530); từ vựng và
-                  ngữ pháp bên dưới vẫn dùng được. */}
-              {levelDialoguesState.status === 'error' && (
-                <div className="mb-3">
-                  <DialogueLoadError
-                    isA={isA}
-                    message={levelDialoguesState.message}
-                    onRetry={thuLaiHoiThoai}
-                  />
-                </div>
-              )}
-
-              {/* Danh sách unit — "Phần 1..n", trình tự: từ vựng → ngữ pháp → hội thoại */}
-              <div className="space-y-3">
-                {level.units.map((unit, ui) => {
-                  const start = unitLessonStarts[ui] ?? 0
-                  return (
-                    <UnitSection
-                      key={unit.id}
-                      unit={unit}
-                      index={ui}
-                      isA={isA}
-                      accent={accent}
-                      circleById={circleById}
-                      learned={learned}
-                      doneGrammar={doneGrammar}
-                      viewedDialogues={viewedDialogues}
-                      learnedDialogues={learnedDialogues}
-                      dialogues={dialoguesByUnit?.[unit.id]}
-                      lessonStartIndex={start}
-                      onOpenLesson={setLesson}
-                      onOpenCircle={setCircle}
-                      onOpenDialogue={openDialogue}
-                    />
-                  )
-                })}
-              </div>
-            </>
+          {level.units.length > 4 && (
+            <details className="glass rounded-2xl p-4 mb-4 group">
+              <summary className="tap-44-y cursor-pointer list-none text-sm font-semibold text-zinc-300 flex items-center gap-1.5 select-none">
+                <Layers className={`w-4 h-4 shrink-0 ${accent.text}`} />
+                <span className="flex-1">
+                  {isA
+                    ? `Mục lục ${level.units.length} phần`
+                    : `Table of contents (${level.units.length} parts)`}
+                </span>
+                <ChevronDown className="w-4 h-4 text-zinc-400 transition-transform group-open:rotate-180" />
+              </summary>
+              <ul className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                {level.units.map((unit, ui) => (
+                  <li key={unit.id}>
+                    <a
+                      href={`#cefr-unit-${unit.id}`}
+                      onClick={(e) => {
+                        e.preventDefault()
+                        document
+                          .getElementById(`cefr-unit-${unit.id}`)
+                          ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+                      }}
+                      className="tap-44 flex items-center gap-2 px-2.5 py-2 rounded-xl text-sm text-zinc-300 hover:bg-zinc-800/80 hover:text-white transition"
+                    >
+                      <span className={`text-[0.6875rem] font-bold shrink-0 ${accent.text}`}>
+                        {ui + 1}
+                      </span>
+                      <span className="text-base shrink-0">{unit.emoji}</span>
+                      <span className="flex-1 min-w-0 break-words">
+                        {isA ? unit.titleVi : unit.titleEn}
+                      </span>
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </details>
           )}
+
+          {/* Hội thoại cả cấp tải lỗi → MỘT khối lỗi + Thử lại (changelog 0530); từ vựng và
+                  ngữ pháp bên dưới vẫn dùng được. */}
+          {levelDialoguesState.status === 'error' && (
+            <div className="mb-3">
+              <DialogueLoadError
+                isA={isA}
+                message={levelDialoguesState.message}
+                onRetry={thuLaiHoiThoai}
+              />
+            </div>
+          )}
+
+          {/* Danh sách unit — "Phần 1..n", trình tự: từ vựng → ngữ pháp → hội thoại */}
+          <div className="space-y-3">
+            {level.units.map((unit, ui) => {
+              const start = unitLessonStarts[ui] ?? 0
+              return (
+                <UnitSection
+                  key={unit.id}
+                  unit={unit}
+                  index={ui}
+                  isA={isA}
+                  accent={accent}
+                  circleById={circleById}
+                  learned={learned}
+                  doneGrammar={doneGrammar}
+                  viewedDialogues={viewedDialogues}
+                  learnedDialogues={learnedDialogues}
+                  dialogues={dialoguesByUnit?.[unit.id]}
+                  lessonStartIndex={start}
+                  onOpenLesson={setLesson}
+                  onOpenCircle={setCircle}
+                  onOpenDialogue={openDialogue}
+                />
+              )
+            })}
+          </div>
         </>
       )}
     </div>,

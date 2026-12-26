@@ -7,7 +7,7 @@ import { seedEnglishMistake } from './helpers/mistakes'
 import { freezeAnimations, waitForStableDom } from './helpers/axe'
 import {
   mockFriendsState,
-  mockPlanPrices,
+  mockSupportInfo,
   mockQuestsStatus,
   mockReferralStats,
   mockWorkData,
@@ -101,7 +101,7 @@ const AUTHED_ROUTES = [
   '/cau-thong-dung',
   '/lo-trinh-hoc',
   '/lo-trinh-hoc/a1', // trang riêng cấp CEFR (6 cấp A1–C2 dùng chung layout)
-  '/lo-trinh-hoc/c1', // cấp nâng cao (accent rose) — quét cả màn khóa
+  '/lo-trinh-hoc/c1', // cấp nâng cao (accent rose)
   '/tro-truyen',
   '/luyen-viet',
   '/luyen-noi',
@@ -208,11 +208,10 @@ const REAL_DATA_CASES: RealDataCase[] = [
     ready: (page) => page.getByRole('main').getByText("What's different:"),
   },
   {
-    // Hồ sơ của tài khoản FREE (mockLogin mặc định plan='free'): khối "Nâng cấp VIP" rút gọn
-    // + mã mời trong <code>.
+    // Hồ sơ: lối vào trang Đóng góp + mã mời trong <code>.
     route: '/trang-ca-nhan',
     mock: mockReferralStats,
-    ready: (page) => page.getByRole('link', { name: /Xem bảng giá đầy đủ/ }),
+    ready: (page) => page.getByRole('main').getByRole('button', { name: /Đóng góp vì cộng đồng/ }),
   },
   {
     route: '/nhiem-vu',
@@ -238,9 +237,9 @@ const REAL_DATA_CASES: RealDataCase[] = [
     ready: (page) => page.getByRole('button', { name: /Mở bài kiểm/ }),
   },
   {
-    route: '/nang-cap',
-    mock: mockPlanPrices,
-    ready: (page) => page.getByRole('button', { name: /Nâng cấp VIP/ }),
+    route: '/dong-gop',
+    mock: mockSupportInfo,
+    ready: (page) => page.getByRole('button', { name: 'Tuỳ tâm' }),
   },
   // Ghi chú có việc + dự án (AUD-A11Y-001): badge ưu tiên, dòng "Hạn: …" 11px và nhãn trạng thái chỉ
   // vẽ ra khi /api/work có dữ liệu — trước đây trang được quét lúc RỖNG.

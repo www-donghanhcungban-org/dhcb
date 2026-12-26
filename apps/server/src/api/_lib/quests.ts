@@ -28,7 +28,7 @@ export const SHARE_QUEST_COOLDOWN_DAYS = 7
 
 export async function claimShareQuest(userId: string): Promise<ClaimQuestResult> {
   void userId // Giữ hợp đồng API cho các client hiện hành; không đọc/ghi quyền lợi.
-  return { ok: false, message: 'Chia sẻ hiện không có thưởng VIP vì chưa xác minh được bài đăng.' }
+  return { ok: false, message: 'Chia sẻ hiện không có thưởng vì chưa xác minh được bài đăng.' }
 }
 
 // ── 2. Học liên tiếp N ngày ──────────────────────────────────────────────────────────────
@@ -64,7 +64,7 @@ export async function claimStreakQuest(userId: string): Promise<ClaimQuestResult
   void userId // Giữ hợp đồng API cho các client hiện hành; chỉ còn hiển thị streak.
   return {
     ok: false,
-    message: 'Chuỗi ngày học vẫn được ghi nhận; thưởng VIP đang chờ bằng chứng học đã xác minh.',
+    message: 'Chuỗi ngày học vẫn được ghi nhận; phần thưởng đang chờ bằng chứng học đã xác minh.',
   }
 }
 
