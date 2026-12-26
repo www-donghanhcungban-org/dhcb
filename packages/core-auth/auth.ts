@@ -49,7 +49,6 @@ import {
 import { validateBody, readJsonBody } from '@dhcb/core-http/validation'
 import { sendVerificationCode, verifyCode, isEmailVerified } from './emailVerification.js'
 import { isAdminUser } from './adminAuth.js'
-import { grantSignupTrial, SIGNUP_TRIAL_DAYS } from './trial.js'
 import { changeEmail } from './changeEmail.js'
 import { changePassword, getPasswordStatus } from './changePassword.js'
 import { requestPasswordReset, resetPassword } from './passwordReset.js'
@@ -193,28 +192,12 @@ function authResponse(
   }
 }
 
-// Dùng chung cho mọi kênh OAuth (Google/Facebook/Apple/Microsoft) — luồng giống hệt nhau:
-// tạo/lấy hồ sơ, tạo phiên, cấp quà dùng thử NGAY nếu là tài khoản mới (isNew) — 4 kênh này
-// coi như đã xác thực email nên KHÔNG cần chờ như email/password (xem action 'register') —
-// rồi trả về đúng shape authResponse (đọc lại profile SAU khi cấp quà để phản hồi đúng gói
-// 'pro' ngay từ đầu, tránh client hiện tạm 'free' rồi mới đổi).
-async function oauthLoginResponse(
-  user: { id: string; email: string },
-  isNew: boolean,
-  name: string,
-) {
-  await ensureProfileRow(user.id, name)
-  const token = await createSession(user.id)
-  const signupTrialGranted = isNew ? await grantSignupTrial(user.id) : false
+// Dùng chung cho mọi kênh OAuth (Google/Facebook/Apple/Microsoft): tạo/lấy hồ sơ, tạo phiên,
+// trả đúng shape authResponse.
+async function oauthLoginResponse(user: { id: string; email: string }, name: string) {
   const profile = await ensureProfileRow(user.id, name)
-  return {
-    token,
-    body: {
-      ...authResponse(user, profile),
-      signupTrialGranted,
-      signupTrialDays: SIGNUP_TRIAL_DAYS,
-    },
-  }
+  const token = await createSession(user.id)
+  return { token, body: authResponse(user, profile) }
 }
 
 // ── Giới hạn thử mật khẩu theo TÀI KHOẢN (vá 2026-09-27) ─────────────────────────────────
@@ -384,40 +367,40 @@ export default async function handler(req: Request): Promise<Response> {
     if (result.data.action === 'google') {
       const info = await verifyGoogleIdToken(result.data.idToken)
       if (!info) return jsonResponse({ error: 'Google token không hợp lệ' }, 401, allHeaders)
-      const { user, isNew } = await findOrCreateGoogleUser(info.googleId, info.email)
-      const session = await oauthLoginResponse(user, isNew, info.name)
+      const { user } = await findOrCreateGoogleUser(info.googleId, info.email)
+      const session = await oauthLoginResponse(user, info.name)
       return jsonResponse(session.body, 200, withCookie(session.token))
     }
 
     if (result.data.action === 'google-token') {
       const info = await verifyGoogleAccessToken(result.data.accessToken)
       if (!info) return jsonResponse({ error: 'Google token không hợp lệ' }, 401, allHeaders)
-      const { user, isNew } = await findOrCreateGoogleUser(info.googleId, info.email)
-      const session = await oauthLoginResponse(user, isNew, info.name)
+      const { user } = await findOrCreateGoogleUser(info.googleId, info.email)
+      const session = await oauthLoginResponse(user, info.name)
       return jsonResponse(session.body, 200, withCookie(session.token))
     }
 
     if (result.data.action === 'facebook') {
       const info = await verifyFacebookAccessToken(result.data.accessToken)
       if (!info) return jsonResponse({ error: 'Facebook token không hợp lệ' }, 401, allHeaders)
-      const { user, isNew } = await findOrCreateFacebookUser(info.facebookId, info.email)
-      const session = await oauthLoginResponse(user, isNew, info.name)
+      const { user } = await findOrCreateFacebookUser(info.facebookId, info.email)
+      const session = await oauthLoginResponse(user, info.name)
       return jsonResponse(session.body, 200, withCookie(session.token))
     }
 
     if (result.data.action === 'apple') {
       const info = await verifyAppleIdToken(result.data.idToken, result.data.name)
       if (!info) return jsonResponse({ error: 'Apple token không hợp lệ' }, 401, allHeaders)
-      const { user, isNew } = await findOrCreateAppleUser(info.appleId, info.email)
-      const session = await oauthLoginResponse(user, isNew, info.name)
+      const { user } = await findOrCreateAppleUser(info.appleId, info.email)
+      const session = await oauthLoginResponse(user, info.name)
       return jsonResponse(session.body, 200, withCookie(session.token))
     }
 
     if (result.data.action === 'microsoft') {
       const info = await verifyMicrosoftIdToken(result.data.idToken)
       if (!info) return jsonResponse({ error: 'Microsoft token không hợp lệ' }, 401, allHeaders)
-      const { user, isNew } = await findOrCreateMicrosoftUser(info.microsoftId, info.email)
-      const session = await oauthLoginResponse(user, isNew, info.name)
+      const { user } = await findOrCreateMicrosoftUser(info.microsoftId, info.email)
+      const session = await oauthLoginResponse(user, info.name)
       return jsonResponse(session.body, 200, withCookie(session.token))
     }
   } catch (error) {
@@ -466,11 +449,7 @@ export default async function handler(req: Request): Promise<Response> {
       logSecurityEvent('EMAIL_VERIFY_FAILED', clientIp, { reason: verified.reason })
       return jsonResponse({ error: messages[verified.reason] }, 400, allHeaders)
     }
-    // Quà dùng thử Pro 14 ngày — chỉ lần đầu mỗi tài khoản, CHỈ SAU KHI xác thực email thành
-    // công (quyết định 2026-07-28, chốt lại lần 2 — xem api/_lib/trial.ts). Không để lỗi tặng
-    // quà làm hỏng việc xác thực: hàm này tự nuốt lỗi, trả false.
-    const trialGranted = await grantSignupTrial(auth.userId)
-    return jsonResponse({ ok: true, trialGranted, trialDays: SIGNUP_TRIAL_DAYS }, 200, allHeaders)
+    return jsonResponse({ ok: true }, 200, allHeaders)
   }
 
   if (result.data.action === 'change-password') {

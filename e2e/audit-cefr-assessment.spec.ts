@@ -67,9 +67,6 @@ for (const theme of ['dark-blue', 'blue-sky', 'kid'] as const) {
           },
         })
       })
-      await page.route('**/api/quests', (route) =>
-        route.fulfill({ json: { ok: true, rewardDays: 3 } }),
-      )
       await page.goto('/goc-hoc-tap/english/lo-trinh/a1', { waitUntil: 'domcontentloaded' })
       await page.getByRole('button', { name: /Đã qua cấp A1/ }).click({ timeout: 60_000 })
       await expect(page.getByRole('heading', { name: /Xin chào/ })).toBeVisible()

@@ -114,25 +114,6 @@ describe('AccountDataSection', () => {
     expect(del.disabled).toBe(false)
   })
 
-  it('VIP còn hạn: cảnh báo không hoàn tiền + phải đánh dấu mới xoá được, gửi acknowledgeNoRefund', async () => {
-    const onDeleted = await renderOpen({ ...BASE_OPTIONS, vipActive: true, planExpiresAt: null })
-    expect(container.textContent).toMatch(/KHÔNG được hoàn tiền/)
-    setValue(inputByLabel('để xác nhận'), 'XOÁ TÀI KHOẢN')
-    const del = buttonByText('Xoá vĩnh viễn')
-    expect(del.disabled).toBe(true)
-    act(() => container.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click())
-    expect(del.disabled).toBe(false)
-    setValue(inputsByLabel('Mật khẩu hiện tại')[1]!, 'mk-dung')
-    api.deleteMyAccount.mockResolvedValueOnce({ erasedAt: '2026-10-08T00:00:00Z' })
-    await act(async () => del.click())
-    expect(api.deleteMyAccount).toHaveBeenCalledWith({
-      reauth: { method: 'password', password: 'mk-dung' },
-      confirmation: 'XOÁ TÀI KHOẢN',
-      acknowledgeNoRefund: true,
-    })
-    expect(onDeleted).toHaveBeenCalledOnce()
-  })
-
   it('xoá: thiếu mật khẩu ⇒ báo lỗi, không gọi API; server từ chối ⇒ hiện lỗi, không gọi onDeleted', async () => {
     const onDeleted = await renderOpen()
     setValue(inputByLabel('để xác nhận'), 'XOÁ TÀI KHOẢN')

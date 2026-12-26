@@ -115,9 +115,9 @@ thì sửa cả hai bản. Danh sách các skill bản cũ: `docs/claude-md-chi-
   giữ VĨNH VIỄN, KHÔNG xoá theo LRU** — chỉ xoá orphan qua
   `npm run seed:all -- --verify --clean-orphans --yes`; gần hết R2 thì trả phí thêm.
 - **Miễn phí toàn bộ, KHÔNG bán gói** (chốt 2026-12-26, `docs/specs/2026-12-26-mien-phi-va-dong-gop.md`):
-  mọi bài, cấp, bậc mở; đóng góp tự nguyện, không đổi lấy quyền lợi. `free`/`vip`
-  (`packages/core-billing/plan.ts`) chỉ quyết hạn mức AI: `free` 30 lượt/ngày (đổi ở `/admin`),
-  `vip` không giới hạn, có giọng Studio/ElevenLabs.
+  mọi bài, cấp, bậc mở; đóng góp tự nguyện. Không còn quyền theo gói
+  (`docs/specs/2026-12-26-bo-goi-theo-tai-khoan.md`): có tài khoản thì AI không giới hạn lượt, khách giữ
+  hạn mức thử; giọng Studio/ElevenLabs tắt cho mọi người.
 - **Ba thứ CHƯA nâng vì RÀNG BUỘC THẬT — đừng thử lại trước khi ràng buộc mất:** TypeScript 7
   (`@typescript-eslint/parser` chỉ hỗ trợ `<6.1.0`) · ESLint 10 (`eslint-plugin-jsx-a11y` chỉ khai
   peer tới ESLint 9) · Node 26 (repo đã chạy xanh trên 26.13 — chỉ chờ nâng VPS, changelog 0689). **rolldown kiểm `exports` NGHIÊM:** viết đủ

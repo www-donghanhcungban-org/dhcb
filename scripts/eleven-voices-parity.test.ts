@@ -21,12 +21,11 @@ describe('giọng ElevenLabs: client ↔ server', () => {
     }
   })
 
-  it('chỉ VIP có giọng ElevenLabs, cả hai phía', () => {
+  it('không ai có giọng ElevenLabs (tắt vì tính tiền theo ký tự), cả hai phía', () => {
     for (const id of SERVER_IDS) {
-      expect(SERVER_TIERS.vip).toContain(id)
-      expect(CLIENT_TIERS.vip).toContain(id)
-      expect(SERVER_TIERS.free as string[]).not.toContain(id)
-      expect(CLIENT_TIERS.free).not.toContain(id)
+      for (const tiers of [SERVER_TIERS, CLIENT_TIERS]) {
+        expect([...tiers.free, ...tiers.vip] as string[]).not.toContain(id)
+      }
     }
   })
 })

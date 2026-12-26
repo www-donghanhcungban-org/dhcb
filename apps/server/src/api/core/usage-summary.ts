@@ -1,14 +1,7 @@
-// api/usage-summary.ts — Cho CLIENT (user đã đăng nhập, không cần admin) đọc "còn bao nhiêu
-// lượt AI" để hiển thị UI đúng.
+// api/usage-summary.ts — Cho client đã đăng nhập đọc "hôm nay đã dùng bao nhiêu lượt AI".
 //
-// GĐ1 2026-09-12 (docs/specs/2026-09-12-gd1-xoa-goi-pro.md): gói Free bỏ kho lượt cửa sổ trượt
-// 7 ngày, chuyển sang hạn mức TỔNG/ngày y như VIP (chỉ khác con số, đọc từ app_settings). Vì
-// hạn mức là TỔNG mọi mode cộng lại — không suy ra được từ dữ liệu local per-mode của client —
-// nên client vẫn phải hỏi server.
-//
-// HỢP ĐỒNG TRẢ VỀ giữ nguyên tên field cũ (`freeWeeklyCredit`/`freeWeeklyCap`) để không phải
-// sửa đồng loạt client + cache localStorage đã phát hành; Ý NGHĨA nay là "còn bao nhiêu lượt
-// HÔM NAY" / "hạn mức lượt mỗi ngày".
+// Tài khoản không bị giới hạn lượt (docs/specs/2026-12-26-bo-goi-theo-tai-khoan.md). Tên field và giá trị
+// `plan: 'vip'` giữ theo hợp đồng cũ để bản ứng dụng đang mở và cache đã phát hành không vỡ.
 //
 // GET /api/usage-summary  (cần đăng nhập — cookie)
 
@@ -21,9 +14,7 @@ import {
   logSecurityEvent,
 } from '@dhcb/core-auth/security'
 import { jsonResponse, getClientIp } from '@dhcb/core-http/http'
-import { lookupPlan, DEFAULT_SUBJECT, AI_USAGE_COLUMNS } from '@dhcb/core-billing/usage'
-import { getAppSettings } from '@dhcb/core-db/settings'
-import { hasUnlimitedAiTurns } from '@dhcb/core-billing/aiUsagePolicy'
+import { DEFAULT_SUBJECT, AI_USAGE_COLUMNS } from '@dhcb/core-billing/usage'
 import { vnDateStr } from '@dhcb/core-db/date'
 
 export default async function handler(req: Request): Promise<Response> {
@@ -41,14 +32,9 @@ export default async function handler(req: Request): Promise<Response> {
   if (!auth) return jsonResponse({ error: 'Unauthorized' }, 401, allHeaders)
 
   try {
-    const plan = await lookupPlan(auth.userId)
-    const { limits } = await getAppSettings()
-    const cap = limits[plan]
-
     const pool = getPgPool()
     const today = vnDateStr()
-    // Đã dùng bao nhiêu lượt HÔM NAY — PHẢI cùng công thức với hàm SQL consume_usage_total
-    // (cộng tay từng cột mode của đúng ngày + đúng môn), chỉ khác là chỉ đọc, không tiêu lượt.
+    // Cộng tay từng cột mode của đúng ngày + đúng môn.
     const { rows } = await pool.query<{ used: string | null }>(
       `select ${AI_USAGE_COLUMNS.join(' + ')} as used
          from public.daily_usage
@@ -57,25 +43,15 @@ export default async function handler(req: Request): Promise<Response> {
     )
     const used = Number(rows[0]?.used ?? 0)
     if (!Number.isSafeInteger(used) || used < 0) throw new Error('Invalid usage total')
-    if (hasUnlimitedAiTurns(plan)) {
-      // Không gửi Infinity qua JSON; null + cờ tường minh khác với "chưa đọc được lượt".
-      // Các field cũ giữ tên để client đã phát hành không vỡ; client mới đọc nhánh unlimited.
-      return jsonResponse(
-        { plan, unlimited: true, usedToday: used, freeWeeklyCredit: null, freeWeeklyCap: 0 },
-        200,
-        { ...allHeaders, 'Cache-Control': 'no-store' },
-      )
-    }
-    // Kẹp về [0, cap] — admin có thể hạ hạn mức xuống dưới số đã dùng, không được hiện số âm.
-    const remaining = Math.max(0, Math.min(cap - used, cap))
-
-    return jsonResponse({ plan, freeWeeklyCredit: remaining, freeWeeklyCap: cap }, 200, allHeaders)
+    // Không gửi Infinity qua JSON; null + cờ tường minh khác với "chưa đọc được lượt".
+    return jsonResponse(
+      { plan: 'vip', unlimited: true, usedToday: used, freeWeeklyCredit: null, freeWeeklyCap: 0 },
+      200,
+      { ...allHeaders, 'Cache-Control': 'no-store' },
+    )
   } catch (err) {
     console.warn('[usage-summary] lỗi đọc lượt đã dùng → fail-open (ẩn số, không chặn):', err)
-    // Lỗi hạ tầng: KHÔNG bịa con số. `null` = client tự hiểu là chưa biết và không hiện thanh
-    // tiến trình sai — việc chặn thật vẫn do server quyết ở checkAndConsumeUsage().
-    // `plan: null` cũng vậy (audit 2026-10-10, E1.9): trước đây trả 'free' nên VIP gặp lỗi thoáng
-    // qua bị báo là Free. Client hiện hành coi cả phản hồi này là "chưa biết" (schema loại).
+    // Lỗi hạ tầng: KHÔNG bịa con số; client coi là chưa biết và ẩn đi.
     return jsonResponse({ plan: null, freeWeeklyCredit: null, freeWeeklyCap: 0 }, 200, allHeaders)
   }
 }

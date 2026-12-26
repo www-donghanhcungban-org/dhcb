@@ -12,12 +12,7 @@
 import { test, expect, type Page } from '@playwright/test'
 import { mockLogin } from './helpers/auth'
 import { waitForStableDom } from './helpers/axe'
-import {
-  mockFriendsState,
-  mockSupportInfo,
-  mockQuestsStatus,
-  mockReferralStats,
-} from './helpers/realDataMocks'
+import { mockFriendsState, mockSupportInfo, mockReferralStats } from './helpers/realDataMocks'
 import { newlyClippedOnTextSpacing, smallTouchTargets } from './helpers/touchAndSpacing'
 
 const GUEST_ROUTES = ['/welcome', '/login', '/learn-vietnamese']
@@ -30,7 +25,6 @@ const AUTHED_ROUTES = [
   '/lich-su-hoc',
   '/cai-dat',
   '/trang-ca-nhan',
-  '/nhiem-vu',
   '/ban-be',
   '/dong-gop',
   '/ban-dong-hanh',
@@ -71,7 +65,6 @@ async function openRoute(page: Page, route: string, width: number) {
     // Dữ liệu ĐÚNG HÌNH DẠNG thật (đợt U3): thiếu mock thì trang vẽ màn lỗi, phần tử cần đo
     // (nút "Nhắn tin", nút mua VIP…) không bao giờ hiện ra → cổng xanh giả.
     await mockReferralStats(page)
-    await mockQuestsStatus(page)
     await mockFriendsState(page)
     await mockSupportInfo(page)
   }

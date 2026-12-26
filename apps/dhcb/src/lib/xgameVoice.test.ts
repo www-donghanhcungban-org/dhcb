@@ -21,7 +21,7 @@ it('binds version and exact hello to the launched window and Pages', () => {
   expect(acceptHello({ ...event, data: { ...event.data, text: 'x' } }, child)).toBe(false)
 })
 it('checks the whole catalog, plan and Studio language', () => {
-  expect(VOICE_TIERS.vip).toHaveLength(28)
+  expect(VOICE_TIERS.vip).toHaveLength(14)
   for (const voice of VOICE_TIERS.vip) {
     expect(validPlay({ ...play, voice }, books, VOICE_TIERS.free)).toBe(
       VOICE_TIERS.free.includes(voice),

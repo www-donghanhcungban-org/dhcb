@@ -7,14 +7,11 @@
 import { randomUUID } from 'node:crypto'
 import { getPgPool } from '@dhcb/core-db/pgPool'
 import { vnDateStr } from '@dhcb/core-db/date'
-import { resolvePlan, type Plan } from './plan.js'
-import { effectivePlan } from './promo.js'
-import { hasUnlimitedAiTurns } from './aiUsagePolicy.js'
-import { getAppSettings, isSubjectEnforced } from '@dhcb/core-db/settings'
+import { getAppSettings } from '@dhcb/core-db/settings'
 
 // 'code_feedback' (PR-L5, môn Lập trình): AI đọc code góp ý / gợi ý Socratic / giải thích lỗi.
 // Cột riêng để tách được CHI PHÍ theo tính năng trên dashboard admin; hạn mức thì vẫn theo
-// Free dùng hạn mức tổng/ngày; VIP không giới hạn lượt nhưng vẫn ghi đủ thống kê.
+// Tài khoản không giới hạn lượt (docs/specs/2026-12-26-bo-goi-theo-tai-khoan.md) nhưng vẫn ghi đủ thống kê.
 export type UsageMode = 'chat' | 'writing' | 'speaking' | 'stt' | 'pronounce' | 'code_feedback'
 
 // Môn học — mặc định 'english' ở MỌI lời gọi hiện tại (chỉ có 1 môn tồn tại). Khi thêm môn
@@ -23,10 +20,6 @@ export type UsageMode = 'chat' | 'writing' | 'speaking' | 'stt' | 'pronounce' | 
 // Export để api/usage-summary.ts lọc ĐÚNG cùng subject như hàm SQL enforce (consume_rolling_credit
 // lọc `subject = p_subject`) — xem audit 2026-08-12.
 export const DEFAULT_SUBJECT = 'english'
-
-// Hạn mức theo gói ĐỌC TỪ DB (bảng app_settings, admin chỉnh qua /api/admin-settings) —
-// Free theo `limits.free`. Quyết định 2026-10-06: VIP không chặn tổng lượt/ngày;
-// `limits.vip` giữ trong DB để tương thích/rollback, không phải quyền lợi đang áp dụng.
 
 // Tên cột tương ứng trong bảng daily_usage
 const COLUMN: Record<UsageMode, string> = {
@@ -69,43 +62,8 @@ function today(): string {
   return vnDateStr()
 }
 
-// Free theo hạn mức TỔNG/ngày nên khi chạm hạn mức dùng thông điệp:
-// hết lượt hôm nay thì mai có lại, không còn cơ chế "học thêm để được thêm lượt" của kho trượt.
-const LIMIT_MESSAGE = 'Bạn đã dùng hết lượt hôm nay. Thử lại vào ngày mai nhé.'
-
 const CIRCUIT_BREAKER_MESSAGE =
   'Hệ thống AI đang tạm dừng để bảo trì. Vui lòng thử lại sau ít phút.'
-
-// Tra gói hiện tại của user (mặc định 'free' nếu chưa có hồ sơ; VIP đã hết hạn → coi như free).
-// Export cho api/usage-summary.ts (hiển thị UI) dùng lại — tránh trùng logic tra gói.
-export async function lookupPlan(userId: string): Promise<Plan> {
-  const pool = getPgPool()
-  const { rows: profileRows } = await pool.query<{ plan: string; plan_expires_at: Date | null }>(
-    'select plan, plan_expires_at from public.profiles where id = $1',
-    [userId],
-  )
-  return effectivePlan(resolvePlan(profileRows[0]?.plan, profileRows[0]?.plan_expires_at))
-}
-
-// Tăng 1 vào cột đếm của daily_usage THUẦN ĐỂ THỐNG KÊ, không kiểm hạn mức. Dùng lại đúng
-// hàm SQL consume_usage (đã atomic, đã whitelist tên cột) với hạn mức = int4 lớn nhất nên
-// nhánh "vượt hạn mức" không bao giờ xảy ra. FAIL-OPEN: hỏng thống kê KHÔNG được phép làm
-// hỏng lượt dùng thật của người học.
-const NO_LIMIT = 2_147_483_647
-
-async function bumpUsageStat(userId: string, day: string, col: string): Promise<void> {
-  try {
-    await getPgPool().query('select public.consume_usage($1, $2, $3, $4, $5)', [
-      userId,
-      day,
-      col,
-      NO_LIMIT,
-      DEFAULT_SUBJECT,
-    ])
-  } catch (err) {
-    console.warn('[usage] ghi thống kê lượt Free lỗi → bỏ qua:', err)
-  }
-}
 
 /**
  * Cầu dao AI chung cho MỌI người gọi provider — tài khoản lẫn khách (audit 2026-10-26,
@@ -124,74 +82,33 @@ export async function checkAiCircuitBreaker(): Promise<
   }
 }
 
-// Kiểm tra còn lượt không + tăng 1 (authoritative). FAIL-CLOSED khi lỗi hạ tầng.
-// `day` trả kèm khi cho qua = NGÀY (giờ VN) mà lượt đã bị trừ vào. Nơi gọi PHẢI truyền lại
-// đúng ngày này cho refundUsage() nếu sau đó provider lỗi — xem giải thích ở refundUsage().
+// Ghi 1 lượt trước khi gọi provider. Tài khoản không bị giới hạn lượt; hai thứ vẫn chặn được là cầu
+// dao khẩn cấp (admin bật khi chi phí bất thường) và lỗi hạ tầng — cả hai FAIL-CLOSED.
+// `day` trả kèm = NGÀY (giờ VN) mà lượt đã ghi vào. Nơi gọi PHẢI truyền lại đúng ngày này cho
+// refundUsage() nếu sau đó provider lỗi — xem giải thích ở refundUsage().
 export async function checkAndConsumeUsage(
   userId: string,
   mode: UsageMode,
 ): Promise<{ ok: true; day: string } | { ok: false; message: string }> {
   const day = today()
+  const blocked = { ok: false, message: CIRCUIT_BREAKER_MESSAGE } as const
   try {
-    const pool = getPgPool()
+    const { aiCircuitBreaker } = await getAppSettings({ requireAvailable: true })
+    if (aiCircuitBreaker) return blocked
 
-    // Cầu dao khẩn cấp (admin bật qua /api/admin-settings khi phát hiện chi phí AI bất
-    // thường) — chặn NGAY, trước khi động vào bảng daily_usage, không phân biệt gói/hạn mức.
-    // Xem postgres/migrations/0005_ai_circuit_breaker.sql.
-    const { aiCircuitBreaker, limits } = await getAppSettings({ requireAvailable: true })
-    if (aiCircuitBreaker) {
-      return { ok: false, message: CIRCUIT_BREAKER_MESSAGE }
-    }
-
-    // Phanh tay theo môn (bảng subject_limits, migration 0029): admin tắt enforce cho một môn
-    // (vd giai đoạn ra mắt) → KHÔNG chặn theo hạn mức, nhưng VẪN ghi thống kê để còn theo dõi
-    // được chi phí. Mặc định mọi môn đều enforce — xem isSubjectEnforced().
-    if (!(await isSubjectEnforced(DEFAULT_SUBJECT))) {
-      await bumpUsageStat(userId, day, COLUMN[mode])
-      return { ok: true, day }
-    }
-
-    const plan = await lookupPlan(userId)
-
-    // VIP: ghi nhận một lượt bằng UPSERT atomic, KHÔNG giả vô hạn bằng một số trần lớn.
-    // Phải xác minh được gói và ghi thống kê thành công mới gọi provider. Việc hoàn lượt
-    // tiếp tục dùng đúng cột/ngày này khi provider lỗi. Rate limit và breaker vẫn giữ nguyên.
-    if (hasUnlimitedAiTurns(plan)) {
-      const column = COLUMN[mode] // chỉ lấy từ whitelist nội bộ, không từ chuỗi SQL của client
-      const recorded = await pool.query<{ recorded: boolean }>(
-        `insert into public.daily_usage (user_id, day, subject, ${column})
-         values ($1, $2, $3, 1)
-         on conflict (user_id, day, subject)
-         do update set ${column} = daily_usage.${column} + 1
-         returning true as recorded`,
-        [userId, day, DEFAULT_SUBJECT],
-      )
-      return recorded.rows[0]?.recorded === true
-        ? { ok: true, day }
-        : { ok: false, message: CIRCUIT_BREAKER_MESSAGE }
-    }
-
-    // ── Free: 1 hạn mức TỔNG/ngày cho MỌI mode cộng lại ──
-    // GĐ1 2026-09-12: Free dùng chung đúng cơ chế này (trước đây là kho lượt cửa sổ trượt 7
-    // ngày qua consume_rolling_credit), chỉ khác con số hạn mức — cả hai đều đọc từ app_settings.
-    const col = COLUMN[mode]
-    const limit = limits[plan]
-
-    // Kiểm tra + tăng ATOMIC qua hàm SQL (chống race condition 2 request song song)
-    const { rows } = await pool.query<{ consume_usage_total: boolean }>(
-      'select public.consume_usage_total($1, $2, $3, $4, $5) as consume_usage_total',
-      [userId, day, col, limit, DEFAULT_SUBJECT],
+    const column = COLUMN[mode] // chỉ lấy từ whitelist nội bộ, không từ chuỗi SQL của client
+    const recorded = await getPgPool().query<{ recorded: boolean }>(
+      `insert into public.daily_usage (user_id, day, subject, ${column})
+       values ($1, $2, $3, 1)
+       on conflict (user_id, day, subject)
+       do update set ${column} = daily_usage.${column} + 1
+       returning true as recorded`,
+      [userId, day, DEFAULT_SUBJECT],
     )
-    const allowed = rows[0]?.consume_usage_total
-
-    if (allowed === true) return { ok: true, day }
-    return {
-      ok: false,
-      message: allowed === false ? LIMIT_MESSAGE : CIRCUIT_BREAKER_MESSAGE,
-    }
+    return recorded.rows[0]?.recorded === true ? { ok: true, day } : blocked
   } catch (err) {
-    console.warn('[usage] Không xác minh được lượt → tạm dừng AI:', err)
-    return { ok: false, message: CIRCUIT_BREAKER_MESSAGE }
+    console.warn('[usage] Không ghi nhận được lượt → tạm dừng AI:', err)
+    return blocked
   }
 }
 
@@ -207,8 +124,6 @@ export async function checkAndConsumeUsage(
 export async function refundUsage(userId: string, mode: UsageMode, day = today()): Promise<void> {
   try {
     const pool = getPgPool()
-    // GĐ1 2026-09-12: cả Free lẫn VIP đều trừ lượt trong daily_usage nên hoàn lượt chỉ còn MỘT
-    // đường (trước đây Free phải hoàn thêm vào kho trượt qua refund_rolling_credit).
     const col = COLUMN[mode]
     await pool.query('select public.refund_usage($1, $2, $3, $4)', [
       userId,
@@ -228,34 +143,22 @@ export async function beginCompanionUsage(
 ): Promise<{ ok: true; turnId: string } | { ok: false; message: string }> {
   const blocked = { ok: false, message: CIRCUIT_BREAKER_MESSAGE } as const
   try {
-    const { aiCircuitBreaker, limits } = await getAppSettings({ requireAvailable: true })
+    const { aiCircuitBreaker } = await getAppSettings({ requireAvailable: true })
     if (aiCircuitBreaker) return blocked
-    const plan = (await isSubjectEnforced(DEFAULT_SUBJECT)) ? await lookupPlan(userId) : null
     const turnId = randomUUID()
-    const params = [turnId, userId, today(), DEFAULT_SUBJECT]
-    const pool = getPgPool()
-    const result =
-      plan === null || hasUnlimitedAiTurns(plan)
-        ? await pool.query(
-            `with charged as (
-            insert into public.daily_usage (user_id, day, subject, chat_count)
-            values ($2::uuid, $3::text, $4::text, 1)
-            on conflict (user_id, day, subject) do update
-              set chat_count = public.daily_usage.chat_count + 1
-            returning user_id, day, subject
-          )
-          insert into public.companion_pending_usage (turn_id, user_id, day, subject)
-          select $1, user_id, day, subject from charged`,
-            params,
-          )
-        : await pool.query(
-            `insert into public.companion_pending_usage (turn_id, user_id, day, subject)
-          select $1::uuid, $2::uuid, $3::text, $4::text
-          where public.consume_usage_total($2, $3, 'chat_count', $5, $4)`,
-            [...params, limits[plan]],
-          )
-    if (result.rowCount === 1) return { ok: true, turnId }
-    return result.rowCount === 0 ? { ok: false, message: LIMIT_MESSAGE } : blocked
+    const result = await getPgPool().query(
+      `with charged as (
+         insert into public.daily_usage (user_id, day, subject, chat_count)
+         values ($2::uuid, $3::text, $4::text, 1)
+         on conflict (user_id, day, subject) do update
+           set chat_count = public.daily_usage.chat_count + 1
+         returning user_id, day, subject
+       )
+       insert into public.companion_pending_usage (turn_id, user_id, day, subject)
+       select $1, user_id, day, subject from charged`,
+      [turnId, userId, today(), DEFAULT_SUBJECT],
+    )
+    return result.rowCount === 1 ? { ok: true, turnId } : blocked
   } catch {
     console.warn('[usage] Không ghi nhận được lượt Companion')
     return blocked

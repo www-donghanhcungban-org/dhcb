@@ -1,10 +1,10 @@
-// apps/dhcb/src/components/Home/WeekRhythm.tsx — 7 chấm tuần + nhiệm vụ + huy hiệu mới nhất.
+// apps/dhcb/src/components/Home/WeekRhythm.tsx — 7 chấm tuần + huy hiệu mới nhất.
 //
 // Đặc tả: docs/specs/2026-09-17-redesign-trang-chu-thi-hanh.md §P1-5 (lệnh 7).
 //
 // LUẬT SẢN PHẨM (bất biến, có test canh — xem `weekRhythm.test.ts`/`.test.tsx`): trang chủ
 // KHÔNG BAO GIỜ hiện con số chẩn đoán (%, band CEFR, bậc P1-6) — component này chỉ đếm NGÀY
-// CÓ HỌC / NHIỆM VỤ / HUY HIỆU, không suy ra trình độ.
+// CÓ HỌC / HUY HIỆU, không suy ra trình độ.
 import { Link } from 'react-router-dom'
 import type { DayDot, WeekRhythmModel } from '../../lib/home/weekRhythm'
 
@@ -49,7 +49,7 @@ export default function WeekRhythm({ model }: WeekRhythmProps) {
 
   return (
     <Link
-      to="/nhiem-vu"
+      to="/lich-su-hoc"
       className="block rounded-3xl border border-line-strong bg-zinc-900/90 p-4 sm:p-5 transition hover:border-accent-500/40 animate-fade-in"
     >
       <div className="flex items-center justify-between gap-2 flex-wrap">
@@ -68,15 +68,10 @@ export default function WeekRhythm({ model }: WeekRhythmProps) {
         <span className="text-sm font-semibold text-content">Tuần này {model.daysDone}/7 ngày</span>
       </div>
 
-      {(model.quests || model.latestBadge) && (
-        <div className="mt-2.5 flex flex-wrap gap-x-4 gap-y-1 text-sm text-content-secondary">
-          {model.quests && (
-            <span>
-              Nhiệm vụ {model.quests.done}/{model.quests.total}
-            </span>
-          )}
-          {model.latestBadge && <span>Huy hiệu mới: {model.latestBadge.label}</span>}
-        </div>
+      {model.latestBadge && (
+        <p className="mt-2.5 text-sm text-content-secondary">
+          Huy hiệu mới: {model.latestBadge.label}
+        </p>
       )}
     </Link>
   )

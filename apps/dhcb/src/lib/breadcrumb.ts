@@ -100,7 +100,6 @@ const ROUTE_NODES: readonly RouteNode[] = [
   { path: '/gioi-thieu', label: 'Giới thiệu' },
   { path: '/ban-be', label: 'Bạn bè', parent: '/trang-ca-nhan' },
   { path: '/tin-nhan', label: 'Tin nhắn', parent: '/trang-ca-nhan' },
-  { path: '/nhiem-vu', label: 'Nhiệm vụ', parent: '/tien-do' },
 
   // --- Môn Lập trình: các tầng TĨNH dưới tiền tố chuẩn ---
   // Chỉ liệt kê nhánh nào có TRANG THẬT để bấm về (xem App.tsx). Nhánh có id động

@@ -2,11 +2,9 @@ import { Pool, Client } from 'pg'
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 
 vi.mock('@dhcb/core-db/pgPool', () => ({ getPgPool: vi.fn() }))
-vi.mock('@dhcb/core-db/settings', () => ({ getAppSettings: vi.fn() }))
 
 import { computePlanGrant, grantPlanDays } from './planGrant.js'
 import { getPgPool } from '@dhcb/core-db/pgPool'
-import { getAppSettings } from '@dhcb/core-db/settings'
 
 const NOW = new Date('2026-07-25T10:00:00+07:00')
 const MS_DAY = 86_400_000
@@ -75,37 +73,6 @@ describe('computePlanGrant', () => {
   })
 })
 
-describe('computePlanGrant — cấp gói TRONG lúc khuyến mãi (2026-07-26): hạn không đếm lùi tới khi hết khuyến mãi', () => {
-  const PROMO_UNTIL = daysFromNow(20) // khuyến mãi còn 20 ngày nữa mới hết
-
-  it('cấp gói mới (chưa có gì) trong lúc khuyến mãi → hạn tính từ LÚC HẾT KHUYẾN MÃI, không phải từ bây giờ', () => {
-    const r = computePlanGrant('free', null, 'vip', 7, NOW, PROMO_UNTIL)
-    expect(r.plan).toBe('vip')
-    expect(r.planExpiresAt?.getTime()).toBe(PROMO_UNTIL.getTime() + 7 * MS_DAY)
-  })
-
-  it('gia hạn gói ĐANG CÒN HẠN trong lúc khuyến mãi, hạn cũ RƠI TRƯỚC lúc hết khuyến mãi → vẫn neo theo khuyến mãi (không mất, không sớm hơn)', () => {
-    const r = computePlanGrant('vip', daysFromNow(5), 'vip', 7, NOW, PROMO_UNTIL)
-    expect(r.planExpiresAt?.getTime()).toBe(PROMO_UNTIL.getTime() + 7 * MS_DAY)
-  })
-
-  it('gia hạn gói ĐANG CÒN HẠN, hạn cũ RƠI SAU lúc hết khuyến mãi → nối tiếp từ hạn cũ như bình thường (không cần neo theo khuyến mãi)', () => {
-    const r = computePlanGrant('vip', daysFromNow(30), 'vip', 7, NOW, PROMO_UNTIL)
-    expect(r.planExpiresAt?.getTime()).toBe(daysFromNow(37).getTime())
-  })
-
-  it('khuyến mãi ĐÃ HẾT HẠN (promoUntil ở quá khứ) → không ảnh hưởng gì, tính như bình thường', () => {
-    const pastPromo = daysFromNow(-1)
-    const r = computePlanGrant('free', null, 'vip', 7, NOW, pastPromo)
-    expect(r.planExpiresAt?.getTime()).toBe(daysFromNow(7).getTime())
-  })
-
-  it('không truyền promoUntil (mặc định null) → hành vi cũ, không bị ảnh hưởng', () => {
-    const r = computePlanGrant('free', null, 'vip', 7, NOW)
-    expect(r.planExpiresAt?.getTime()).toBe(daysFromNow(7).getTime())
-  })
-})
-
 // Mô hình transaction/khóa dòng: đọc chỉ thấy dữ liệu commit, khóa giữ tới commit/rollback.
 describe('grantPlanDays — transaction và cộng dồn đồng thời', () => {
   type Profile = { plan: string; plan_expires_at: Date | null }
@@ -119,9 +86,6 @@ describe('grantPlanDays — transaction và cộng dồn đồng thời', () => 
     lockTail = Promise.resolve()
     failWrite = false
     traces.length = 0
-    vi.mocked(getAppSettings).mockResolvedValue({ promoUntil: null } as Awaited<
-      ReturnType<typeof getAppSettings>
-    >)
     const connect = vi.fn(async () => {
       let unlock: (() => void) | undefined
       let staged: Profile | undefined
@@ -193,26 +157,10 @@ describe('grantPlanDays — transaction và cộng dồn đồng thời', () => 
     expect(await grantPlanDays('u1', 'vip', 7, NOW)).toEqual({ plan: 'vip', planExpiresAt: null })
   })
 
-  it('khuyến mãi neo hạn theo promoUntil', async () => {
-    vi.mocked(getAppSettings).mockResolvedValue({
-      promoUntil: daysFromNow(20).toISOString(),
-    } as Awaited<ReturnType<typeof getAppSettings>>)
-    const result = await grantPlanDays('u1', 'vip', 7, NOW)
-    expect(result.planExpiresAt?.getTime()).toBe(daysFromNow(27).getTime())
-  })
-
-  it('không đọc được khuyến mãi thì không ghi cấp gói với hạn sai', async () => {
-    vi.mocked(getAppSettings).mockRejectedValueOnce(new Error('settings unavailable'))
-    await expect(grantPlanDays('u1', 'vip', 7, NOW)).rejects.toThrow('settings unavailable')
-    expect(profile).toBeUndefined()
-    expect(traces).toHaveLength(0)
-  })
-
   it('client của caller giữ quyền commit/rollback', async () => {
     const client = await getPgPool().connect()
     await client.query('begin')
     await grantPlanDays('u1', 'vip', 7, NOW, client)
-    expect(getAppSettings).toHaveBeenLastCalledWith({ requireAvailable: true, runner: client })
     expect(profile).toBeUndefined()
     expect(traces[0]?.filter((sql) => sql === 'begin')).toHaveLength(1)
     await client.query('rollback')

@@ -1,21 +1,13 @@
-// api/_lib/referral.ts — Logic mời bạn dùng chung: sinh mã, ghi nhận lời mời, và TRAO THƯỞNG
-// khi có bằng chứng đạt bài do SERVER chấm và email đã xác minh. Lịch sử do client
-// tự gửi lên không có thẩm quyền cấp VIP.
+// api/_lib/referral.ts — Logic mời bạn dùng chung: sinh mã, ghi nhận lời mời, và đánh dấu lượt mời
+// THÀNH CÔNG (cột `rewarded_at`) khi có bằng chứng đạt bài do SERVER chấm và email đã xác minh.
+// Không còn phần thưởng nào đi kèm (docs/specs/2026-12-26-bo-goi-theo-tai-khoan.md).
 
 import { randomInt } from 'node:crypto'
 import { getPgPool } from '@dhcb/core-db/pgPool'
 import { withTransaction } from '@dhcb/core-db/transaction'
 import { readVerifiedCefrExams } from './cefrAssessment.js'
-import { grantPlanDays } from '@dhcb/core-billing/planGrant'
 import { logSecurityEvent } from '@dhcb/core-auth/security'
-import { erasedBenefitUnits, isBenefitBlocked } from '@dhcb/core-billing/erasedBenefitLedger'
-
-// Số ngày Pro thưởng cho MỖI BÊN khi 1 lượt mời thành công (Bạn A và Bạn B đều nhận 7 ngày).
-export const REFERRAL_REWARD_DAYS = 7
-
-// Trần số lượt mời ĐƯỢC THƯỞNG trên mỗi tài khoản — chống cày tài khoản ảo hàng loạt.
-// Vượt trần: người được mời VẪN dùng app bình thường, chỉ là người mời không được thưởng thêm.
-export const MAX_REWARDED_REFERRALS = 10
+import { isBenefitBlocked } from '@dhcb/core-billing/erasedBenefitLedger'
 
 // Bộ ký tự sinh mã: bỏ 0/O/1/I/L để người dùng đọc/gõ lại không nhầm.
 const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
@@ -190,39 +182,10 @@ export async function rewardReferralIfEligible(refereeId: string): Promise<void>
         return
       }
 
-      // Giữ chính sách: vượt trần người mời (hoặc người mời đã xoá tài khoản) thì người được mời
-      // vẫn nhận phần của mình.
-      const recipients = [refereeId]
-      let rewardedCount = 0
-      if (referrerId) {
-        await client.query('select pg_advisory_xact_lock(hashtextextended($1, 0))', [
-          `referral:referrer:${referrerId}`,
-        ])
-        const { rows: countRows } = await client.query<{ count: string }>(
-          `select count(*) as count from public.referrals
-           where referrer_id = $1 and rewarded_at is not null`,
-          [referrerId],
-        )
-        // Cộng số lượt đã được thưởng của tài khoản cũ cùng email (đã xoá trong 12 tháng) ⇒ xoá rồi
-        // đăng ký lại không làm mới trần MAX_REWARDED_REFERRALS.
-        rewardedCount =
-          Number(countRows[0]?.count ?? 0) +
-          (await erasedBenefitUnits(client, referrerId, 'referral_referrer'))
-        if (rewardedCount < MAX_REWARDED_REFERRALS) recipients.push(referrerId)
-      }
-      const now = new Date()
-      // grantPlanDays giữ khoá profile tới cuối transaction; thứ tự ổn định tránh deadlock
-      // khi hai người mời chéo nhau. Cả hai lần cấp đều dùng CHÍNH PoolClient này.
-      for (const userId of recipients.sort()) {
-        await grantPlanDays(userId, 'vip', REFERRAL_REWARD_DAYS, now, client)
-      }
       await client.query(
         'update public.referrals set rewarded_at = now() where referee_id = $1 and rewarded_at is null',
         [refereeId],
       )
-      if (referrerId && rewardedCount >= MAX_REWARDED_REFERRALS) {
-        logSecurityEvent('REFERRAL_CAP_REACHED', 'system', { referrerId, rewardedCount })
-      }
     })
   } catch (err) {
     console.error('[referral] Lỗi khi trao thưởng:', err)
@@ -233,8 +196,6 @@ export interface ReferralStats {
   code: string
   rewardedCount: number
   pendingCount: number
-  maxRewarded: number
-  rewardDays: number
 }
 
 export async function getReferralStats(userId: string): Promise<ReferralStats> {
@@ -249,15 +210,9 @@ export async function getReferralStats(userId: string): Promise<ReferralStats> {
     [userId],
   )
 
-  // Lượt đã thưởng còn ghi trong sổ chống lạm dụng (người được mời đã xoá tài khoản, hoặc tài khoản
-  // cũ cùng email của chính người này) vẫn tính vào trần — hiển thị đúng con số trần đang dùng.
-  const erasedUnits = await erasedBenefitUnits(pool, userId, 'referral_referrer')
-
   return {
     code,
-    rewardedCount: Number(rows[0]?.rewarded ?? 0) + erasedUnits,
+    rewardedCount: Number(rows[0]?.rewarded ?? 0),
     pendingCount: Number(rows[0]?.pending ?? 0),
-    maxRewarded: MAX_REWARDED_REFERRALS,
-    rewardDays: REFERRAL_REWARD_DAYS,
   }
 }

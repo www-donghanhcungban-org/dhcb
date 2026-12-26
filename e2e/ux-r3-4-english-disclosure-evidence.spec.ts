@@ -320,7 +320,7 @@ for (const theme of THEMES) {
             await route.fulfill({
               status: 200,
               contentType: 'application/json',
-              body: JSON.stringify({ plan: 'free', freeWeeklyCredit: null, freeWeeklyCap: 30 }),
+              body: JSON.stringify({ plan: null, freeWeeklyCredit: null, freeWeeklyCap: 0 }),
             })
           } else {
             await route.fulfill({ status: 503, contentType: 'application/json', body: '{}' })
@@ -331,7 +331,7 @@ for (const theme of THEMES) {
         await route.fulfill({
           status: 200,
           contentType: 'application/json',
-          body: JSON.stringify({ plan: 'free', freeWeeklyCredit: 12, freeWeeklyCap: 30 }),
+          body: JSON.stringify({ unlimited: true, usedToday: 12 }),
         })
       })
 
@@ -363,7 +363,7 @@ for (const theme of THEMES) {
       await expect(retry).toHaveAttribute('aria-disabled', 'true')
       await page.waitForTimeout(MIN_RECOVERY_DELAY_MS)
       gate.resolve()
-      await expect(page.getByText('12/30')).toBeVisible()
+      await expect(page.getByText('Đã dùng 12 lượt hôm nay.')).toBeVisible()
       await expect(heading).toBeFocused()
       await settle(page)
 

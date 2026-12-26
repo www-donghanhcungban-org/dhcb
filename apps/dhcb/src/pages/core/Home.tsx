@@ -46,7 +46,6 @@ import { shouldShowRewardTip } from '../../lib/rewardTip'
 import { getWeekDays } from '../../lib/weeklyGoal'
 import { getStreak } from '../../lib/storage'
 import { vnDayOfWeek } from '../../lib/date'
-import { fetchQuestsStatus, type QuestsStatus } from '../../lib/quests'
 import { latestUnlocked } from '../../lib/achievements'
 import { buildWeekRhythm } from '../../lib/home/weekRhythm'
 
@@ -67,10 +66,6 @@ export default function Home() {
   const [cefrLevels, setCefrLevels] = useState<CefrLevel[]>([])
   const [circleById, setCircleById] = useState<Record<string, CircleSummary>>({})
   const [englishContextSettled, setEnglishContextSettled] = useState(false)
-  // Trạng thái nhiệm vụ cho `WeekRhythm` (P1-5) — gọi mạng, null khi lỗi/chưa đăng nhập/chưa
-  // tải xong (dòng "Nhiệm vụ x/y" tự ẩn, xem `buildWeekRhythm`), không toast lỗi.
-  const [questsStatus, setQuestsStatus] = useState<QuestsStatus | null>(null)
-
   usePageTitle(HOME_PAGE_TITLE)
 
   useEffect(() => {
@@ -92,17 +87,6 @@ export default function Home() {
       cancelled = true
     }
   }, [])
-
-  useEffect(() => {
-    if (!user?.id || user.isGuest) return
-    let cancelled = false
-    fetchQuestsStatus().then((s) => {
-      if (!cancelled) setQuestsStatus(s)
-    })
-    return () => {
-      cancelled = true
-    }
-  }, [user?.id, user?.isGuest])
 
   const uid = user?.id ?? ''
   // syncVersion tăng khi cloud sync xong → tham chiếu nó trong thân memo (void) để
@@ -165,7 +149,7 @@ export default function Home() {
   const dailyLearned = getDailyLearned(user.id)
   const dailyMax = getDailyMax(user.id)
 
-  // [P1-5, lệnh 7] "Nhịp tuần": 7 chấm T2→CN + nhiệm vụ + huy hiệu mới nhất — ẩn hoàn toàn
+  // [P1-5, lệnh 7] "Nhịp tuần": 7 chấm T2→CN + huy hiệu mới nhất — ẩn hoàn toàn
   // với khách (không có dữ liệu cá nhân để vẽ). Luật ẩn khi tuần rỗng + streak=0 nằm trong
   // `buildWeekRhythm` (thuần, test bảng), Home chỉ lắp dữ liệu.
   const weekRhythmModel = isGuestUser
@@ -174,7 +158,6 @@ export default function Home() {
         weekDays: getWeekDays(uid),
         todayIndex: (vnDayOfWeek() + 6) % 7, // vnDayOfWeek: 0=CN..6=T7 → đổi sang 0=T2..6=CN
         streak: getStreak(uid),
-        quests: questsStatus,
         latestBadge: latestUnlocked(uid, vi),
       })
 

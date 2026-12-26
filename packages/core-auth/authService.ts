@@ -238,9 +238,7 @@ export async function inspectGoogleAccessToken(
 //
 // Email trùng KHÔNG chứng minh người đăng nhập sở hữu tài khoản hiện có. Identity mới phải
 // được liên kết bằng một luồng có xác thực tài khoản cũ; không tự ghép theo email.
-// Trả kèm `isNew` — cần để BIẾT có phải lần đăng nhập ĐẦU TIÊN không (chỉ tài khoản mới mới
-// được cấp quà dùng thử tự động, xem grantSignupTrial ở api/auth.ts — người dùng cũ đăng nhập
-// lại KHÔNG được cấp thêm).
+// Trả kèm `isNew` — cho biết có phải lần đăng nhập ĐẦU TIÊN không.
 type OAuthProvider = 'google' | 'facebook' | 'apple' | 'microsoft'
 
 export class OAuthAccountLinkRequiredError extends Error {
@@ -553,22 +551,7 @@ export async function ensureProfileRow(userId: string, name: string): Promise<Pr
     'insert into public.profiles (id, name) values ($1, $2) on conflict (id) do nothing returning id',
     [userId, name],
   )
-  // Profile vừa được tạo lần đầu (không phải user cũ) → nếu email nằm trong danh sách VIP
-  // (public.vip_whitelist, quản lý qua /admin) thì cấp VIP vĩnh viễn ngay, không cần chờ admin
-  // thao tác tay. Xem api/admin-vip-whitelist.ts.
-  if ((inserted.rowCount ?? 0) > 0) {
-    await pool.query(
-      `update public.profiles set plan = 'vip', plan_expires_at = null
-       where id = $1
-         and exists (
-           select 1 from public.vip_whitelist w
-           join public.users u on lower(u.email) = w.email
-           where u.id = $1
-         )`,
-      [userId],
-    )
-  }
-  // "Ưu đãi Người tiên phong": 2026 tài khoản ĐẦU TIÊN được VIP vĩnh viễn. Gọi ở đây (chứ
+  // "Ưu đãi Người tiên phong": 2026 tài khoản ĐẦU TIÊN được ghi nhận bằng huy hiệu. Gọi ở đây (chứ
   // không chỉ trong migration) để nếu lúc migration chạy tổng số tài khoản còn dưới 2026 thì
   // người đăng ký tiếp theo vẫn được cấp, cho tới khi đủ suất. Hàm SQL tự kiểm hạn ngạch dưới
   // khoá tư vấn nên gọi lại nhiều lần vô hại.

@@ -254,24 +254,8 @@ describe('ensureProfileRow', () => {
     const result = await ensureProfileRow('u1', 'Tên mới')
     expect(result.plan).toBe('free')
     expect(result.onboarded).toBe(true)
-    // Không có câu update nào gán plan = 'vip' — nhánh VIP whitelist không chạy cho user cũ.
+    // Không có câu update nào gán plan = 'vip'.
     expect(calls.some((sql) => sql.includes("plan = 'vip'"))).toBe(false)
-  })
-
-  it('user MỚI (profile vừa tạo lần đầu) → CÓ chạy nhánh kiểm VIP whitelist', async () => {
-    const calls: string[] = []
-    mockedGetPool.mockReturnValue(
-      mockPool(async (sql) => {
-        calls.push(sql)
-        if (sql.startsWith('insert into public.profiles'))
-          return { rows: [{ id: 'u1' }], rowCount: 1 } // 1 dòng = mới tạo
-        if (sql.includes("plan = 'vip'")) return { rows: [] }
-        return { rows: [{ plan: 'free', plan_expires_at: null, onboarded: false, name: 'Mới' }] }
-      }),
-    )
-    const result = await ensureProfileRow('u1', 'Tên mới')
-    expect(result.onboarded).toBe(false)
-    expect(calls.some((sql) => sql.includes("plan = 'vip'"))).toBe(true)
   })
 
   it('gói Free nhưng DB còn sót plan_expires_at cũ → planExpiresAt trả null (tránh hiểu nhầm sắp hết hạn)', async () => {

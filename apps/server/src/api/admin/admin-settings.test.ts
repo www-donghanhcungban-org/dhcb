@@ -1,4 +1,4 @@
-// Test /api/admin-settings — chặn quyền admin, đọc/sửa hạn mức lượt dùng + cầu dao khẩn cấp.
+// Test /api/admin-settings — chặn quyền admin, đọc/sửa cầu dao khẩn cấp + bảng xếp hạng.
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 
 vi.mock('@dhcb/core-db/pgPool', () => ({ getPgPool: vi.fn() }))
@@ -15,8 +15,6 @@ vi.mock('@dhcb/core-auth/adminAuth', () => ({
   isAdminUser: (userId: string | null | undefined) => userId === 'user-1',
 }))
 const settingsResult = {
-  limits: { free: 30, vip: 300 },
-  promoUntil: null,
   aiCircuitBreaker: false,
   leaderboardEnabled: false,
   updatedAt: '2026-01-01T00:00:00.000Z',
@@ -92,32 +90,21 @@ describe('/api/admin-settings', () => {
     expect(await resp.json()).toEqual(settingsResult)
   })
 
-  it('POST body sai (limits.free âm) → 400', async () => {
-    const resp = await handler(
-      makeRequest('POST', { limits: { free: -1, vip: 300 }, promoUntil: null }),
-    )
+  it('POST body sai (aiCircuitBreaker không phải boolean) → 400', async () => {
+    const resp = await handler(makeRequest('POST', { aiCircuitBreaker: 'bat' }))
     expect(resp.status).toBe(400)
     expect(query).not.toHaveBeenCalled()
   })
 
-  it('POST promoUntil không hợp lệ → 400', async () => {
-    const resp = await handler(
-      makeRequest('POST', { limits: { free: 30, vip: 300 }, promoUntil: 'khong-phai-ngay' }),
-    )
-    expect(resp.status).toBe(400)
-  })
-
   it('POST không gửi aiCircuitBreaker/leaderboardEnabled → giữ nguyên giá trị TRONG CSDL (coalesce)', async () => {
     query.mockResolvedValueOnce({ rowCount: 1 })
-    const resp = await handler(
-      makeRequest('POST', { limits: { free: 40, vip: 400 }, promoUntil: null }),
-    )
+    const resp = await handler(makeRequest('POST', {}))
     expect(resp.status).toBe(200)
     const [sql, params] = query.mock.calls[0] as [string, unknown[]]
-    // params: [pro, vip, promoUntil, aiCircuitBreaker, leaderboardEnabled] — null = giữ nguyên
-    expect(params).toEqual([40, 400, null, null, null])
-    expect(sql).toContain('coalesce($4::boolean, ai_circuit_breaker)')
-    expect(sql).toContain('coalesce($5::boolean, leaderboard_enabled)')
+    // params: [aiCircuitBreaker, leaderboardEnabled] — null = giữ nguyên
+    expect(params).toEqual([null, null])
+    expect(sql).toContain('coalesce($1::boolean, ai_circuit_breaker)')
+    expect(sql).toContain('coalesce($2::boolean, leaderboard_enabled)')
     // Không đọc cấu hình (có thể là cache cũ của tiến trình này) để ghi lại — chỉ đọc SAU khi ghi.
     expect(getAppSettings).toHaveBeenCalledTimes(1)
     expect(invalidateSettingsCache).toHaveBeenCalledTimes(1)
@@ -127,7 +114,7 @@ describe('/api/admin-settings', () => {
     await handler(makeRequest('GET'))
     expect(getAppSettings).toHaveBeenLastCalledWith({ requireAvailable: true })
     query.mockResolvedValueOnce({ rowCount: 1 })
-    await handler(makeRequest('POST', { limits: { free: 30, vip: 300 }, promoUntil: null }))
+    await handler(makeRequest('POST', {}))
     expect(getAppSettings).toHaveBeenLastCalledWith({ requireAvailable: true })
   })
 
@@ -141,35 +128,29 @@ describe('/api/admin-settings', () => {
   it('POST khi không có hàng app_settings id=1 → 500, không xoá cache', async () => {
     query.mockResolvedValueOnce({ rowCount: 0 })
     const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
-    const resp = await handler(
-      makeRequest('POST', { limits: { free: 30, vip: 300 }, promoUntil: null }),
-    )
+    const resp = await handler(makeRequest('POST', {}))
     expect(resp.status).toBe(500)
     expect(invalidateSettingsCache).not.toHaveBeenCalled()
     expect(errSpy).toHaveBeenCalledTimes(1)
     errSpy.mockRestore()
   })
 
-  it('POST thành công → cập nhật hạn mức + cầu dao khẩn cấp, trả cấu hình mới', async () => {
+  it('POST thành công → cập nhật cầu dao khẩn cấp + bảng xếp hạng, trả cấu hình mới', async () => {
     query.mockResolvedValueOnce({ rowCount: 1 })
     const resp = await handler(
       makeRequest('POST', {
-        limits: { free: 50, vip: 500 },
-        promoUntil: '2026-02-01T00:00:00Z',
         aiCircuitBreaker: true,
         leaderboardEnabled: true,
       }),
     )
     expect(resp.status).toBe(200)
     const [, params] = query.mock.calls[0] as [string, unknown[]]
-    expect(params).toEqual([50, 500, '2026-02-01T00:00:00Z', true, true])
+    expect(params).toEqual([true, true])
     expect(await resp.json()).toEqual(settingsResult)
   })
 
   it('lỗi DB khi ghi → ném lỗi', async () => {
     query.mockRejectedValueOnce(new Error('db down'))
-    await expect(
-      handler(makeRequest('POST', { limits: { free: 30, vip: 300 }, promoUntil: null })),
-    ).rejects.toThrow('db down')
+    await expect(handler(makeRequest('POST', {}))).rejects.toThrow('db down')
   })
 })

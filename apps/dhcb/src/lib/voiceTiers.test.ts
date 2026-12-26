@@ -34,8 +34,8 @@ describe('getAllowedVoices', () => {
     }
   })
 
-  it('vip: tất cả giọng + giọng Gemini', () => {
-    expect(getAllowedVoices('vip')).toEqual([...VOICE_IDS, ...GEMINI_VOICE_IDS])
+  it('mọi tài khoản cùng một bộ giọng', () => {
+    expect(getAllowedVoices('vip')).toEqual(getAllowedVoices('free'))
   })
 })
 
@@ -62,7 +62,7 @@ describe('cache "giọng gói hiện tại cho phép" (localStorage)', () => {
 
   it('cacheAllowedVoices rồi đọc lại đúng danh sách của gói', () => {
     cacheAllowedVoices('vip', new Date('2020-01-01'))
-    expect(getCachedAllowedVoices()).toEqual([...VOICE_IDS, ...GEMINI_VOICE_IDS])
+    expect(getCachedAllowedVoices()).toEqual(getAllowedVoices('vip'))
   })
 
   it('dữ liệu cache không phải mảng hợp lệ → về mặc định an toàn', () => {
@@ -264,10 +264,5 @@ describe('getPreloadVoices — không nạp trước giọng đắt tiền', () 
     for (const v of STUDIO_VOICE_IDS) expect(voices).not.toContain(v)
     expect(voices).not.toContain('Rachel')
     expect(voices).toContain('Kore')
-  })
-
-  it('giọng người dùng đang chọn tay (keep) vẫn được nạp dù nằm trong nhóm bị loại', () => {
-    cacheAllowedVoices('vip', new Date('2020-01-01'))
-    expect(getPreloadVoices('en-US', 'Studio-O')).toContain('Studio-O')
   })
 })

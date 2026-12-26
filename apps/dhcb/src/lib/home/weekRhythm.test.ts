@@ -12,7 +12,6 @@ function base(over: Partial<BuildWeekRhythmInput> = {}): BuildWeekRhythmInput {
     weekDays: [],
     todayIndex: 0,
     streak: 0,
-    quests: null,
     latestBadge: null,
     ...over,
   }
@@ -72,52 +71,9 @@ describe('buildWeekRhythm', () => {
     expect(m.visible).toBe(true)
   })
 
-  it('quests null → không có trường quests trong model', () => {
-    const m = buildWeekRhythm(base({ quests: null }))
-    expect(m.quests).toBeUndefined()
-  })
-
-  it('quests có dữ liệu → đếm done/total đúng (share+streak+cefr)', () => {
-    const m = buildWeekRhythm(
-      base({
-        quests: {
-          share: { cooldownDays: 7, rewardDays: 1, canClaim: false },
-          streak: { current: 5, required: 7, rewardDays: 1, cooldownDays: 7, canClaim: true },
-          cefrExams: [
-            { level: 'A1', passed: true, claimed: true, rewardDays: 3 },
-            { level: 'A2', passed: false, claimed: false, rewardDays: 3 },
-          ],
-          referral: { code: 'x', rewardedCount: 0, pendingCount: 0, maxRewarded: 5, rewardDays: 1 },
-        },
-      }),
-    )
-    // share done (canClaim=false) + streak chưa done (canClaim=true) + 1 cefr claimed = 2/4
-    expect(m.quests).toEqual({ done: 2, total: 4 })
-  })
-
   it('không có huy hiệu mới → latestBadge undefined', () => {
     const m = buildWeekRhythm(base())
     expect(m.latestBadge).toBeUndefined()
-  })
-
-  it('payout share/streak bị tắt không được tính nhầm thành nhiệm vụ đã hoàn thành', () => {
-    const model = buildWeekRhythm(
-      base({
-        quests: {
-          share: { cooldownDays: 7, rewardDays: 0, canClaim: false },
-          streak: { current: 8, required: 5, rewardDays: 0, cooldownDays: 7, canClaim: false },
-          cefrExams: [{ level: 'A1', passed: true, claimed: true, rewardDays: 3 }],
-          referral: {
-            code: 'x',
-            rewardedCount: 0,
-            pendingCount: 0,
-            maxRewarded: 10,
-            rewardDays: 7,
-          },
-        },
-      }),
-    )
-    expect(model.quests).toEqual({ done: 1, total: 1 })
   })
 
   it('có huy hiệu mới → giữ nguyên id/label', () => {

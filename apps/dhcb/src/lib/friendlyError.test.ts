@@ -98,7 +98,6 @@ describe('laBaoHetLuot', () => {
     return new RegExp(`const ${name} =\\s*'([^']+)'`).exec(source)![1]!
   }
   it.each([
-    ['core-billing/usage.ts', 'LIMIT_MESSAGE', true],
     ['core-auth/guestTrial.ts', 'GUEST_TRIAL_MESSAGE', true],
     ['core-auth/guestTrial.ts', 'GUEST_TRIAL_UNAVAILABLE_MESSAGE', false],
     ['core-billing/usage.ts', 'CIRCUIT_BREAKER_MESSAGE', false],

@@ -86,13 +86,6 @@ const FIXED_USAGE = [
   },
 ]
 
-const QUESTS = {
-  share: { cooldownDays: 7, rewardDays: 1, canClaim: false },
-  streak: { current: 3, required: 7, rewardDays: 1, cooldownDays: 7, canClaim: true },
-  cefrExams: [],
-  referral: { code: 'UXR2', rewardedCount: 0, pendingCount: 0, maxRewarded: 5, rewardDays: 1 },
-}
-
 function sha256(value: string | Buffer): string {
   return createHash('sha256').update(value).digest('hex')
 }
@@ -112,7 +105,6 @@ function fixturePayload(state: FixtureState) {
     usage: state === 'member-comeback' ? FIXED_USAGE.slice(0, 1) : FIXED_USAGE,
     programmingProgress: state === 'member-empty' ? [] : DATA_PROGRESS,
     learnedWords: state === 'member-comeback' ? ['hello'] : [],
-    quests: QUESTS,
   }
 }
 
@@ -263,21 +255,9 @@ async function installCanonicalRoutes(
       },
     })
   })
-  await page.route('**/api/quests**', (route) => route.fulfill({ json: QUESTS }))
   await page.route('**/api/plan-features**', (route) =>
     route.fulfill({
       json: { catalog: [], flags: {}, updatedAt: '2026-09-18T03:00:00.000Z' },
-    }),
-  )
-  await page.route('**/api/plan-marketing**', (route) =>
-    route.fulfill({
-      json: {
-        plans: {
-          free: { plan: 'free', badge: '', taglineVi: '', taglineEn: '', bullets: [] },
-          vip: { plan: 'vip', badge: '', taglineVi: '', taglineEn: '', bullets: [] },
-        },
-        updatedAt: '2026-09-18T03:00:00.000Z',
-      },
     }),
   )
   await page.route('**/api/analytics**', (route) => route.fulfill({ json: { ok: true } }))

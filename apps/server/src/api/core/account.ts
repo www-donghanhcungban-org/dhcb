@@ -1,7 +1,7 @@
 // api/core/account.ts — Xoá tài khoản + Xuất toàn bộ dữ liệu của tôi.
 // Đặc tả: docs/specs/2026-10-08-xoa-tai-khoan-va-xuat-du-lieu.md (changelog 0533).
 //
-// GET  /api/account?action=options  → cách xác minh lại khả dụng, có cần mã 2FA không, VIP còn hạn?
+// GET  /api/account?action=options  → cách xác minh lại khả dụng, có cần mã 2FA không, thanh toán đang chờ?
 // POST /api/account { action: 'export', reauth, twoFactorCode? }                → tệp JSON
 // POST /api/account { action: 'delete', reauth, twoFactorCode?, confirmation,
 //                     acknowledgeNoRefund? }                                    → { ok, erasedAt }
@@ -23,7 +23,6 @@ import {
 import { buildClearSessionCookie, readSessionCookie } from '@dhcb/core-auth/sessionCookie'
 import { getTwoFactorStatus, hasStepUp } from '@dhcb/core-auth/twoFactor'
 import { getReauthMethods } from '@dhcb/core-auth/accountReauth'
-import { resolvePlan } from '@dhcb/core-billing/plan'
 import { listLivePendingPayments } from '@dhcb/core-billing/paymentCancel'
 import { NotFoundError } from '@dhcb/core-errors/appError'
 import {
@@ -63,22 +62,8 @@ function errorBody(
   return { error, code }
 }
 
-/** VIP đang có hiệu lực (kể cả VIP vĩnh viễn). */
-async function readVipStatus(
-  userId: string,
-): Promise<{ vipActive: boolean; planExpiresAt: string | null }> {
-  const { rows } = await getPgPool().query<{ plan: string | null; plan_expires_at: Date | null }>(
-    'select plan, plan_expires_at from public.profiles where id = $1',
-    [userId],
-  )
-  const row = rows[0]
-  const vipActive = resolvePlan(row?.plan, row?.plan_expires_at) === 'vip'
-  return {
-    vipActive,
-    planExpiresAt:
-      vipActive && row?.plan_expires_at ? new Date(row.plan_expires_at).toISOString() : null,
-  }
-}
+/** Không còn quyền theo gói nên xoá tài khoản không làm mất gì đã mua; giữ field cho bản ứng dụng cũ. */
+const NO_VIP = { vipActive: false, planExpiresAt: null }
 
 /**
  * Mô tả lỗi AN TOÀN để ghi log: chỉ mã lỗi Postgres (`23503`…) hoặc tên lớp lỗi. KHÔNG ghi
@@ -127,16 +112,15 @@ export default async function handler(req: Request): Promise<Response> {
     if (new URL(req.url).searchParams.get('action') !== 'options') {
       return jsonResponse({ error: 'Thiếu action=options' }, 400, allHeaders)
     }
-    const [methods, twoFactor, vip, pendingPayments] = await Promise.all([
+    const [methods, twoFactor, pendingPayments] = await Promise.all([
       getReauthMethods(pool, userId),
       getTwoFactorStatus(pool, userId),
-      readVipStatus(userId),
       // Đơn chờ chặn xoá — giao diện hiện rõ từng đơn + nút tự huỷ (changelog 0546).
       listLivePendingPayments(pool, userId),
     ])
     const twoFactorRequired =
       twoFactor.enabled && !(await hasStepUp(pool, userId, readSessionCookie(req)))
-    const body: AccountOptions = { methods, twoFactorRequired, ...vip, pendingPayments }
+    const body: AccountOptions = { methods, twoFactorRequired, ...NO_VIP, pendingPayments }
     return jsonResponse(body, 200, allHeaders)
   }
 
@@ -159,17 +143,6 @@ export default async function handler(req: Request): Promise<Response> {
           'CONFIRMATION_MISMATCH',
         ),
         400,
-        allHeaders,
-      )
-    }
-    const vip = await readVipStatus(userId)
-    if (vip.vipActive && body.acknowledgeNoRefund !== true) {
-      return jsonResponse(
-        errorBody(
-          'Quyền không giới hạn lượt AI của bạn còn hạn và sẽ mất khi xoá tài khoản, không hoàn tiền. Hãy đánh dấu xác nhận trước.',
-          'VIP_ACK_REQUIRED',
-        ),
-        409,
         allHeaders,
       )
     }

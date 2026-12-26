@@ -64,7 +64,6 @@ import { attachLocationWebSocketServer } from '@dhcb/core-location/wsLocation'
 import { purgeExpiredPositions } from '@dhcb/core-location/locationService'
 import { rejectLiveVoiceUpgrades } from './closedLiveVoice.js'
 import { sendReminders, isLeakedVapidPublicKey } from './api/core/push.js'
-import { downgradeExpiredPlans } from './api/_lib/planExpiry.js'
 import { purgeOldSyncReceipts } from './api/_lib/syncReceipt.js'
 import { purgeExpiredAuthRows, purgeOldAnalyticsEvents } from './api/_lib/retentionCleanup.js'
 import { startOffers } from './offers/job.js'
@@ -391,24 +390,6 @@ function startWeeklyReportScheduler() {
   }, 60_000)
 }
 
-// ── Dọn gói VIP hết hạn (1 lần/ngày) ─────────────────────────────────────
-// Chỉ dọn dữ liệu cho ĐÚNG (cột `plan` trong DB) — việc CHẶN quyền hết hạn đã tự áp ngay lúc
-// đọc plan (resolvePlan trong api/_lib/plan.ts), không phụ thuộc job này chạy đúng giờ hay không.
-// Lịch: `startDailyJob` — chạy một lần lúc khởi động rồi mỗi ngày UTC. `downgradeExpiredPlans`
-// lũy đẳng (chỉ hạ gói có `plan_expires_at < now()`) nên chạy thêm một lần mỗi lần khởi động là vô hại.
-function startPlanExpiryScheduler() {
-  startDailyJob({
-    run: async () => {
-      const r = await downgradeExpiredPlans()
-      if (r.downgraded > 0) console.log(`[plan-expiry] Đã hạ ${r.downgraded} gói hết hạn về free`)
-    },
-    onError: (err) => {
-      console.error('[plan-expiry] lỗi dọn gói hết hạn:', err)
-      captureServerException(err, { context: 'plan-expiry-scheduler' })
-    },
-  })
-}
-
 // ── Dọn biên nhận đồng bộ quá 7 ngày (1 lần/ngày) ───────────────────────────
 // Mỗi lần gửi tiến độ có `attemptId` ghi 1 dòng `public.sync_receipts`. Biên nhận chỉ cần sống
 // đủ lâu để một thiết bị offline vài ngày gửi lại mà không bị tính hai lần — giữ lâu hơn chỉ
@@ -576,13 +557,12 @@ const server = app.listen(PORT, () => {
       check: () => runOpsAlertCheck(getPgPool()),
     })
   // PM2 cluster: chỉ instance 0 chạy scheduler — trước đây CẢ 3 instance cùng chạy nên
-  // push/email nhắc học gửi 3 lần/người và downgradeExpiredPlans() chạy 3 lần
+  // push/email nhắc học gửi 3 lần/người
   // (vá 2026-08-23, đề xuất N1 mục B5). Chạy ngoài PM2 thì biến không tồn tại → vẫn chạy.
   const pm2Instance = process.env.NODE_APP_INSTANCE
   if (pm2Instance === undefined || pm2Instance === '0') {
     startOffers()
     startReminderScheduler()
-    startPlanExpiryScheduler()
     startSyncReceiptCleanup()
     startErasedBenefitLedgerCleanup()
     startRetentionCleanup()

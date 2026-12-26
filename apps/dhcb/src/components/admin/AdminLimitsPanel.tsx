@@ -1,10 +1,5 @@
-// src/components/admin/AdminLimitsPanel.tsx — Nội dung tab "Hạn mức & khuyến mãi" trong /admin-s.
-// Tab này trong /admin-s là nơi duy nhất chứa logic/API /api/admin-settings.
-//
-// Quyết định 2026-07-27: hạn mức đổi từ "5 số riêng theo chế độ (chat/writing/
-// speaking/stt/pronounce)" sang MỘT số TỔNG lượt/ngày mỗi gói — không còn chia lẻ. Free
-// KHÔNG hiện ở đây: từ trước Free đã enforce qua kho lượt chung cửa sổ trượt 7 ngày (xem
-// api/_lib/usage.ts), không đọc app_settings, nên không có gì để chỉnh ở màn này.
+// src/components/admin/AdminLimitsPanel.tsx — Tab "Cầu dao AI & bảng xếp hạng" trong /admin-s, nơi duy
+// nhất gọi /api/admin-settings.
 import { useEffect, useState } from 'react'
 import { ShieldAlert, Loader2, Save } from 'lucide-react'
 import { useToast } from '@core/ToastProvider'
@@ -13,23 +8,8 @@ import { Button } from '@core/Button'
 import { thongDiepLoiQuanTri } from '../../lib/friendlyError'
 
 interface AppSettings {
-  limits: { free: number; vip: number }
-  promoUntil: string | null
   aiCircuitBreaker: boolean
   leaderboardEnabled: boolean
-}
-
-const PLANS: { key: 'free' | 'vip'; label: string }[] = [
-  { key: 'free', label: 'Free' },
-  { key: 'vip', label: 'VIP' },
-]
-
-// Chuyển ISO datetime → giá trị cho <input type="datetime-local"> (giờ local trình duyệt)
-function toLocalInputValue(iso: string | null): string {
-  if (!iso) return ''
-  const d = new Date(iso)
-  const pad = (n: number) => String(n).padStart(2, '0')
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
 }
 
 interface Props {
@@ -40,8 +20,6 @@ interface Props {
 export default function AdminLimitsPanel({ onForbiddenChange }: Props) {
   const toast = useToast()
   const [settings, setSettings] = useState<AppSettings | null>(null)
-  const [promoEnabled, setPromoEnabled] = useState(false)
-  const [promoLocal, setPromoLocal] = useState('')
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [forbidden, setForbidden] = useState(false)
@@ -59,8 +37,6 @@ export default function AdminLimitsPanel({ onForbiddenChange }: Props) {
         if (!res.ok) throw new Error(`Lỗi ${res.status}`)
         const data = (await res.json()) as AppSettings
         setSettings(data)
-        setPromoEnabled(data.promoUntil !== null)
-        setPromoLocal(toLocalInputValue(data.promoUntil))
       } catch (err) {
         toast.error(`Không tải được cấu hình: ${thongDiepLoiQuanTri(err)}`)
       } finally {
@@ -70,22 +46,15 @@ export default function AdminLimitsPanel({ onForbiddenChange }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  function updateLimit(plan: 'free' | 'vip', value: number) {
-    setSettings((prev) => (prev ? { ...prev, limits: { ...prev.limits, [plan]: value } } : prev))
-  }
-
   async function handleSave() {
     if (!settings) return
     setSaving(true)
     try {
       const headers = await getAuthHeader()
-      const promoUntil = promoEnabled && promoLocal ? new Date(promoLocal).toISOString() : null
       const res = await fetch('/api/admin-settings', {
         method: 'POST',
         headers: { ...headers, 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          limits: settings.limits,
-          promoUntil,
           aiCircuitBreaker: settings.aiCircuitBreaker,
           leaderboardEnabled: settings.leaderboardEnabled,
         }),
@@ -96,8 +65,6 @@ export default function AdminLimitsPanel({ onForbiddenChange }: Props) {
       }
       const updated = (await res.json()) as AppSettings
       setSettings(updated)
-      setPromoEnabled(updated.promoUntil !== null)
-      setPromoLocal(toLocalInputValue(updated.promoUntil))
       toast.success('Đã lưu cấu hình')
     } catch (err) {
       toast.error(`Lưu thất bại: ${thongDiepLoiQuanTri(err)}`)
@@ -130,8 +97,8 @@ export default function AdminLimitsPanel({ onForbiddenChange }: Props) {
             </p>
             <p className="text-xs text-red-300 theme-light:text-red-900/80 mb-3">
               Bật khi phát hiện chi phí gọi AI bất thường (lỗi vòng lặp, spam) cần dừng ngay trong
-              lúc điều tra — chặn TẤT CẢ lượt Chat/Viết/Nói/STT/Chấm phát âm của MỌI người dùng, bất
-              kể còn hạn mức hay không. Nhớ tắt lại sau khi xử lý xong.
+              lúc điều tra — chặn TẤT CẢ lượt Chat/Viết/Nói/STT/Chấm phát âm của MỌI người dùng, kể
+              cả khách. Nhớ tắt lại sau khi xử lý xong.
             </p>
             <label className="flex items-center gap-2 text-sm text-red-100 theme-light:text-red-900">
               <input
@@ -145,26 +112,6 @@ export default function AdminLimitsPanel({ onForbiddenChange }: Props) {
               />
               Đang bật — chặn toàn bộ lượt gọi AI
             </label>
-          </section>
-
-          <section className="bg-zinc-900/80 border border-zinc-800/80 rounded-2xl p-4">
-            <p className="text-sm font-semibold text-white mb-3">Khuyến mãi ra mắt</p>
-            <label className="flex items-center gap-2 text-sm text-zinc-300 mb-3">
-              <input
-                type="checkbox"
-                checked={promoEnabled}
-                onChange={(e) => setPromoEnabled(e.target.checked)}
-              />
-              Bật khuyến mãi (mọi user được đối xử như VIP tới thời điểm bên dưới)
-            </label>
-            {promoEnabled && (
-              <input
-                type="datetime-local"
-                value={promoLocal}
-                onChange={(e) => setPromoLocal(e.target.value)}
-                className="w-full bg-zinc-800 border border-zinc-700 rounded-xl px-3 py-2 text-sm text-white"
-              />
-            )}
           </section>
 
           <section className="bg-zinc-900/80 border border-zinc-800/80 rounded-2xl p-4">
@@ -186,34 +133,6 @@ export default function AdminLimitsPanel({ onForbiddenChange }: Props) {
               />
               Hiện bảng xếp hạng trong Challenge
             </label>
-          </section>
-
-          <section className="bg-zinc-900/80 border border-zinc-800/80 rounded-2xl p-4">
-            <p className="text-sm font-semibold text-white mb-1">Hạn mức lượt AI/ngày</p>
-            <p className="text-xs text-zinc-400 mb-3">
-              Free dùng một hạn mức tổng/ngày cho các tính năng AI. VIP không giới hạn lượt AI/ngày
-              khi gói còn hiệu lực; vẫn giữ rate limit, theo dõi chi phí và cầu dao khẩn cấp. Cấu
-              hình số VIP cũ được giữ trong DB để tương thích rollback, không còn dùng để chặn lượt
-              học VIP.
-            </p>
-            <div className="grid grid-cols-1 gap-2.5">
-              {PLANS.filter(({ key }) => key === 'free').map(({ key: plan, label }) => (
-                <label key={plan} className="flex items-center justify-between gap-3 text-sm">
-                  <span className="text-zinc-400">Gói {label} (lượt/ngày)</span>
-                  <input
-                    type="number"
-                    min={0}
-                    max={1_000_000}
-                    value={settings.limits[plan]}
-                    onChange={(e) => {
-                      const n = Number(e.target.value)
-                      updateLimit(plan, Number.isFinite(n) ? Math.max(0, n) : 0)
-                    }}
-                    className="w-28 bg-zinc-800 border border-zinc-700 rounded-lg px-2.5 py-1.5 text-right text-white"
-                  />
-                </label>
-              ))}
-            </div>
           </section>
 
           <Button type="button" onClick={handleSave} disabled={saving} fullWidth>

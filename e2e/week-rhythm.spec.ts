@@ -32,7 +32,9 @@ test.describe('WeekRhythm — 7 chấm tuần (P1-5)', () => {
     await page.goto('/')
     await page.waitForLoadState('networkidle')
 
-    const rhythm = page.locator('a[href="/nhiem-vu"]').filter({ has: page.locator('[data-dot]') })
+    const rhythm = page
+      .locator('a[href="/lich-su-hoc"]')
+      .filter({ has: page.locator('[data-dot]') })
     await expect(rhythm).toBeVisible()
     const dots = rhythm.locator('[data-dot]')
     await expect(dots).toHaveCount(7)
@@ -63,7 +65,9 @@ test.describe('WeekRhythm — 7 chấm tuần (P1-5)', () => {
     await page.reload()
     await page.waitForLoadState('networkidle')
 
-    const rhythm = page.locator('a[href="/nhiem-vu"]').filter({ has: page.locator('[data-dot]') })
+    const rhythm = page
+      .locator('a[href="/lich-su-hoc"]')
+      .filter({ has: page.locator('[data-dot]') })
     await expect(rhythm).toBeVisible()
     const dots = rhythm.locator('[data-dot]')
     const values = await dots.evaluateAll((els) => els.map((e) => e.getAttribute('data-dot')))
@@ -78,7 +82,9 @@ test.describe('WeekRhythm — 7 chấm tuần (P1-5)', () => {
     await page.goto('/')
     await page.waitForLoadState('networkidle')
 
-    const rhythm = page.locator('a[href="/nhiem-vu"]').filter({ has: page.locator('[data-dot]') })
+    const rhythm = page
+      .locator('a[href="/lich-su-hoc"]')
+      .filter({ has: page.locator('[data-dot]') })
     if (await rhythm.count()) {
       const text = await rhythm.innerText()
       expect(text).not.toMatch(/%/)

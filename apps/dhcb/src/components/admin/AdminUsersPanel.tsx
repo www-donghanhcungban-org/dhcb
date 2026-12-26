@@ -12,31 +12,17 @@ interface AdminUserRow {
   email: string
   createdAt: string
   emailVerified: boolean
-  plan: 'free' | 'vip'
-  planExpiresAt: string | null
   lastActiveDay: string | null
 }
 
 const PAGE_SIZE = 20
-
-const PLAN_BADGE: Record<AdminUserRow['plan'], string> = {
-  free: 'bg-zinc-800 text-zinc-400',
-  vip: 'bg-amber-500/15 text-amber-300 theme-light:text-amber-900 border border-amber-500/30',
-}
 
 function formatDate(iso: string | null): string {
   if (!iso) return '—'
   return new Date(iso).toLocaleDateString('vi-VN')
 }
 
-interface AdminUsersPanelProps {
-  /** Gọi khi admin bấm 1 dòng user — để panel "Cấp gói tay" điền sẵn email. */
-  onSelectEmail?: (email: string) => void
-  /** Gọi mỗi khi tải xong 1 trang, để nơi khác (vd. datalist gợi ý email) dùng lại danh sách này. */
-  onEmailsChange?: (emails: string[]) => void
-}
-
-export default function AdminUsersPanel({ onSelectEmail, onEmailsChange }: AdminUsersPanelProps) {
+export default function AdminUsersPanel() {
   const toast = useToast()
   const [search, setSearch] = useState('')
   const [searchInput, setSearchInput] = useState('')
@@ -65,7 +51,6 @@ export default function AdminUsersPanel({ onSelectEmail, onEmailsChange }: Admin
         if (cancelled) return
         setTotal(data.total)
         setUsers(data.users)
-        onEmailsChange?.(data.users.map((u) => u.email))
       } catch (err) {
         if (!cancelled) toast.error(`Tải danh sách thất bại: ${thongDiepLoiQuanTri(err)}`)
       } finally {
@@ -126,7 +111,6 @@ export default function AdminUsersPanel({ onSelectEmail, onEmailsChange }: Admin
               <thead>
                 <tr className="text-left text-xs text-zinc-500 border-b border-zinc-800">
                   <th className="px-4 py-2 font-medium">Email</th>
-                  <th className="px-4 py-2 font-medium">Gói</th>
                   <th className="px-4 py-2 font-medium">Xác thực email</th>
                   <th className="px-4 py-2 font-medium">Đăng ký</th>
                   <th className="px-4 py-2 font-medium">Hoạt động gần nhất</th>
@@ -134,22 +118,8 @@ export default function AdminUsersPanel({ onSelectEmail, onEmailsChange }: Admin
               </thead>
               <tbody>
                 {users.map((u) => (
-                  <tr
-                    key={u.id}
-                    onClick={() => onSelectEmail?.(u.email)}
-                    className={`border-b border-zinc-800/60 last:border-0 ${
-                      onSelectEmail ? 'cursor-pointer hover:bg-zinc-800/40' : ''
-                    }`}
-                    title={onSelectEmail ? 'Bấm để điền email vào form Cấp gói tay' : undefined}
-                  >
+                  <tr key={u.id} className="border-b border-zinc-800/60 last:border-0">
                     <td className="px-4 py-2.5 text-zinc-200">{u.email}</td>
-                    <td className="px-4 py-2.5">
-                      <span
-                        className={`inline-block px-2 py-0.5 rounded-lg text-xs font-medium uppercase ${PLAN_BADGE[u.plan]}`}
-                      >
-                        {u.plan}
-                      </span>
-                    </td>
                     <td className="px-4 py-2.5">
                       {u.emailVerified ? (
                         <span className="inline-flex items-center gap-1 text-accent-300 text-xs">

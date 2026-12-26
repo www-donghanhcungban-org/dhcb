@@ -112,12 +112,7 @@ function Bar({ pct, color }: { pct: number; color: string }) {
 }
 
 export interface DashboardEnglishDetailsWeeklyCredit {
-  info: {
-    freeWeeklyCredit: number | null
-    freeWeeklyCap: number
-    unlimited?: true
-    usedToday?: number
-  } | null
+  info: { usedToday: number } | null
   status: 'loading' | 'ready' | 'error'
   retryRevision: number
 }
@@ -301,11 +296,8 @@ export default function DashboardEnglishDetails({
         </div>
       </div>
 
-      {/* Lượt dùng AI — MỘT hạn mức TỔNG/ngày cho mọi tính năng AI, CẢ Free lẫn VIP (GĐ1
-          2026-09-12). Số đọc từ SERVER (api/usage-summary.ts) vì bộ đếm local theo từng chế độ
-          không cộng ra được con số server chặn. [2026-10-05, audit M9] Trước đây nhánh VIP hiện
-          3 ô Chat/Nói/Viết đọc hạn mức THEO CHẾ ĐỘ đã bỏ từ GĐ1 → mẫu số `undefined`, ra "0/".
-          Heading recovery target §4.1 — luôn visible, KHÔNG nằm trong panel disclosure. */}
+      {/* Lượt AI đã dùng hôm nay — số đọc từ SERVER (api/usage-summary.ts). Tài khoản không giới hạn
+          lượt. Heading recovery target §4.1 — luôn visible, KHÔNG nằm trong panel disclosure. */}
       <div className="mt-2">
         <div className="bg-zinc-900/60 border border-zinc-800/70 rounded-2xl p-2.5">
           <div className="flex items-start justify-between gap-2">
@@ -315,39 +307,20 @@ export default function DashboardEnglishDetails({
               className="text-[0.6875rem] text-zinc-400 flex items-start gap-1 min-w-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring rounded-md"
             >
               <MessageCircle className="w-3.5 h-3.5 text-accent-400 shrink-0 mt-0.5" />
-              <span>
-                {weeklyCreditInfo?.unlimited
-                  ? vi
-                    ? 'Lượt AI hôm nay'
-                    : 'AI turns today'
-                  : vi
-                    ? 'Lượt AI còn lại hôm nay'
-                    : 'AI credits left today'}
-              </span>
+              <span>{vi ? 'Lượt AI hôm nay' : 'AI turns today'}</span>
             </h3>
             {weeklyCreditInfo && (
               <span className="text-sm font-semibold text-accent-300 theme-light:text-accent-800 shrink-0">
-                {weeklyCreditInfo.unlimited
-                  ? vi
-                    ? 'Không giới hạn'
-                    : 'Unlimited'
-                  : `${weeklyCreditInfo.freeWeeklyCredit}/${weeklyCreditInfo.freeWeeklyCap} ${vi ? 'lượt' : 'credits'}`}
+                {vi ? 'Không giới hạn' : 'Unlimited'}
               </span>
             )}
           </div>
-          {weeklyCreditInfo?.unlimited ? (
+          {weeklyCreditInfo ? (
             <p className="text-sm text-zinc-300 mt-1">
               {vi
-                ? `Đã dùng ${weeklyCreditInfo.usedToday ?? 0} lượt hôm nay. Bạn đang được dùng không giới hạn lượt AI.`
-                : `${weeklyCreditInfo.usedToday ?? 0} turns used today. You have unlimited AI turns.`}
+                ? `Đã dùng ${weeklyCreditInfo.usedToday} lượt hôm nay.`
+                : `${weeklyCreditInfo.usedToday} turns used today.`}
             </p>
-          ) : weeklyCreditInfo && weeklyCreditInfo.freeWeeklyCredit !== null ? (
-            <div className="mt-1.5">
-              <Bar
-                pct={(weeklyCreditInfo.freeWeeklyCredit / weeklyCreditInfo.freeWeeklyCap) * 100}
-                color="bg-accent-500"
-              />
-            </div>
           ) : weeklyCredit.status === 'error' ? (
             <div role="status" className="mt-1 flex items-center gap-2 flex-wrap">
               <p className="text-sm text-zinc-300 leading-relaxed">

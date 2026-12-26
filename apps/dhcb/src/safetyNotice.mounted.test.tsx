@@ -614,23 +614,6 @@ describe('Chat', () => {
   })
 
   const openOld = () => clickButton(/tin nhắn/)
-  it('hết lượt theo bộ đếm ở máy lúc bắt đầu: mở hội thoại cũ vẫn gõ và gửi được', async () => {
-    await open()
-    await clickButton(/^Hội thoại mới/)
-    edge.user.plan = 'vip'
-    edge.limitReached = true
-    agent.mockClear()
-    await clickButton(/^Bắt đầu hội thoại/)
-    expect(box.textContent).toContain('Bạn đã dùng hết lượt hôm nay.')
-    expect(agent).not.toHaveBeenCalled()
-    await openOld()
-    expect(box.textContent).not.toContain('Bạn đã dùng hết lượt hôm nay.')
-    agent.mockResolvedValueOnce(limited())
-    await say()
-    expect(agent).toHaveBeenCalledTimes(1)
-    expect(box.querySelector('a[href="tel:111"]')).not.toBeNull()
-  })
-
   it('lỗi lúc bắt đầu không theo vào hội thoại cũ', async () => {
     await open()
     await clickButton(/^Hội thoại mới/)
@@ -857,34 +840,6 @@ describe('Speaking', () => {
     expect(box.querySelector('a[href="tel:111"]')).not.toBeNull()
     expect(box.textContent).toContain('Bạn đã dùng hết lượt.')
     expect(edge.toast.error).toHaveBeenCalledWith('Bạn đã dùng hết lượt.')
-  })
-
-  it('hết lượt theo bộ đếm ở máy lúc bắt đầu, sang ngày có lượt lại: phiên mới gõ được', async () => {
-    await mount(<Speaking />)
-    edge.user.plan = 'vip'
-    edge.limitReached = true
-    await clickButton(/^Bắt đầu luyện nói/)
-    expect(box.textContent).toContain('Bạn đã dùng hết lượt hôm nay.')
-    edge.limitReached = false
-    agent.mockResolvedValueOnce(text('{"speech":"Hi!","feedback":"","corrected":""}'))
-    await clickButton(/^Bắt đầu luyện nói/)
-    await waitThrottle()
-    expect(box.querySelector<HTMLInputElement>('#speaking-input')!.disabled).toBe(false)
-    expect(box.textContent).not.toContain('Bạn đã dùng hết lượt hôm nay.')
-  })
-
-  it('hết lượt theo bộ đếm ở máy lúc bấm micro: báo trong trang, không khoá nút nào', async () => {
-    edge.stt = true
-    await open()
-    edge.user.plan = 'vip'
-    edge.limitReached = true
-    await clickButton(/^Bắt đầu ghi âm/)
-    expect(box.textContent).toContain('Bạn đã dùng hết lượt hôm nay.')
-    expect(startListening).not.toHaveBeenCalled()
-    edge.limitReached = false
-    await clickButton(/^Bắt đầu ghi âm/)
-    expect(startListening).toHaveBeenCalledTimes(1)
-    expect(box.textContent).not.toContain('Bạn đã dùng hết lượt hôm nay.')
   })
 
   it('concern: dù AI có sửa lỗi, câu cũng không vào sổ lỗi', async () => {

@@ -2,7 +2,7 @@
 import { KID_THEME, THEMES } from '@core/theme'
 import { useTheme } from '@core/useTheme'
 import JumpNav from '../../components/JumpNav'
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   TrendingUp,
@@ -12,10 +12,7 @@ import {
   Flame,
   BookOpen,
   Award,
-  Gift,
-  ChevronDown,
   ChevronRight,
-  Loader2,
   Settings,
   Users,
   MessageSquare,
@@ -24,11 +21,8 @@ import {
 } from 'lucide-react'
 import Layout from '../../components/Layout'
 import ThemeToggle from '../../components/ThemeToggle'
-import LoadError from '../../components/LoadError'
-import { Skeleton } from '../../components/Skeleton'
 import ReferralSection from '../../components/ReferralSection'
 import CompanionLinkSection from '../../components/CompanionLinkSection'
-import QuestsPanel from '../../components/QuestsPanel'
 import EmailVerifySection from '../../components/EmailVerifySection'
 import TwoFactorSection from '../../components/TwoFactorSection'
 import PasswordChangeSection from '../../components/PasswordChangeSection'
@@ -47,11 +41,6 @@ import {
   achievementMessage,
   getEarnedAchievements,
 } from '../../lib/achievements'
-import {
-  fetchAchievementRewards,
-  claimAchievementReward,
-  type AchievementRewardStatus,
-} from '../../lib/achievementRewards'
 import { ACHIEVEMENTS } from '../../data/achievements'
 import { logout } from '../../lib/auth'
 import { navigateTo } from '../../lib/subjectsHost'
@@ -59,7 +48,6 @@ import { PageShell } from '@core/PageShell'
 import { TwoPane } from '@core/TwoPane'
 import { useIsDesktopViewport } from '../../lib/useIsDesktopViewport'
 import { STUDIOS } from '../../lib/studios'
-import { buttonClass } from '@core/buttonStyles'
 
 export default function Profile() {
   const { theme } = useTheme()
@@ -74,13 +62,6 @@ export default function Profile() {
   const isA = lang === 'vi'
 
   const [earned, setEarned] = useState<Set<string>>(() => getEarnedAchievements(user?.id ?? ''))
-  const [rewards, setRewards] = useState<AchievementRewardStatus[] | null>(null)
-  // Trạng thái TẢI phần thưởng huy hiệu — trước đây chỉ `void ...then(setRewards)` nên
-  // lỗi mạng/API im lặng: khối thưởng biến mất, người dùng tưởng mình không có gì.
-  const [rewardsLoading, setRewardsLoading] = useState(true)
-  const [rewardsError, setRewardsError] = useState(false)
-  const [claimingId, setClaimingId] = useState<string | null>(null)
-  const [questsOpen, setQuestsOpen] = useState(false)
   const [feedbackOpen, setFeedbackOpen] = useState(false)
   // Gọi trước `if (!user) return null` bên dưới — hook có điều kiện là vi phạm Rules of Hooks.
   const isDesktop = useIsDesktopViewport()
@@ -104,42 +85,6 @@ export default function Profile() {
       alive = false
     }
   }, [user, isA, toast])
-
-  // Thưởng huy hiệu
-  const loadRewards = useCallback(() => {
-    setRewardsLoading(true)
-    setRewardsError(false)
-    // fetchAchievementRewards đã nuốt lỗi và trả null — coi null là LỖI TẢI để còn
-    // hiện nút "Thử lại" (danh sách rỗng hợp lệ vẫn là mảng []).
-    void fetchAchievementRewards()
-      .then((items) => {
-        if (items) setRewards(items)
-        else setRewardsError(true)
-      })
-      .catch(() => setRewardsError(true))
-      .finally(() => setRewardsLoading(false))
-  }, [])
-
-  useEffect(() => {
-    if (!user) return
-    void Promise.resolve().then(loadRewards)
-  }, [user, loadRewards])
-
-  async function handleClaimReward(id: string) {
-    setClaimingId(id)
-    const result = await claimAchievementReward(id)
-    setClaimingId(null)
-    if (result) {
-      toast.success(
-        isA
-          ? `Tuyệt vời! Thêm ${result.rewardDays} ngày không giới hạn lượt AI 🎁`
-          : `Nice! +${result.rewardDays} days of unlimited AI turns 🎁`,
-      )
-      loadRewards()
-    } else {
-      toast.error(isA ? 'Chưa nhận được, thử lại sau nhé' : 'Could not claim right now')
-    }
-  }
 
   async function handleLogout() {
     // Không chờ máy chủ: rời trang hồ sơ ngay. Chưa xác nhận được thì SignOutNotice báo.
@@ -222,11 +167,6 @@ export default function Profile() {
         <p className="t-caption mt-1 flex items-center justify-center gap-1.5 break-words text-content-muted">
           <Mail className="h-3.5 w-3.5 shrink-0" aria-hidden="true" /> {user.email}
         </p>
-        {user.plan === 'vip' && (
-          <span className="mt-3 inline-block rounded-full border border-violet-500/20 bg-violet-500/15 px-2.5 py-1 text-[0.6875rem] font-medium text-violet-300 theme-light:text-violet-800">
-            {T.planVip}
-          </span>
-        )}
         {/* Huy hiệu "Người tiên phong" — 2026 tài khoản đầu tiên, VIP vĩnh viễn.
             Chỉ là ghi nhận hiển thị: quyền VIP do server quyết qua (plan, plan_expires_at),
             xem packages/core-billing/founder.ts. Màu lấy từ token nhấn theo theme. */}
@@ -300,11 +240,6 @@ export default function Profile() {
                   <p className="text-sm text-zinc-400 break-words flex items-center gap-1.5 mt-0.5">
                     <Mail className="w-3.5 h-3.5 shrink-0" /> {user.email}
                   </p>
-                  {user.plan === 'vip' && (
-                    <span className="mt-2 inline-block rounded-full border border-violet-500/20 bg-violet-500/15 px-2.5 py-1 text-[0.6875rem] font-medium text-violet-300 theme-light:text-violet-800">
-                      {T.planVip}
-                    </span>
-                  )}
                 </div>
               </section>
             )}
@@ -504,40 +439,6 @@ export default function Profile() {
               </button>
             </section>
 
-            {/* Nhiệm vụ */}
-            <section className="bg-zinc-900/80 border border-zinc-800/80 rounded-2xl p-4 animate-fade-in">
-              <button
-                type="button"
-                onClick={() => setQuestsOpen((v) => !v)}
-                aria-expanded={questsOpen}
-                className="tap-44 w-full flex items-center justify-between gap-3 text-left"
-              >
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-accent-500/15 flex items-center justify-center shrink-0">
-                    <Gift className="w-5 h-5 text-accent-400" />
-                  </div>
-                  <div>
-                    <p className="text-sm font-semibold text-white">
-                      {isA ? 'Nhiệm vụ' : 'Quests'}
-                    </p>
-                    <p className="text-xs text-zinc-400 mt-0.5">
-                      {isA
-                        ? 'Nhận thêm ngày không giới hạn lượt AI'
-                        : 'Earn days of unlimited AI turns'}
-                    </p>
-                  </div>
-                </div>
-                <ChevronDown
-                  className={`w-4 h-4 text-zinc-400 shrink-0 transition-transform ${questsOpen ? 'rotate-180' : ''}`}
-                />
-              </button>
-              {questsOpen && (
-                <div className="mt-4 pt-4 border-t border-zinc-800/80">
-                  <QuestsPanel isA={isA} userId={user.id} />
-                </div>
-              )}
-            </section>
-
             <button
               type="button"
               onClick={() => nav('/dong-gop')}
@@ -612,68 +513,6 @@ export default function Profile() {
                   )
                 })}
               </div>
-
-              {rewardsLoading && <Skeleton className="mt-3 h-16 rounded-2xl" />}
-
-              {!rewardsLoading && rewardsError && (
-                <div className="mt-3">
-                  <LoadError
-                    message={
-                      isA
-                        ? 'Không tải được phần thưởng huy hiệu.'
-                        : 'Could not load achievement rewards.'
-                    }
-                    onRetry={loadRewards}
-                  />
-                </div>
-              )}
-
-              {!rewardsLoading &&
-                rewards &&
-                rewards.some(
-                  (r) => r.earned && !r.claimed && r.reward.enabled && r.reward.rewardDays > 0,
-                ) && (
-                  <div className="mt-3 space-y-2">
-                    {rewards
-                      .filter(
-                        (r) =>
-                          r.earned && !r.claimed && r.reward.enabled && r.reward.rewardDays > 0,
-                      )
-                      .map((r) => {
-                        const def = ACHIEVEMENTS.find((a) => a.id === r.id)
-                        if (!def) return null
-                        const name = isA ? def.nameVi : def.nameEn
-                        return (
-                          <div
-                            key={r.id}
-                            className="bg-amber-500/10 border border-amber-500/30 rounded-2xl p-3 flex items-center gap-3"
-                          >
-                            <span className="text-lg shrink-0">{def.icon}</span>
-                            <div className="flex-1 min-w-0">
-                              <p className="text-sm font-semibold text-white break-words">{name}</p>
-                              <p className="text-xs text-amber-300 theme-light:text-amber-900 mt-0.5 flex items-center gap-1">
-                                <Gift className="w-3 h-3" />
-                                {isA
-                                  ? `+${r.reward.rewardDays} ngày không giới hạn lượt AI`
-                                  : `+${r.reward.rewardDays} days of unlimited AI turns`}
-                              </p>
-                            </div>
-                            <button
-                              type="button"
-                              onClick={() => void handleClaimReward(r.id)}
-                              disabled={claimingId === r.id}
-                              className={buttonClass({ size: 'sm', className: 'shrink-0 tap-44' })}
-                            >
-                              {claimingId === r.id && (
-                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                              )}
-                              {isA ? 'Nhận thưởng' : 'Claim'}
-                            </button>
-                          </div>
-                        )
-                      })}
-                  </div>
-                )}
             </section>
 
             {/* Quản trị hệ thống */}

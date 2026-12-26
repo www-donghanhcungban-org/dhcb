@@ -12,8 +12,6 @@ export interface ReferralStats {
   code: string
   rewardedCount: number
   pendingCount: number
-  maxRewarded: number
-  rewardDays: number
 }
 
 export async function fetchReferralStats(): Promise<ReferralStats | null> {

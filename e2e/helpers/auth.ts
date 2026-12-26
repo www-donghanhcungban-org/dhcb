@@ -22,8 +22,6 @@ export type ThemeName = 'dark-blue' | 'blue-sky' | 'kid'
 // từng chế độ + gói `pro` đã xoá) nên mọi cổng E2E xanh trong khi production hiện "0/". Lệch hợp
 // đồng nay là lỗi ngay lúc nạp file test, không im lặng nữa.
 export const MOCK_APP_SETTINGS = PublicAppSettingsSchema.parse({
-  limits: { free: 30, vip: 300 },
-  promoUntil: null,
   leaderboardEnabled: false,
   updatedAt: '1970-01-01T00:00:00.000Z',
 })

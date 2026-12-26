@@ -108,8 +108,8 @@ ký lại bằng cùng hộp thư/thiết bị không nhận lại dùng thử 1
 | Sửa  | `packages/core-personal/accountErasureService.ts`                  | MỘT lời gọi sau kiểm đơn chờ; `referrals.referrer_id` → ẩn danh               |
 | Sửa  | `packages/core-personal/accountErasureService.test.ts`             | thứ tự câu, lỗi ⇒ rollback, sổ tắt                                            |
 | Sửa  | `packages/core-personal/accountErasureService.integration.test.ts` | Postgres thật: ghi sổ, đăng ký lại bị chặn, hạn giữ, ràng buộc                |
-| Sửa  | `packages/core-auth/trial.ts`                                      | tra sổ trước khi giành dấu dùng thử                                           |
-| Sửa  | `packages/core-auth/trial.test.ts`                                 |                                                                               |
+| Sửa  | packages/core-auth/trial.ts (đã xoá, changelog 0793)               | tra sổ trước khi giành dấu dùng thử                                           |
+| Sửa  | packages/core-auth/trial.test.ts (đã xoá, changelog 0793)          |                                                                               |
 | Sửa  | `apps/server/src/api/_lib/referral.ts`                             | tra sổ người được mời; trần người mời cộng sổ; `referrer_id` null             |
 | Sửa  | `apps/server/src/api/_lib/referral.test.ts`                        |                                                                               |
 | Sửa  | `apps/server/src/server.ts`                                        | job dọn hằng ngày + báo cấu hình khi khởi động                                |

@@ -34,39 +34,16 @@ export async function mockFriendsState(page: Page): Promise<void> {
 }
 
 /**
- * `GET /api/referral` — khớp `ReferralStats` ở apps/dhcb/src/lib/referral.ts; rewardDays/
- * maxRewarded = REFERRAL_REWARD_DAYS/MAX_REWARDED_REFERRALS ở apps/server/src/api/_lib/referral.ts.
+ * `GET /api/referral` — khớp `ReferralStats` ở apps/dhcb/src/lib/referral.ts.
  */
 const REFERRAL = {
   code: 'DHCB7Q2K',
   rewardedCount: 1,
   pendingCount: 1,
-  maxRewarded: 10,
-  rewardDays: 7,
 }
 
 export async function mockReferralStats(page: Page): Promise<void> {
   await page.route('**/api/referral', (route) => route.fulfill(json(REFERRAL)))
-}
-
-/**
- * `GET /api/quests` — khớp `QuestsStatus` ở apps/dhcb/src/lib/quests.ts; số ngày theo hằng số ở
- * apps/server/src/api/_lib/quests.ts (thưởng 0 ngày, streak 5 ngày, hồi 7 ngày).
- */
-export async function mockQuestsStatus(page: Page): Promise<void> {
-  await page.route('**/api/quests', (route) =>
-    route.fulfill(
-      json({
-        share: { cooldownDays: 7, rewardDays: 0, canClaim: false },
-        streak: { current: 2, required: 5, rewardDays: 0, cooldownDays: 7, canClaim: false },
-        cefrExams: [
-          { level: 'A1', passed: true, claimed: true, rewardDays: 0 },
-          { level: 'A2', passed: false, claimed: false, rewardDays: 0 },
-        ],
-        referral: REFERRAL,
-      }),
-    ),
-  )
 }
 
 /** `GET /api/support-info` — thiếu mock này thì trang Đóng góp chỉ vẽ khối lỗi, cổng không đo được. */

@@ -176,8 +176,8 @@ describe('GET ?action=options', () => {
     expect(await json(res)).toEqual({
       methods: ['password', 'google'],
       twoFactorRequired: true,
-      vipActive: true,
-      planExpiresAt: exp.toISOString(),
+      vipActive: false,
+      planExpiresAt: null,
       pendingPayments: [],
     })
     expect(reauth.getReauthMethods).toHaveBeenCalledWith(expect.anything(), 'user-1')
@@ -216,17 +216,9 @@ describe('POST delete — thứ tự kiểm', () => {
     expect(svc.deleteAccount).not.toHaveBeenCalled()
   })
 
-  it('VIP còn hạn mà chưa xác nhận không hoàn tiền → 409 VIP_ACK_REQUIRED, không trừ lượt', async () => {
-    profile = { plan: 'vip', plan_expires_at: null } // VIP vĩnh viễn
-    const res = await handler(post(DELETE_OK))
-    expect(res.status).toBe(409)
-    expect((await json(res)).code).toBe('VIP_ACK_REQUIRED')
-    expect(counters.consumed).toEqual([])
-  })
-
-  it('VIP còn hạn + acknowledgeNoRefund=true → xoá được', async () => {
+  it('từng có VIP vẫn xoá được, không phải xác nhận thêm', async () => {
     profile = { plan: 'vip', plan_expires_at: null }
-    const res = await handler(post({ ...DELETE_OK, acknowledgeNoRefund: true }))
+    const res = await handler(post(DELETE_OK))
     expect(res.status).toBe(200)
   })
 

@@ -6,7 +6,7 @@ Nguồn: `apps/dhcb/src/App.tsx` (route giao diện) + `apps/server/src/routes.t
 Dùng để **đối chiếu chéo tính năng** trong audit toàn diện (Nhóm 12): một tính năng có màn hình
 mà không có API, hoặc có API mà không màn hình nào gọi, là dấu hiệu việc làm dở dang.
 
-Tổng: **131 route giao diện** · **112 endpoint API**.
+Tổng: **131 route giao diện** · **103 endpoint API**.
 
 ## Route giao diện theo trụ
 
@@ -388,10 +388,6 @@ Tổng: **131 route giao diện** · **112 endpoint API**.
 
 - `/api/account`
 
-### `/api/achievements` — 1 endpoint
-
-- `/api/achievements`
-
 ### `/api/acoustic-phonetics` — 1 endpoint
 
 - `/api/acoustic-phonetics`
@@ -400,10 +396,6 @@ Tổng: **131 route giao diện** · **112 endpoint API**.
 
 - `/api/action-canvas`
 
-### `/api/admin-achievement-rewards` — 1 endpoint
-
-- `/api/admin-achievement-rewards`
-
 ### `/api/admin-feature-status` — 1 endpoint
 
 - `/api/admin-feature-status`
@@ -411,10 +403,6 @@ Tổng: **131 route giao diện** · **112 endpoint API**.
 ### `/api/admin-feedback` — 1 endpoint
 
 - `/api/admin-feedback`
-
-### `/api/admin-grant-plan` — 1 endpoint
-
-- `/api/admin-grant-plan`
 
 ### `/api/admin-intake-stats` — 1 endpoint
 
@@ -427,14 +415,6 @@ Tổng: **131 route giao diện** · **112 endpoint API**.
 ### `/api/admin-plan-features` — 1 endpoint
 
 - `/api/admin-plan-features`
-
-### `/api/admin-plan-marketing` — 1 endpoint
-
-- `/api/admin-plan-marketing`
-
-### `/api/admin-price-promo` — 1 endpoint
-
-- `/api/admin-price-promo`
 
 ### `/api/admin-reserved-names` — 1 endpoint
 
@@ -459,10 +439,6 @@ Tổng: **131 route giao diện** · **112 endpoint API**.
 ### `/api/admin-users` — 1 endpoint
 
 - `/api/admin-users`
-
-### `/api/admin-vip-whitelist` — 1 endpoint
-
-- `/api/admin-vip-whitelist`
 
 ### `/api/agent` — 1 endpoint
 
@@ -696,14 +672,6 @@ Tổng: **131 route giao diện** · **112 endpoint API**.
 
 - `/api/plan-features`
 
-### `/api/plan-marketing` — 1 endpoint
-
-- `/api/plan-marketing`
-
-### `/api/plan-prices` — 1 endpoint
-
-- `/api/plan-prices`
-
 ### `/api/proactive-briefing` — 1 endpoint
 
 - `/api/proactive-briefing`
@@ -746,10 +714,6 @@ Tổng: **131 route giao diện** · **112 endpoint API**.
 ### `/api/pvp-arena` — 1 endpoint
 
 - `/api/pvp-arena`
-
-### `/api/quests` — 1 endpoint
-
-- `/api/quests`
 
 ### `/api/referral` — 1 endpoint
 

@@ -19,12 +19,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { mockLogin, USER_ID, type ThemeName } from '../e2e/helpers/auth.js'
 import { screenshotFullPage, waitForShotReady } from '../e2e/helpers/fullPageShot.js'
-import {
-  mockSupportInfo,
-  mockQuestsStatus,
-  mockReferralStats,
-  mockWorkData,
-} from '../e2e/helpers/realDataMocks.js'
+import { mockSupportInfo, mockWorkData } from '../e2e/helpers/realDataMocks.js'
 
 const args = process.argv.slice(2)
 const arg = (name: string, def: string) => {
@@ -40,12 +35,6 @@ const THEMES = arg('--themes', 'blue-sky,dark-blue,kid').split(',') as ThemeName
 const WIDTHS = arg('--widths', '390,1440').split(',').map(Number)
 const HEIGHT: Record<number, number> = { 390: 844, 1440: 900 }
 
-const json = (body: unknown) => ({
-  status: 200,
-  contentType: 'application/json',
-  body: JSON.stringify(body),
-})
-
 interface ShotPage {
   id: string
   path: string
@@ -55,14 +44,6 @@ interface ShotPage {
 const PAGES: ShotPage[] = [
   { id: 'dong-gop', path: '/dong-gop', setup: mockSupportInfo },
   {
-    id: 'nhiem-vu',
-    path: '/nhiem-vu',
-    setup: async (page) => {
-      await mockQuestsStatus(page)
-      await mockReferralStats(page)
-    },
-  },
-  {
     id: 'ho-so-huy-hieu',
     path: '/trang-ca-nhan',
     setup: async (page) => {
@@ -71,18 +52,6 @@ const PAGES: ShotPage[] = [
         key: `et_achievements_${USER_ID}`,
         ids: ['streak_7', 'streak_30', 'vocab_100'],
       })
-      await page.route('**/api/achievements', (route) =>
-        route.fulfill(
-          json({
-            items: ['streak_7', 'streak_30', 'vocab_100'].map((id, i) => ({
-              id,
-              earned: true,
-              claimed: i === 0,
-              reward: { enabled: true, rewardPlan: 'vip', rewardDays: 3 },
-            })),
-          }),
-        ),
-      )
     },
   },
   { id: 'kanban', path: '/ghi-chu/kanban', setup: mockWorkData },

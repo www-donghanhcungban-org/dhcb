@@ -48,12 +48,10 @@
 
 ## Giá
 
-- **Hai gói duy nhất:** Free — **30 lượt AI/ngày** tính chung mọi tính năng; **VIP** — gói trả phí
-  duy nhất, bán qua SePay. Gói Pro/Plus **đã ngừng bán 2026-09-12** — KHÔNG nhắc.
-- Giá VIP mặc định: 30k/10 ngày · 75k/tháng · 500k/năm. **Giá thật đọc từ bảng `plan_prices`, admin
-  đổi được và có thể đang khuyến mãi** — trước khi đăng bài có con số, kiểm `GET /api/plan-prices`
-  (nguồn: `packages/core-billing/prices.ts`). Rẻ hơn nhiều so với thuê gia sư (200-500k/buổi) hoặc
-  mua khoá học lập trình vài triệu.
+- **Miễn phí toàn bộ, không bán gói** (`docs/specs/2026-12-26-mien-phi-va-dong-gop.md`): mọi bài, cấp,
+  bậc mở cho mọi người. KHÔNG nhắc VIP, Pro, Plus hay giá gói.
+- Có mức dùng AI mỗi ngày (mặc định 30 lượt, đổi ở `/admin`), đừng hứa "không giới hạn".
+- Đóng góp là tự nguyện ở `/dong-gop`, không đổi lấy quyền lợi.
 
 ## Giọng văn (voice)
 

@@ -23,7 +23,6 @@ import { checkNewAchievements, achievementMessage } from '../lib/achievements'
 import { useToast } from '@core/ToastProvider'
 import { pullProgress } from '../lib/progressSync'
 import { startCefrAssessment, submitCefrAssessment } from '../lib/cefrAssessmentApi'
-import { claimCefrExamQuest } from '../lib/quests'
 import { buttonClass } from '@core/buttonStyles'
 
 export default function CefrExam({
@@ -199,15 +198,6 @@ export default function CefrExam({
       // Đồng bộ kết quả đã chấm; lỗi đồng bộ không làm mất receipt bài nộp trên server.
       await pullProgress(uid).catch(() => undefined)
       for (const a of checkNewAchievements(uid)) toast.success(achievementMessage(a, isA))
-      if (grade.passed) {
-        const days = await claimCefrExamQuest(level.id).catch(() => 0)
-        if (days)
-          toast.success(
-            isA
-              ? `Chúc mừng qua cấp ${level.id}! Tặng ${days} ngày không giới hạn lượt AI.`
-              : `Passed ${level.id}! ${days} days of unlimited AI turns added.`,
-          )
-      }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Chưa nộp được bài thi')
     } finally {
