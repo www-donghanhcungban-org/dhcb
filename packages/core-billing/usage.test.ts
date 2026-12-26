@@ -42,6 +42,9 @@ const FAKE_SETTINGS_ROW = {
 function mockPool(opts: {
   plan?: 'free' | 'vip' | 'pro'
   planExpiresAt?: string | null
+  verified?: boolean
+  noUser?: boolean
+  userError?: Error
   consumeResult?: unknown
   queryError?: Error
   meterResult?: unknown
@@ -58,6 +61,10 @@ function mockPool(opts: {
       return {
         rows: [{ plan: opts.plan ?? 'free', plan_expires_at: opts.planExpiresAt ?? null }],
       }
+    if (sql.includes('from public.users')) {
+      if (opts.userError) throw opts.userError
+      return { rows: opts.noUser ? [] : [{ verified: opts.verified ?? true }] }
+    }
     if (sql.includes('from public.app_settings'))
       return {
         rows: [
@@ -142,6 +149,47 @@ describe('checkAndConsumeUsage — tài khoản không bị giới hạn lượt
       expect((await checkAndConsumeUsage('u1', 'chat')).ok).toBe(false)
     },
   )
+})
+
+describe('tài khoản CHƯA xác minh email — giới hạn 30 lượt/ngày', () => {
+  beforeEach(() => mockedGetPool.mockReset())
+
+  it.each([{ verified: false }, { noUser: true }])('%j → trừ theo hạn mức ngày', async (opts) => {
+    const pool = mockPool({ ...opts, consumeResult: true })
+    mockedGetPool.mockReturnValue(pool)
+    expect((await checkAndConsumeUsage('u1', 'chat')).ok).toBe(true)
+    expect(consumeCallOf(pool)?.[1]).toEqual([
+      'u1',
+      expect.any(String),
+      'chat_count',
+      30,
+      'english',
+    ])
+  })
+
+  it('hết lượt → chặn, chỉ cách mở khoá', async () => {
+    mockedGetPool.mockReturnValue(mockPool({ verified: false, consumeResult: false }))
+    const r = await checkAndConsumeUsage('u1', 'chat')
+    expect(r.ok).toBe(false)
+    if (!r.ok) expect(r.message).toMatch(/đã dùng hết lượt.*[Xx]ác minh email/)
+  })
+
+  it('không đọc được trạng thái xác minh → từ chối', async () => {
+    mockedGetPool.mockReturnValue(mockPool({ userError: new Error('db') }))
+    expect((await checkAndConsumeUsage('u1', 'chat')).ok).toBe(false)
+  })
+
+  it('Bạn Đồng Hành cũng theo hạn mức đó', async () => {
+    const pool = mockPool({ verified: false, consumeResult: false })
+    mockedGetPool.mockReturnValue(pool)
+    const r = await beginCompanionUsage('u1')
+    expect(r.ok).toBe(false)
+    if (!r.ok) expect(r.message).toMatch(/đã dùng hết lượt/)
+    const call = vi
+      .mocked(pool.query)
+      .mock.calls.find(([q]) => String(q).includes('companion_pending_usage'))
+    expect(call?.[0]).toContain('consume_usage_total')
+  })
 })
 
 describe('refundUsage', () => {

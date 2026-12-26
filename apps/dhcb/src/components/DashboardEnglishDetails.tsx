@@ -9,6 +9,7 @@
 // Vì sao KHÔNG fetch ở đây (boundary §6.1): mọi resource async (lượt AI · CEFR) do Dashboard.tsx
 // sở hữu (keyed resource + focus recovery theo §4.1) — component này chỉ NHẬN dữ liệu đã tính và
 // callback retry, giữ đúng ranh giới "không tự tạo authoritative progress".
+import type { WeeklyCreditInfo } from '../lib/weeklyCredit'
 import { useRef } from 'react'
 import { Link } from 'react-router-dom'
 import {
@@ -112,7 +113,7 @@ function Bar({ pct, color }: { pct: number; color: string }) {
 }
 
 export interface DashboardEnglishDetailsWeeklyCredit {
-  info: { usedToday: number } | null
+  info: WeeklyCreditInfo | null
   status: 'loading' | 'ready' | 'error'
   retryRevision: number
 }
@@ -297,7 +298,7 @@ export default function DashboardEnglishDetails({
       </div>
 
       {/* Lượt AI đã dùng hôm nay — số đọc từ SERVER (api/usage-summary.ts). Tài khoản không giới hạn
-          lượt. Heading recovery target §4.1 — luôn visible, KHÔNG nằm trong panel disclosure. */}
+          lượt khi đã xác minh email. Heading recovery target §4.1 — luôn visible, KHÔNG nằm trong panel disclosure. */}
       <div className="mt-2">
         <div className="bg-zinc-900/60 border border-zinc-800/70 rounded-2xl p-2.5">
           <div className="flex items-start justify-between gap-2">
@@ -311,7 +312,11 @@ export default function DashboardEnglishDetails({
             </h3>
             {weeklyCreditInfo && (
               <span className="text-sm font-semibold text-accent-300 theme-light:text-accent-800 shrink-0">
-                {vi ? 'Không giới hạn' : 'Unlimited'}
+                {weeklyCreditInfo.unlimited
+                  ? vi
+                    ? 'Không giới hạn'
+                    : 'Unlimited'
+                  : `${weeklyCreditInfo.freeWeeklyCredit}/${weeklyCreditInfo.freeWeeklyCap} ${vi ? 'lượt còn' : 'left'}`}
               </span>
             )}
           </div>
@@ -320,6 +325,19 @@ export default function DashboardEnglishDetails({
               {vi
                 ? `Đã dùng ${weeklyCreditInfo.usedToday} lượt hôm nay.`
                 : `${weeklyCreditInfo.usedToday} turns used today.`}
+              {!weeklyCreditInfo.unlimited && (
+                <>
+                  {' '}
+                  <Link
+                    to="/trang-ca-nhan"
+                    className="font-semibold text-accent-300 theme-light:text-accent-900 underline underline-offset-2"
+                  >
+                    {vi
+                      ? 'Xác minh email để dùng không giới hạn'
+                      : 'Verify your email to lift the limit'}
+                  </Link>
+                </>
+              )}
             </p>
           ) : weeklyCredit.status === 'error' ? (
             <div role="status" className="mt-1 flex items-center gap-2 flex-wrap">
