@@ -1,19 +1,16 @@
 # Bổ sung giao diện — Hệ thống Theme (Dark blue mặc định + Light)
 
-> Cụ thể hóa yêu cầu "design tokens nhất quán" của KHUNG 1 (GĐ 2) thành một hệ thống theme dùng được ngay.
-> **Mặc định: nền Dark blue. Có thêm chế độ Light.** Người dùng tự chuyển; lựa chọn được nhớ lại.
-> File tokens kèm theo: `styles/theme.css` (ở gốc repo).
+> Cụ thể hoá "design tokens" của KHUNG 1 (GĐ 2). Mặc định **Dark blue**, có **Light**, nhớ lựa chọn. Tokens:
+> `styles/theme.css`.
 
 ## Nguyên tắc
 
-- **Dùng biến (design tokens), không hard-code màu** trong component → một nguồn sự thật, đổi theme là cả app đổi.
-- **Tương phản đạt WCAG AA** ở _cả hai_ chế độ (đã chọn màu trong `styles/theme.css` để đạt; vẫn kiểm lại bằng axe — xem Nhóm 2).
-- **Không "nháy" theme sai khi tải trang** (no flash of wrong theme): đặt theme _trước khi_ trang vẽ.
-- **Mặc định Dark blue**, kể cả khi máy người dùng đang để Light (trừ khi bạn bật khối tùy chọn trong `theme.css`).
+- Dùng token, không hard-code màu.
+- WCAG AA ở cả hai chế độ (kiểm bằng axe).
+- Không "nháy" theme: đặt theme trước khi trang vẽ.
+- Mặc định Dark blue kể cả khi máy đang Light (trừ khi bật khối tuỳ chọn trong `theme.css`).
 
 ## Bước 1 — Nạp tokens
-
-Import `styles/theme.css` ở layout gốc (Next App Router: `app/layout.tsx` hoặc đầu `app/globals.css`):
 
 ```css
 /* app/globals.css */
@@ -21,13 +18,9 @@ Import `styles/theme.css` ở layout gốc (Next App Router: `app/layout.tsx` ho
 @import '../styles/theme.css';
 ```
 
-## Bước 2 — Nối tokens vào Tailwind (v4)
-
-Tailwind v4 cấu hình theme bằng CSS. Thêm khối `@theme inline` để các tiện ích Tailwind
-(`bg-background`, `text-foreground`, `border-border`...) trỏ tới biến _chạy theo theme_:
+## Bước 2 — Nối tokens vào Tailwind v4
 
 ```css
-/* app/globals.css — sau hai dòng @import ở trên */
 @theme inline {
   --color-background: var(--background);
   --color-surface: var(--surface);
@@ -47,49 +40,25 @@ Tailwind v4 cấu hình theme bằng CSS. Thêm khối `@theme inline` để cá
 }
 ```
 
-> Dùng `@theme inline` (không phải `@theme`) để Tailwind sinh `var(--background)` thay vì "nướng cứng" giá
-> trị màu — đổi `data-theme` là màu đổi theo. Tailwind v3: dùng `theme.extend.colors` trỏ
-> `'background': 'var(--background)'` trong `tailwind.config` thay vì khối CSS này.
+Dùng `@theme inline` (không `@theme`) để màu chạy theo `data-theme`. Tailwind v3: `theme.extend.colors` trỏ
+`'var(--background)'`. Viết UI bằng token (`bg-background text-foreground`, `bg-primary text-primary-foreground`).
 
-Giờ viết UI bằng token, ví dụ:
-
-```tsx
-<div className="bg-background text-foreground">
-  <button className="bg-primary text-primary-foreground rounded-lg px-4 py-2">Lưu</button>
-</div>
-```
-
-## Bước 3 — Chặn "nháy" theme (no-flash)
-
-Theme phải được đặt **trước khi** React hydrate. Thêm script nhỏ chạy đồng bộ trong `<head>`:
+## Bước 3 — Chặn "nháy" theme (script trong `<head>`, trước hydrate)
 
 ```tsx
-// app/layout.tsx — đặt trong <head>, trước nội dung
+// app/layout.tsx — <html lang="vi" suppressHydrationWarning>
 const noFlashTheme = `
   (function () {
     try {
-      var t = localStorage.getItem('theme');     // 'light' | 'dark' | null
-      if (t === 'light' || t === 'dark') {
-        document.documentElement.setAttribute('data-theme', t);
-      }
-      // không có lựa chọn đã lưu → để mặc định Dark blue (không set gì)
+      var t = localStorage.getItem('theme');
+      if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t);
     } catch (e) {}
   })();
 `
-
-export default function RootLayout({ children }: { children: React.ReactNode }) {
-  return (
-    <html lang="vi" suppressHydrationWarning>
-      <head>
-        <script dangerouslySetInnerHTML={{ __html: noFlashTheme }} />
-      </head>
-      <body>{children}</body>
-    </html>
-  )
-}
+// <head><script dangerouslySetInnerHTML={{ __html: noFlashTheme }} /></head>
 ```
 
-> `dangerouslySetInnerHTML` ở đây an toàn vì nội dung là **hằng số do ta viết**, không phải dữ liệu người dùng.
+An toàn vì nội dung là hằng số, không phải dữ liệu người dùng.
 
 ## Bước 4 — Nút chuyển theme
 
@@ -100,20 +69,17 @@ import { useEffect, useState } from 'react'
 type Theme = 'light' | 'dark'
 
 export function ThemeToggle() {
-  const [theme, setTheme] = useState<Theme>('dark') // mặc định Dark blue
-
+  const [theme, setTheme] = useState<Theme>('dark')
   useEffect(() => {
     const saved = localStorage.getItem('theme')
     if (saved === 'light' || saved === 'dark') setTheme(saved)
   }, [])
-
   function toggle() {
     const next: Theme = theme === 'dark' ? 'light' : 'dark'
     setTheme(next)
     document.documentElement.setAttribute('data-theme', next)
     localStorage.setItem('theme', next)
   }
-
   return (
     <button
       type="button"
@@ -129,9 +95,9 @@ export function ThemeToggle() {
 
 ## Checklist khi làm UI có theme
 
-- [ ] Không hard-code mã màu (`#fff`, `bg-blue-500`...) cho nền/chữ — dùng token (`bg-background`, `text-foreground`...).
-- [ ] Thử **cả hai** chế độ: không có chữ "tàng hình", không mất viền, ảnh/biểu đồ vẫn đọc được.
-- [ ] Tương phản đạt **AA** ở cả hai chế độ (axe + kiểm tay phần tử quan trọng).
-- [ ] Viền focus (`--ring`) thấy rõ ở cả hai chế độ (a11y bàn phím).
-- [ ] Không "nháy" theme khi tải lại trang (đã có script no-flash).
-- [ ] Lựa chọn theme được **nhớ** giữa các lần truy cập (localStorage).
+- [ ] Không hard-code `#fff`, `bg-blue-500`...
+- [ ] Thử cả hai chế độ: không chữ "tàng hình", không mất viền, ảnh/biểu đồ đọc được.
+- [ ] AA ở cả hai.
+- [ ] Viền focus (`--ring`) rõ.
+- [ ] Không nháy khi tải lại.
+- [ ] Lựa chọn được nhớ (localStorage).

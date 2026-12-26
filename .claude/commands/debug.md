@@ -2,50 +2,53 @@
 description: Vòng chẩn đoán có kỷ luật cho bug khó/không tái hiện được hoặc suy giảm hiệu năng — dựng feedback loop đỏ-được trước, rồi mới tái hiện, ra giả thuyết, đo đạc, sửa kèm test hồi quy
 ---
 
-Chẩn đoán một bug **khó** — không tái hiện được ngay, chập chờn, hoặc hồi quy hiệu năng — theo trình tự cố định. Chỉ bỏ qua một pha khi có lý do rõ ràng. (Nguồn: seeker19110/projects-template `.claude/commands/debug.md`, dịch/khớp DHCB 2026-09-19.)
+Chẩn đoán bug **khó** (chập chờn, không tái hiện ngay, hồi quy hiệu năng) theo trình tự; chỉ bỏ pha khi có lý do rõ.
 
-> Dùng khi: người dùng nói "debug"/"tìm lỗi này giúp", báo lỗi/crash/chậm mà chưa rõ nguyên nhân; hoặc gõ `/debug`. Bug **đơn giản, tái hiện ngay lập tức** thì cứ sửa thẳng — khỏi cần chạy hết 6 pha.
+> Dùng khi người dùng nói "debug"/"tìm lỗi này", báo crash/chậm chưa rõ nguyên nhân, hoặc `/debug`. Bug tái hiện ngay thì sửa
+> thẳng. Khác `/incident` (sự cố production, giảm thiệt hại trước) và audit toàn diện (`docs/framework/QUY-TRINH-AUDIT.md`).
 
-> Đây khác `/incident` (sự cố **production** đang ảnh hưởng người dùng thật — ưu tiên giảm thiệt hại trước) và khác đợt "rà soát toàn bộ / audit toàn diện" theo `docs/framework/QUY-TRINH-AUDIT.md` (quét toàn diện, không nhắm một bug cụ thể).
+## Pha 0 — Tra `TRAPS.md`
 
-## Pha 0 — Tra `TRAPS.md` trước khi ra giả thuyết
+Triệu chứng khớp khuôn đã ghi → áp "cách rà" của mục đó. Không khớp → tiếp, ghi mục mới ở Pha 6.
 
-`TRAPS.md` ở gốc repo ghi các khuôn lỗi ĐÃ MẮC THẬT + cách rà + cổng chốt chặn (khác `docs/adr/` ghi quyết định). Triệu chứng hiện tại có khớp một khuôn đã ghi không? Khớp → áp thẳng "cách rà" của mục đó, tiết kiệm cả vòng Pha 1–4. Không khớp → tiếp tục bình thường, và ghi mục mới vào `TRAPS.md` ở Pha 6 khi sửa xong.
+## Pha 1 — Dựng feedback loop (quan trọng nhất)
 
-## Pha 1 — Dựng feedback loop (quan trọng nhất, dồn phần lớn công sức ở đây)
+Cần một lệnh **đỏ đúng trên bug này**. Thử theo thứ tự: test `vitest` ở đúng seam → curl vào `npm run dev`/`npm start` →
+CLI với input mẫu so output → Playwright (`npm run test:e2e`) → replay request/log Sentry → harness tối giản → input ngẫu
+nhiên lặp → bisect commit/state → so sánh hai phiên bản/cấu hình.
+**Chập chờn:** tăng tỷ lệ tái hiện (lặp 100 lần, tải, thu hẹp cửa sổ thời gian); 50% debug được, 1% chưa.
+**Xong khi** có MỘT lệnh đã chạy thật (dán lệnh + output): đúng triệu chứng, kết quả ổn định, chạy vài giây, tự chạy được.
+**Không dựng được:** dừng, nói đã thử gì, xin quyền môi trường tái hiện / artifact (Sentry/HAR/core dump) / cho phép instrument
+tạm production. **Không** đoán nguyên nhân khi chưa có lệnh đỏ.
 
-Có một lệnh **đỏ-được-trên-đúng-bug-này** thì mọi thứ sau chỉ là cơ học; không có thì càng đọc code càng vô ích. Thử theo thứ tự: test tự động ở đúng seam chạm bug (`vitest`) → script curl/HTTP vào `npm run dev`/`npm start` → chạy CLI/script với input mẫu, so khớp output đã biết đúng → Playwright headless (`npm run test:e2e`) → replay lại một request/log Sentry đã ghi → harness tối giản dựng lại đúng đường đi chạm bug → vòng lặp input ngẫu nhiên (nếu lỗi kiểu "thỉnh thoảng sai") → bisect qua các commit/state đã biết tốt/xấu → so sánh vi sai giữa 2 phiên bản/cấu hình.
+## Pha 2 — Tái hiện và thu nhỏ
 
-**Bug chập chờn:** mục tiêu là **tăng tỷ lệ tái hiện** (lặp 100 lần, tăng tải, thu hẹp cửa sổ thời gian), không phải một repro sạch tuyệt đối — chập chờn 50% debug được, 1% thì chưa.
+Xác nhận đúng triệu chứng, rồi bớt dần input/cấu hình, chạy lại mỗi lần, giữ phần cốt lõi (bớt gì cũng làm xanh thì xong).
 
-**Hoàn thành Pha 1 khi:** có đúng MỘT lệnh đã **chạy thật** (dán lệnh + output), và lệnh đó: bắt đúng triệu chứng người dùng mô tả · ra kết quả ổn định (hoặc tỷ lệ tái hiện đủ cao) · chạy vài giây, không phải vài phút · tự chạy được không cần người canh.
+## Pha 3 — Giả thuyết (3–5, xếp hạng, bác bỏ được)
 
-**Nếu thật sự không dựng được:** dừng lại, nói rõ đã thử gì, xin người dùng: quyền vào môi trường tái hiện được, artifact đã ghi (log Sentry/HAR/core dump), hoặc cho phép thêm instrument tạm thời vào production. **Không** nhảy sang đoán nguyên nhân khi chưa có lệnh đỏ-được.
-
-## Pha 2 — Tái hiện + thu nhỏ
-
-Chạy lệnh ở Pha 1, xác nhận đúng triệu chứng người dùng mô tả (không phải lỗi khác na ná). Sau đó **thu nhỏ dần**: bớt từng phần input/gọi/cấu hình một, chạy lại sau mỗi lần bớt, chỉ giữ lại phần **cốt lõi cho bug xảy ra**. Xong khi bớt gì cũng làm lệnh chạy xanh trở lại.
-
-## Pha 3 — Ra giả thuyết (3–5 cái, xếp hạng, có thể bác bỏ)
-
-Mỗi giả thuyết viết dạng: "Nếu X là nguyên nhân thì đổi Y sẽ hết bug / đổi Z sẽ bug nặng hơn". Không phát biểu được dạng này thì giả thuyết đó chỉ là cảm tính — bỏ hoặc mài sắc lại. **Cho người dùng xem danh sách đã xếp hạng trước khi kiểm tra** — họ thường biết ngay ("vừa deploy cái #3 tuần trước") hoặc đã loại trừ sẵn vài cái.
+Dạng "nếu X là nguyên nhân thì đổi Y hết bug / đổi Z nặng hơn", không được vậy thì bỏ. **Cho người dùng xem danh sách trước
+khi kiểm tra.**
 
 ## Pha 4 — Đo đạc
 
-Mỗi phép đo nhắm đúng một giả thuyết, **đổi một biến một lần**. Ưu tiên debugger/REPL trước khi thêm log; log thêm phải gắn tiền tố duy nhất (vd `[DEBUG-a4f2]`) để dọn sạch bằng một lệnh grep. Không "log tất cả rồi grep mò". Hồi quy hiệu năng thì đo baseline trước (`npm run budget`, Lighthouse `npm run cwv:prod`), rồi mới bisect — log ở đây thường sai hướng.
+Mỗi phép đo một giả thuyết, đổi một biến. Ưu tiên debugger/REPL; log thêm có tiền tố duy nhất (`[DEBUG-a4f2]`), không log tất
+cả. Hiệu năng: đo baseline trước (`npm run budget`, `npm run cwv:prod`) rồi bisect.
 
 ## Pha 5 — Sửa + test hồi quy
 
-Viết test hồi quy **trước** khi sửa — nhưng chỉ khi có **seam đúng** (test chạm đúng đường đi thật gây bug, không phải seam nông giả tạo cho xanh). Không có seam đúng → đó tự nó là một phát hiện quan trọng (kiến trúc đang cản việc khóa chặt bug này) — ghi lại, để dành cho Pha 6. Có seam: viết test thất bại → xác nhận đỏ → sửa → xác nhận xanh → chạy lại lệnh gốc ở Pha 1 (chưa thu nhỏ) để chắc chắn.
+Test **trước** khi sửa, chỉ khi có **seam đúng** (chạm đúng đường gây bug); không có seam là một phát hiện, để dành Pha 6. Có
+seam: viết test đỏ → sửa → xanh → chạy lại lệnh gốc Pha 1.
 
-**Lần sửa thứ 2 cho cùng một lỗi** → trước khi sửa, ghi một dòng "lỗi nằm ở tầng đặc tả / thiết kế / code / cổng vì …" và quay về đúng tầng; lần 3 vẫn đỏ → dừng, báo người dùng (`docs/AI_DELIVERY_LOOP.md` §5; hook cổng commit tự đếm và nhắc).
+**Lần sửa thứ 2 cùng lỗi:** ghi "lỗi ở tầng đặc tả / thiết kế / code / cổng vì …", về đúng tầng; lần 3 vẫn đỏ → dừng, báo
+người dùng (`docs/AI_DELIVERY_LOOP.md` §5; hook tự đếm).
 
-## Pha 6 — Dọn dẹp + rút kinh nghiệm
+## Pha 6 — Dọn và rút kinh nghiệm
 
-Trước khi coi là xong: repro gốc hết tái hiện · test hồi quy xanh (hoặc đã ghi rõ lý do không có seam) · gỡ sạch mọi log `[DEBUG-...]` (`grep` tiền tố để chắc) · xóa prototype tạm dùng để chẩn đoán · ghi giả thuyết đúng vào changelog PR (`docs/changelog/`) để người debug sau học được.
+Xong khi: repro hết · test hồi quy xanh (hoặc ghi lý do không seam) · gỡ hết log `[DEBUG-...]` (`grep`) · xoá prototype · ghi
+giả thuyết đúng vào `docs/changelog/`.
+**Ghi `TRAPS.md`** nếu là khuôn (triệu chứng → cách rà → chốt chặn → ngày/PR); khuôn đã có thì thêm "Tái phát <ngày>", không
+tạo trùng. Sau đó hỏi điều gì lẽ ra ngăn được bug; chạm kiến trúc thì đề xuất `npm run codemap -- impact <file>` hoặc ADR
+(`docs/adr/`), **sau khi** sửa xong.
 
-**Ghi vào `TRAPS.md`** (nếu bug này là một khuôn — không phải lỗi đơn lẻ do gõ sai một lần): thêm mục mới (triệu chứng → cách rà → chốt chặn → ngày/PR), hoặc nếu khuôn đã có sẵn trong `TRAPS.md` (Pha 0 đã khớp) thì thêm dòng "Tái phát <ngày>" vào mục cũ — **không** tạo mục trùng.
-
-**Rồi mới hỏi:** điều gì lẽ ra ngăn được bug này? Nếu câu trả lời chạm kiến trúc (không có seam test tốt, caller rối, coupling ẩn) → đề xuất chạy `npm run codemap -- impact <file>` để đánh giá phạm vi, hoặc ghi ADR (`docs/adr/`), **sau khi** đã sửa xong.
-
-Bắt đầu: hỏi nhanh **triệu chứng cụ thể là gì + đã thử tái hiện chưa**, rồi vào Pha 1.
+Bắt đầu: hỏi nhanh triệu chứng + đã thử tái hiện chưa, rồi Pha 1.

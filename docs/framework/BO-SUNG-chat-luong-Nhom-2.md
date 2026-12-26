@@ -1,265 +1,160 @@
 # Bổ sung chất lượng — Nhóm 2
 
-> Tài liệu này gắn các bổ sung "Nhóm 2" vào bộ khung đã có (KHUNG 1, KHUNG 2, Nhóm 1).
-> Trọng tâm Nhóm 2: **mobile-first, hiệu năng (Lighthouse/Core Web Vitals), kiểm thử mở rộng
-> (E2E + accessibility tự động), UI/UX, và chống lỗi logic.**
-> Triết lý xuyên suốt vẫn là _"tự động hóa thay vì kỷ luật"_: mỗi checklist dưới đây đều
-> kèm một hàng rào máy chạy được (CI/lint/test) — đừng chỉ dựa vào việc "nhớ kiểm tra".
+> Gắn vào KHUNG 1, KHUNG 2, Nhóm 1: **mobile-first, hiệu năng, E2E + a11y tự động, UI/UX, chống lỗi logic**.
+> Mỗi checklist kèm hàng rào máy chạy được.
 
 ## Các bổ sung gắn vào khung ở đâu
 
-| Bổ sung                            | Lấp lỗ hổng                                              | Liên quan giai đoạn | Hàng rào tự động                                  |
-| ---------------------------------- | -------------------------------------------------------- | ------------------- | ------------------------------------------------- |
-| Checklist mobile-first             | "Mobile-first" mới có 1 dòng ở GĐ 2                      | GĐ 2 & 4            | Playwright project `mobile`                       |
-| Performance budget + Lighthouse CI | "Lighthouse ≥ 90" chưa được ép trong pipeline            | GĐ 5 & 6            | `lighthouserc.json` + workflow                    |
-| Accessibility tự động              | A11y mới ở mức "nhớ kiểm tra tay"                        | GĐ 4 & 5            | `eslint-plugin-jsx-a11y` + `@axe-core/playwright` |
-| Kiểm thử E2E (Playwright)          | Kim tự tháp test thiếu tầng E2E                          | GĐ 5                | `playwright.config.ts`                            |
-| Ngưỡng coverage                    | "Có test" chưa có mức tối thiểu                          | GĐ 5                | `vitest` coverage thresholds                      |
-| Checklist UI/UX trạng thái         | Loading/rỗng/lỗi mới là nguyên tắc, chưa thành checklist | GĐ 4                | PR template                                       |
-| Checklist chống lỗi logic          | "Type safety" không bắt được lỗi _nghiệp vụ_             | GĐ 4 & 5            | review + test biên                                |
-| Observability (Sentry)             | GĐ 6 nhắc Sentry nhưng chưa nói _làm sao_                | GĐ 6 & 8            | `@sentry/nextjs`                                  |
-| Issue template + CHANGELOG         | Quản lý việc & lịch sử thay đổi chưa có công cụ          | Xuyên suốt          | GitHub templates                                  |
+| Bổ sung                    | GĐ         | Hàng rào tự động                                  |
+| -------------------------- | ---------- | ------------------------------------------------- |
+| Mobile-first               | 2 & 4      | Playwright project `mobile`                       |
+| Budget + Lighthouse CI     | 5 & 6      | `lighthouserc.json` + workflow                    |
+| Accessibility tự động      | 4 & 5      | `eslint-plugin-jsx-a11y` + `@axe-core/playwright` |
+| E2E (Playwright)           | 5          | `playwright.config.ts`                            |
+| Ngưỡng coverage            | 5          | `vitest` coverage thresholds                      |
+| Checklist trạng thái UI/UX | 4          | PR template                                       |
+| Chống lỗi logic            | 4 & 5      | review + test biên                                |
+| Sentry                     | 6 & 8      | `@sentry/nextjs`                                  |
+| Issue template + CHANGELOG | Xuyên suốt | GitHub templates                                  |
 
----
+## 1. Mobile-first
 
-## 1. Mobile-first (cụ thể hóa)
+Thiết kế màn nhỏ trước, mở rộng bằng `sm:`/`md:`/`lg:`. Checklist mỗi màn hình:
 
-Khung yêu cầu "mobile-first; responsive" nhưng chưa nói _kiểm cái gì_ — thiết kế cho màn nhỏ trước,
-rồi mở rộng ra màn lớn (`sm:`, `md:`, `lg:` của Tailwind).
+- [ ] Ổn ở ~360px; không cuộn ngang ở breakpoint nào.
+- [ ] Vùng chạm ≥ 44×44px (WCAG 2.2 AA tối thiểu 24px).
+- [ ] `<meta name="viewport" content="width=device-width, initial-scale=1" />` (Next: export `viewport`).
+- [ ] `env(safe-area-inset-*)` cho header/footer cố định.
+- [ ] Cỡ chữ input ≥ 16px (tránh zoom iOS).
+- [ ] Ảnh `next/image` có `width`/`height` hoặc `fill` + `sizes`; font qua `next/font`.
+- [ ] Bàn phím ảo không che ô nhập hay nút submit.
+- [ ] Thử thiết bị thật hoặc project `mobile` (mục 4).
 
-**Checklist mobile-first (đối chiếu cho mỗi màn hình):**
-
-- [ ] Thiết kế ở khổ ~360px trước; không có thanh cuộn ngang ở bất kỳ breakpoint nào.
-- [ ] **Vùng chạm ≥ 44×44px** cho mọi nút/link (Apple HIG; tối thiểu WCAG 2.2 AA là 24px) — ngón tay không phải con trỏ chuột.
-- [ ] `<meta name="viewport" content="width=device-width, initial-scale=1" />` (Next có sẵn qua `viewport` export).
-- [ ] Tôn trọng **safe-area** trên máy có tai thỏ: `env(safe-area-inset-*)` cho header/footer cố định.
-- [ ] Input không gây zoom bất ngờ trên iOS: cỡ chữ input ≥ 16px.
-- [ ] Ảnh dùng `next/image` (tự `srcset`, lazy-load, tránh layout shift); luôn đặt `width`/`height` hoặc `fill` + `sizes`.
-- [ ] Font nạp qua `next/font` (tránh FOIT/FOUT và giảm CLS).
-- [ ] Bàn phím ảo không che mất ô nhập đang gõ; nút submit không bị bàn phím che.
-- [ ] Test thật trên thiết bị (hoặc Playwright project `mobile` ở mục 4) trước khi coi là xong.
-
-> **Tự động:** Playwright chạy mọi smoke test trên cả viewport mobile (`Pixel 5`) lẫn desktop —
-> xem `playwright.config.ts`. Một luồng chính gãy ở mobile sẽ làm CI đỏ.
-
----
+Playwright chạy smoke trên `Pixel 5` lẫn desktop (`playwright.config.ts`); gãy mobile là CI đỏ.
 
 ## 2. Performance budget & Lighthouse CI
 
-Khung nói "Lighthouse ≥ 90" — biến nó thành **cổng tự động** chạy trên mỗi PR thay vì việc nhớ chạy tay.
-
-### Ngân sách hiệu năng (đặt mục tiêu cụ thể trong `PROJECT.md` mục 3)
-
-**Core Web Vitals** (đo trên 4G/thiết bị tầm trung — tức điều kiện thật của đa số người dùng):
-
-| Chỉ số                              | Ngưỡng "tốt" | Ý nghĩa                                 |
-| ----------------------------------- | ------------ | --------------------------------------- |
-| **LCP** (Largest Contentful Paint)  | ≤ 2.5s       | nội dung chính hiện nhanh               |
-| **INP** (Interaction to Next Paint) | ≤ 200ms      | bấm/gõ phản hồi mượt (thay FID từ 2024) |
-| **CLS** (Cumulative Layout Shift)   | ≤ 0.1        | bố cục không "nhảy"                     |
-
-**Điểm Lighthouse tối thiểu (mobile):** Performance ≥ 90 · Accessibility ≥ 90 · Best Practices ≥ 90 · SEO ≥ 90.
-
-### Cài Lighthouse CI
+Đặt mục tiêu trong `PROJECT.md` mục 3, ép bằng cổng PR. **Core Web Vitals** (4G/thiết bị tầm trung): LCP ≤ 2.5s ·
+INP ≤ 200ms · CLS ≤ 0.1. **Lighthouse mobile** Performance, Accessibility, Best Practices, SEO đều ≥ 90.
 
 ```bash
 npm install --save-dev @lhci/cli
 ```
 
-File `lighthouserc.json` (đã kèm ở gốc repo) khai báo URL cần đo + các assertion (ngưỡng).
-Workflow `.github/workflows/lighthouse-ci.yml` (đã kèm) chạy build, dựng server, đo, và **fail PR nếu dưới ngưỡng**.
-
-> Mẹo chống nhiễu: Lighthouse dao động nhẹ giữa các lần chạy. `lighthouserc.json` đặt
-> `numberOfRuns: 3` (lấy trung vị). Nếu một assertion quá ngặt lúc đầu, hạ về `"warn"` thay vì
-> `"error"` cho riêng chỉ số đó, siết dần sau — đừng tắt cả cổng.
-
----
+`lighthouserc.json` (gốc repo) khai URL + assertion; `.github/workflows/lighthouse-ci.yml` build, đo, **fail PR nếu
+dưới ngưỡng**. `numberOfRuns: 3` (trung vị) chống nhiễu; assertion quá ngặt thì hạ riêng chỉ số đó về `"warn"` rồi
+siết dần, đừng tắt cả cổng.
 
 ## 3. Accessibility tự động (a11y)
 
-A11y là chất lượng đo được, ảnh hưởng SEO. Tự động hóa hai tầng:
-
-**Tầng tĩnh — ESLint:** `eslint-config-next` đã bật sẵn bộ rule **jsx-a11y cốt lõi** (thiếu `alt`,
-`label` rời rạc, `onClick` trên thẻ không tương tác...) — không cần cài gói riêng. `eslint.config.mjs`
-(flat config) **siết thêm** vài rule (`jsx-a11y/no-autofocus`, `jsx-a11y/label-has-associated-control`).
-Cần bắt sâu hơn thì dùng tầng động (axe) bên dưới.
-
-**Tầng động — axe trong E2E:** quét cây DOM thật (đã render) bằng axe:
+**Tĩnh:** `eslint-config-next` đã có jsx-a11y cốt lõi; `eslint.config.mjs` siết thêm (`jsx-a11y/no-autofocus`,
+`jsx-a11y/label-has-associated-control`).
+**Động:** axe quét DOM thật, mỗi smoke E2E kèm một lần (`e2e/smoke.spec.ts`), bắt tương phản, heading, focus trap, ARIA.
 
 ```bash
 npm install --save-dev @axe-core/playwright
 ```
 
-Mỗi smoke test E2E nên kèm một lần quét axe (xem `e2e/smoke.spec.ts`). axe bắt được lỗi mà
-linter tĩnh không thấy: tương phản màu thực tế, thứ tự heading, focus trap, ARIA sai ngữ cảnh.
+**Vẫn kiểm tay:**
 
-**Vẫn cần kiểm tay (máy không thay được):**
-
-- [ ] Duyệt toàn bộ luồng chính **chỉ bằng bàn phím** (Tab/Shift-Tab/Enter/Esc); focus thấy rõ.
-- [ ] Thử một lượt với trình đọc màn hình (VoiceOver/TalkBack) cho luồng quan trọng nhất.
-- [ ] `prefers-reduced-motion`: tắt animation lớn cho người chọn giảm chuyển động.
-
----
+- [ ] Luồng chính chỉ bằng bàn phím (Tab/Shift-Tab/Enter/Esc), focus rõ.
+- [ ] Một lượt VoiceOver/TalkBack cho luồng quan trọng nhất.
+- [ ] `prefers-reduced-motion`.
 
 ## 4. Kiểm thử mở rộng — E2E (Playwright) + coverage
 
-Khung mô tả kim tự tháp test (nhiều unit → ít integration → vài E2E) nhưng chỉ cấu hình Vitest (unit) —
-bổ sung tầng đỉnh (E2E) và mức sàn coverage cho đáy.
-
-### E2E với Playwright
-
 ```bash
 npm install --save-dev @playwright/test
-npx playwright install --with-deps   # tải trình duyệt (bỏ qua nếu môi trường đã có)
+npx playwright install --with-deps
 ```
 
-File `playwright.config.ts` (đã kèm) định nghĩa **2 project**: `desktop` (Chromium) và
-`mobile` (Pixel 5) → mọi luồng chính được kiểm trên cả hai kích thước, ép tinh thần mobile-first.
+`playwright.config.ts` có 2 project `desktop` (Chromium) và `mobile` (Pixel 5). Viết E2E cho đường quan trọng nhất; mỗi
+ca chạy độc lập, tự dọn, không phụ thuộc thứ tự, dùng `getByRole`/`getByLabel`.
 
-Viết E2E cho **đường đi quan trọng nhất** (đăng nhập → thao tác lõi → đạt mục tiêu), không cố phủ hết.
-Mỗi E2E nên: (a) chạy được độc lập, tự dọn dữ liệu; (b) không phụ thuộc thứ tự; (c) dùng
-`getByRole`/`getByLabel` (bền hơn selector CSS, lại ép a11y đúng).
-
-### Ngưỡng coverage cho unit test
-
-Đã thêm `coverage` vào `vitest.config.ts`. Coverage là _sàn an toàn tối thiểu_, **không phải mục tiêu** —
-một số phủ cao mà toàn assert vô nghĩa thì vô dụng. Đặt sàn vừa phải (vd 70%) để bắt việc "quên viết test",
-và luôn ưu tiên **chất lượng test ở đường đi quan trọng + trường hợp biên** hơn là con số.
+Coverage (`vitest.config.ts`) là **sàn tối thiểu, không phải mục tiêu** (vd 70%); ưu tiên chất lượng test đường quan
+trọng + biên.
 
 ```bash
 npm install --save-dev @vitest/coverage-v8
 ```
 
-Chạy: `npm run test:coverage`.
+Chạy `npm run test:coverage`.
 
-### Chiến lược dữ liệu test
-
-- **Unit/integration:** dùng factory/fixture tạo dữ liệu tối thiểu cần cho ca test; không dùng dump production.
-- **E2E:** chạy trên Supabase "staging" (Preview), **không bao giờ** chạm dữ liệu thật; mỗi test tự tạo & xóa.
-- Cố định thời gian/ngẫu nhiên (mock `Date`, seed random) để test **tất định** (chạy lần nào cũng ra một kết quả).
-
----
+**Dữ liệu test:** unit/integration dùng factory/fixture, không dump production; E2E trên Supabase staging (Preview),
+**không bao giờ** dữ liệu thật; cố định `Date`/seed để tất định.
 
 ## 5. UI/UX — checklist trạng thái & tương tác
 
-Khung đã nói "xử lý trạng thái lỗi/rỗng/tải" — nâng thành checklist cụ thể để không sót.
+**Màn hình dữ liệu đủ 4 trạng thái:**
 
-**Mỗi màn hình hiển thị dữ liệu phải xử lý đủ 4 trạng thái:**
-
-- [ ] **Đang tải:** skeleton hoặc spinner — _không_ để màn trắng/nhảy layout.
-- [ ] **Rỗng:** thông điệp rõ + hành động gợi ý ("Chưa có mục nào — Tạo mục đầu tiên").
-- [ ] **Lỗi:** thông báo thân thiện (không phơi stack trace) + nút thử lại.
-- [ ] **Thành công/có dữ liệu:** trạng thái bình thường.
+- [ ] Đang tải: skeleton/spinner, không trắng/nhảy layout.
+- [ ] Rỗng: thông điệp + hành động gợi ý.
+- [ ] Lỗi: thân thiện (không stack trace) + thử lại.
+- [ ] Có dữ liệu.
 
 **Form & hành động:**
 
-- [ ] Validate inline, ngay cạnh ô lỗi; thông báo nói _cách sửa_, không chỉ "sai".
-- [ ] Nút submit **disable + hiện loading** khi đang gửi → chặn double-submit.
-- [ ] Sau hành động: phản hồi rõ (toast/redirect); thất bại thì giữ nguyên dữ liệu người dùng đã nhập.
-- [ ] Hành động phá hủy (xóa) cần xác nhận; ưu tiên cho **hoàn tác (undo)** hơn là hỏi "chắc chưa?".
+- [ ] Validate inline, nói cách sửa.
+- [ ] Submit disable + loading (chặn double-submit).
+- [ ] Phản hồi rõ; thất bại giữ dữ liệu đã nhập.
+- [ ] Xoá cần xác nhận, ưu tiên undo.
 
-**Phản hồi & chuyển động:**
+**Phản hồi:**
 
-- [ ] Thao tác > ~400ms phải có chỉ báo tiến trình.
-- [ ] Tôn trọng `prefers-reduced-motion`.
-- [ ] Optimistic UI (nếu dùng): có **đường rollback** khi server trả lỗi (xem mục 6).
+- [ ] Thao tác > ~400ms có chỉ báo; tôn trọng `prefers-reduced-motion`; optimistic UI có rollback (mục 6).
 
----
+## 6. Chống lỗi logic (type-checker KHÔNG bắt được)
 
-## 6. Chống lỗi logic (lỗi nghiệp vụ — type-checker KHÔNG bắt được)
+Checklist khi viết và review logic nghiệp vụ:
 
-Đây là loại bug nguy hiểm nhất: code _biên dịch sạch, type đúng_, nhưng **làm sai việc**.
-TypeScript không cứu bạn ở đây — chỉ có suy nghĩ kỹ + test biên + review.
+- [ ] Mảng rỗng, 1 phần tử, rất nhiều.
+- [ ] `null`/`undefined`/`""`/`0` phân biệt "không có" và "bằng 0" (`??` vs `||`).
+- [ ] Off-by-one (vòng lặp, phân trang, cắt chuỗi, chỉ số; `noUncheckedIndexedAccess`).
+- [ ] Tiền dùng số nguyên/decimal, không float; chia 0, tràn, làm tròn.
+- [ ] Lưu và tính UTC, đổi địa phương khi hiển thị; test múi giờ, DST, chuyển ngày.
+- [ ] Race condition (khoá, disable nút, idempotency).
+- [ ] Gửi lại không tạo trùng / tính tiền 2 lần.
+- [ ] `await` đúng chỗ, không promise trôi (`no-floating-promises`).
+- [ ] Phản hồi cũ về sau không ghi đè mới.
+- [ ] Một nguồn sự thật, cập nhật đồng bộ mọi nơi.
+- [ ] Optimistic update rollback khi lỗi.
+- [ ] Giao dịch nhiều bước: xong cả hoặc rollback cả.
 
-**Checklist rà soát logic (đối chiếu khi viết & khi review mọi logic nghiệp vụ):**
+> Mỗi nhánh logic phức tạp có ít nhất một test ca biên.
 
-_Biên & rỗng:_
-
-- [ ] Mảng/danh sách rỗng, đúng 1 phần tử, rất nhiều phần tử — đều xử lý đúng?
-- [ ] `null`/`undefined`/chuỗi rỗng/số 0 — phân biệt rõ "không có" với "bằng 0/rỗng"? (`??` vs `||`).
-- [ ] Off-by-one: vòng lặp, phân trang, cắt chuỗi, chỉ số mảng (`noUncheckedIndexedAccess` đã giúp một phần).
-
-_Số & tiền:_
-
-- [ ] Tiền tệ: **không** dùng số thực (float) — dùng số nguyên (cents) hoặc kiểu decimal. `0.1 + 0.2 !== 0.3`.
-- [ ] Chia cho 0, tràn số, làm tròn — định nghĩa rõ hành vi.
-
-_Thời gian:_
-
-- [ ] Lưu & tính bằng **UTC**; chỉ đổi sang giờ địa phương khi hiển thị.
-- [ ] Múi giờ, giờ mùa hè (DST), ranh giới ngày/tháng — test ca chuyển ngày.
-
-_Bất đồng bộ & đồng thời:_
-
-- [ ] **Race condition:** hai request/click đồng thời — kết quả vẫn đúng? (khóa, disable nút, idempotency).
-- [ ] **Idempotency:** gửi lại cùng một thao tác (mạng chập chờn, người dùng bấm 2 lần) không tạo bản ghi trùng / tính tiền 2 lần.
-- [ ] `await` đặt đúng chỗ; không có promise "trôi" (đã có `no-floating-promises`).
-- [ ] Thứ tự phản hồi không đảm bảo: phản hồi cũ về sau không ghi đè dữ liệu mới (stale closure / race).
-
-_Trạng thái & nhất quán:_
-
-- [ ] Cập nhật một chỗ → mọi nơi phụ thuộc đồng bộ (một nguồn sự thật).
-- [ ] Optimistic update có rollback khi server lỗi; UI không "kẹt" ở trạng thái lạc quan sai.
-- [ ] Thao tác nhiều bước (giao dịch): hoặc xong cả, hoặc rollback cả — không để nửa vời.
-
-> **Quy tắc:** với mỗi nhánh logic phức tạp, viết _ít nhất một test cho ca biên_ trước khi coi là xong.
-> Lỗi logic rẻ nhất khi bị một unit test bắt; đắt nhất khi người dùng thật gặp trên production.
-
----
-
-## 7. Observability — Sentry (cụ thể hóa GĐ 6)
-
-Khung nhắc "theo dõi lỗi (Sentry)" nhưng chưa hướng dẫn. Không có giám sát = mù trên production:
-người dùng gặp lỗi, bạn không biết cho tới khi họ rời đi.
+## 7. Observability — Sentry (GĐ 6)
 
 ```bash
 npx @sentry/wizard@latest -i nextjs
 ```
 
-Wizard tự tạo config client/server/edge, gắn source map, và một route test. Sau khi cài:
+- [ ] `SENTRY_DSN` qua env (`lib/env.ts`), không hard-code.
+- [ ] `environment: process.env.NODE_ENV` tách dev/staging/prod.
+- [ ] Cảnh báo lỗi mới/tăng đột biến.
+- [ ] Lọc nhạy cảm (`beforeSend`), không gửi token/PII.
 
-- [ ] Đặt `SENTRY_DSN` qua biến môi trường (thêm vào `lib/env.ts`) — **không** hard-code.
-- [ ] Tách môi trường (`environment: process.env.NODE_ENV`) để lọc lỗi dev/staging/prod riêng.
-- [ ] Bật cảnh báo (email/Slack) cho lỗi mới hoặc tần suất tăng đột biến.
-- [ ] Lọc dữ liệu nhạy cảm khỏi báo cáo lỗi (`beforeSend`) — đừng gửi token/PII lên Sentry.
-
-> Tối thiểu cần: bắt lỗi chưa xử lý ở cả client lẫn server. Thêm performance tracing sau nếu cần.
-
----
+Tối thiểu bắt lỗi chưa xử lý ở client và server.
 
 ## 8. Quản lý dự án — issue template & CHANGELOG
 
-**Issue templates** (`.github/ISSUE_TEMPLATE/`, đã kèm): ép mọi báo lỗi/đề xuất tính năng có đủ
-thông tin (các bước tái hiện, kỳ vọng vs thực tế, tiêu chí chấp nhận) → gắn với **Definition of Ready**.
-
-**CHANGELOG.md** (đã kèm, theo chuẩn _Keep a Changelog_): ghi lại thay đổi theo phiên bản cho con người đọc.
-Vì commit đã theo _conventional commits_, có thể sinh CHANGELOG tự động sau (`standard-version`/`changesets`),
-nhưng bản viết tay vẫn giá trị cho mục "Unreleased".
-
-**Nhịp nhìn lại (với người làm một mình):** cuối mỗi đợt/sprint, cập nhật `PROGRESS.md` và tự hỏi 3 câu:
-gì chạy tốt, gì vướng, lần sau đổi gì. Ghi nợ kỹ thuật vào `PROGRESS.md` để không quên quay lại dọn.
-
----
+Issue templates (`.github/ISSUE_TEMPLATE/`) ép đủ bước tái hiện, kỳ vọng/thực tế, tiêu chí chấp nhận (gắn Definition of
+Ready). `CHANGELOG.md` theo _Keep a Changelog_ (mục "Unreleased" viết tay; sau có thể sinh bằng
+`standard-version`/`changesets`). Cuối mỗi đợt: cập nhật `PROGRESS.md`, hỏi gì tốt/vướng/đổi gì, ghi nợ.
 
 ## Tóm tắt: đặt file vào đâu
 
 ```
 dự-án/
-├─ lighthouserc.json                  ← ngưỡng Lighthouse (performance budget)
-├─ playwright.config.ts               ← cấu hình E2E (project desktop + mobile)
-├─ CHANGELOG.md                       ← lịch sử thay đổi (Keep a Changelog)
-├─ e2e/
-│  └─ smoke.spec.ts                   ← E2E mẫu (luồng chính + quét axe)
-├─ vitest.config.ts                   ← (đã cập nhật) thêm ngưỡng coverage
-├─ eslint.config.mjs                  ← flat config (siết thêm rule jsx-a11y)
+├─ lighthouserc.json        ngưỡng Lighthouse
+├─ playwright.config.ts     E2E desktop + mobile
+├─ CHANGELOG.md
+├─ e2e/smoke.spec.ts        E2E mẫu + axe
+├─ vitest.config.ts         thêm ngưỡng coverage
+├─ eslint.config.mjs        siết jsx-a11y
 └─ .github/
-   ├─ ISSUE_TEMPLATE/
-   │  ├─ bug_report.md
-   │  ├─ feature_request.md
-   │  └─ config.yml
-   └─ workflows/
-      └─ lighthouse-ci.yml            ← cổng Lighthouse trên mỗi PR
+   ├─ ISSUE_TEMPLATE/       bug_report.md, feature_request.md, config.yml
+   └─ workflows/lighthouse-ci.yml
 ```
 
-> Các gói cần cài thêm đã gộp vào `MERGE-vao-package.json.md`. Sau khi cài, chạy lại
-> **Bước 14 (kiểm chứng hàng rào)** trong hướng dẫn pre-commit/CI để chắc cổng mới hoạt động.
+Gói cần cài gộp ở `MERGE-vao-package.json.md`; cài xong chạy lại **Bước 14 (kiểm chứng hàng rào)** trong hướng dẫn
+pre-commit/CI.

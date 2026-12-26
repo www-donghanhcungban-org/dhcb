@@ -28,7 +28,7 @@ thích bằng GIỌNG tiếng mẹ đẻ**, hội thoại giọng chuẩn, giá 
 - `TRAPS.md` — bẫy đã mắc thật; tra trước khi debug.
 - `docs/framework/QUY-TRINH-AUDIT.md` — khi được yêu cầu audit toàn diện. **Mọi đợt chạm giao diện phải chụp
   trang thật 1440px + 390px, trước và sau, rồi NHÌN ảnh** (tầng 8b).
-- **Năng lực cá nhân:** đọc `docs/research/dac-ta-nang-luc-ca-nhan-theo-do-tuoi-2026-08-23.md` trước. Hai luật:
+- **Năng lực cá nhân:** đọc `docs/research/nang-luc-va-do-tuoi.md` trước. Hai luật:
   giới tính KHÔNG là trục kỳ vọng năng lực; kết quả chẩn đoán KHÔNG bao giờ là màn hình chính.
 - **Môn Lập trình:** nguồn sự thật là mã ở `packages/subject-programming/specializations/`, không phải
   `docs/research/mon-lap-trinh.md`.
@@ -37,7 +37,7 @@ thích bằng GIỌNG tiếng mẹ đẻ**, hội thoại giọng chuẩn, giá 
 ## 2.1. Skill miền (`.claude/skills/`)
 
 Tự nạp (ADR-0013). Skill lệch mã thì **mã thắng**, sửa skill; sửa cả bản gương `.agents/skills/`
-(`docs/claude-md-chi-tiet.md` §2.1).
+(`scripts/skills-mirror.test.ts` canh gương và đường dẫn; `docs/claude-md-chi-tiet.md` §2.1).
 
 ## 3. Quản lý dự án
 
@@ -46,6 +46,7 @@ Tự nạp (ADR-0013). Skill lệch mã thì **mã thắng**, sửa skill; sửa
   1. Một file mới `docs/changelog/NNNN-YYYY-MM-DD-slug.md` (số PR, việc, quyết định, bằng chứng).
   2. `PROGRESS.md` chỉ khi trạng thái đổi, **gộp vào PR đang mở**, không tách PR riêng.
   3. Theo dõi CI, `xt.py merge-check`, merge theo mục 11.
+- Thay đổi chạm tới đâu thì sửa `CLAUDE.md`/`PROJECT.md`/`docs/` tới đó; phần đã xong dời sang `docs/legacy/`.
 - **PR không để nháp.** Việc lớn chia nhỏ, mỗi lần một phần hoàn chỉnh.
 - **Góp ý là bắt buộc:** thấy cách tốt hơn, rủi ro, phạm vi phình thì nêu kèm đề xuất.
 - **Usage limit:** ≥ 70% → xong việc đang làm, tạo PR rồi dừng; < 70% → tự làm mục kế (§3 file chi tiết).
@@ -133,6 +134,8 @@ khiển, dùng escape.
 
 Cổng commit + toàn bộ test · không xung đột · đủ tiêu chí (`PROJECT.md`) và DoD · smoke test luồng chính · rà
 bảo mật · `codemap impact` cho từng file đã sửa (không dựa trí nhớ) · đổi schema thì có migration, lùi được.
+Breaking change phải ghi rõ và không phá tính năng khác. Merge ở máy thì chạy lại test trên kết quả đã merge.
+Chỉ xoá nhánh khi người dùng xác nhận rõ.
 
 ## 10. Báo cáo xác thực (trước mỗi commit/merge)
 
@@ -154,7 +157,8 @@ Mỗi việc một nhánh, commit nhỏ, conventional commits, vào `main` qua P
    `(feat|fix|refactor|docs|test|chore|style|perf|build|ci|revert)(scope chữ thường)?!?: …`; mô tả đủ 6 mục
    `## Tóm tắt` · `## Issue / outcome` · `## Research / spec` · `## Validation` ·
    `## Rủi ro, rollout và rollback` · `## Definition of Done`. `feat` cần đặc tả `docs/specs/…` hoặc
-   `docs/research/…` có thật kèm "Approved for implementation".
+   `docs/research/…` có thật kèm "Approved for implementation"; việc không có đặc tả thì dùng
+   `refactor`/`style`/`chore`/`fix`, không dùng `feat`.
 2. Tạo PR READY.
 3. **Không auto-merge.** CI xanh chạy `python3 .xtemplates/scripts/xt.py merge-check --pr <số>`: `merge` thì
    squash kèm `expectedHeadSha` đúng head vừa kiểm; `wait` thì chờ; `human` (thanh toán, bí mật, cổng/CI…) thì
@@ -166,7 +170,7 @@ PR mình tạo: CI đỏ thì tự sửa tới xanh. Vì sao có các luật nà
 
 ## 11.1. CI (`.github/workflows/ci.yml`, canh bởi `scripts/ci-workflow-policy.test.ts` — đỏ thì sửa CI, đừng sửa test)
 
-1. Job con song song (`static` · `unit` · `build` · `audit`).
+1. Job con song song (`static` · `unit` · `build` · `audit` · `sql-prepare`).
 2. **Tên `quality`, `e2e` bất biến**; job con mới phải vào `needs` của một trong hai.
 3. E2E chia mảnh, `fail-fast: false`, số mảnh theo đo thật.
 4. Artifact chỉ khi đỏ. Đụng CI thì đo thời gian thật (§11.1 file chi tiết).
@@ -177,8 +181,11 @@ PR mình tạo: CI đỏ thì tự sửa tới xanh. Vì sao có các luật nà
   thứ tự: đúng và an toàn · giữ đường lùi · bền, đơn giản · trải nghiệm · tốc độ/chi phí. Ghi quyết định, lý do,
   đường lùi vào changelog/PR (kiến trúc: ADR) rồi làm tiếp.
 - **Vẫn phải dừng hỏi:** tiền thật/thanh toán · dữ liệu người dùng thật/production · thao tác không đảo ngược ·
-  dịch vụ trả phí/khoá thật · bị hook chặn mà chỉ người dùng gỡ được.
+  dịch vụ trả phí/khoá thật · bị hook chặn mà chỉ người dùng gỡ được. Trong lúc chờ thì làm tiếp việc độc
+  lập và gom câu hỏi một lần.
 
 ## 13. Trạng thái
 
 Chỉ ở `PROGRESS.md`; bản đồ tài liệu: `docs/README.md`.
+
+@AGENTS.md
