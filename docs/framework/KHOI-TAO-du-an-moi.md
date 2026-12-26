@@ -1,190 +1,125 @@
 # Runbook: Khởi tạo & triển khai một dự án mới
 
-> Tài liệu này chỉ rõ: khi bắt đầu một dự án, **làm gì theo thứ tự** (Phần A) và **phải tuân thủ gì** (Phần B), kết thúc bằng **cổng "sẵn sàng phát triển"** (Phần C).
-> Đi từ trên xuống. Không bỏ bước.
+> **Làm gì theo thứ tự** (Phần A), **phải tuân thủ gì** (Phần B), cổng **"sẵn sàng phát triển"** (Phần C). Không bỏ bước.
 
----
-
-## Phần 0 — Cấu trúc repo chuẩn (đặt file vào đâu)
+## Phần 0 — Cấu trúc repo chuẩn
 
 ```
 dự-án/
-├─ CLAUDE.md                          ← luật AI (Claude Code tự đọc)
-├─ PROJECT.md                         ← đặc tả dự án
-├─ PROGRESS.md                        ← trạng thái dự án (cập nhật liên tục)
+├─ CLAUDE.md · PROJECT.md · PROGRESS.md · CHANGELOG.md
 ├─ docs/
-│  ├─ framework/                      ← khung chung + hướng dẫn (tham khảo)
-│  │  ├─ KHUNG-1-quy-trinh-va-tieu-chuan.md
-│  │  ├─ KHUNG-2-luat-AI-va-mau-du-an.md
-│  │  ├─ KHUNG-3-chon-cong-nghe-va-de-xuat-chu-dong.md
-│  │  ├─ HUONG-DAN-cau-hinh-precommit-CI.md
-│  │  ├─ BO-SUNG-chat-luong-Nhom-1.md
-│  │  ├─ BO-SUNG-chat-luong-Nhom-2.md
-│  │  ├─ BO-SUNG-giao-dien-theme.md
-│  │  └─ BO-SUNG-nang-cao-i18n-PWA-Sentry-SEO.md
-│  └─ adr/                            ← các quyết định kỹ thuật
-│     └─ 0000-template.md
-├─ eslint.config.mjs                  ← ESLint flat config (Next 16 / ESLint 9-10)
-├─ postcss.config.mjs                 ← Tailwind v4
+│  ├─ framework/   KHUNG-1, KHUNG-2, KHUNG-3, HUONG-DAN-cau-hinh-precommit-CI,
+│  │               BO-SUNG-chat-luong-Nhom-1, -Nhom-2, BO-SUNG-giao-dien-theme,
+│  │               BO-SUNG-nang-cao-i18n-PWA-Sentry-SEO (đều .md)
+│  └─ adr/0000-template.md
+├─ eslint.config.mjs        ESLint flat config (Next 16 / ESLint 9-10)
+├─ postcss.config.mjs       Tailwind v4
 ├─ .nvmrc · .editorconfig · .env.example
-├─ lib/env.ts                         ← xác thực biến môi trường
-├─ styles/theme.css                   ← design tokens (Dark blue + Light)
-├─ app/                               ← starter: trang lỗi, robots/sitemap, manifest, sw (PWA)
-├─ i18n/request.ts · messages/*.json  ← đa ngôn ngữ (next-intl)
-├─ e2e/smoke.spec.ts                  ← E2E mẫu (Playwright + axe)
-├─ playwright.config.ts               ← cấu hình E2E (desktop + mobile)
-├─ lighthouserc.json                  ← ngân sách hiệu năng (Lighthouse CI)
-├─ CHANGELOG.md                       ← lịch sử thay đổi
-├─ supabase/migrations/               ← migration có phiên bản
-└─ .github/
-   ├─ pull_request_template.md
-   ├─ ISSUE_TEMPLATE/                  ← mẫu báo lỗi / đề xuất tính năng
-   ├─ dependabot.yml
-   └─ workflows/
-      ├─ ci.yml
-      └─ lighthouse-ci.yml
+├─ lib/env.ts               xác thực env
+├─ styles/theme.css         design tokens (Dark blue + Light)
+├─ app/                     trang lỗi, robots/sitemap, manifest, sw (PWA)
+├─ i18n/request.ts · messages/*.json
+├─ e2e/smoke.spec.ts        E2E mẫu (Playwright + axe)
+├─ playwright.config.ts     desktop + mobile
+├─ lighthouserc.json        ngân sách hiệu năng
+├─ supabase/migrations/
+└─ .github/                 pull_request_template.md, ISSUE_TEMPLATE/, dependabot.yml,
+                            workflows/ci.yml, workflows/lighthouse-ci.yml
 ```
 
----
-
-## Phần A — LÀM GÌ (trình tự triển khai)
+## Phần A — LÀM GÌ
 
 ### Bước 0 — Đưa khung vào repo
 
 - [ ] Copy 4 file khung vào `docs/framework/`.
-- [ ] Copy `CLAUDE.md`, `adr-template.md` (→ `docs/adr/0000-template.md`), `lib/env.ts`, `pull_request_template.md` vào đúng chỗ theo Phần 0.
+- [ ] Copy `CLAUDE.md`, `adr-template.md` (→ `docs/adr/0000-template.md`), `lib/env.ts`, `pull_request_template.md` theo
+      Phần 0.
 
-### Bước 1 — Định nghĩa dự án → tạo `PROJECT.md`
+### Bước 1 — Định nghĩa dự án → `PROJECT.md` (GĐ 0–2)
 
-_(Tương ứng Giai đoạn 0–2 của khung, làm gọn)_
+- [ ] Điền Mẫu định nghĩa (KHUNG 2 Phần B).
+- [ ] AI chạy KHUNG 3: đề xuất mọi mặt (PHẦN A) + công nghệ với phiên bản đã xác minh nguồn sống (PHẦN B), ADR.
+- [ ] Chốt `PROJECT.md`, stack ghi phiên bản + ngày xác minh.
+- **Tuân thủ:** mỗi Must có tiêu chí đo được; đóng băng phạm vi MVP; không đoán phiên bản.
 
-- [ ] Điền **Mẫu định nghĩa dự án** (Phần B của KHUNG 2): vấn đề, người dùng, MVP (MoSCoW), yêu cầu phi chức năng, stack, schema CSDL, kiến trúc/API, luồng người dùng, DoD, lộ trình, rủi ro.
-- [ ] **AI chạy KHUNG 3 (research-first):** đề xuất chủ động _mọi mặt_ (PHẦN A) + chọn công nghệ với **phiên bản ổn định đã xác minh bằng nguồn sống** (PHẦN B), cân bằng phổ biến ↔ năng lực; ghi ADR.
-- [ ] Chốt `PROJECT.md` sau khi đồng ý các góp ý (tech stack ghi rõ **phiên bản + ngày xác minh**).
-- **Tuân thủ:** mỗi tính năng Must có _tiêu chí chấp nhận_ đo được; _đóng băng_ phạm vi MVP; **không đoán phiên bản theo trí nhớ**.
+### Bước 2 — Tạo `CLAUDE.md`
 
-### Bước 2 — Tạo `CLAUDE.md` cho dự án
-
-- [ ] Điền mọi chỗ `[ĐIỀN: ...]` từ `PROJECT.md`: stack, lệnh (dev/build/test/type-check/format/migration), cấu trúc thư mục, quy ước đặt tên, thư viện chính, giai đoạn hiện tại.
-- [ ] Giữ file gọn (< 200 dòng); để chi tiết ở `docs/framework/`.
+- [ ] Điền mọi `[ĐIỀN: ...]` từ `PROJECT.md` (stack, lệnh dev/build/test/type-check/format/migration, thư mục, đặt tên,
+      thư viện, giai đoạn).
+- [ ] Giữ < 200 dòng, chi tiết ở `docs/framework/`.
 
 ### Bước 3 — Khởi tạo dự án + Git
 
-- [ ] `npx create-next-app@latest` (TypeScript, Tailwind, ESLint).
-- [ ] `git init`, tạo repo trên GitHub, commit đầu tiên.
+- [ ] `npx create-next-app@latest` (TS, Tailwind, ESLint); `git init`, repo GitHub, commit đầu.
 - [ ] `.gitignore` chặn `.env`, `.env*.local`, `node_modules`, `.next`.
-- **Tuân thủ:** không bao giờ commit `.env` hay bí mật.
+- **Tuân thủ:** không commit `.env`/bí mật.
 
-### Bước 4 — Dựng hàng rào tự động
+### Bước 4 — Dựng hàng rào (theo `HUONG-DAN-cau-hinh-precommit-CI.md`, 14 bước)
 
-_(Theo `HUONG-DAN-cau-hinh-precommit-CI.md`, 14 bước)_
+- [ ] TS `strict` + `noUncheckedIndexedAccess`...
+- [ ] ESLint (no-explicit-any, no-floating-promises, `jsx-a11y/recommended`) + Prettier.
+- [ ] Husky + lint-staged (pre-commit: lint+format+type-check); commitlint (commit-msg).
+- [ ] Vitest + ngưỡng coverage (`npm run test:coverage`); Playwright + axe (`npm run test:e2e`).
+- [ ] CI: build + lint + type-check + format:check + test + `npm audit`; Lighthouse CI trên PR; Dependabot.
+- **Tuân thủ:** không bỏ bước nào của hàng rào.
 
-- [ ] TypeScript `strict` + các cờ nghiêm (`noUncheckedIndexedAccess`...).
-- [ ] ESLint (no-explicit-any, no-floating-promises) + Prettier.
-- [ ] ESLint thêm `jsx-a11y/recommended` (a11y tĩnh).
-- [ ] Husky + lint-staged → **pre-commit hook** (lint + format + type-check).
-- [ ] commitlint → **commit-msg hook** (ép conventional commits).
-- [ ] Vitest (`npm test`) + **ngưỡng coverage** (`npm run test:coverage`).
-- [ ] **Playwright** E2E (desktop + mobile) + **axe** (`npm run test:e2e`).
-- [ ] CI (GitHub Actions): build + lint + type-check + format:check + test + `npm audit`; **Lighthouse CI** trên PR (`lighthouse-ci.yml`).
-- [ ] Dependabot.
-- **Tuân thủ:** không bỏ bước nào của hàng rào — đây là tầng chặn lỗi đáng tin cậy nhất.
+### Bước 5 — File bổ sung chất lượng
 
-### Bước 5 — Thêm file bổ sung chất lượng
+- [ ] `lib/env.ts`: đổi tên biến, dùng `clientEnv`/`serverEnv`.
+- [ ] `styles/theme.css`: nối Tailwind + no-flash + nút chuyển (`BO-SUNG-giao-dien-theme.md`), Dark blue mặc định + Light.
+- [ ] `e2e/smoke.spec.ts` khớp luồng thật; PR template, `ISSUE_TEMPLATE/`, `CHANGELOG.md`; `docs/adr/`.
 
-- [ ] `lib/env.ts`: đổi tên biến cho khớp dự án; dùng `clientEnv`/`serverEnv` thay cho `process.env` rải rác.
-- [ ] `styles/theme.css`: nối tokens vào Tailwind + script no-flash + nút chuyển (theo `BO-SUNG-giao-dien-theme.md`). Mặc định **Dark blue**, có **Light**.
-- [ ] `e2e/smoke.spec.ts`: sửa cho khớp luồng chính thật.
-- [ ] `.github/pull_request_template.md` + `ISSUE_TEMPLATE/` + `CHANGELOG.md` đã ở đúng chỗ.
-- [ ] Thư mục `docs/adr/` sẵn sàng (viết ADR khi có quyết định kỹ thuật lớn).
+### Bước 6 — Branch protection (GitHub UI)
 
-### Bước 6 — Bật branch protection (GitHub UI)
+- [ ] `main`: bắt PR, status check CI xanh, nhánh cập nhật.
+- **Tuân thủ:** không gì vào `main` khi CI chưa xanh.
 
-- [ ] Settings → Branches → rule cho `main`: yêu cầu **Pull request**, yêu cầu **status checks (job CI) xanh**, yêu cầu **nhánh cập nhật** trước khi merge.
-- **Tuân thủ:** từ đây, không gì vào `main` khi CI chưa xanh.
+### Bước 7 — Supabase + migration đầu tiên
 
-### Bước 7 — Kết nối Supabase + migration đầu tiên
+- [ ] `npx supabase init` → `link`, commit `supabase/`.
+- [ ] Schema qua migration (`supabase migration new ...` hoặc `db diff`), bật và **test RLS**, commit
+      `supabase/migrations/`.
+- **Tuân thủ:** đổi CSDL qua migration có phiên bản, có đường rollback (migration bù trừ hoặc backup).
 
-- [ ] `npx supabase init` → `link` tới project; commit thư mục `supabase/`.
-- [ ] Tạo schema qua migration (`supabase migration new ...` hoặc `db diff`).
-- [ ] **Bật và test Row Level Security** trước khi mở cho người ngoài.
-- [ ] Commit `supabase/migrations/`.
-- **Tuân thủ:** mọi thay đổi CSDL đi qua migration có phiên bản; có sẵn đường rollback (migration bù trừ hoặc backup).
+### Bước 8 — Deploy thử Vercel
 
-### Bước 8 — Deploy thử lên Vercel (Hello World)
+- [ ] Kết nối repo; env riêng Production và Preview (Preview trỏ Supabase staging); build OK, mỗi PR có Preview.
+- **Tuân thủ:** chỉ `main` deploy production.
 
-- [ ] Kết nối repo với Vercel.
-- [ ] Đặt biến môi trường **riêng** cho Production và Preview (Preview trỏ tới Supabase "staging", không đụng dữ liệu thật).
-- [ ] Xác nhận build + deploy thành công, và mỗi PR tự sinh một bản Preview.
-- **Tuân thủ:** chỉ nhánh `main` deploy lên production.
+### Bước 9 — Kiểm chứng hàng rào
 
-### Bước 9 — Kiểm chứng hàng rào hoạt động
+- [ ] Commit message sai → bị chặn. Code sai kiểu → pre-commit chặn. PR thử đỏ → không merge được.
+- Không bị chặn → quay lại Bước 4/6.
 
-- [ ] Thử commit message sai chuẩn → **phải bị chặn**.
-- [ ] Thử thêm code sai kiểu/thừa biến rồi commit → pre-commit **phải chặn**.
-- [ ] Tạo một PR thử → CI chạy; khi đỏ thì **không merge được**.
-- Nếu một trong số này không bị chặn → hàng rào chưa hoạt động, quay lại Bước 4/6.
+> Hết Bước 9 = sẵn sàng phát triển (GĐ 4), mỗi tính năng qua cổng commit/merge trong `CLAUDE.md`.
 
-> **Hết Bước 9 = dự án "sẵn sàng phát triển".** Chuyển sang Giai đoạn 4 (Phát triển), mỗi tính năng đi qua cổng commit/merge trong `CLAUDE.md`.
+## Phần B — PHẢI TUÂN THỦ GÌ (bất biến)
 
----
+**Mã và kiểu:** TS `strict`, không `any`; validate lúc chạy mọi đầu vào (người dùng, API, CSDL); thao tác có thể fail
+có xử lý lỗi + trạng thái tải/rỗng/lỗi; không lặp logic, hàm nhỏ, không số/chuỗi ma thuật.
 
-## Phần B — PHẢI TUÂN THỦ GÌ (quy tắc bất biến, không bao giờ phá)
+**Bảo mật:** bí mật không vào Git; logic nhạy cảm ở server; truy vấn tham số hoá, escape HTML; RLS bật và test trước khi
+mở cho người ngoài.
 
-### Mã nguồn & kiểu dữ liệu
+**Git:** mỗi việc một nhánh, commit nhỏ, conventional commits; mọi merge qua PR, CI xanh, **không push thẳng `main`**.
 
-- TypeScript `strict`, **không `any`**.
-- Mọi đầu vào (người dùng, API, CSDL) **validate lúc chạy** trước khi dùng.
-- Mọi thao tác có thể fail đều có **xử lý lỗi** + trạng thái tải/rỗng/lỗi trên UI.
-- Không lặp logic; hàm nhỏ làm một việc; không "số/chuỗi ma thuật".
+**Chất lượng:** XONG khi đạt DoD (checklist PR); BẮT ĐẦU khi đạt Definition of Ready (tiêu chí rõ, không câu hỏi mở, gói
+trong một PR).
 
-### Bảo mật
+**Hành vi AI:** không bịa; đọc file thật, chạy lệnh thật; xuất báo cáo xác thực trước commit/merge, có ❌ thì không; dừng
+hỏi khi mơ hồ / không hoàn tác được / đụng bảo mật, thanh toán, dữ liệu thật; chủ động góp ý.
 
-- **Bí mật không bao giờ vào Git** (dùng biến môi trường).
-- Logic nhạy cảm (kiểm tra quyền, tính toán quan trọng) **luôn ở server**.
-- Truy vấn **tham số hóa** (chống SQL injection); **escape** dữ liệu ra HTML (chống XSS).
-- **RLS** bật và đã test trước khi mở cho người ngoài.
+**Dữ liệu và vận hành:** đổi CSDL qua migration có rollback; backup đã thử khôi phục; không test trên dữ liệu production;
+tách dev/staging/production.
 
-### Git & quy trình
+## Phần C — Cổng "Sẵn sàng phát triển"
 
-- Mỗi tính năng/sửa lỗi **một nhánh riêng**; commit nhỏ.
-- **Conventional commits** (`feat`, `fix`, `refactor`...).
-- **Mọi merge qua Pull Request**; **CI xanh mới được merge**; **không push thẳng `main`**.
-
-### Chất lượng
-
-- Một tính năng chỉ **XONG** khi đạt **Definition of Done** (đối chiếu checklist PR).
-- Một task chỉ **BẮT ĐẦU** khi đạt **Definition of Ready** (có tiêu chí chấp nhận rõ, không còn câu hỏi mở, phạm vi gói trong một PR).
-
-### Hành vi AI
-
-- **Không bịa** hàm/thư viện/API — xác minh tồn tại.
-- **Đọc file thật**, **chạy lệnh thật** — không giả định, không đoán kết quả.
-- **Xuất báo cáo xác thực** trước mỗi commit/merge; có mục ❌ thì không commit/merge.
-- **Dừng và hỏi** khi mơ hồ / thao tác không hoàn tác được / đụng bảo mật, thanh toán, dữ liệu thật.
-- **Chủ động góp ý** khi thấy cách tốt hơn hoặc rủi ro — không im lặng làm theo.
-
-### Dữ liệu & vận hành
-
-- Mọi thay đổi CSDL qua **migration có phiên bản**, có đường **rollback**.
-- **Backup đã thử khôi phục** ít nhất một lần.
-- **Không test trên dữ liệu production thật**; tách môi trường dev/staging/production.
-
----
-
-## Phần C — Cổng "Sẵn sàng phát triển" (kiểm trước khi viết code tính năng)
-
-Chỉ bắt đầu phát triển tính năng khi **tất cả** đã đạt:
-
-- [ ] `PROJECT.md` hoàn chỉnh, đã qua phản biện của AI.
-- [ ] `CLAUDE.md` đã điền đầy đủ cho dự án (không còn `[ĐIỀN]`).
+- [ ] `PROJECT.md` hoàn chỉnh, đã qua phản biện.
+- [ ] `CLAUDE.md` không còn `[ĐIỀN]`.
 - [ ] Repo + GitHub + `.gitignore` chặn bí mật.
-- [ ] Pre-commit hook + commit-msg hook **đã thử và chặn được** lỗi.
-- [ ] CI chạy trên PR; branch protection bật, **không merge được khi đỏ**.
-- [ ] `lib/env.ts` hoạt động; biến môi trường đã đặt cho cả Production và Preview.
-- [ ] Supabase kết nối, RLS bật, migration đầu đã commit.
-- [ ] Deploy thử lên Vercel thành công; Preview tự sinh cho PR.
+- [ ] Pre-commit và commit-msg hook đã thử, chặn được.
+- [ ] CI chạy trên PR, branch protection không cho merge khi đỏ.
+- [ ] `lib/env.ts` chạy, env đặt cho Production và Preview.
+- [ ] Supabase nối, RLS bật, migration đầu đã commit.
+- [ ] Deploy Vercel OK, Preview tự sinh.
 - [ ] Backup CSDL đã bật.
-
-> Đạt đủ = ba tầng phòng thủ đã sẵn sàng (AI có kỷ luật + hook cục bộ + CI tập trung). Giờ mới bắt đầu code tính năng theo Giai đoạn 4.
-> EOF

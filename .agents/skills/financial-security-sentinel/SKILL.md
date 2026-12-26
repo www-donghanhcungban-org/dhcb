@@ -5,143 +5,85 @@ description: 'Kỹ năng Nghiệp vụ Tài chính, Thanh toán, Kiểm soát Ch
 
 # FINANCIAL INTEGRITY, BILLING & SECURITY SENTINEL
 
-Quy chuẩn tài chính, thanh toán, phần thưởng, chi phí AI và bảo mật cho Đồng Hành. Đụng vùng này
-là vùng **dừng và hỏi** (CLAUDE.md mục 12): thanh toán, dữ liệu người dùng thật, quyền truy cập.
-Rà diff bằng subagent `security-reviewer` + `silent-failure-hunter` (rào an ninh/tiền FAIL-OPEN) +
-`database-reviewer` (SQL/migration).
+Vùng **dừng và hỏi** (CLAUDE.md mục 12): thanh toán, dữ liệu người dùng thật, quyền truy cập. Rà diff bằng
+`security-reviewer` + `silent-failure-hunter` (fail-open) + `database-reviewer` (SQL/migration). Skill lệch mã thì
+**mã thắng**.
 
-> **Đối chiếu mã ngày 2026-10-02 (luồng hoàn tiền/huỷ đơn cập nhật 2026-10-09, changelog 0546).** Bản trước của skill này mô tả webhook ký HMAC, trạng thái
-> `processing/completed`, mốc thưởng referral 1/3/5/10, "rương" streak freeze, trần chi phí USD tự
-> hạ model — đều KHÔNG khớp mã. Mục dưới ghi đúng thực tế. Khi skill và mã lệch nhau, **MÃ thắng**.
+## 1. Thanh toán SePay (đã ngừng bán)
 
----
+Dự án **miễn phí toàn bộ**, không bán gói: `POST /api/checkout` trả 410; webhook chỉ xử lý đơn tạo trước đó.
+`packages/core-billing/plan.ts` còn giá trị `free`/`vip` cho dữ liệu cũ (`plus`/`pro` đọc thành `vip` tới hết
+`plan_expires_at`), không còn quyết định hạn mức AI; chu kỳ ở `packages/core-billing/prices.ts`.
 
-## 1. GÓI CƯỚC & THANH TOÁN SEPAY
+Webhook `apps/server/src/api/billing/payment-webhook.ts`:
 
-**Gói (nguồn sự thật `packages/core-billing/plan.ts`):** đúng HAI gói — `free` (30 lượt AI/ngày,
-cấu hình ở `/admin`) và `vip` (không giới hạn lượt). Gói `plus`/`pro` đã xoá (migration `0076`); dòng cũ trong DB được đọc
-thành `vip` tới hết `plan_expires_at`. KHÔNG còn bán gói: `POST /api/checkout` trả 410; webhook chỉ
-còn xử lý đơn tạo trước đó (chu kỳ ở `packages/core-billing/prices.ts`).
+1. `Authorization: Apikey <SEPAY_WEBHOOK_API_KEY>`, so bằng `timingSafeEqual` (`packages/core-billing/sepay.ts`);
+   sai → 401 + `logSecurityEvent`.
+2. Bỏ tiền RA; tách mã từ code/content; không khớp đơn → 200 + log UNMATCHED.
+3. Đơn `paid` đúng mã giao dịch này → 200 (idempotent).
+4. Đơn `cancelled` · `user_id` null · `paid` bằng mã khác/khớp tay → `payment_refunds` (ON CONFLICT DO NOTHING),
+   200, không cấp gói (mã đang là chứng từ đơn KHÁC ⇒ chỉ log). Lỗi CSDL → 500 để SePay gửi lại.
+5. Quá hạn + ân hạn 24h → `late_review`; chuyển thiếu → `underpaid_review`; giữ `pending`, 200. Hai nhánh: khoá
+   dòng đơn, đọc lại trạng thái; mã đơn khác ⇒ chỉ log; lỗi CSDL → 500.
+6. `withTransaction`: `UPDATE payments SET status='paid' … AND status='pending'` (rowCount=0 → đọc lại; vừa bị
+   huỷ/ẩn danh/trả bằng mã khác → `payment_refunds` cùng transaction; cùng mã → dừng) + `grantPlanDays` cùng
+   transaction.
+7. 200 (lỗi 23505 trùng `provider_txn_id` = đã xử lý).
 
-**Luồng webhook thật** (`apps/server/src/api/billing/payment-webhook.ts`):
+### Bất biến
 
-```
-[SePay POST webhook]
-   │ Header `Authorization: Apikey <SEPAY_WEBHOOK_API_KEY>`
-   ▼
-[verifySepayApiKey — timingSafeEqual] ──(sai)──► 401 + logSecurityEvent
-   │ (đúng)
-   ▼
-[Bỏ qua tiền RA; tách mã thanh toán từ code/content] ──(không khớp đơn)──► 200 + log UNMATCHED
-   ▼
-[Đơn đã 'paid' bằng ĐÚNG mã giao dịch này?] ──(phải)──► 200 (gửi lặp — idempotent, không ghi)
-   ▼
-[Đơn 'cancelled' · user_id null (tài khoản đã xoá) · đã 'paid' bằng mã KHÁC / khớp tay?]
-   ──(có)──► INSERT payment_refunds … ON CONFLICT DO NOTHING ──► 200, KHÔNG cấp gói
-              (đơn đã 'paid' mà mã đang là chứng từ của ĐƠN KHÁC ⇒ chỉ log, không ghi sổ)
-   ▼                          (lỗi CSDL ⇒ ném 500 để SePay gửi lại)
-[Quá hạn đơn + ân hạn 24h?] ──(quá)──► log LATE + dòng `late_review`, giữ 'pending' ──► 200
-   ▼
-[Chuyển THIẾU tiền?] ──(thiếu)──► log INSUFFICIENT + dòng `underpaid_review`, giữ 'pending' ──► 200
-   │  (hai nhánh trên: transaction khoá dòng đơn, đọc lại trạng thái rồi mới chọn lý do;
-   │   mã của ĐƠN KHÁC ⇒ chỉ log; lỗi CSDL ⇒ 500)
-   ▼
-[withTransaction]
-   ├── UPDATE payments SET status='paid', provider_txn_id=… WHERE id=… AND status='pending'
-   │     (rowCount=0 → đọc lại user_id, status, provider_txn_id: vừa bị huỷ/ẩn danh/trả bằng mã
-   │      khác → ghi payment_refunds trong CÙNG transaction; cùng mã = gửi lặp → dừng)
-   └── grantPlanDays(user, plan, days, now, client)   ← cùng transaction
-   ▼
-[200 OK] (lỗi 23505 trùng provider_txn_id → coi như đã xử lý)
-```
+1. Xác thực trước khi tin payload. SePay **không** ký HMAC.
+2. Chống trùng hai lớp: `WHERE status='pending'` + `UNIQUE provider_txn_id`. SePay retry tới 7 lần, nhánh đã xử
+   lý phải trả 200.
+3. Đánh dấu trả và cấp gói trong CÙNG transaction.
+4. Lệch (thiếu/quá hạn) không tự cấp: ghi dòng cần đối chiếu (migration `0100`), không cộng dồn khoản thiếu;
+   chuyển đủ sau (còn hạn) vẫn khớp. Khoá `for no key update`, không `for update` (khoá chéo FK của
+   `payment_refunds`).
+5. Tiền cho đơn đã huỷ/không chủ → hàng chờ hoàn (migration `0090`):
+   - Người dùng huỷ qua `POST /api/payment-cancel` (UPDATE `user_id = <phiên> and status='pending'`).
+     `public.payment_refunds` UNIQUE `(provider, provider_txn_id)`, không lưu nội dung CK. Admin hoàn tay rồi
+     `mark-refunded` (ghi chú bắt buộc); trigger đóng MỘT CHIỀU `needed → refunded | not_needed`, cấm sửa/xoá.
+     Khớp tay (`manual-match`) đơn `cancelled` bị chặn.
+   - `paid` mà giao dịch mã khác → `duplicate_payment` (migration `0099`); đơn khớp tay (`MANUAL_…`/trống) →
+     `manual_match_review`.
+   - `mark-not-needed` (ghi chú bắt buộc) CHỈ cho `REFUND_REVIEW_REASONS`
+     (`packages/core-contracts/paymentCancel.ts`: `manual_match_review`, `underpaid_review`, `late_review`), CHECK
+     CSDL canh. Cột `refunded_*`/`refund_note` dùng chung ⇒ tính tiền đã hoàn phải lọc `status='refunded'`.
+   - Khớp tay không tự đóng dòng; API trả `openRefunds`, `refundedRefunds`. Tiêu chí hoàn: khoản đã được TÍNH cho
+     đơn chưa (không phải "đơn đã có khoản khác").
+   - Mã là `provider_txn_id` đơn khác ⇒ log `SEPAY_PAYMENT_TXN_OF_OTHER_ORDER` (trừ `cancelled_by_user`,
+     `account_deleted`); không mã đơn/sai mã ⇒ log `SEPAY_WEBHOOK_UNMATCHED`.
+6. Xoá tài khoản bị chặn khi còn đơn `pending` sống (`LIVE_PENDING_CONDITION_SQL` ở
+   `packages/core-billing/paymentCancel.ts`, dùng chung cho `deleteAccount`, UI, ân hạn webhook); người dùng tự gỡ
+   bằng nút huỷ đơn có tick xác nhận.
 
-### Nguyên tắc bất biến
+## 2. Không còn quyền lợi để thưởng
 
-1. **Xác thực webhook** bằng API key so sánh hằng thời gian (`timingSafeEqual`,
-   `packages/core-billing/sepay.ts`) TRƯỚC khi tin payload. SePay **không** ký HMAC — đừng viết
-   code/test giả định có chữ ký.
-2. **Chống trùng hai lớp:** `WHERE status = 'pending'` (Postgres khoá dòng khi UPDATE nên hai
-   webhook song song chỉ một cái thắng) + `UNIQUE` trên `provider_txn_id`. SePay retry tới 7 lần —
-   mọi nhánh đã xử lý phải trả `200`.
-3. **Đánh dấu đã trả và cấp gói trong CÙNG một `withTransaction`.** Tách ra là user mất tiền mà
-   không có gói, và retry bị chặn ở nhánh `'paid'` nên không tự phục hồi.
-4. **Không tự cấp gói khi lệch:** chuyển thiếu, đơn quá hạn quá ân hạn → giữ `pending`, ghi một dòng
-   "cần đối chiếu" vào `payment_refunds` (changelog 0777, migration `0100`). KHÔNG cộng dồn các khoản
-   thiếu; khách chuyển đủ sau đó (còn hạn) vẫn khớp đơn. Khoá dòng đơn bằng `for no key update`, đừng
-   đổi thành `for update`: khoá chéo với khoá ngoại của `payment_refunds`.
-5. **Tiền về đơn người dùng đã từ chối/không còn chủ ⇒ hàng chờ hoàn tiền, không chỉ log**
-   (changelog 0546, migration `0090`). Đơn `cancelled` (người dùng tự huỷ qua
-   `POST /api/payment-cancel` — UPDATE có điều kiện `user_id = <phiên> and status = 'pending'`,
-   đua với webhook thì đúng một bên thắng) hoặc `user_id null` (xoá tài khoản, 0533) ⇒ dòng
-   `public.payment_refunds` (UNIQUE `(provider, provider_txn_id)`; chỉ lưu mã giao dịch, mã tham
-   chiếu, ngân hàng, TK nhận, thời điểm — KHÔNG lưu nội dung CK). Admin hoàn tay rồi
-   `mark-refunded` (ghi chú bắt buộc); trigger chỉ cho đóng MỘT CHIỀU (`needed → refunded`,
-   hoặc `needed → not_needed` bên dưới), cấm sửa/xoá ⇒ dòng là bản ghi kiểm toán.
-   Khớp tay (`manual-match`) đơn `cancelled` bị chặn.
-   - **Khách chuyển hai lần** (changelog 0773, migration `0099`): đơn `paid` mà giao dịch về khác
-     `provider_txn_id` đã lưu ⇒ dòng `duplicate_payment`. Đơn admin khớp tay (mã `MANUAL_…` hoặc
-     trống) không có gì để so ⇒ `manual_match_review`: cần đối chiếu, CHƯA khẳng định phải hoàn.
-   - **Đối chiếu xong mà không phải hoàn** ⇒ `mark-not-needed` (ghi chú bắt buộc) đưa dòng sang
-     `not_needed`. CHỈ cho lý do cần đối chiếu (`REFUND_REVIEW_REASONS` ở
-     `packages/core-contracts/paymentCancel.ts`: `manual_match_review`, `underpaid_review`,
-     `late_review`), CHECK của CSDL canh. Ba cột `refunded_*`/`refund_note` dùng chung cho hai cách đóng
-     ⇒ tính tiền đã hoàn phải lọc `status = 'refunded'`.
-   - Khớp tay KHÔNG tự đóng dòng nào; API trả `openRefunds` để nhắc admin đóng nốt, `refundedRefunds`
-     để báo có khoản đã hoàn. Tiêu chí hoàn: khoản đã được TÍNH cho đơn chưa (thiếu rồi bù ⇒ nhiều
-     khoản cùng được tính), không phải "đơn đã có khoản khác".
-   - Mã giao dịch đang là `provider_txn_id` của một đơn khác ⇒ chỉ log
-     `SEPAY_PAYMENT_TXN_OF_OTHER_ORDER`, không ghi sổ (trừ `cancelled_by_user`, `account_deleted`).
-   - Tiền về KHÔNG có mã đơn hoặc sai mã vẫn chỉ có trong log (`SEPAY_WEBHOOK_UNMATCHED`).
-6. **Xoá tài khoản chặn khi còn đơn `pending` "sống"** (`LIVE_PENDING_CONDITION_SQL` trong
-   `packages/core-billing/paymentCancel.ts` — MỘT điều kiện dùng chung cho chốt trong transaction
-   của `deleteAccount`, danh sách đơn ở giao diện, và khớp với ân hạn của webhook). Người dùng tự
-   gỡ chặn bằng nút "Huỷ đơn — tôi CHƯA chuyển khoản" (bắt tick xác nhận).
+`docs/specs/2026-12-26-bo-goi-theo-tai-khoan.md`: đã xoá thưởng "ngày VIP", dùng thử, tự cấp VIP, job hạ gói, cấp
+gói tay ở `/admin`.
 
----
+1. Mời bạn (`apps/server/src/api/_lib/referral.ts`): chỉ đánh dấu `rewarded_at` khi email đã xác minh + bài do
+   server chấm; mỗi thiết bị một lượt; tra `packages/core-billing/erasedBenefitLedger.ts`. **Không tính lượt mời
+   từ thứ client tự khai.**
+2. `grantPlanDays` (`packages/core-billing/planGrant.ts`) chỉ để đối soát đơn cũ; đừng viết đường cấp gói mới.
+3. Streak freeze: chỉ mảng `streak_freeze_dates` (`apps/server/src/api/core/progress.ts`).
 
-## 2. KHÔNG CÒN QUYỀN LỢI ĐỂ THƯỞNG
+## 3. Chi phí AI
 
-Từ 2026-12-26 dự án miễn phí toàn bộ, không quyền theo gói
-(`docs/specs/2026-12-26-bo-goi-theo-tai-khoan.md`): đã xoá thưởng "ngày VIP" (mời bạn, nhiệm vụ,
-huy hiệu), dùng thử khi đăng ký, tự cấp VIP, job hạ gói hết hạn và cấp gói tay ở `/admin`.
+1. Mọi lệnh gọi AI qua `checkAndConsumeUsage` (`packages/core-billing/usage.ts`): email đã xác minh không giới
+   hạn (vẫn ghi sổ); chưa xác minh **30 lượt/ngày** (`UNVERIFIED_DAILY_LIMIT`, hằng số, ngày giờ VN); khách có hạn
+   mức thử riêng. Lỗi CSDL ⇒ từ chối (fail-closed). `refundUsage` phải truyền lại `day` lúc trừ. TTS cache MISS ở
+   `/api/tts`, `/api/pronunciation` trừ lượt `speaking` trước khi gọi provider; HIT miễn phí.
+   **Phanh khẩn:** `aiCircuitBreaker` (`/api/admin-settings`, `0005_ai_circuit_breaker.sql`) chặn mọi lệnh AI.
+2. Model do server quyết (`packages/core-ai/aiConfig.ts`); đổi model/prompt → `npm run eval:tutor` /
+   `npm run eval:code-feedback`.
+3. Prompt caching: `packages/core-ai/chatProviders.ts` (`cache_control`); theo dõi
+   `packages/core-ai/capabilityCostTracker.ts`.
+   **CHƯA CÓ:** trần USD/ngày và tự hạ model (`checkBudgetExceeded` chưa nơi nào gọi).
 
-1. **Mời bạn (`apps/server/src/api/_lib/referral.ts`):** chỉ còn ghi nhận lời mời và đánh dấu lượt
-   mời thành công (cột `rewarded_at`) khi email đã xác minh và có bài do server chấm; mỗi thiết bị
-   một lượt, sổ chống lạm dụng sau xoá tài khoản (`packages/core-billing/erasedBenefitLedger.ts`)
-   vẫn tra trước khi đánh dấu. **Luật: không tính lượt mời từ thứ client tự khai.**
-2. **`grantPlanDays` (`packages/core-billing/planGrant.ts`)** chỉ còn phục vụ đối soát đơn thanh toán
-   cũ (webhook SePay, khớp đơn tay) — đừng viết đường cấp gói mới.
-3. **Streak freeze:** chỉ có mảng `streak_freeze_dates` trong tiến độ người học
-   (`apps/server/src/api/core/progress.ts`).
+## 4. Zero-Trust & riêng tư
 
----
-
-## 3. CHI PHÍ AI
-
-1. **Đếm lượt ở server:** mọi lệnh gọi AI phải qua `checkAndConsumeUsage`
-   (`packages/core-billing/usage.ts`) — tài khoản KHÔNG giới hạn lượt nhưng vẫn ghi sổ để theo dõi
-   chi phí; khách có hạn mức thử riêng. Lỗi CSDL thì **từ chối** chứ không cho qua (fail-closed).
-   Audio TTS cũng là chi phí AI: đường TẠO audio mới (cache MISS) của `/api/tts` và
-   `/api/pronunciation` trừ lượt mode `speaking` trước khi gọi provider; cache HIT miễn phí
-   (`/api/pronunciation` thêm từ changelog 0534).
-   **Phanh khẩn cấp thật:** cầu dao `aiCircuitBreaker` (admin bật qua `/api/admin-settings`, migration
-   `0005_ai_circuit_breaker.sql`) chặn MỌI lệnh gọi AI ngay, không phân biệt gói.
-2. **Model do server quyết** ở `packages/core-ai/aiConfig.ts` (client không chọn model). Đổi model
-   hoặc prompt → chạy lại `npm run eval:tutor` / `npm run eval:code-feedback` (CLAUDE.md mục 8).
-3. **Prompt caching:** `packages/core-ai/chatProviders.ts` gắn `cache_control` cho Anthropic; theo
-   dõi chi phí theo năng lực ở `packages/core-ai/capabilityCostTracker.ts`.
-   - **CHƯA CÓ:** trần chi phí USD/ngày toàn hệ thống và tự hạ model khi chạm trần —
-     `checkBudgetExceeded` có trong `capabilityCostTracker` nhưng **chưa nơi nào gọi**. Đừng mô tả
-     như đã có.
-
----
-
-## 4. BẢO MẬT ZERO-TRUST & QUYỀN RIÊNG TƯ
-
-1. **`validateAuth(req)`** ở mọi handler nhạy cảm để lấy `userId` từ token. **CẤM** nhận
-   `userId` từ `req.body`/`req.query` mà không so với token (IDOR). Không có RLS — kiểm quyền là
-   việc của handler (CLAUDE.md mục 4.2).
-2. **Không lộ bí mật:** key qua biến môi trường, đọc `.env` phải hỏi người dùng; log không chứa
-   token/key.
-3. **Dữ liệu riêng tư:** ẩn danh hoá trước khi gửi API bên ngoài khi có thể; audio cache trên
-   Cloudflare R2 mã hoá `AES-256-GCM` (`packages/core-ai/fileStorage.ts`).
+1. `validateAuth(req)` ở mọi handler nhạy cảm; **CẤM** tin `userId` từ body/query (IDOR). Không có RLS.
+2. Key qua biến môi trường; đọc `.env` phải hỏi; log không chứa token/key.
+3. Ẩn danh trước khi gửi API ngoài khi được; audio cache R2 mã hoá AES-256-GCM
+   (`packages/core-ai/fileStorage.ts`).
