@@ -10,8 +10,8 @@ dưới **chờ chủ dự án**. Nhật ký: `docs/changelog/` (`npm run change
 
 ## Tiếp theo
 
-- **Chờ merge** — #1651 (hook), #1653 (chính sách, đồng ý, huỷ thư; migration `0103`); #1652 đã gộp trong #1653, đóng được.
-- **Sau merge #1653** — thử trang chính sách, đăng ký, huỷ thư; nhờ người hiểu luật xem (`docs/legal/`).
+- **Chờ merge** — #1651 (hook), #1654 (chính sách, đồng ý, huỷ thư; migration `0103`); #1652, #1653 đã đóng (thay bằng #1654).
+- **Sau merge #1654** — thử trang chính sách, đăng ký, huỷ thư; nhờ người hiểu luật xem (`docs/legal/`).
 - **Người đóng góp** (`0794`) — sau deploy: bộ lọc webhook SePay phải gửi cả giao dịch không mã đơn; chuyển thử một khoản có tên.
 - **Miễn phí + đóng góp** (`0792`, `0793`) — chờ chủ dự án: hoàn tiền người đã mua VIP? Cột/bảng gói trong CSDL giữ nguyên.
 - **Rà giao diện** (`0790`, `0791`) — còn chọn giữ lối vào Đồng Hành nào ở trang chủ.
@@ -88,5 +88,5 @@ dưới **chờ chủ dự án**. Nhật ký: `docs/changelog/` (`npm run change
 ## Bàn giao phiên
 
 - **2026-12-27** · `main` = `940dbdf0` (#1650, đã triển khai) · autopilot không bật.
-- **Người quyết:** merge #1651 và #1653.
+- **Người quyết:** merge #1651 và #1654.
 - **Số đo 7 ngày** (`pr stats`): 44 PR merge · lead time trung vị 1,36 giờ, P95 91,12 giờ · xanh lần đầu 31/44 (70%) · revert 0.
