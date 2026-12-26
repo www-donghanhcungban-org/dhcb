@@ -76,7 +76,9 @@ test('trang Đóng góp: lỗi tải có nút thử lại', async ({ page }) => 
           json: { bankAccount: '0000000000', bankName: 'MBBank', transferNote: 'UNG HO CONG DONG' },
         }),
   )
+  await page.route('**/api/contributors', (route) => route.fulfill({ json: { contributors: [] } }))
   await page.goto('/dong-gop')
+  await expect(page.getByText('Chưa có khoản đóng góp nào được ghi nhận.')).toBeVisible()
   await expect(page.getByText('Bạn vẫn học bình thường.')).toBeVisible()
   fail = false
   await page.getByRole('button', { name: /Thử lại/ }).click()

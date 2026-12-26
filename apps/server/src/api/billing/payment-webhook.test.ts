@@ -103,6 +103,38 @@ describe('/api/payment-webhook', () => {
     expect(granted.calls).toEqual([])
   })
 
+  it('khoản đóng góp → chỉ lưu tên ĐÃ CHE, không lưu tên thật hay nội dung', async () => {
+    query.mockResolvedValue({ rows: [] })
+    const resp = await handler(
+      makeRequest({
+        id: 7,
+        transferType: 'in',
+        transferAmount: 50_000,
+        content: 'UNG HO CONG DONG TEN NGUYEN AN HET FT99',
+      }),
+    )
+    expect(resp.status).toBe(200)
+    expect(query).toHaveBeenCalledTimes(1)
+    expect(String(query.mock.calls[0]![0])).toContain('on conflict (provider_txn_id) do nothing')
+    expect(query.mock.calls[0]![1]).toEqual(['7', 'N*** A***', 50_000])
+    expect(JSON.stringify(vi.mocked(logSecurityEvent).mock.calls)).not.toContain('NGUYEN')
+    expect(granted.calls).toEqual([])
+  })
+
+  it('CSDL lỗi khi ghi đóng góp → ném để SePay gửi lại', async () => {
+    query.mockRejectedValue(new Error('db down'))
+    await expect(
+      handler(
+        makeRequest({
+          id: 7,
+          transferType: 'in',
+          transferAmount: 1,
+          content: 'UNG HO CONG DONG',
+        }),
+      ),
+    ).rejects.toThrow('db down')
+  })
+
   it('mã không khớp đơn nào trong DB → success:true, không cấp gói', async () => {
     query.mockResolvedValueOnce({ rows: [] })
     const resp = await handler(

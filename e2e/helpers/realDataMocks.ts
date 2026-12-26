@@ -53,6 +53,11 @@ export async function mockSupportInfo(page: Page): Promise<void> {
       json({ bankAccount: '0000000000', bankName: 'MBBank', transferNote: 'UNG HO CONG DONG' }),
     ),
   )
+  await page.route('**/api/contributors', (route) =>
+    route.fulfill(
+      json({ contributors: [{ name: 'N*** A***', amountVnd: 50_000, date: '2026-12-26' }] }),
+    ),
+  )
   // Ảnh QR do dịch vụ ngoài vẽ — test không gọi ra ngoài.
   await page.route('https://qr.sepay.vn/**', (route) =>
     route.fulfill({

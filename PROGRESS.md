@@ -11,6 +11,8 @@ Nhật ký: `docs/changelog/` (`npm run changelog`); nợ đã đóng: `docs/leg
 
 ## Tiếp theo
 
+- **[2026-12-26] Danh sách người đóng góp** — [0794](docs/changelog/0794-2026-12-26-danh-sach-dong-gop.md). Việc tay sau deploy: kiểm bộ lọc webhook SePay (phải gửi cả giao dịch không có mã đơn) và chuyển thử một khoản có điền tên.
+
 - **[2026-12-26] Miễn phí toàn bộ + đóng góp** — [0792](docs/changelog/0792-2026-12-26-mien-phi-va-dong-gop.md). Chờ chủ dự án: có hoàn tiền cho người đã mua VIP không. Đã bỏ quyền theo gói và xoá mã gói ([0793](docs/changelog/0793-2026-12-26-bo-goi-theo-tai-khoan.md), PR #1643); còn: cột/bảng gói trong CSDL chờ chủ dự án quyết, rồi tài khoản từ 18 tuổi.
 
 - **[2026-12-26] Rà giao diện toàn bộ** — [0790](docs/changelog/0790-2026-12-26-ra-giao-dien-toan-bo.md) đã sửa lỗi 390px, công thức/ký tự thô, điều hướng sai. [0791](docs/changelog/0791-2026-12-26-bo-cuc-trang-dai.md) trang P6 chia theo hướng, trang dài có mục lục. Còn: chọn giữ lối vào Đồng Hành nào ở trang chủ.

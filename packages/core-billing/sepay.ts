@@ -70,7 +70,7 @@ export interface SepayQrParams {
  * Nội dung chuyển khoản của người ĐÓNG GÓP. Không được chứa tiền tố mã đơn (`DHCB`/`ENVI`): ngân hàng
  * có thể nối thêm chữ phía sau và webhook sẽ hiểu nhầm thành đơn VIP.
  */
-export const SUPPORT_TRANSFER_NOTE = 'UNG HO CONG DONG'
+export { SUPPORT_TRANSFER_NOTE } from '@dhcb/core-contracts/donation'
 
 /** Dựng URL ảnh QR VietQR của SePay — KHÔNG gọi API ngoài, chỉ ghép chuỗi. */
 export function buildSepayQrUrl({

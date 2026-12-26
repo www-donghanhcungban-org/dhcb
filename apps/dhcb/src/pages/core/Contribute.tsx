@@ -4,6 +4,8 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Check, Copy, HeartHandshake, MessageSquareHeart, Share2 } from 'lucide-react'
 import { z } from 'zod'
+import { buildDonationNote } from '@dhcb/core-contracts/donation'
+import ContributorList from '../../components/ContributorList'
 import { MAIN_CONTENT_ID } from '@core/PageShell'
 import { buttonClass } from '@core/buttonStyles'
 import { useToast } from '@core/ToastProvider'
@@ -35,6 +37,8 @@ export default function Contribute() {
   const toast = useToast()
   const [amount, setAmount] = useState<number | null>(null)
   const [copied, setCopied] = useState(false)
+  const [donorName, setDonorName] = useState('')
+  const note = buildDonationNote(donorName)
   const { state, retry } = useAsyncLoad(fetchSupportInfo, {
     lang: vi ? 'vi' : 'en',
     errorMessage: vi
@@ -49,7 +53,7 @@ export default function Contribute() {
         acc: info.bankAccount,
         bank: info.bankName,
         ...(amount ? { amount: String(amount) } : {}),
-        des: info.transferNote,
+        des: note,
       }).toString()}`
     : ''
 
@@ -135,6 +139,24 @@ export default function Contribute() {
                   </button>
                 ))}
               </div>
+              <div className="space-y-1">
+                <label htmlFor="ten-hien-thi" className="text-sm font-medium text-white">
+                  {vi ? 'Tên hiển thị (không bắt buộc)' : 'Display name (optional)'}
+                </label>
+                <input
+                  id="ten-hien-thi"
+                  value={donorName}
+                  maxLength={20}
+                  autoComplete="off"
+                  onChange={(e) => setDonorName(e.target.value)}
+                  className="tap-44 w-full rounded-xl border border-zinc-700 bg-zinc-900 px-3 text-sm text-white"
+                />
+                <p className="text-xs leading-relaxed text-content-secondary">
+                  {vi
+                    ? 'Danh sách công khai chỉ hiện chữ cái đầu mỗi từ, số tiền và ngày. Để trống thì hiện "Ẩn danh". Đổi tên xong hãy quét lại mã.'
+                    : 'The public list shows only the first letter of each word, the amount and the date. Leave empty to stay anonymous. Scan the code again after changing it.'}
+                </p>
+              </div>
               <img
                 src={qrUrl}
                 width={208}
@@ -168,7 +190,7 @@ export default function Contribute() {
                 </div>
                 <div className="flex items-center justify-between gap-3">
                   <dt className="text-content-secondary">{vi ? 'Nội dung' : 'Note'}</dt>
-                  <dd className="font-medium text-white">{info.transferNote}</dd>
+                  <dd className="break-words text-right font-medium text-white">{note}</dd>
                 </div>
               </dl>
               <p role="status" className="sr-only">
@@ -176,6 +198,13 @@ export default function Contribute() {
               </p>
             </>
           )}
+        </section>
+
+        <section aria-labelledby="nguoi-gop" className={card}>
+          <h2 id="nguoi-gop" className="text-base font-bold text-white">
+            {vi ? 'Người đã đóng góp' : 'Contributors'}
+          </h2>
+          <ContributorList vi={vi} />
         </section>
 
         <section aria-labelledby="gop-suc" className={card}>

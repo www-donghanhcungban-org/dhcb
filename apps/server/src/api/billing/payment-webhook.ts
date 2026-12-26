@@ -19,6 +19,7 @@ import {
   verifySepayApiKey,
 } from '@dhcb/core-billing/sepay'
 import { grantPlanDays } from '@dhcb/core-billing/planGrant'
+import { parseDonation } from '@dhcb/core-contracts/donation'
 import type { RefundReviewReason } from '@dhcb/core-contracts/paymentCancel'
 import {
   recordRefundNeeded,
@@ -97,6 +98,17 @@ export default async function handler(req: Request): Promise<Response> {
 
   const paymentCode = extractPaymentCode(code) ?? extractPaymentCode(content)
   if (!paymentCode) {
+    const donation = parseDonation(content)
+    if (donation && Number.isInteger(transferAmount) && transferAmount > 0) {
+      // Chỉ lưu tên ĐÃ CHE. Lỗi CSDL thì ném (500) để SePay gửi lại; mã giao dịch chống ghi trùng.
+      await getPgPool().query(
+        `insert into public.donations (provider_txn_id, display_name, amount_vnd)
+         values ($1, $2, $3)
+         on conflict (provider_txn_id) do nothing`,
+        [txnId, donation.name, transferAmount],
+      )
+      return ok(headers)
+    }
     logSecurityEvent('SEPAY_WEBHOOK_UNMATCHED', 'sepay', { txnId, transferAmount })
     return ok(headers)
   }
