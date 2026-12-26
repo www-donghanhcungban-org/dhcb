@@ -13,8 +13,8 @@
 #   2. Diff (staged, hoặc sắp stage qua `git add … && git commit` / `commit -a`) có chuỗi giống khoá bí mật → CHẶN.
 #      Trước đây bí mật chỉ bị gitleaks bắt ở CI — tức SAU khi đã push lên GitHub (repo public).
 #   3. File THÊM MỚI > 1 MB → CHẶN (file dữ liệu lớn sẵn có vẫn sửa được — scripts/_commit-guard.sh).
-#   4. typecheck + lint + test.
-#   5. Đỏ CÙNG một lỗi lần 2 → nhắc ghi lỗi nằm ở TẦNG nào trước khi sửa tiếp; lần ≥ 3 → nhắc DỪNG, báo người
+#   4. typecheck + lint + test — bỏ qua khi cổng nhanh của pre-bash-guard.sh đã chạy (`commit_gate: fast`).
+#   5. (chỉ khi bước 4 chạy ở đây) Đỏ CÙNG một lỗi lần 2 → nhắc ghi lỗi nằm ở TẦNG nào trước khi sửa tiếp; lần ≥ 3 → nhắc DỪNG, báo người
 #      dùng (AI_DELIVERY_LOOP.md §5). Đếm ở `.claude/.gate-red-streak` của cây đang commit (gitignored).
 #
 # PHẠM VI CỐ Ý HẸP HƠN mục 8 (KHÔNG chạy `npm run build`): build đầy đủ tốn 1-3 phút — chặn nó ở MỖI lần commit
@@ -146,6 +146,23 @@ if [ ! -d node_modules ]; then
   echo "❌ [pre-commit-gate] $GATE_DIR chưa có node_modules (worktree mới?) — chạy \`npm ci\` ở đó rồi commit lại." >&2
   exit 2
 fi
+
+# `commit_gate: fast` → pre-bash-guard.sh đã chạy format/lint/typecheck/test liên quan cho đúng lần commit này;
+# chạy thêm ở đây là hai bộ cổng song song tranh CPU (AUD-HAR-003). Toàn bộ test + coverage là việc của CI.
+# Chỉ bỏ khi CHẮC cổng nhanh chạy được: thiếu một điều kiện thì rơi về cổng đầy đủ bên dưới.
+guard_covers_commit() {
+  grep -q '^commit_gate: fast[[:space:]]*$' xt.yaml 2>/dev/null || return 1
+  # Commit đổi chính xt.yaml có thể đổi lệnh cổng thành no-op.
+  git diff --quiet HEAD -- xt.yaml 2>/dev/null || return 1
+  grep -q 'pre-bash-guard\.sh' "$ROOT/.claude/settings.json" 2>/dev/null || return 1
+  # Guard chỉ chạy cổng khi tìm được dev-task.sh có quyền chạy.
+  [ -x .xtemplates/scripts/dev-task.sh ] || [ -x scripts/dev-task.sh ] || return 1
+  # Worktree bị `mv` tay: guard coi là repo khác nên bỏ cổng.
+  if [ -f .git ]; then
+    [ "$(cat "$(git rev-parse --absolute-git-dir)/gitdir" 2>/dev/null)" = "$GATE_DIR/.git" ] || return 1
+  fi
+}
+guard_covers_commit && exit 0
 
 # --- 4 + 5. typecheck/lint/test + đếm chuỗi đỏ cùng chữ ký ---
 STREAK="$GATE_DIR/.claude/.gate-red-streak"
