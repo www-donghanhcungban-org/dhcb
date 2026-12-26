@@ -1,4 +1,5 @@
 // Hồi quy leo thang quyền: dùng adminAuth thật, chỉ giả phiên và các ranh giới DB/provider.
+import donations from './admin-donations.js'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Pool } from 'pg'
 
@@ -37,6 +38,7 @@ import analyticsSummary from './analytics-summary.js'
 
 type Handler = (req: Request) => Promise<Response>
 const endpoints: [string, Handler, string[]][] = [
+  ['admin-donations', donations, ['GET', 'POST']],
   ['admin-feature-status', featureStatus, ['GET', 'POST']],
   ['admin-feedback', feedback, ['GET', 'PATCH']],
   ['admin-intake-stats', intakeStats, ['GET']],

@@ -6,7 +6,7 @@ Nguồn: `apps/dhcb/src/App.tsx` (route giao diện) + `apps/server/src/routes.t
 Dùng để **đối chiếu chéo tính năng** trong audit toàn diện (Nhóm 12): một tính năng có màn hình
 mà không có API, hoặc có API mà không màn hình nào gọi, là dấu hiệu việc làm dở dang.
 
-Tổng: **131 route giao diện** · **103 endpoint API**.
+Tổng: **131 route giao diện** · **105 endpoint API**.
 
 ## Route giao diện theo trụ
 
@@ -396,6 +396,10 @@ Tổng: **131 route giao diện** · **103 endpoint API**.
 
 - `/api/action-canvas`
 
+### `/api/admin-donations` — 1 endpoint
+
+- `/api/admin-donations`
+
 ### `/api/admin-feature-status` — 1 endpoint
 
 - `/api/admin-feature-status`
@@ -523,6 +527,10 @@ Tổng: **131 route giao diện** · **103 endpoint API**.
 ### `/api/context-package` — 1 endpoint
 
 - `/api/context-package`
+
+### `/api/contributors` — 1 endpoint
+
+- `/api/contributors`
 
 ### `/api/debate-arena` — 1 endpoint
 

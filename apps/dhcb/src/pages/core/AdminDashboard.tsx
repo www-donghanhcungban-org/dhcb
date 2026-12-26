@@ -19,6 +19,7 @@ import AdminAnalyticsPanel from '../../components/admin/AdminAnalyticsPanel'
 import AdminIntakePanel from '../../components/admin/AdminIntakePanel'
 import AdminUsagePanel from '../../components/admin/AdminUsagePanel'
 import AdminPaymentsPanel from '../../components/admin/AdminPaymentsPanel'
+import AdminDonationsPanel from '../../components/admin/AdminDonationsPanel'
 import AdminSystemControlPanel from '../../components/admin/AdminSystemControlPanel'
 import AdminReservedNamesPanel from '../../components/admin/AdminReservedNamesPanel'
 import AdminFeedbackPanel from '../../components/admin/AdminFeedbackPanel'
@@ -54,6 +55,7 @@ function AdminPanel({ tabKey }: { tabKey: TabKey }) {
       return (
         <>
           <AdminPaymentsPanel />
+          <AdminDonationsPanel />
           <AdminUsersPanel />
           <AdminReservedNamesPanel />
         </>

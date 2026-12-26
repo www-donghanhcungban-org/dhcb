@@ -76,6 +76,8 @@ import adminFeedbackHandler from './api/admin/admin-feedback.js'
 import adminFeatureStatusHandler from './api/admin/admin-feature-status.js'
 import checkoutHandler from './api/billing/checkout.js'
 import supportInfoHandler from './api/billing/support-info.js'
+import contributorsHandler from './api/billing/contributors.js'
+import adminDonationsHandler from './api/admin/admin-donations.js'
 import paymentWebhookHandler from './api/billing/payment-webhook.js'
 import paymentStatusHandler from './api/billing/payment-status.js'
 import paymentHistoryHandler from './api/billing/payment-history.js'
@@ -323,6 +325,8 @@ export function registerApiRoutes(app: express.Express): void {
   app.all('/api/admin-feature-status', wrapEdge(adminFeatureStatusHandler))
   app.all('/api/checkout', wrapEdge(checkoutHandler))
   app.all('/api/support-info', wrapEdge(supportInfoHandler))
+  app.all('/api/contributors', wrapEdge(contributorsHandler))
+  app.all('/api/admin-donations', wrapEdge(adminDonationsHandler))
   app.all('/api/payment-webhook', wrapEdge(paymentWebhookHandler))
   app.all('/api/payment-status', wrapEdge(paymentStatusHandler))
   app.all('/api/payment-history', wrapEdge(paymentHistoryHandler))
