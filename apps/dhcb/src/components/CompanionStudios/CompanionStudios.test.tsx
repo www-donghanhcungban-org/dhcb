@@ -65,9 +65,6 @@ vi.mock('../CompanionVoice/A2ANegotiatorCard', () => ({
 vi.mock('./CompanionDailyCards', () => ({
   default: () => React.createElement('div', { 'data-testid': 'companion-daily-cards' }),
 }))
-vi.mock('../CompanionVoice/AmbientScreenCopilot', () => ({
-  default: () => React.createElement('div', { 'data-testid': 'ambient-card' }),
-}))
 vi.mock('../CompanionVoice/NeuroAffectiveCard', () => ({
   default: () => React.createElement('div', { 'data-testid': 'neuro-card' }),
 }))

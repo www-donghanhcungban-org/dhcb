@@ -11,7 +11,7 @@ import { getAppSettings } from '@dhcb/core-db/settings'
 
 // 'code_feedback' (PR-L5, môn Lập trình): AI đọc code góp ý / gợi ý Socratic / giải thích lỗi.
 // Cột riêng để tách được CHI PHÍ theo tính năng trên dashboard admin; hạn mức thì vẫn theo
-// Đã xác minh email thì không giới hạn lượt, chưa xác minh thì có hạn mức ngày
+// Mọi tài khoản có trần lượt/ngày: chưa xác minh email 30, đã xác minh 365
 // (docs/specs/2026-12-26-gioi-han-chua-xac-minh.md). Cả hai đều ghi đủ thống kê.
 export type UsageMode = 'chat' | 'writing' | 'speaking' | 'stt' | 'pronounce' | 'code_feedback'
 
@@ -64,8 +64,12 @@ function today(): string {
 }
 
 export const UNVERIFIED_DAILY_LIMIT = 30
+// Trần an toàn: người học thật không chạm tới, chỉ chặn script đốt tiền AI.
+export const VERIFIED_DAILY_LIMIT = 365
 const LIMIT_MESSAGE =
   'Bạn đã dùng hết lượt hôm nay. Xác minh email ở trang cá nhân để dùng không giới hạn. (Daily limit reached — verify your email on your profile page.)'
+
+const VERIFIED_LIMIT_MESSAGE = `Bạn đã dùng hết lượt hôm nay (${VERIFIED_DAILY_LIMIT} lượt). Mai quay lại nhé. (Daily limit of ${VERIFIED_DAILY_LIMIT} reached — try again tomorrow.)`
 
 /** Đã chứng minh sở hữu email (nhập mã hoặc đăng nhập Google). Lỗi CSDL thì NÉM để nơi gọi từ chối. */
 export async function isContactVerified(userId: string): Promise<boolean> {
@@ -74,6 +78,13 @@ export async function isContactVerified(userId: string): Promise<boolean> {
     [userId],
   )
   return rows[0]?.verified === true
+}
+
+/** Trần lượt/ngày của một tài khoản và lời báo khi chạm trần. */
+async function dailyQuota(userId: string): Promise<{ limit: number; message: string }> {
+  return (await isContactVerified(userId))
+    ? { limit: VERIFIED_DAILY_LIMIT, message: VERIFIED_LIMIT_MESSAGE }
+    : { limit: UNVERIFIED_DAILY_LIMIT, message: LIMIT_MESSAGE }
 }
 
 const CIRCUIT_BREAKER_MESSAGE =
@@ -96,7 +107,7 @@ export async function checkAiCircuitBreaker(): Promise<
   }
 }
 
-// Ghi 1 lượt trước khi gọi provider. Chặn được: hạn mức của tài khoản chưa xác minh, cầu dao khẩn cấp
+// Ghi 1 lượt trước khi gọi provider. Chặn được: trần ngày của tài khoản, cầu dao khẩn cấp
 // (admin bật khi chi phí bất thường) và lỗi hạ tầng — hai cái sau FAIL-CLOSED.
 // `day` trả kèm = NGÀY (giờ VN) mà lượt đã ghi vào. Nơi gọi PHẢI truyền lại đúng ngày này cho
 // refundUsage() nếu sau đó provider lỗi — xem giải thích ở refundUsage().
@@ -111,24 +122,14 @@ export async function checkAndConsumeUsage(
     if (aiCircuitBreaker) return blocked
 
     const column = COLUMN[mode] // chỉ lấy từ whitelist nội bộ, không từ chuỗi SQL của client
-    if (!(await isContactVerified(userId))) {
-      const { rows } = await getPgPool().query<{ consume_usage_total: boolean }>(
-        'select public.consume_usage_total($1, $2, $3, $4, $5) as consume_usage_total',
-        [userId, day, column, UNVERIFIED_DAILY_LIMIT, DEFAULT_SUBJECT],
-      )
-      const allowed = rows[0]?.consume_usage_total
-      if (allowed === true) return { ok: true, day }
-      return allowed === false ? { ok: false, message: LIMIT_MESSAGE } : blocked
-    }
-    const recorded = await getPgPool().query<{ recorded: boolean }>(
-      `insert into public.daily_usage (user_id, day, subject, ${column})
-       values ($1, $2, $3, 1)
-       on conflict (user_id, day, subject)
-       do update set ${column} = daily_usage.${column} + 1
-       returning true as recorded`,
-      [userId, day, DEFAULT_SUBJECT],
+    const { limit, message } = await dailyQuota(userId)
+    const { rows } = await getPgPool().query<{ consume_usage_total: boolean }>(
+      'select public.consume_usage_total($1, $2, $3, $4, $5) as consume_usage_total',
+      [userId, day, column, limit, DEFAULT_SUBJECT],
     )
-    return recorded.rows[0]?.recorded === true ? { ok: true, day } : blocked
+    const allowed = rows[0]?.consume_usage_total
+    if (allowed === true) return { ok: true, day }
+    return allowed === false ? { ok: false, message } : blocked
   } catch (err) {
     console.warn('[usage] Không ghi nhận được lượt → tạm dừng AI:', err)
     return blocked
@@ -169,30 +170,15 @@ export async function beginCompanionUsage(
     const { aiCircuitBreaker } = await getAppSettings({ requireAvailable: true })
     if (aiCircuitBreaker) return blocked
     const turnId = randomUUID()
-    const params = [turnId, userId, today(), DEFAULT_SUBJECT]
-    if (!(await isContactVerified(userId))) {
-      const limited = await getPgPool().query(
-        `insert into public.companion_pending_usage (turn_id, user_id, day, subject)
-         select $1::uuid, $2::uuid, $3::text, $4::text
-         where public.consume_usage_total($2, $3, 'chat_count', $5, $4)`,
-        [...params, UNVERIFIED_DAILY_LIMIT],
-      )
-      if (limited.rowCount === 1) return { ok: true, turnId }
-      return limited.rowCount === 0 ? { ok: false, message: LIMIT_MESSAGE } : blocked
-    }
+    const { limit, message } = await dailyQuota(userId)
     const result = await getPgPool().query(
-      `with charged as (
-         insert into public.daily_usage (user_id, day, subject, chat_count)
-         values ($2::uuid, $3::text, $4::text, 1)
-         on conflict (user_id, day, subject) do update
-           set chat_count = public.daily_usage.chat_count + 1
-         returning user_id, day, subject
-       )
-       insert into public.companion_pending_usage (turn_id, user_id, day, subject)
-       select $1, user_id, day, subject from charged`,
-      params,
+      `insert into public.companion_pending_usage (turn_id, user_id, day, subject)
+       select $1::uuid, $2::uuid, $3::text, $4::text
+       where public.consume_usage_total($2, $3, 'chat_count', $5, $4)`,
+      [turnId, userId, today(), DEFAULT_SUBJECT, limit],
     )
-    return result.rowCount === 1 ? { ok: true, turnId } : blocked
+    if (result.rowCount === 1) return { ok: true, turnId }
+    return result.rowCount === 0 ? { ok: false, message } : blocked
   } catch {
     console.warn('[usage] Không ghi nhận được lượt Companion')
     return blocked

@@ -21,12 +21,17 @@ describe('fetchWeeklyCredit — số lượt AI đã dùng hôm nay', () => {
   it('server trả thành công → lấy đúng số đã dùng, bỏ qua trường cũ', async () => {
     respond({
       plan: 'vip',
-      unlimited: true,
+      verified: true,
+      freeWeeklyCredit: 0,
+      freeWeeklyCap: 365,
       usedToday: 9999,
-      freeWeeklyCredit: null,
-      freeWeeklyCap: 0,
     })
-    await expect(fetchWeeklyCredit()).resolves.toEqual({ unlimited: true, usedToday: 9999 })
+    await expect(fetchWeeklyCredit()).resolves.toEqual({
+      verified: true,
+      usedToday: 9999,
+      freeWeeklyCredit: 0,
+      freeWeeklyCap: 365,
+    })
     expect(fetch).toHaveBeenCalledWith(
       '/api/usage-summary',
       expect.objectContaining({ headers: { Authorization: 'Bearer fake-token' } }),
@@ -35,9 +40,9 @@ describe('fetchWeeklyCredit — số lượt AI đã dùng hôm nay', () => {
 
   it.each([
     { plan: null, freeWeeklyCredit: null, freeWeeklyCap: 0 },
-    { unlimited: true },
-    { unlimited: true, usedToday: -1 },
-    { unlimited: true, usedToday: 1.5 },
+    { verified: true },
+    { verified: true, usedToday: -1, freeWeeklyCredit: 1, freeWeeklyCap: 365 },
+    { verified: true, usedToday: 1.5, freeWeeklyCredit: 1, freeWeeklyCap: 365 },
     { usedToday: 1 },
   ])('payload ngoài hợp đồng %o → null', async (data) => {
     respond(data)

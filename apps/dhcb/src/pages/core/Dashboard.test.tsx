@@ -158,7 +158,9 @@ describe('Dashboard — async truth, retry và focus', () => {
     mocks.isDesktop = false
     mocks.isWide = false
     mocks.fetchWeeklyCredit.mockReset().mockResolvedValue({
-      unlimited: true,
+      verified: true,
+      freeWeeklyCredit: 300,
+      freeWeeklyCap: 365,
       usedToday: 3,
     })
     mocks.loadCurriculum.mockReset().mockResolvedValue(undefined)
@@ -220,7 +222,14 @@ describe('Dashboard — async truth, retry và focus', () => {
     expect(mocks.fetchWeeklyCredit).toHaveBeenCalledTimes(2)
     expect(retry.getAttribute('aria-disabled')).toBe('true')
 
-    await act(async () => retryResult.resolve({ unlimited: true, usedToday: 0 }))
+    await act(async () =>
+      retryResult.resolve({
+        verified: true,
+        usedToday: 0,
+        freeWeeklyCredit: 300,
+        freeWeeklyCap: 365,
+      }),
+    )
     expect(container.textContent).toContain('Đã dùng 0 lượt')
     expect(document.activeElement).toBe(heading)
   })
@@ -237,7 +246,14 @@ describe('Dashboard — async truth, retry và focus', () => {
     document.body.appendChild(outside)
     outside.focus()
 
-    await act(async () => retryResult.resolve({ unlimited: true, usedToday: 5 }))
+    await act(async () =>
+      retryResult.resolve({
+        verified: true,
+        usedToday: 5,
+        freeWeeklyCredit: 300,
+        freeWeeklyCap: 365,
+      }),
+    )
     expect(document.activeElement).toBe(outside)
     outside.remove()
   })
@@ -250,9 +266,13 @@ describe('Dashboard — async truth, retry và focus', () => {
 
     mocks.user = { ...mocks.user, id: 'u2' }
     await rerenderDashboard()
-    await act(async () => second.resolve({ unlimited: true, usedToday: 8 }))
+    await act(async () =>
+      second.resolve({ verified: true, usedToday: 8, freeWeeklyCredit: 300, freeWeeklyCap: 365 }),
+    )
     expect(container.textContent).toContain('Đã dùng 8 lượt')
-    await act(async () => first.resolve({ unlimited: true, usedToday: 1 }))
+    await act(async () =>
+      first.resolve({ verified: true, usedToday: 1, freeWeeklyCredit: 300, freeWeeklyCap: 365 }),
+    )
     expect(container.textContent).toContain('Đã dùng 8 lượt')
     expect(container.textContent).not.toContain('Đã dùng 1 lượt')
   })

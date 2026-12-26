@@ -16,6 +16,7 @@ let verified = true
 vi.mock('@dhcb/core-billing/usage', () => ({
   DEFAULT_SUBJECT: 'english',
   UNVERIFIED_DAILY_LIMIT: 30,
+  VERIFIED_DAILY_LIMIT: 365,
   isContactVerified: async () => verified,
   AI_USAGE_COLUMNS: ['chat_count', 'writing_count'],
 }))
@@ -61,16 +62,17 @@ describe('GET /api/usage-summary', () => {
     expect(res.status).toBe(401)
   })
 
-  it('tài khoản → trạng thái unlimited tường minh và thống kê thật', async () => {
+  it('đã xác minh → trần 365 và thống kê thật', async () => {
     query.mockResolvedValue({ rows: [{ used: '20' }] })
     const res = await handler(new Request('http://localhost/api/usage-summary'))
     expect(res.status).toBe(200)
     expect(await res.json()).toEqual({
       plan: 'vip',
-      unlimited: true,
+      unlimited: false,
+      verified: true,
       usedToday: 20,
-      freeWeeklyCredit: null,
-      freeWeeklyCap: 0,
+      freeWeeklyCredit: 345,
+      freeWeeklyCap: 365,
     })
     expect(res.headers.get('Cache-Control')).toBe('no-store')
   })
@@ -95,20 +97,21 @@ describe('GET /api/usage-summary', () => {
   })
 })
 
-it('dùng rất nhiều vẫn là unlimited, không bịa số còn lại', async () => {
+it('dùng quá trần → còn 0, không âm', async () => {
   query.mockResolvedValue({ rows: [{ used: '9999' }] })
   const res = await handler(new Request('http://localhost/api/usage-summary'))
   expect(await res.json()).toEqual({
     plan: 'vip',
-    unlimited: true,
+    unlimited: false,
+    verified: true,
     usedToday: 9999,
-    freeWeeklyCredit: null,
-    freeWeeklyCap: 0,
+    freeWeeklyCredit: 0,
+    freeWeeklyCap: 365,
   })
 })
 
 it.each(['NaN', '-1', '1.5', '9007199254740992'])(
-  'thống kê hỏng %s không biến thành quyền unlimited',
+  'thống kê hỏng %s không biến thành số lượt bịa',
   async (used) => {
     query.mockResolvedValue({ rows: [{ used }] })
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
@@ -125,6 +128,7 @@ it('chưa xác minh email → trả số còn lại trên hạn mức 30, không
   expect(await res.json()).toEqual({
     plan: 'free',
     unlimited: false,
+    verified: false,
     usedToday: 99,
     freeWeeklyCredit: 0,
     freeWeeklyCap: 30,

@@ -56,7 +56,7 @@ dưới **chờ chủ dự án**. Nhật ký: `docs/changelog/` (`npm run change
 
 ## Quyết định quan trọng
 
-- **[2026-12-26] Miễn phí toàn bộ, không quyền theo gói** — đóng góp tự nguyện ở `/dong-gop`; tài khoản dùng AI không giới hạn
+- **[2026-12-26] Miễn phí toàn bộ, không quyền theo gói** — đóng góp tự nguyện ở `/dong-gop`; trần AI 365 lượt/ngày (chưa xác minh email: 30)
   (chưa xác minh: 30/ngày), khách hạn mức thử, Studio/ElevenLabs tắt (`0793`, `0795`).
 - **[2026-12-26] Chấp nhận tra được đáp án hội thoại CEFR** từ `dialogues.json`; đoán mò vẫn bị chặn (`0559`).
 - **[2026-10-09] Claude là AI chính**, model theo nhiệm vụ (Anthropic → Groq → Gemini), chấm bằng structured outputs (`0568`). L722

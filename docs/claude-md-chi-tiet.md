@@ -85,8 +85,8 @@ thành `.claude/usage-budget.sh`, điền quota; không commit).
   **Cache `tts_cache`/`pronunciations` giữ vĩnh viễn** (không LRU), chỉ xoá orphan bằng
   `npm run seed:all -- --verify --clean-orphans --yes`; gần đầy R2 thì trả thêm phí.
 - **Miễn phí** (2026-12-26, `docs/specs/2026-12-26-mien-phi-va-dong-gop.md`): không bán gói
-  (`/api/checkout` trả 410); webhook SePay còn nhận đóng góp và đơn cũ. Email đã xác minh dùng AI không giới
-  hạn; chưa xác minh 30 lượt/ngày (`UNVERIFIED_DAILY_LIMIT`, `packages/core-billing/usage.ts`); khách có hạn mức
+  (`/api/checkout` trả 410); webhook SePay còn nhận đóng góp và đơn cũ. Email đã xác minh 365 lượt/ngày
+  (`VERIFIED_DAILY_LIMIT`); chưa xác minh 30 (`UNVERIFIED_DAILY_LIMIT`, `packages/core-billing/usage.ts`); khách có hạn mức
   thử; Studio/ElevenLabs tắt.
 - **Deploy:** VPS Ubuntu (PM2 + Nginx + Let's Encrypt), https://en-vi.donghanhcungban.org; `.com` là redirect.
 - **Cấu trúc (npm workspace):** `apps/dhcb` (`@dhcb/app`, build ra `dist/` ở gốc) · `apps/server`

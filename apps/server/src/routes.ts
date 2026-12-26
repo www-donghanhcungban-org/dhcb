@@ -106,7 +106,6 @@ import proactiveBriefingHandler from './api/personal/proactive-briefing.js'
 import companionCardsHandler from './api/personal/companion-cards.js'
 import integrationsHandler from './api/platform/integrations.js'
 import subconsciousHandler from './api/personal/subconscious.js'
-import ambientVisionHandler from './api/personal/ambient-vision.js'
 import a2aHandler from './api/platform/a2a.js'
 import neuroAffectiveHandler from './api/personal/neuro-affective.js'
 import scenarioHolodeckHandler from './api/learning/scenario-holodeck.js'
@@ -373,8 +372,6 @@ export function registerApiRoutes(app: express.Express): void {
   app.all('/api/integrations', wrapEdge(integrationsHandler))
   // Subconscious Cognition & Nightly REM Consolidation (V3 Flagship) — Autonomous cognition & predictive strategy.
   app.all('/api/subconscious', wrapEdge(subconsciousHandler))
-  // Ambient Vision & Screen Grounding (V3 Flagship) — Realtime screen context copilot.
-  app.all('/api/ambient-vision', wrapEdge(ambientVisionHandler))
   // Multi-Agent A2A Protocol & Peer Negotiation (V3 Flagship) — Cryptographic agent-to-agent bus.
   app.all('/api/a2a', wrapEdge(a2aHandler))
   // Neuro-Affective Flow & Bio-Adaptive Orchestration (V3 Flagship) — Stress intervention & flow state shielding.

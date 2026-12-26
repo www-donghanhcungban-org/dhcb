@@ -70,8 +70,8 @@ gói tay ở `/admin`.
 
 ## 3. Chi phí AI
 
-1. Mọi lệnh gọi AI qua `checkAndConsumeUsage` (`packages/core-billing/usage.ts`): email đã xác minh không giới
-   hạn (vẫn ghi sổ); chưa xác minh **30 lượt/ngày** (`UNVERIFIED_DAILY_LIMIT`, hằng số, ngày giờ VN); khách có hạn
+1. Mọi lệnh gọi AI qua `checkAndConsumeUsage` (`packages/core-billing/usage.ts`): email đã xác minh 365 lượt/ngày
+   (`VERIFIED_DAILY_LIMIT`); chưa xác minh **30** (`UNVERIFIED_DAILY_LIMIT`), ngày giờ VN; khách có hạn
    mức thử riêng. Lỗi CSDL ⇒ từ chối (fail-closed). `refundUsage` phải truyền lại `day` lúc trừ. TTS cache MISS ở
    `/api/tts`, `/api/pronunciation` trừ lượt `speaking` trước khi gọi provider; HIT miễn phí.
    **Phanh khẩn:** `aiCircuitBreaker` (`/api/admin-settings`, `0005_ai_circuit_breaker.sql`) chặn mọi lệnh AI.

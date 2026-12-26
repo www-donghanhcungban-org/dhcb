@@ -60,7 +60,7 @@ export default function GuestBanner() {
               >
                 Đăng ký miễn phí
               </Link>{' '}
-              để giữ tiến độ; xác minh email để dùng AI không giới hạn.
+              để giữ tiến độ; xác minh email để có 365 lượt AI mỗi ngày.
             </>
           ) : (
             <>
@@ -71,7 +71,7 @@ export default function GuestBanner() {
               >
                 Sign up free
               </Link>{' '}
-              to keep it; verify your email for unlimited AI.
+              to keep it; verify your email for 365 AI turns a day.
             </>
           )}
         </p>

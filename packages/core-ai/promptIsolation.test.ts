@@ -1,6 +1,6 @@
 // Chữ người dùng không được nằm trong chỉ dẫn hệ thống của Đấu trường tranh biện và Trợ lý nhìn màn
 // hình: nó đi trong tin nhắn, bọc thẻ dữ liệu có mã ngẫu nhiên, có trần độ dài.
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 const generate = vi.hoisted(() => vi.fn())
 vi.mock('./chatFallback.js', () => ({ generateChatText: generate }))
@@ -8,7 +8,6 @@ const fetchAi = vi.hoisted(() => vi.fn())
 vi.mock('@dhcb/core-http/fetchTimeout', () => ({ fetchWithTimeout: fetchAi }))
 
 import { DebateArenaService } from './debateArenaService.js'
-import { analyzeAmbientScreenFrame } from './ambientVisionService.js'
 
 const MARK = 'DAU-HIEU-NGUOI-DUNG'
 const TAG = /<du_lieu_([0-9a-f]{8}) nguon="[a-z_]+">/
@@ -69,46 +68,5 @@ describe('Đấu trường tranh biện', () => {
     const s = session('m', [])
     s.config.difficulty = MARK as never
     expect((await prompt(s)).system).not.toContain(MARK)
-  })
-})
-
-describe('Trợ lý nhìn màn hình', () => {
-  let savedKey: string | undefined
-  beforeEach(() => {
-    savedKey = process.env.GEMINI_API_KEY
-    process.env.GEMINI_API_KEY = 'k'
-    fetchAi.mockReset().mockImplementation(async () => new Response('{"candidates":[]}'))
-  })
-  afterEach(() => {
-    if (savedKey === undefined) delete process.env.GEMINI_API_KEY
-    else process.env.GEMINI_API_KEY = savedKey
-  })
-  const sent = async (hint?: string) => {
-    await analyzeAmbientScreenFrame('data:image/png;base64,AAAA', hint)
-    return JSON.parse(fetchAi.mock.calls.at(-1)![1].body) as {
-      systemInstruction: { parts: Array<{ text: string }> }
-      contents: Array<{ role: string; parts: Array<{ text?: string; inlineData?: object }> }>
-    }
-  }
-
-  it('lời dặn chỉ có trong tin nhắn, nằm trong thẻ dữ liệu; ảnh vẫn đi kèm', async () => {
-    const body = await sent(MARK)
-    const system = body.systemInstruction.parts[0]!.text
-    expect(system).toContain('DUY NHẤT một JSON')
-    expect(system).not.toContain(MARK)
-    const [text, image] = body.contents[0]!.parts
-    const nonce = TAG.exec(text!.text!)![1]
-    expect(text!.text).toMatch(new RegExp(`>\\n${MARK}\\n</du_lieu_${nonce}>`))
-    expect(system).toContain(`<du_lieu_${nonce}>`)
-    expect(image!.inlineData).toEqual({ mimeType: 'image/png', data: 'AAAA' })
-  })
-
-  it('không có lời dặn: không có thẻ dữ liệu', async () => {
-    expect((await sent()).contents[0]!.parts[0]!.text).not.toContain('du_lieu_')
-    expect((await sent('  ')).contents[0]!.parts[0]!.text).not.toContain('du_lieu_')
-  })
-
-  it('lời dặn có trần độ dài', async () => {
-    expect((await sent('x'.repeat(9000))).contents[0]!.parts[0]!.text!.length).toBeLessThan(700)
   })
 })

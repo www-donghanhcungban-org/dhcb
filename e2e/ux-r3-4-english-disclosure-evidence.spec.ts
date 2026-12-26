@@ -331,7 +331,12 @@ for (const theme of THEMES) {
         await route.fulfill({
           status: 200,
           contentType: 'application/json',
-          body: JSON.stringify({ unlimited: true, usedToday: 12 }),
+          body: JSON.stringify({
+            verified: true,
+            usedToday: 12,
+            freeWeeklyCredit: 300,
+            freeWeeklyCap: 365,
+          }),
         })
       })
 
