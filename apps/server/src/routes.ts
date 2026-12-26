@@ -60,9 +60,6 @@ import adminGrantPlanHandler from './api/admin/admin-grant-plan.js'
 import adminVipWhitelistHandler from './api/admin/admin-vip-whitelist.js'
 import planFeaturesHandler from './api/billing/plan-features.js'
 import adminPlanFeaturesHandler from './api/admin/admin-plan-features.js'
-import adminPricePromoHandler from './api/admin/admin-price-promo.js'
-import planMarketingHandler from './api/billing/plan-marketing.js'
-import adminPlanMarketingHandler from './api/admin/admin-plan-marketing.js'
 import analyticsHandler from './api/platform/analytics.js'
 import analyticsSummaryHandler from './api/admin/analytics-summary.js'
 import adminUsageStatsHandler from './api/admin/admin-usage-stats.js'
@@ -82,7 +79,6 @@ import adminTtsCacheHandler from './api/admin/admin-tts-cache.js'
 import adminReservedNamesHandler from './api/admin/admin-reserved-names.js'
 import adminFeedbackHandler from './api/admin/admin-feedback.js'
 import adminFeatureStatusHandler from './api/admin/admin-feature-status.js'
-import planPricesHandler from './api/billing/plan-prices.js'
 import checkoutHandler from './api/billing/checkout.js'
 import supportInfoHandler from './api/billing/support-info.js'
 import paymentWebhookHandler from './api/billing/payment-webhook.js'
@@ -316,9 +312,6 @@ export function registerApiRoutes(app: express.Express): void {
   app.all('/api/admin-vip-whitelist', wrapEdge(adminVipWhitelistHandler))
   app.all('/api/plan-features', wrapEdge(planFeaturesHandler))
   app.all('/api/admin-plan-features', wrapEdge(adminPlanFeaturesHandler))
-  app.all('/api/admin-price-promo', wrapEdge(adminPricePromoHandler))
-  app.all('/api/plan-marketing', wrapEdge(planMarketingHandler))
-  app.all('/api/admin-plan-marketing', wrapEdge(adminPlanMarketingHandler))
   app.all('/api/analytics', wrapEdge(analyticsHandler))
   app.all('/api/analytics-summary', wrapEdge(analyticsSummaryHandler))
   app.all('/api/admin-usage-stats', wrapEdge(adminUsageStatsHandler))
@@ -338,7 +331,6 @@ export function registerApiRoutes(app: express.Express): void {
   app.all('/api/admin-reserved-names', wrapEdge(adminReservedNamesHandler))
   app.all('/api/admin-feedback', wrapEdge(adminFeedbackHandler))
   app.all('/api/admin-feature-status', wrapEdge(adminFeatureStatusHandler))
-  app.all('/api/plan-prices', wrapEdge(planPricesHandler))
   app.all('/api/checkout', wrapEdge(checkoutHandler))
   app.all('/api/support-info', wrapEdge(supportInfoHandler))
   app.all('/api/payment-webhook', wrapEdge(paymentWebhookHandler))

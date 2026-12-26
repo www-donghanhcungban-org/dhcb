@@ -60,7 +60,7 @@ export default function GuestBanner() {
               >
                 Đăng ký miễn phí
               </Link>{' '}
-              để giữ tiến độ và có 30 lượt AI mỗi ngày.
+              để giữ tiến độ và dùng AI không giới hạn lượt.
             </>
           ) : (
             <>
@@ -71,7 +71,7 @@ export default function GuestBanner() {
               >
                 Sign up free
               </Link>{' '}
-              to keep it and get 30 AI turns a day.
+              to keep it and use AI without turn limits.
             </>
           )}
         </p>

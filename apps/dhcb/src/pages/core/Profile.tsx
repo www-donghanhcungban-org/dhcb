@@ -222,11 +222,6 @@ export default function Profile() {
         <p className="t-caption mt-1 flex items-center justify-center gap-1.5 break-words text-content-muted">
           <Mail className="h-3.5 w-3.5 shrink-0" aria-hidden="true" /> {user.email}
         </p>
-        {user.plan === 'vip' && (
-          <span className="mt-3 inline-block rounded-full border border-violet-500/20 bg-violet-500/15 px-2.5 py-1 text-[0.6875rem] font-medium text-violet-300 theme-light:text-violet-800">
-            {T.planVip}
-          </span>
-        )}
         {/* Huy hiệu "Người tiên phong" — 2026 tài khoản đầu tiên, VIP vĩnh viễn.
             Chỉ là ghi nhận hiển thị: quyền VIP do server quyết qua (plan, plan_expires_at),
             xem packages/core-billing/founder.ts. Màu lấy từ token nhấn theo theme. */}
@@ -300,11 +295,6 @@ export default function Profile() {
                   <p className="text-sm text-zinc-400 break-words flex items-center gap-1.5 mt-0.5">
                     <Mail className="w-3.5 h-3.5 shrink-0" /> {user.email}
                   </p>
-                  {user.plan === 'vip' && (
-                    <span className="mt-2 inline-block rounded-full border border-violet-500/20 bg-violet-500/15 px-2.5 py-1 text-[0.6875rem] font-medium text-violet-300 theme-light:text-violet-800">
-                      {T.planVip}
-                    </span>
-                  )}
                 </div>
               </section>
             )}

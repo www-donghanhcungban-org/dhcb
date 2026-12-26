@@ -150,22 +150,10 @@ export const DEFAULT_SEED_VOICE_IDS: VoiceId[] = [
   'Orus',
 ]
 
-// Gói nào được dùng giọng nào NGOÀI thời gian khuyến mãi.
-// PHẢI KHỚP TAY với VOICE_TIERS trong api/_lib/voiceAccess.ts (server là nguồn sự thật —
-// lệch nhau thì UI cho chọn giọng mà server âm thầm hạ về DEFAULT_VOICE).
-//
-// free: 8 giọng đã seed sẵn + 6 giọng Gemini đọc truyện.
-// vip:  tất cả. Studio ($24/1 triệu ký tự, không có hạn mức miễn phí) và ElevenLabs tính tiền theo ký
-//       tự nên không mở cho mọi người khi nền tảng miễn phí (2026-12-26); giao diện ẩn chúng.
-// Xuất ra để test đối chiếu tự động với bảng bên server (api/_lib/voiceTierParity.test.ts) —
-// trước đây chỉ có ghi chú "PHẢI khớp tay", không có gì chặn khi lệch.
-export const VOICE_TIERS: Record<Plan, VoiceId[]> = {
-  free: [...DEFAULT_SEED_VOICE_IDS, ...GEMINI_VOICE_IDS],
-  // Giọng Gemini (đọc truyện) mở cho VIP, ĐÚNG như bảng server. Chúng KHÔNG hiện trong
-  // VoicePicker vì mọi nơi chọn giọng đều lọc theo VOICE_OPTIONS (không chứa Gemini) — có mặt
-  // ở đây chỉ để client biết gói nào được giữ giọng Gemini, gói nào phải hạ (getStoryVoice).
-  vip: [...VOICE_IDS, ...GEMINI_VOICE_IDS],
-}
+// Một bộ giọng cho mọi người. PHẢI KHỚP TAY với VOICE_TIERS trong packages/core-ai/voiceAccess.ts (server
+// là nguồn sự thật). Giọng Gemini không hiện trong VoicePicker (lọc theo VOICE_OPTIONS).
+const SHARED_VOICES: VoiceId[] = [...DEFAULT_SEED_VOICE_IDS, ...GEMINI_VOICE_IDS]
+export const VOICE_TIERS: Record<Plan, VoiceId[]> = { free: SHARED_VOICES, vip: SHARED_VOICES }
 
 // Danh sách giọng user được chọn.
 export function getAllowedVoices(plan: Plan): VoiceId[] {

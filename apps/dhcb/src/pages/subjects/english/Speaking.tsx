@@ -28,7 +28,7 @@ import {
 } from 'lucide-react'
 import Layout from '../../../components/Layout'
 import EvaluationResultView from '../../../components/EvaluationResultView'
-import { saveSpeakingSession, getUsage, incrementUsage, getDirection } from '../../../lib/storage'
+import { saveSpeakingSession, incrementUsage, getDirection } from '../../../lib/storage'
 import { checkNewAchievements, achievementMessage } from '../../../lib/achievements'
 import { addMistake, scheduleMistakeSync } from '../../../lib/mistakes'
 import { reportTutorFeedback } from '../../../lib/tutorFeedback'
@@ -44,8 +44,6 @@ import { situationLabel } from '@dhcb/subject-english/tutorPrompts'
 import { startListening, isSTTSupported, type StopListening } from '../../../lib/stt'
 import { startRecording, isRecordingSupported, type Recorder } from '../../../lib/sttServer'
 import { speakBilingual, stopSpeaking, isTTSSupported, getRatePref } from '../../../lib/tts'
-import { effectivePlan } from '../../../lib/promo'
-import { hasReachedDailyLimit } from '../../../lib/appSettings'
 import { haptics } from '../../../lib/haptics'
 import {
   SITUATIONS,
@@ -988,20 +986,6 @@ export default function Speaking() {
 
   async function startSession(situation: string, level: Level) {
     if (loadingOwnerRef.current) return
-    const usage = getUsage(user.id)
-    // Hạn mức là TỔNG lượt AI/ngày (GĐ1) — chặn sớm theo tổng bộ đếm local. Gói Free giữ
-    // nguyên cách cũ: để server tự chặn (cổng thật luôn ở packages/core-billing/usage.ts).
-    if (
-      effectivePlan(user.plan) !== 'free' &&
-      hasReachedDailyLimit(usage, effectivePlan(user.plan))
-    ) {
-      setError(
-        isA
-          ? 'Bạn đã dùng hết lượt hôm nay. Quay lại vào ngày mai nhé!'
-          : "You've used all your sessions today. Come back tomorrow!",
-      )
-      return
-    }
     if (isThrottled) {
       toast.error(
         isA ? `Chờ ${throttleCountdown}s để tiếp tục...` : `Wait ${throttleCountdown}s...`,
@@ -1096,24 +1080,6 @@ export default function Speaking() {
     // Ref chặn đồng bộ cả khoảng chờ permission, trước khi UI recording đổi.
     if (active || loadingOwnerRef.current || !session || loading || processing || pendingConfirm)
       return
-    if (
-      effectivePlan(user.plan) !== 'free' &&
-      hasReachedDailyLimit(getUsage(user.id), effectivePlan(user.plan))
-    ) {
-      // Chỉ báo, không khoá: bộ đếm ở máy có thể cũ hơn máy chủ, và câu có dấu hiệu khủng hoảng vẫn phải
-      // gửi được.
-      setError(
-        isA
-          ? 'Bạn đã dùng hết lượt hôm nay. Quay lại vào ngày mai.'
-          : "You've used all sessions today. Come back tomorrow.",
-      )
-      toast.error(
-        isA
-          ? 'Bạn đã hết lượt nhận diện giọng nói hôm nay. Có thể gõ tay để tiếp tục.'
-          : "You've used all speech-recognition turns today. You can type instead.",
-      )
-      return
-    }
     const owner = claimTurn('permission')
     if (!owner) return
     haptics.start()

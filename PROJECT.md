@@ -64,9 +64,8 @@ Từ 2026-12-26 Đồng Hành miễn phí toàn bộ và không bán gói; dự 
 - feature flags quản trị từ DB;
 - usage/cost controls theo tính năng.
 
-Giá niêm yết hiện là cấu hình vận hành, không phải invariant kiến trúc; nguồn runtime nằm ở
-`plan_prices` với fallback trong `api/_lib/prices.ts`. Tối ưu lợi nhuận phải dựa trên usage và chi
-phí provider production, không hard-code dự báo kinh doanh vào roadmap kỹ thuật.
+Không còn bán gói (đặc tả `docs/specs/2026-12-26-mien-phi-va-dong-gop.md`). Chi phí phải theo dõi
+bằng usage và chi phí provider production, không hard-code dự báo vào roadmap kỹ thuật.
 
 ## 5. Kiến trúc hiện tại
 

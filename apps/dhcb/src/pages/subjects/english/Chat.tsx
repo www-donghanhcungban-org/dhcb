@@ -19,7 +19,6 @@ import LoadError from '../../../components/LoadError'
 import {
   saveChatSession,
   getChatSessions,
-  getUsage,
   incrementUsage,
   getDirection,
 } from '../../../lib/storage'
@@ -35,8 +34,6 @@ import { useIsDesktopViewport } from '../../../lib/useIsDesktopViewport'
 import { useVisualViewportHeight } from '../../../lib/useVisualViewportHeight'
 import { useOnboarding, situationForGoal } from '../../../lib/onboarding'
 import { callClaude, parseJson, hasNumberFields } from '../../../lib/ai'
-import { effectivePlan } from '../../../lib/promo'
-import { hasReachedDailyLimit } from '../../../lib/appSettings'
 import { situationLabel } from '@dhcb/subject-english/tutorPrompts'
 import {
   SITUATIONS,
@@ -570,20 +567,6 @@ function ChatFor() {
   }, [keyboardOpen])
 
   async function startSession(situation: string, level: Level) {
-    const usage = getUsage(user.id)
-    // Hạn mức là TỔNG lượt AI/ngày (GĐ1) — chặn sớm theo tổng bộ đếm local. Gói Free giữ
-    // nguyên cách cũ: để server tự chặn (cổng thật luôn ở packages/core-billing/usage.ts).
-    if (
-      effectivePlan(user.plan) !== 'free' &&
-      hasReachedDailyLimit(usage, effectivePlan(user.plan))
-    ) {
-      setError(
-        isA
-          ? 'Bạn đã dùng hết lượt hôm nay. Quay lại vào ngày mai nhé!'
-          : "You've used all your sessions today. Come back tomorrow!",
-      )
-      return
-    }
     if (isThrottled) {
       toast.error(
         isA ? `Chờ ${throttleCountdown}s để tiếp tục...` : `Wait ${throttleCountdown}s...`,

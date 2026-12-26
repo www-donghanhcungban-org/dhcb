@@ -19,9 +19,9 @@ Rà diff bằng subagent `security-reviewer` + `silent-failure-hunter` (rào an 
 ## 1. GÓI CƯỚC & THANH TOÁN SEPAY
 
 **Gói (nguồn sự thật `packages/core-billing/plan.ts`):** đúng HAI gói — `free` (30 lượt AI/ngày,
-cấu hình ở `/admin`) và `vip` (gói trả phí duy nhất). Gói `plus`/`pro` đã xoá (migration `0076`);
-dòng cũ trong DB được đọc thành `vip` tới hết `plan_expires_at`. Giá VIP đọc từ bảng `plan_prices`
-(`packages/core-billing/prices.ts`), không gán cứng ở client.
+cấu hình ở `/admin`) và `vip` (không giới hạn lượt). Gói `plus`/`pro` đã xoá (migration `0076`); dòng cũ trong DB được đọc
+thành `vip` tới hết `plan_expires_at`. KHÔNG còn bán gói: `POST /api/checkout` trả 410; webhook chỉ
+còn xử lý đơn tạo trước đó (chu kỳ ở `packages/core-billing/prices.ts`).
 
 **Luồng webhook thật** (`apps/server/src/api/billing/payment-webhook.ts`):
 

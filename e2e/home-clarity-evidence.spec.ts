@@ -269,17 +269,6 @@ async function installCanonicalRoutes(
       json: { catalog: [], flags: {}, updatedAt: '2026-09-18T03:00:00.000Z' },
     }),
   )
-  await page.route('**/api/plan-marketing**', (route) =>
-    route.fulfill({
-      json: {
-        plans: {
-          free: { plan: 'free', badge: '', taglineVi: '', taglineEn: '', bullets: [] },
-          vip: { plan: 'vip', badge: '', taglineVi: '', taglineEn: '', bullets: [] },
-        },
-        updatedAt: '2026-09-18T03:00:00.000Z',
-      },
-    }),
-  )
   await page.route('**/api/analytics**', (route) => route.fulfill({ json: { ok: true } }))
   await page.route('**/api/intake**', (route) =>
     route.fulfill({

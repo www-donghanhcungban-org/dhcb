@@ -6,7 +6,6 @@ import {
   BarChart3,
   Activity,
   ToggleRight,
-  FileText,
   ChevronDown,
   Award,
   Database,
@@ -19,8 +18,6 @@ import AdminLimitsPanel from '../../components/admin/AdminLimitsPanel'
 import AdminGrantPlanPanel from '../../components/admin/AdminGrantPlanPanel'
 import AdminVipWhitelistPanel from '../../components/admin/AdminVipWhitelistPanel'
 import AdminPlanFeaturesPanel from '../../components/admin/AdminPlanFeaturesPanel'
-import AdminPlanMarketingPanel from '../../components/admin/AdminPlanMarketingPanel'
-import AdminPricePromoPanel from '../../components/admin/AdminPricePromoPanel'
 import AdminAchievementRewardsPanel from '../../components/admin/AdminAchievementRewardsPanel'
 import AdminAnalyticsPanel from '../../components/admin/AdminAnalyticsPanel'
 import AdminIntakePanel from '../../components/admin/AdminIntakePanel'
@@ -36,7 +33,6 @@ type TabKey =
   | 'usage'
   | 'limits'
   | 'plan-features'
-  | 'plan-marketing'
   | 'achievement-rewards'
   | 'grant-plan'
   | 'analytics'
@@ -46,7 +42,6 @@ const TABS: { key: TabKey; label: string; icon: typeof Sliders }[] = [
   { key: 'usage', label: 'Sử dụng, chi phí & Vận hành', icon: Activity },
   { key: 'limits', label: 'Hạn mức & khuyến mãi', icon: Sliders },
   { key: 'plan-features', label: 'Tính năng theo gói', icon: ToggleRight },
-  { key: 'plan-marketing', label: 'Nội dung gói', icon: FileText },
   { key: 'achievement-rewards', label: 'Thưởng huy hiệu', icon: Award },
   { key: 'grant-plan', label: 'Người dùng, Thanh toán & Từ cấm', icon: ShieldCheck },
   { key: 'analytics', label: 'Analytics & Phản hồi AI', icon: BarChart3 },
@@ -84,16 +79,9 @@ function AdminPanel({ tabKey }: { tabKey: TabKey }) {
         </>
       )
     case 'limits':
-      return (
-        <>
-          <AdminLimitsPanel />
-          <AdminPricePromoPanel />
-        </>
-      )
+      return <AdminLimitsPanel />
     case 'plan-features':
       return <AdminPlanFeaturesPanel />
-    case 'plan-marketing':
-      return <AdminPlanMarketingPanel />
     case 'achievement-rewards':
       return <AdminAchievementRewardsPanel />
     case 'grant-plan':

@@ -7,8 +7,8 @@ import react from '@vitejs/plugin-react'
 // apps/dhcb (không dùng chung vite.config.ts gốc) — tránh đụng cấu hình build phức
 // tạp (dev middleware gọi API, code-splitting) của app tiếng Anh đang chạy thật.
 //
-// Dev: /api/* proxy sang server.ts (Express) đang chạy ở cổng 3001 — hub chỉ gọi 2 API
-// công khai, không cần auth: /api/plan-prices (bảng giá) và /api/hub-stats (số liệu tổng).
+// Dev: /api/* proxy sang server.ts (Express) đang chạy ở cổng 3001 — hub chỉ gọi API
+// công khai, không cần auth: /api/hub-stats (số liệu tổng).
 export default defineConfig({
   // Đọc .env ở gốc repo (nơi VPS lưu .env thật), không phải apps/hub/.env — mặc định của
   // Vite là cùng thư mục vite.config.ts, sai vì npm workspaces chạy build với cwd=apps/hub.

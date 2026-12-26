@@ -8,9 +8,8 @@
  *
  * Tab map:
  *  usage           → AdminUsagePanel + AdminSystemControlPanel
- *  limits          → AdminLimitsPanel + AdminPricePromoPanel
+ *  limits          → AdminLimitsPanel
  *  plan-features   → AdminPlanFeaturesPanel
- *  plan-marketing  → AdminPlanMarketingPanel
  *  achievement-rewards → AdminAchievementRewardsPanel
  *  grant-plan      → AdminPaymentsPanel + AdminUsersPanel + AdminGrantPlanPanel + AdminVipWhitelistPanel + AdminReservedNamesPanel
  *  analytics       → AdminAnalyticsPanel + AdminFeedbackPanel
@@ -253,26 +252,6 @@ const MOCK_PLAN_FEATURES = {
   },
 }
 
-const MOCK_PLAN_MARKETING = {
-  plans: {
-    free: {
-      plan: 'free',
-      badge: '',
-      taglineVi: 'Cơ bản',
-      taglineEn: 'Basic',
-      bullets: [],
-    },
-    vip: {
-      plan: 'vip',
-      badge: 'Phổ biến',
-      taglineVi: 'Học không giới hạn',
-      taglineEn: 'Learn unlimited',
-      bullets: [{ id: 1, textVi: 'Chat không giới hạn', textEn: 'Unlimited chat', sortOrder: 10 }],
-    },
-  },
-  updatedAt: '2026-08-01T00:00:00.000Z',
-}
-
 const MOCK_ACHIEVEMENT_REWARDS = {
   rewards: [
     {
@@ -284,13 +263,6 @@ const MOCK_ACHIEVEMENT_REWARDS = {
       },
     },
   ],
-}
-
-const MOCK_PRICE_PROMO = {
-  percent: 0,
-  startsAt: null,
-  endsAt: null,
-  updatedAt: '2026-01-01T00:00:00.000Z',
 }
 
 const MOCK_ANALYTICS = {
@@ -440,25 +412,11 @@ async function mockAllAdminApis(page: Page): Promise<void> {
       body: JSON.stringify(MOCK_PLAN_FEATURES),
     }),
   )
-  await page.route('**/api/admin-plan-marketing**', (route: Route) =>
-    route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify(MOCK_PLAN_MARKETING),
-    }),
-  )
   await page.route('**/api/admin-achievement-rewards**', (route: Route) =>
     route.fulfill({
       status: 200,
       contentType: 'application/json',
       body: JSON.stringify(MOCK_ACHIEVEMENT_REWARDS),
-    }),
-  )
-  await page.route('**/api/admin-price-promo**', (route: Route) =>
-    route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify(MOCK_PRICE_PROMO),
     }),
   )
   await page.route('**/api/analytics-summary**', (route: Route) =>
@@ -603,13 +561,12 @@ test.describe('Admin Dashboard — /admin-s', () => {
     await expect(page.getByRole('heading', { name: 'Quản trị hệ thống' })).toBeVisible()
   })
 
-  test('Layout: Hiển thị đủ 7 tab accordion', async ({ page }) => {
+  test('Layout: Hiển thị đủ 6 tab accordion', async ({ page }) => {
     await gotoAdmin(page)
     for (const label of [
       'Sử dụng, chi phí & Vận hành',
       'Hạn mức & khuyến mãi',
       'Tính năng theo gói',
-      'Nội dung gói',
       'Thưởng huy hiệu',
       'Người dùng, Thanh toán & Từ cấm',
       'Analytics & Phản hồi AI',
@@ -1032,9 +989,6 @@ test.describe('Admin Dashboard — /admin-s', () => {
     await page.route('**/api/admin-settings', (r: Route) =>
       r.fulfill({ status: 403, body: '{"error":"Forbidden"}' }),
     )
-    await page.route('**/api/admin-price-promo**', (r: Route) =>
-      r.fulfill({ status: 403, body: '{"error":"Forbidden"}' }),
-    )
     await page.goto(`${ADMIN_URL}?tab=limits`, { timeout: GOTO_TIMEOUT })
     await expect(page.getByText('Bạn không có quyền truy cập trang này.').first()).toBeVisible({
       timeout: VISIBLE_TIMEOUT,
@@ -1051,32 +1005,6 @@ test.describe('Admin Dashboard — /admin-s', () => {
   test('PlanFeatures: "Luyện nói" hiện trong danh sách', async ({ page }) => {
     await gotoAdmin(page, 'plan-features')
     await expect(page.getByText('Luyện nói').first()).toBeVisible({ timeout: VISIBLE_TIMEOUT })
-  })
-
-  /* ── 6. Tab Plan Marketing ───────────────────────────────────────────── */
-
-  test('PlanMarketing: Tab accordion mở sau khi navigate', async ({ page }) => {
-    await gotoAdmin(page)
-    // Click tab Nội dung gói từ trang chính (đáng tin cậy hơn deep link)
-    await page.getByRole('button', { name: 'Nội dung gói' }).click()
-    await expect(page.getByRole('button', { name: 'Nội dung gói' })).toHaveAttribute(
-      'aria-expanded',
-      'true',
-      { timeout: 5000 },
-    )
-  })
-
-  test('PlanMarketing: Hiện badge "Phổ biến" sau khi mở tab', async ({ page }) => {
-    await gotoAdmin(page)
-    await page.getByRole('button', { name: 'Nội dung gói' }).click()
-    await expect(page.getByRole('button', { name: 'Nội dung gói' })).toHaveAttribute(
-      'aria-expanded',
-      'true',
-      { timeout: 5000 },
-    )
-    await expect(page.locator('input[value="Phổ biến"]')).toBeVisible({
-      timeout: VISIBLE_TIMEOUT,
-    })
   })
 
   /* ── 7. Tab Achievement Rewards ──────────────────────────────────────── */

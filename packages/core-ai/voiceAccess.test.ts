@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { clampVoiceToPlan, VOICE_TIERS } from './voiceAccess.js'
-import { DEFAULT_SEED_VOICE_IDS, STUDIO_VOICE_IDS, VOICE_IDS } from './googleTts.js'
+import { DEFAULT_SEED_VOICE_IDS, STUDIO_VOICE_IDS } from './googleTts.js'
 import { ELEVEN_VOICE_IDS, elevenVoiceGender } from './elevenLabsTts.js'
 import { GEMINI_VOICE_IDS } from './geminiTts.js'
 
@@ -29,14 +29,11 @@ describe('clampVoiceToPlan', () => {
     expect(await clampVoiceToPlan('Umbriel', 'free')).toBe('Puck')
   })
 
-  it('VIP dùng được mọi giọng', async () => {
-    for (const voice of [
-      ...VOICE_IDS,
-      ...ELEVEN_VOICE_IDS,
-      ...STUDIO_VOICE_IDS,
-      ...GEMINI_VOICE_IDS,
-    ]) {
-      expect(await clampVoiceToPlan(voice, 'vip')).toBe(voice)
+  it('không ai gọi được giọng Studio hay ElevenLabs', async () => {
+    for (const voice of [...ELEVEN_VOICE_IDS, ...STUDIO_VOICE_IDS]) {
+      for (const plan of ['free', 'vip'] as const) {
+        expect(await clampVoiceToPlan(voice, plan)).not.toBe(voice)
+      }
     }
   })
 })

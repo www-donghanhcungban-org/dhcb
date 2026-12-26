@@ -29,8 +29,6 @@ import grantPlan from './admin-grant-plan.js'
 import intakeStats from './admin-intake-stats.js'
 import payments from './admin-payments.js'
 import planFeatures from './admin-plan-features.js'
-import planMarketing from './admin-plan-marketing.js'
-import pricePromo from './admin-price-promo.js'
 import reservedNames from './admin-reserved-names.js'
 import settings from './admin-settings.js'
 import systemControl from './admin-system-control.js'
@@ -49,8 +47,6 @@ const endpoints: [string, Handler, string[]][] = [
   ['admin-intake-stats', intakeStats, ['GET']],
   ['admin-payments', payments, ['GET', 'POST']],
   ['admin-plan-features', planFeatures, ['GET', 'POST', 'PUT', 'DELETE']],
-  ['admin-plan-marketing', planMarketing, ['GET', 'POST', 'PUT', 'PATCH', 'DELETE']],
-  ['admin-price-promo', pricePromo, ['GET', 'POST']],
   ['admin-reserved-names', reservedNames, ['GET', 'POST']],
   ['admin-settings', settings, ['GET', 'POST']],
   ['admin-system-control', systemControl, ['GET', 'POST']],

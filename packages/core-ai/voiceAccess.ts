@@ -2,19 +2,12 @@
 // client). PHẢI khớp tay với src/lib/voiceTiers.ts (dự án không share code giữa api/ và
 // src/ — 2 tsconfig riêng).
 import {
-  VOICE_IDS,
   DEFAULT_VOICE,
   DEFAULT_SEED_VOICE_IDS,
-  STUDIO_VOICE_IDS,
   type VoiceId,
   type StudioVoiceId,
 } from './googleTts.js'
-import {
-  ELEVEN_VOICE_IDS,
-  elevenVoiceGender,
-  isValidElevenVoice,
-  type ElevenVoiceId,
-} from './elevenLabsTts.js'
+import { elevenVoiceGender, isValidElevenVoice, type ElevenVoiceId } from './elevenLabsTts.js'
 import { GEMINI_VOICE_IDS, type GeminiVoiceId } from './geminiTts.js'
 import type { Plan } from '@dhcb/core-billing/plan'
 
@@ -23,15 +16,11 @@ import type { Plan } from '@dhcb/core-billing/plan'
 // packages/core-ai/geminiTts.ts).
 export type AnyVoiceId = VoiceId | ElevenVoiceId | StudioVoiceId | GeminiVoiceId
 
-// free: 8 giọng đã seed sẵn + 6 giọng Gemini đọc truyện.
-// vip:  14 giọng Chirp3-HD + ElevenLabs + 2 giọng Studio + Gemini.
-// Studio ($24/1 triệu ký tự, không có hạn mức miễn phí, đắt gấp 12 lần Chirp3-HD) và ElevenLabs tính
-// tiền theo ký tự nên không mở cho mọi người khi nền tảng miễn phí (2026-12-26).
+// Một bộ giọng cho mọi người: 8 giọng đã seed sẵn + 6 giọng Gemini đọc truyện. Studio ($24/1 triệu ký
+// tự) và ElevenLabs tính tiền theo ký tự nên tắt cho tất cả (2026-12-26).
 // Xuất ra để test đối chiếu tự động với bảng client (api/_lib/voiceTierParity.test.ts).
-export const VOICE_TIERS: Record<Plan, AnyVoiceId[]> = {
-  free: [...DEFAULT_SEED_VOICE_IDS, ...GEMINI_VOICE_IDS],
-  vip: [...VOICE_IDS, ...ELEVEN_VOICE_IDS, ...STUDIO_VOICE_IDS, ...GEMINI_VOICE_IDS],
-}
+const SHARED_VOICES: AnyVoiceId[] = [...DEFAULT_SEED_VOICE_IDS, ...GEMINI_VOICE_IDS]
+export const VOICE_TIERS: Record<Plan, AnyVoiceId[]> = { free: SHARED_VOICES, vip: SHARED_VOICES }
 
 // Giọng mặc định THEO GIỚI TÍNH. PHẢI khớp defaultVoiceForGender() trong
 // apps/dhcb/src/lib/voiceTiers.ts (client tự clamp trước để nhãn hiển thị khớp giọng thật).

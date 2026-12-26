@@ -305,16 +305,6 @@ export async function prepareVoice(
       await json(route, { catalog: [], flags: {}, updatedAt: '1970-01-01T00:00:00.000Z' })
       return
     }
-    if (url.pathname === '/api/plan-marketing' && method === 'GET') {
-      await json(route, {
-        plans: {
-          free: { plan: 'free', badge: '', taglineVi: '', taglineEn: '', bullets: [] },
-          vip: { plan: 'vip', badge: '', taglineVi: '', taglineEn: '', bullets: [] },
-        },
-        updatedAt: '1970-01-01T00:00:00.000Z',
-      })
-      return
-    }
     if (url.pathname === '/api/mesh-telemetry' && method === 'GET') {
       await json(route, { error: 'SYNTHETIC_TELEMETRY_UNAVAILABLE' }, 503)
       return
