@@ -121,6 +121,15 @@ describe('changeEmail', () => {
     expect(query.mock.calls.some((c) => String(c[0]).includes('update public.users'))).toBe(false)
   })
 
+  it('đổi thành công → xoá cả liên kết đặt lại mật khẩu đã gửi tới email cũ', async () => {
+    query.mockResolvedValueOnce({ rows: [withPassword] })
+    query.mockResolvedValueOnce({ rows: [withPassword] })
+    await changeEmail('u1', 'MOI@b.com', 'pw')
+    expect(
+      query.mock.calls.some((c) => String(c[0]).includes('delete from public.password_resets')),
+    ).toBe(true)
+  })
+
   it('đổi thành công → ĐẶT LẠI email_verified và XOÁ mã cũ', async () => {
     query.mockResolvedValueOnce({ rows: [withPassword] })
     query.mockResolvedValueOnce({ rows: [withPassword] })

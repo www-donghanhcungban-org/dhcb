@@ -1,4 +1,5 @@
 import type { CompanionSafetyNotice } from '@dhcb/core-contracts/companionSafety'
+import VerifyEmailLink from '../../../components/VerifyEmailLink'
 import CrisisSupportCard from '../../../components/CompanionStudios/CrisisSupportCard'
 import { scrollToLatest } from '../../../lib/revealSupportCard'
 import { publishSafetyNotice } from '../../../lib/safetyNotice'
@@ -1478,6 +1479,7 @@ export default function Speaking() {
                     {error}
                   </p>
                 )}
+                <VerifyEmailLink message={error} />
                 <div ref={bottomRef} />
               </div>
 

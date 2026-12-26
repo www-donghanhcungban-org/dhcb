@@ -65,7 +65,7 @@ function today(): string {
 
 export const UNVERIFIED_DAILY_LIMIT = 30
 const LIMIT_MESSAGE =
-  'Bạn đã dùng hết lượt hôm nay. Xác minh email ở trang cá nhân để dùng không giới hạn.'
+  'Bạn đã dùng hết lượt hôm nay. Xác minh email ở trang cá nhân để dùng không giới hạn. (Daily limit reached — verify your email on your profile page.)'
 
 /** Đã chứng minh sở hữu email (nhập mã hoặc đăng nhập Google). Lỗi CSDL thì NÉM để nơi gọi từ chối. */
 export async function isContactVerified(userId: string): Promise<boolean> {

@@ -148,10 +148,12 @@ export async function resetPassword(
       [record.id],
     )
     if (!consumed.rows[0]) return { ok: false, reason: 'invalid_or_expired' }
-    await client.query('update public.users set password_hash = $1 where id = $2', [
-      passwordHash,
-      consumed.rows[0].user_id,
-    ])
+    // Dùng được liên kết gửi qua thư = đã chứng minh sở hữu hộp thư.
+    await client.query(
+      `update public.users set password_hash = $1, email_verified = coalesce(email_verified, now())
+       where id = $2`,
+      [passwordHash, consumed.rows[0].user_id],
+    )
     await client.query('delete from public.sessions where user_id = $1', [consumed.rows[0].user_id])
     return { ok: true }
   })

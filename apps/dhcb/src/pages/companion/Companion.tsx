@@ -1,4 +1,5 @@
 import { voiceMetrics } from '../../lib/voiceMetricsLocal'
+import { laBaoHetLuot } from '../../lib/friendlyError'
 import type { TurnHandle } from '../../lib/voiceMetrics'
 import type { Reason } from '@dhcb/core-contracts/voiceMetrics'
 import { useCallback, useState, useRef, useEffect, useLayoutEffect, useMemo, Suspense } from 'react'
@@ -637,10 +638,15 @@ function CompanionSession() {
             }
             await committedSendRef.current?.(text, true, owner, call)
           })
-          .catch(() => {
+          .catch((err: unknown) => {
             if (current() && voiceOwnerRef.current === owner) {
               owner.metrics.end('error', 'unknown')
-              stopLive('Chưa nhận diện được giọng nói. Hãy kiểm tra kết nối và lượt còn lại.')
+              // Hết lượt phải nói đúng lý do, không đổ cho kết nối.
+              stopLive(
+                err instanceof Error && laBaoHetLuot(err.message)
+                  ? err.message
+                  : 'Chưa nhận diện được giọng nói. Hãy kiểm tra kết nối và lượt còn lại.',
+              )
             }
           })
       },

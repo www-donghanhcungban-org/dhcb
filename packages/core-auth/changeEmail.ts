@@ -74,6 +74,8 @@ export async function changeEmail(
         )
         // Đổi địa chỉ và hủy mã cũ là nguyên tử: mã hộp thư cũ không xác thực được địa chỉ mới.
         await client.query('delete from public.email_verifications where user_id = $1', [userId])
+        // Liên kết đặt lại mật khẩu đã gửi tới hộp thư cũ cũng phải hết hiệu lực.
+        await client.query('delete from public.password_resets where user_id = $1', [userId])
         return null
       },
     )

@@ -684,8 +684,8 @@ function SubjectsSection() {
           Các môn học — cùng một khuôn
         </h2>
         <p className="text-zinc-200 text-sm sm:text-base">
-          Mỗi môn có gia sư AI, lộ trình và cách chấm riêng, nhưng dùng chung hồ sơ, tiến độ và gói
-          tài khoản. Tiếng Anh là môn đầu tiên và chín nhất; Lập trình đã học được.
+          Mỗi môn có gia sư AI, lộ trình và cách chấm riêng, nhưng dùng chung hồ sơ, tiến độ và tài
+          khoản. Tiếng Anh là môn đầu tiên và chín nhất; Lập trình đã học được.
         </p>
       </div>
 
@@ -1132,7 +1132,7 @@ function Footer({ stats }: { stats: HubStats | null }) {
 
       <div className="max-w-6xl mx-auto mt-10 pt-6 border-t border-zinc-800/80 flex flex-col sm:flex-row items-center justify-between gap-2 text-zinc-300">
         <p>© 2026 Đồng Hành Cùng Bạn.</p>
-        <p>Làm cho người Việt — miễn phí ở mức đủ dùng, trả phí khi cần nhiều hơn.</p>
+        <p>Làm cho người Việt — miễn phí, đóng góp tự nguyện.</p>
       </div>
     </footer>
   )

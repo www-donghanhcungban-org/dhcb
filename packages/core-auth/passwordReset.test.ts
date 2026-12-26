@@ -175,6 +175,16 @@ describe('resetPassword', () => {
     expect(revoke).toBeDefined()
     expect((revoke?.[1] as unknown[])[0]).toBe('u1')
   })
+
+  it('hợp lệ → email được coi là đã xác minh (đã chứng minh sở hữu hộp thư)', async () => {
+    query.mockResolvedValueOnce({
+      rows: [{ id: 'r1', user_id: 'u1', expires_at: future(), used_at: null }],
+    })
+    await resetPassword('token', 'matkhaumoi')
+    expect(JSON.stringify(query.mock.calls)).toContain(
+      'email_verified = coalesce(email_verified, now())',
+    )
+  })
 })
 
 describe('resetPassword — nguyên tử và dùng một lần', () => {
