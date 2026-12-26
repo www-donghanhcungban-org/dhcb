@@ -80,7 +80,13 @@ export interface QuotaMailResult extends MailResult {
  * KHÔNG throw.
  */
 export async function sendMailWithQuota(
-  opts: { to: string; subject: string; text: string; html?: string },
+  opts: {
+    to: string
+    subject: string
+    text: string
+    html?: string
+    headers?: Record<string, string>
+  },
   now: Date = new Date(),
 ): Promise<QuotaMailResult> {
   const counts = await getDailyCounts(now)

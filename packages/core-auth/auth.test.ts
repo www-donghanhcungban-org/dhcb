@@ -36,6 +36,7 @@ vi.mock('./security.js', () => ({
 }))
 
 const authService = vi.hoisted(() => ({
+  recordTermsAccepted: vi.fn(async () => {}),
   createUserWithPassword: vi.fn(),
   verifyUserPassword: vi.fn(),
   verifyGoogleIdToken: vi.fn(),
@@ -202,6 +203,7 @@ describe('/api/auth — action register/login (đối chiếu hành vi trước 
     const resp = await handler(
       makeRequest({
         action: 'register',
+        acceptTerms: true,
         email: 'e@f.com',
         name: 'E',
         password: 'a-strong-password',
@@ -218,6 +220,7 @@ describe('/api/auth — action register/login (đối chiếu hành vi trước 
     const resp = await handler(
       makeRequest({
         action: 'register',
+        acceptTerms: true,
         email: 'moi@example.com',
         name: 'Mới',
         password: 'mat-khau-du-dai-123',
@@ -227,12 +230,27 @@ describe('/api/auth — action register/login (đối chiếu hành vi trước 
     expect(authService.createUserWithPassword).not.toHaveBeenCalled()
   })
 
+  it('chưa đánh dấu đồng ý → 400, không tạo tài khoản', async () => {
+    authService.createUserWithPassword.mockClear()
+    const resp = await handler(
+      makeRequest({
+        action: 'register',
+        email: 'moi@example.com',
+        name: 'Mới',
+        password: 'mat-khau-du-dai-123',
+      }),
+    )
+    expect(resp.status).toBe(400)
+    expect(authService.createUserWithPassword).not.toHaveBeenCalled()
+  })
+
   it('đăng ký email đã tồn tại → 409, không lộ lý do cụ thể', async () => {
     authService.createUserWithPassword.mockResolvedValue(null)
 
     const resp = await handler(
       makeRequest({
         action: 'register',
+        acceptTerms: true,
         email: 'e@f.com',
         name: 'E',
         password: 'a-strong-password',
@@ -591,6 +609,7 @@ describe('hợp đồng phiên cookie không lộ secret', () => {
       const response = await handler(
         makeRequest({
           action,
+          acceptTerms: true,
           email: user.email,
           name: 'Test',
           password: 'a-strong-password',
@@ -650,7 +669,13 @@ describe('mật khẩu mới: tối thiểu 15 ký tự, tối đa 72 byte UTF-8
     'đăng ký/đặt lại từ chối giá trị không đạt chính sách (%s)',
     async (password) => {
       for (const body of [
-        { action: 'register', email: 'test@example.com', name: 'Test', password },
+        {
+          action: 'register',
+          acceptTerms: true,
+          email: 'test@example.com',
+          name: 'Test',
+          password,
+        },
         { action: 'reset-password', token: 'reset-token-long-enough', newPassword: password },
       ]) {
         const response = await handler(makeRequest(body))
@@ -672,7 +697,13 @@ describe('mật khẩu mới: tối thiểu 15 ký tự, tối đa 72 byte UTF-8
       expect(
         (
           await handler(
-            makeRequest({ action: 'register', email: 'test@example.com', name: 'Test', password }),
+            makeRequest({
+              action: 'register',
+              acceptTerms: true,
+              email: 'test@example.com',
+              name: 'Test',
+              password,
+            }),
           )
         ).status,
       ).toBe(200)

@@ -32,11 +32,11 @@ test('S02 onboarding: HTTP 500 giữ nhóm tuổi, retry cùng dữ liệu rồi
   )
   await page.goto('/onboarding')
   await page.getByRole('button', { name: /Lập trình/ }).click()
-  await page.getByRole('button', { name: /Thiếu niên/ }).click()
+  await page.getByRole('button', { name: /Thanh niên/ }).click()
   await page.getByRole('button', { name: /Bắt đầu học/ }).click()
   await expect(page.getByRole('alert')).toContainText('Chưa xác nhận')
   await expect(page).toHaveURL(/\/onboarding$/)
-  await expect(page.getByRole('button', { name: /Thiếu niên/ })).toHaveAttribute(
+  await expect(page.getByRole('button', { name: /Thanh niên/ })).toHaveAttribute(
     'aria-pressed',
     'true',
   )

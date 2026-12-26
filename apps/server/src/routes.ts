@@ -79,6 +79,7 @@ import supportInfoHandler from './api/billing/support-info.js'
 import contributorsHandler from './api/billing/contributors.js'
 import adminDonationsHandler from './api/admin/admin-donations.js'
 import paymentWebhookHandler from './api/billing/payment-webhook.js'
+import emailUnsubscribeHandler from './api/core/email-unsubscribe.js'
 import paymentStatusHandler from './api/billing/payment-status.js'
 import paymentHistoryHandler from './api/billing/payment-history.js'
 import paymentCancelHandler from './api/billing/payment-cancel.js'
@@ -276,6 +277,7 @@ export function registerApiRoutes(app: express.Express): void {
   app.all('/api/agent', wrapEdge(agentHandler))
   app.all('/api/pronunciation', wrapEdge(pronunciationHandler))
   app.all('/api/push', wrapEdge(pushHandler))
+  app.all('/api/email-unsubscribe', wrapEdge(emailUnsubscribeHandler))
   app.all('/api/dictionary', wrapEdge(dictionaryHandler))
   app.all('/api/mistakes', wrapEdge(mistakesHandler))
   app.all('/api/programming/progress', wrapEdge(programmingProgressHandler))

@@ -95,6 +95,7 @@ test('người mới: đăng ký → onboarding "Tiếng Anh · Cơ bản · Gia
   await page.locator('#name').fill(USER.name)
   await page.locator('#email').fill(USER.email)
   await page.locator('#password').fill('mat-khau-du-dai-15-ky-tu')
+  await page.getByRole('checkbox').check()
   await page.locator('form button[type="submit"]').click()
   await expect(page).toHaveURL(/\/onboarding$/)
 
@@ -178,6 +179,7 @@ test('"Bỏ qua" ở bước chọn môn: lưu mặc định, ghi sự kiện b�
   await page.locator('#name').fill(USER.name)
   await page.locator('#email').fill(USER.email)
   await page.locator('#password').fill('mat-khau-du-dai-15-ky-tu')
+  await page.getByRole('checkbox').check()
   await page.locator('form button[type="submit"]').click()
   await expect(page).toHaveURL(/\/onboarding$/)
 
