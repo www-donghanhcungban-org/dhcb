@@ -1,3 +1,4 @@
+import { ChevronDown } from 'lucide-react'
 import { useState } from 'react'
 import { isValidNewPassword } from '@core/clientAuth'
 import { buttonClass } from '@core/buttonStyles'
@@ -113,13 +114,17 @@ export default function PasswordChangeSection({
       <h2 className="text-base font-semibold text-content">
         <button
           type="button"
-          className="tap-44 w-full text-left"
+          className="tap-44 flex w-full items-center justify-between gap-3 text-left"
           aria-expanded={open}
           aria-controls="password-change-panel"
           disabled={saving || status === 'loading'}
           onClick={toggle}
         >
           {isA ? 'Đổi mật khẩu' : 'Change password'}
+          <ChevronDown
+            className={`h-4 w-4 shrink-0 text-content-secondary transition-transform motion-reduce:transition-none ${open ? 'rotate-180' : ''}`}
+            aria-hidden="true"
+          />
         </button>
       </h2>
       {open && (

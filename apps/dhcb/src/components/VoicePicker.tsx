@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { Lock, Shuffle } from 'lucide-react'
 import {
   getVoicePref,
@@ -38,6 +39,7 @@ interface Props {
 // DEFAULT_SEED_VOICE_IDS) hiện TRƯỚC trong mỗi hàng (đúng thứ tự VOICE_OPTIONS) và phát ngay
 // lập tức; 6 giọng còn lại vẫn chọn được, chỉ chậm hơn 1 chút ở lần phát đầu tiên.
 export default function VoicePicker({ plan, isA }: Props) {
+  const nav = useNavigate()
   const [voice, setVoice] = useState<Voice>(getVoicePref())
   const [random, setRandom] = useState(getVoiceRandomPref())
   const [nativeOn, setNativeOn] = useState(isNativeVoiceSeparate())
@@ -51,14 +53,11 @@ export default function VoicePicker({ plan, isA }: Props) {
   // "31/12/2026" nên admin đổi mốc là banner nói sai.
   const { promoUntil } = getAppSettings()
 
-  // Giọng ngoài quyền gói: bấm vào KHÔNG chọn giọng, thay vào đó cuộn thẳng xuống khối
-  // "Nâng cấp VIP" (UpgradeSection.tsx, id="upgrade-section", cùng nằm trên trang Hồ sơ) —
-  // đỡ người dùng phải tự tìm nút nâng cấp ở đâu khi thấy giọng bị khoá.
+  // Giọng ngoài quyền gói: bấm vào KHÔNG chọn giọng mà mở trang nâng cấp. Trước đây cuộn tới khối
+  // "Nâng cấp" của trang Hồ sơ — bộ chọn đã dời sang Cài đặt nên bấm không thấy gì xảy ra.
   function choose(v: Voice) {
     if (!allowed.has(v)) {
-      document
-        .getElementById('upgrade-section')
-        ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      nav('/nang-cap')
       return
     }
     setVoice(v)

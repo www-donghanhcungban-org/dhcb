@@ -18,11 +18,6 @@ phiên chính kiểm lại các lỗi chính trước khi sửa và chụp lại
 - Nhỏ: thẻ mời bạn bị lặp ở Nhiệm vụ; hai mốc số từ ở Luyện viết; nút chấm có hai biểu tượng; gợi
   ý trong ô nhập bị cắt; link ở trang đặt lại mật khẩu nhạt.
 
-## Chưa làm (cần đợt riêng)
+## Tiếp theo
 
-- Trang bậc P6 dài 27–39 màn: cần chia theo hướng và gập; "Vào học chặng này" chưa nhảy tới đúng
-  chương.
-- Cài đặt, Hồ sơ, trang hướng/chặng dài, Câu thông dụng: chưa có mục lục hoặc nút nhảy.
-- Bạn Đồng Hành trên điện thoại: khung đọc hội thoại còn hẹp.
-- Tên gọi chưa thống nhất (Sổ lỗi, Mẫu câu, Trò chuyện); trang chủ có ba lối vào Đồng Hành.
-- Thẻ môn ở trang chủ ghi "chưa bắt đầu" cả khi chưa tải được kế hoạch (cần xem lại đặc tả AC-3).
+Phần bố cục trang dài: xem nhật ký 0791.

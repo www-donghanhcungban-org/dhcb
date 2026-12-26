@@ -641,7 +641,7 @@ export default function StudioDialogue({
             {/* Gợi ý nhanh — nằm TRONG khung chat, ngay dưới lời chào, thay vì dưới ô nhập
                 (audit UI/UX 2026-09-22 P0-2). */}
             {messages.length <= 3 && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 my-2">
+              <div className="grid grid-cols-2 gap-2 sm:gap-2.5 my-2">
                 {QUICK_PROMPTS.map((prompt, idx) => (
                   <button
                     key={idx}

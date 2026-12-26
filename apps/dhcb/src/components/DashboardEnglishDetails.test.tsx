@@ -184,7 +184,7 @@ describe('DashboardEnglishDetails (R3-4)', () => {
     const panel = container.querySelector<HTMLDivElement>('#dashboard-english-details-panel')!
     expect(panel.textContent).toContain('Hôm nay')
     expect(panel.textContent).toContain('Từ vựng')
-    expect(panel.textContent).toContain('Sổ lỗi của tôi')
+    expect(panel.textContent).toContain('Sổ tay lỗi sai')
     expect(panel.textContent).toContain('Lộ trình CEFR')
     expect(panel.textContent).toContain('Điểm viết IELTS')
     expect(panel.textContent).toContain('Tổng kết')

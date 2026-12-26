@@ -260,6 +260,8 @@ export default function ActionCanvas() {
     setCanvas({ ...canvas, viewport: { zoom: 1.0, panX: 0, panY: 0 } })
   }
 
+  const ready = !loading && !loadError && canvas !== null
+
   return (
     <div className="min-h-dvh bg-zinc-950 text-zinc-100 flex flex-col">
       <Layout back={true} title="Không gian làm việc trực quan (Action Canvas)" />
@@ -286,6 +288,7 @@ export default function ActionCanvas() {
             <button
               type="button"
               onClick={handleAddNode}
+              disabled={!ready}
               className={buttonClass({ variant: 'outline', size: 'sm', className: 'tap-44' })}
             >
               <Plus className="w-3.5 h-3.5" />
@@ -294,6 +297,7 @@ export default function ActionCanvas() {
             <button
               type="button"
               onClick={handleAutoLayout}
+              disabled={!ready}
               className={buttonClass({ variant: 'outline', size: 'sm', className: 'tap-44' })}
             >
               <LayoutGrid className="w-3.5 h-3.5 text-cyan-400 theme-light:text-cyan-800" />
@@ -344,7 +348,7 @@ export default function ActionCanvas() {
             <button
               type="button"
               onClick={handleSave}
-              disabled={saving}
+              disabled={saving || !ready}
               className={buttonClass({ variant: 'primary' })}
             >
               {saving ? (

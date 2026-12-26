@@ -7,6 +7,7 @@
 //   2. Bản xuất chỉ được TẢI VỀ — giao diện không đọc/hiển thị nội dung (Luật số 1: hồ sơ năng lực
 //      ẩn không bao giờ hiện lên màn hình).
 
+import { ChevronDown } from 'lucide-react'
 import { useId, useState } from 'react'
 import { buttonClass } from '@core/buttonStyles'
 import { preloadGoogleIdentity, requestGoogleAccessToken } from '@core/clientAuth'
@@ -337,12 +338,16 @@ export default function AccountDataSection({
       <h2 className="text-base font-semibold text-content">
         <button
           type="button"
-          className="tap-44 w-full text-left"
+          className="tap-44 flex w-full items-center justify-between gap-3 text-left"
           aria-expanded={open}
           aria-controls={panelId}
           onClick={toggle}
         >
           {isA ? 'Dữ liệu & tài khoản' : 'Your data & account'}
+          <ChevronDown
+            className={`h-4 w-4 shrink-0 text-content-secondary transition-transform motion-reduce:transition-none ${open ? 'rotate-180' : ''}`}
+            aria-hidden="true"
+          />
         </button>
       </h2>
 

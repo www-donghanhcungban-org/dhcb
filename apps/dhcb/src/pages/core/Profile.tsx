@@ -1,4 +1,7 @@
 // apps/dhcb/src/pages/Profile.tsx — Trung tâm Không gian Cá nhân & Đồng Hành (Personal Command Center)
+import { KID_THEME, THEMES } from '@core/theme'
+import { useTheme } from '@core/useTheme'
+import JumpNav from '../../components/JumpNav'
 import { useState, useEffect, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
@@ -61,6 +64,8 @@ import { STUDIOS } from '../../lib/studios'
 import { buttonClass } from '@core/buttonStyles'
 
 export default function Profile() {
+  const { theme } = useTheme()
+  const themeInfo = THEMES.find((t) => t.value === theme) ?? KID_THEME
   const nav = useNavigate()
   const { user, refresh } = useAuth()
   const { T, lang } = useLang()
@@ -279,6 +284,16 @@ export default function Profile() {
               {isA ? 'Trang cá nhân' : 'Personal Profile'}
             </h1>
 
+            <JumpNav
+              label={isA ? 'Mục lục trang' : 'On this page'}
+              items={[
+                { id: 'khong-gian', label: isA ? 'Không gian' : 'Spaces' },
+                { id: 'cai-dat', label: isA ? 'Cài đặt' : 'Settings' },
+                { id: 'bao-mat', label: isA ? 'Bảo mật & dữ liệu' : 'Security & data' },
+                { id: 'huy-hieu', label: isA ? 'Huy hiệu' : 'Achievements' },
+              ]}
+            />
+
             {/* Thông tin người dùng & Gói cước — ở desktop khối này nằm trong cột phải, nên chỉ
             dựng ở mobile. Dựng đúng MỘT nhánh (không `lg:hidden`) để DOM không có hai bản
             trùng: trình đọc màn hình sẽ đọc tên/email hai lần. */}
@@ -339,7 +354,7 @@ export default function Profile() {
                 [P0-4, 2026-09-17] Bộ chuyển Studio ("⌘K") bị ẩn khỏi header dưới
                 1024px (xem `components/Layout.tsx`) — nội dung của nó chuyển hẳn
                 về đây để người dùng mobile vẫn có đường sang 5 Studio nền tảng. */}
-            <section className="space-y-3 animate-fade-in">
+            <section id="khong-gian" className="scroll-mt-20 space-y-3 animate-fade-in">
               <h2 className="text-sm font-semibold text-white">{isA ? 'Không gian' : 'Spaces'}</h2>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 {STUDIOS.map((st) => {
@@ -392,7 +407,7 @@ export default function Profile() {
             </section>
 
             {/* ── CÀI ĐẶT & TIỆN ÍCH HỆ THỐNG ──────────────────────────────────── */}
-            <section className="space-y-3 animate-fade-in">
+            <section id="cai-dat" className="scroll-mt-20 space-y-3 animate-fade-in">
               <h2 className="text-sm font-semibold text-white">
                 {isA ? 'Cài đặt & Tiện ích' : 'Settings & Utilities'}
               </h2>
@@ -408,7 +423,7 @@ export default function Profile() {
                     {isA ? 'Giao diện' : 'Theme'}
                   </p>
                   <p className="text-xs text-zinc-400 break-words mt-0.5">
-                    {isA ? 'Xanh đêm · Blue sky' : 'Night blue · Blue sky'}
+                    {isA ? `Đang dùng: ${themeInfo.labelVi}` : `Current: ${themeInfo.labelEn}`}
                   </p>
                 </div>
                 <ThemeToggle className="tap-44 flex items-center justify-center text-zinc-400 hover:text-white transition p-2 rounded-xl bg-zinc-800/60 border border-zinc-700/60 hover:bg-zinc-700/60 shrink-0" />
@@ -550,7 +565,9 @@ export default function Profile() {
             )}
 
             {/* Xác thực hai bước (tuỳ chọn) */}
-            <PasswordChangeSection key={user.id} isA={isA} onChanged={passwordChanged} />
+            <div id="bao-mat" className="scroll-mt-20">
+              <PasswordChangeSection key={user.id} isA={isA} onChanged={passwordChanged} />
+            </div>
             <TwoFactorSection isA={isA} />
             {/* Tải dữ liệu của tôi + Xoá tài khoản (changelog 0533) */}
             <AccountDataSection isA={isA} onDeleted={() => void accountDeleted()} />
@@ -563,7 +580,7 @@ export default function Profile() {
             <CompanionLinkSection isA={isA} />
 
             {/* Huy hiệu & mốc */}
-            <section className="animate-fade-in">
+            <section id="huy-hieu" className="scroll-mt-20 animate-fade-in">
               <div className="flex items-center justify-between mb-3">
                 <h2 className="text-sm font-semibold text-zinc-300 flex items-center gap-2">
                   <Award className="w-4 h-4 text-amber-400 theme-light:text-amber-900" />

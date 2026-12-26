@@ -11,6 +11,7 @@
 //  ⑤ "cái gì làm người ta khựng lại?"                → bẫy thường gặp + nguồn học
 //
 // Mã hướng lạ thì nói KHÔNG BIẾT và mời quay lại danh sách — tuyệt đối không đoán bừa một hướng.
+import JumpNav from '../../../components/JumpNav'
 import { useEffect, useState } from 'react'
 import { Navigate, useNavigate, useParams } from 'react-router-dom'
 import { PageShell } from '@core/PageShell'
@@ -59,6 +60,7 @@ import {
   PROGRAMMING_PREFIX,
   duongDanChangHuong,
   duongDanHuong,
+  duongDanBac,
 } from '../../../lib/programmingRoutes'
 import { getProgrammingLevel } from '@dhcb/subject-programming/curriculum'
 import { usePageTitle } from '../../../lib/usePageTitle'
@@ -155,7 +157,7 @@ function StageLessons({ stageId }: { stageId: string }) {
       {/* [0500, audit mục 7] Bề ngang theo nội dung từ `sm` — nút kéo hết khung ~1.100px ở
           1440px là mẫu của mobile. Đây là hành động CHÍNH của chặng nên là `primary`. */}
       <button
-        onClick={() => nav(`${PROGRAMMING_PREFIX}/bac/p6`)}
+        onClick={() => p6 && nav(`${duongDanBac(p6)}#unit-${units[0]}`)}
         className={buttonClass({ variant: 'primary', className: 'w-full sm:w-auto' })}
       >
         Vào học chặng này
@@ -181,7 +183,8 @@ function StageBlock({
 }) {
   return (
     <li
-      className={`rounded-3xl border bg-zinc-900/80 p-5 space-y-4 ${
+      id={`chang-${stage.id}`}
+      className={`scroll-mt-20 rounded-3xl border bg-zinc-900/80 p-5 space-y-4 ${
         xong ? 'border-emerald-500/60' : 'border-zinc-800'
       }`}
     >
@@ -326,6 +329,14 @@ export default function ProgrammingSpecializationPage() {
           {spec.name}
         </h1>
 
+        <JumpNav
+          items={[
+            { id: 'kien-truc', label: 'Kiến trúc' },
+            ...spec.stages.map((s, i) => ({ id: `chang-${s.id}`, label: `Chặng ${i + 1}` })),
+            { id: 'tot-nghiep', label: 'Sản phẩm tốt nghiệp' },
+          ]}
+        />
+
         {/* Chọn/bỏ hướng — tiến độ lưu ở server, không phải localStorage, nên đổi máy vẫn còn. */}
         {user && (
           <section
@@ -395,7 +406,7 @@ export default function ProgrammingSpecializationPage() {
         {/* ①b Bản đồ kiến trúc — khối nặng nhất trang, cố ý đứng TRƯỚC lộ trình học.
             Người đã đi làm mở trang này thường cần biết "hệ thống chia module thế nào" trước
             khi quan tâm bài học nào trước bài học nào. */}
-        <section className="space-y-3">
+        <section id="kien-truc" className="scroll-mt-20 space-y-3">
           <div className="flex items-baseline justify-between gap-3 flex-wrap">
             <h2 className="text-base font-bold text-white flex items-center gap-2">
               <Boxes className="w-5 h-5 text-accent-400" aria-hidden="true" />
@@ -494,7 +505,7 @@ export default function ProgrammingSpecializationPage() {
         </section>
 
         {/* ③ Capstone */}
-        <section className="space-y-3">
+        <section id="tot-nghiep" className="scroll-mt-20 space-y-3">
           <h2 className="text-base font-bold text-white">Sản phẩm tốt nghiệp hướng</h2>
           <ProjectBlock project={spec.capstone} tone="capstone" />
         </section>

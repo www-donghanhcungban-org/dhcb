@@ -329,7 +329,7 @@ export default function EnglishHome() {
               <div className="w-10 h-10 rounded-xl bg-accent-500/15 flex items-center justify-center group-hover:scale-110 transition">
                 <MessageCircle className="w-5 h-5 text-accent-400" />
               </div>
-              <span className="text-xs font-semibold text-zinc-200">Chat đối thoại</span>
+              <span className="text-xs font-semibold text-zinc-200">Trò chuyện</span>
             </button>
 
             <button
@@ -431,7 +431,7 @@ export default function EnglishHome() {
                 <MessageSquare className="w-4 h-4" />
               </div>
               <div className="min-w-0 flex-1">
-                <h4 className="font-semibold text-white text-xs break-words">Mẫu Câu</h4>
+                <h4 className="font-semibold text-white text-xs break-words">Câu thông dụng</h4>
                 <p className="text-[0.6875rem] text-zinc-400 break-words">Giao tiếp nhanh</p>
               </div>
             </button>
@@ -497,7 +497,7 @@ export default function EnglishHome() {
                 <AlertCircle className="w-4 h-4" />
               </div>
               <div className="min-w-0 flex-1">
-                <h4 className="font-semibold text-white text-xs break-words">Sổ lỗi sai</h4>
+                <h4 className="font-semibold text-white text-xs break-words">Sổ tay lỗi sai</h4>
                 <p className="text-[0.6875rem] text-zinc-400 break-words">Khắc phục lỗ hổng</p>
               </div>
             </button>

@@ -285,7 +285,11 @@ export default function Home() {
       <h2 id="home-spaces-heading" className="text-base font-bold text-white mb-2 px-1">
         Bộ môn & không gian
       </h2>
-      <SubjectSpaceList plan={todayPlan} isDesktop={isDesktop} />
+      <SubjectSpaceList
+        plan={todayPlan}
+        isDesktop={isDesktop}
+        progressUnknown={todayState !== 'ready'}
+      />
       <ul className="mt-3 divide-y divide-zinc-800 rounded-3xl border border-zinc-800 bg-zinc-900/90">
         <li className="p-4">
           <button

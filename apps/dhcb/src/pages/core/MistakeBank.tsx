@@ -348,11 +348,11 @@ export default function MistakeBank() {
 
   return (
     <div className="min-h-dvh bg-zinc-950">
-      <Layout backTo={duongDanMonTiengAnh()} title={isA ? 'Sổ lỗi của tôi' : 'My Mistake Bank'} />
+      <Layout backTo={duongDanMonTiengAnh()} title={isA ? 'Sổ tay lỗi sai' : 'My Mistake Bank'} />
       {/* [2026-09-02, đợt 4 thiết kế lại desktop] Trang danh sách → width="standard". */}
       <PageShell width="standard" baseWidth="max-w-2xl" className="space-y-5">
         <h1 tabIndex={-1} className="sr-only focus:outline-none">
-          {isA ? 'Sổ lỗi của tôi' : 'My Mistake Bank'}
+          {isA ? 'Sổ tay lỗi sai' : 'My Mistake Bank'}
         </h1>
 
         {/* Bộ lọc môn — mỗi môn một NGUỒN bằng chứng khác nhau nên không gộp một danh sách. */}

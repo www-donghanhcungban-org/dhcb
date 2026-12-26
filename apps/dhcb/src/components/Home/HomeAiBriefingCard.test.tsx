@@ -136,7 +136,7 @@ describe('HomeAiBriefingCard — thẻ AI tập trung (đợt C)', () => {
   it('API lỗi: vẫn có câu dự phòng, không vỡ thẻ', async () => {
     fetchBriefing.mockRejectedValue(new Error('down'))
     const el = await render({ isDesktop: false })
-    expect(el.textContent).toContain('Bắt đầu việc quan trọng nhất hôm nay.')
+    expect(el.textContent).toContain('Việc nên làm trước nằm ngay bên dưới.')
     expect(el.innerHTML).not.toContain('animate-pulse')
     expect(el.textContent).not.toContain('chuỗi học tập rất tốt')
   })

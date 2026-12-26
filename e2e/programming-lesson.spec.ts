@@ -522,6 +522,20 @@ test('bậc P6: 65 unit được gom thành các mạch, mục lục trỏ tới
   await expect(page.getByText(/Mục lục \d+ mạch/).first()).toBeVisible()
 })
 
+test('"Vào học chặng này" mở đúng nhóm hướng và tới đúng chương đầu của chặng', async ({
+  page,
+}) => {
+  test.setTimeout(120_000)
+  await mockLogin(page, 'vi', 'blue-sky')
+  await page.goto('/goc-hoc-tap/programming/huong/game', { waitUntil: 'domcontentloaded' })
+  await page.locator('#chang-game-s2').getByRole('button', { name: 'Vào học chặng này' }).click()
+
+  await expect(page).toHaveURL(/\/bac\/p6--[^#]+#unit-p6-u246$/)
+  await expect(page.locator('#unit-p6-u246')).toBeInViewport()
+  // Hướng khác vẫn gập: trang không trải hết 225 chương.
+  await expect(page.locator('#unit-p6-u16')).toBeHidden()
+})
+
 test('bậc P3: không chia mạch thì giữ nguyên danh sách phẳng như trước', async ({ page }) => {
   test.setTimeout(120_000)
   await mockLogin(page, 'vi', 'dark-blue')

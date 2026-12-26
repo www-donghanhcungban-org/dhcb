@@ -47,7 +47,7 @@ interface Props {
   comeback?: HomeComeback
 }
 
-const FALLBACK_SUMMARY = 'Bắt đầu việc quan trọng nhất hôm nay.'
+const FALLBACK_SUMMARY = 'Việc nên làm trước nằm ngay bên dưới.'
 // Chuỗi đầy đủ (không ghép động) để Tailwind quét được class.
 const COMEBACK_MOBILE_RESERVE = 'min-h-[287px] min-[340px]:min-h-[242px] min-[360px]:min-h-[219px]'
 
