@@ -141,6 +141,13 @@ fi
 
 [ "${PRE_COMMIT_GATE_DRY_RUN:-}" = "1" ] && exit 0
 
+# `commit_gate: fast` → pre-bash-guard.sh đã chạy format/lint/typecheck/test liên quan cho đúng lần commit này.
+# Chạy thêm ở đây là hai bộ cổng song song tranh CPU (AUD-HAR-003); toàn bộ test + coverage là việc của CI.
+if grep -q '^commit_gate: fast[[:space:]]*$' "$GATE_DIR/xt.yaml" 2>/dev/null \
+  && grep -q 'pre-bash-guard\.sh' "$ROOT/.claude/settings.json" 2>/dev/null; then
+  exit 0
+fi
+
 cd "$GATE_DIR" || exit 0
 if [ ! -d node_modules ]; then
   echo "❌ [pre-commit-gate] $GATE_DIR chưa có node_modules (worktree mới?) — chạy \`npm ci\` ở đó rồi commit lại." >&2

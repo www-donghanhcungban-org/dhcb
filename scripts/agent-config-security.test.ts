@@ -166,7 +166,10 @@ describe('.claude/settings.json', () => {
           // Hook kiểu http/prompt/agent gửi dữ liệu ra ngoài hoặc chạy mô hình — không dùng ở DHCB.
           const m =
             h.type === 'command'
-              ? /^bash (\.claude\/(?:hooks\/)?[a-z0-9-]+\.sh)$/.exec(h.command ?? '')
+              ? // Gọi từ gốc dự án để `cd` vào thư mục con không làm hook "không tìm thấy" (AUD-HAR-010).
+                /^bash "\$CLAUDE_PROJECT_DIR"\/(\.claude\/(?:hooks\/)?[a-z0-9-]+\.sh)$/.exec(
+                  h.command ?? '',
+                )
               : null
           if (!m?.[1] || !tracked.has(m[1])) viPham.push(`${event}: ${h.type} ${h.command ?? ''}`)
         }
