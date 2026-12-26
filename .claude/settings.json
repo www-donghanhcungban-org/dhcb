@@ -49,14 +49,17 @@
       {
         "matcher": "",
         "hooks": [
-          { "type": "command", "command": "bash \"$CLAUDE_PROJECT_DIR\"/.claude/report-status.sh" }
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/report-status.sh\""
+          }
         ]
       },
       {
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/session-start.sh",
+            "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/session-start.sh\"",
             "timeout": 20
           }
         ]
@@ -68,15 +71,15 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/block-dangerous-git.sh"
+            "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/block-dangerous-git.sh\""
           },
           {
             "type": "command",
-            "command": "bash \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/block-pipe-to-shell.sh"
+            "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/block-pipe-to-shell.sh\""
           },
           {
             "type": "command",
-            "command": "bash \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/pre-commit-gate.sh"
+            "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/pre-commit-gate.sh\""
           }
         ]
       },
@@ -85,7 +88,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/pre-bash-guard.sh",
+            "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/pre-bash-guard.sh\"",
             "timeout": 1200,
             "onFailure": "block"
           }
@@ -96,11 +99,11 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/config-protection.sh"
+            "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/config-protection.sh\""
           },
           {
             "type": "command",
-            "command": "bash \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/shared-file-reminder.sh"
+            "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/shared-file-reminder.sh\""
           }
         ]
       },
@@ -109,7 +112,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/pre-edit-guard.sh",
+            "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/pre-edit-guard.sh\"",
             "timeout": 10,
             "onFailure": "block"
           }
@@ -120,7 +123,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/pre-mcp-guard.sh",
+            "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/pre-mcp-guard.sh\"",
             "timeout": 120,
             "onFailure": "block"
           }
@@ -131,7 +134,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/pre-mcp-local-guard.sh",
+            "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/pre-mcp-local-guard.sh\"",
             "timeout": 1200,
             "onFailure": "block"
           }
@@ -144,7 +147,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/auto-format.sh",
+            "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/auto-format.sh\"",
             "timeout": 60
           }
         ]
@@ -154,7 +157,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/subagent-handback.sh",
+            "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/subagent-handback.sh\"",
             "timeout": 10
           }
         ]
@@ -165,7 +168,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/precompact-checkpoint.sh"
+            "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/precompact-checkpoint.sh\""
           }
         ]
       },
@@ -173,7 +176,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/pre-compact.sh",
+            "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/pre-compact.sh\"",
             "timeout": 30
           }
         ]
@@ -184,7 +187,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/usage-guard.sh"
+            "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/usage-guard.sh\""
           }
         ]
       },
@@ -192,7 +195,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/stop-guard.sh",
+            "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/stop-guard.sh\"",
             "timeout": 30
           }
         ]
@@ -204,7 +207,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/permission-request.sh",
+            "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/permission-request.sh\"",
             "timeout": 600
           }
         ]
@@ -216,7 +219,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/post-tool-failure.sh",
+            "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/post-tool-failure.sh\"",
             "timeout": 30
           }
         ]
@@ -227,7 +230,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/task-completed.sh",
+            "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/task-completed.sh\"",
             "timeout": 30
           }
         ]
@@ -238,7 +241,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/subagent-stop.sh",
+            "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/subagent-stop.sh\"",
             "timeout": 10
           }
         ]
@@ -250,7 +253,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/pre-bash-guard.sh",
+            "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/pre-bash-guard.sh\"",
             "timeout": 1200,
             "onFailure": "block"
           }
@@ -262,7 +265,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/permission-denied.sh",
+            "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/permission-denied.sh\"",
             "timeout": 10
           }
         ]
@@ -273,7 +276,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/subagent-start.sh",
+            "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/subagent-start.sh\"",
             "timeout": 10
           }
         ]

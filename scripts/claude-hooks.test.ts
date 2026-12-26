@@ -4,6 +4,7 @@
 // phiên — sai một regex là chặn oan lệnh hợp lệ hoặc để lọt lệnh nguy hiểm, nên mỗi nhánh có ca.
 import { execFileSync, spawnSync } from 'node:child_process'
 import {
+  chmodSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -274,6 +275,51 @@ describe.runIf(hasJq || process.env.CI)('pre-commit-gate.sh — chọn thư mụ
     expect(r.status).toBe(2)
     expect(r.stderr).toContain('npm ci')
     expect(r.stderr).toContain(wt)
+  })
+
+  // `commit_gate: fast`: chỉ bỏ cổng ở hook này khi cổng nhanh của guard CHẮC CHẮN chạy được.
+  describe('commit_gate: fast', () => {
+    const fast = join(base, 'fast')
+    const devTask = join(fast, '.xtemplates/scripts/dev-task.sh')
+    const run = () =>
+      runHook(
+        'pre-commit-gate.sh',
+        { cwd: fast, tool_input: { command: 'git commit -m x' } },
+        { CLAUDE_PROJECT_DIR: fast, PRE_COMMIT_GATE_DRY_RUN: '' },
+      )
+    for (const d of ['.xtemplates/scripts', '.claude', 'node_modules']) {
+      mkdirSync(join(fast, d), { recursive: true })
+    }
+    writeFileSync(join(fast, 'xt.yaml'), 'commit_gate: fast\n')
+    writeFileSync(join(fast, '.claude/settings.json'), '{"x":"pre-bash-guard.sh"}')
+    writeFileSync(join(fast, 'package.json'), '{"scripts":{"typecheck":"exit 1"}}')
+    writeFileSync(devTask, '#!/bin/sh\n', { mode: 0o755 })
+    git(fast, 'init', '-q', '-b', 'work')
+    git(fast, 'add', 'xt.yaml')
+    git(fast, '-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-q', '-m', 'x')
+
+    it('đủ điều kiện → không chạy trùng cổng', () => {
+      expect(run().status).toBe(0)
+    })
+
+    it('dev-task.sh mất quyền chạy (guard sẽ bỏ cổng) → hook tự chạy cổng', () => {
+      chmodSync(devTask, 0o644)
+      expect(run().status).toBe(2)
+      chmodSync(devTask, 0o755)
+    })
+
+    it('chính commit đổi xt.yaml → hook tự chạy cổng', () => {
+      writeFileSync(join(fast, 'xt.yaml'), "commit_gate: fast\ntypecheck: 'true'\n")
+      expect(run().status).toBe(2)
+      writeFileSync(join(fast, 'xt.yaml'), 'commit_gate: fast\n')
+    })
+
+    it('thiếu node_modules → vẫn chặn', () => {
+      rmSync(join(fast, 'node_modules'), { recursive: true })
+      const r = run()
+      expect(r.status).toBe(2)
+      expect(r.stderr).toContain('npm ci')
+    })
   })
 
   it('lệnh không phải commit, hoặc --no-verify → không đụng tới', () => {

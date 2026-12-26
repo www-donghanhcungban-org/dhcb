@@ -167,7 +167,7 @@ describe('.claude/settings.json', () => {
           const m =
             h.type === 'command'
               ? // Gọi từ gốc dự án để `cd` vào thư mục con không làm hook "không tìm thấy" (AUD-HAR-010).
-                /^bash "\$CLAUDE_PROJECT_DIR"\/(\.claude\/(?:hooks\/)?[a-z0-9-]+\.sh)$/.exec(
+                /^bash "\$\{CLAUDE_PROJECT_DIR\}\/(\.claude\/(?:hooks\/)?[a-z0-9-]+\.sh)"$/.exec(
                   h.command ?? '',
                 )
               : null
