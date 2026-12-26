@@ -170,6 +170,29 @@ describe('sendWeeklyReports — chống gửi trùng', () => {
   })
 })
 
+describe('collectWeeklyData — trình độ đang học', () => {
+  const ALL = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2']
+  const levelFor = async (row: Record<string, unknown>) => {
+    routeSql({ progress: [{ weekly_goal: null, cefr_unlocked: ALL, learned: ['a'], ...row }] })
+    return (await collectWeeklyData(LEARNER, 'Na', WEEK_START))?.cefrLevel
+  }
+
+  it('mọi cấp đang mở KHÔNG có nghĩa là đang học C2: chưa thi cấp nào thì là A1', async () => {
+    expect(await levelFor({})).toBe('A1')
+  })
+
+  it('là cấp kế sau bài thi đã đạt cao nhất; thi trượt không tính', async () => {
+    const exams = { A1: { passed: true }, A2: { passed: false } }
+    expect(await levelFor({ cefr_exams: exams })).toBe('A2')
+    expect(await levelFor({ cefr_exams: { B1: { passed: true } } })).toBe('B2')
+    expect(await levelFor({ cefr_exams: { C2: { passed: true } } })).toBe('C2')
+  })
+
+  it('giữ quyền mở cấp đã đóng băng từ trước, bỏ qua giá trị rác', async () => {
+    expect(await levelFor({ cefr_unlocked_grandfathered: ['A1', 'B1', 'x'] })).toBe('B1')
+  })
+})
+
 describe('collectWeeklyData', () => {
   it('chỉ đọc daily_usage + learning_progress — không chạm nguồn dữ liệu riêng tư nào khác', async () => {
     routeSql()

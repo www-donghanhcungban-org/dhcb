@@ -17,6 +17,8 @@ Chủ dự án yêu cầu bỏ nâng cấp gói, miễn phí toàn bộ và gi�
 
 - Sửa ghi chú ở tab admin "Tính năng theo gói" theo luật mới; gỡ test của hai dải nhắc đã bỏ (E2E mảnh 1
   trên PR đỏ 6 ca vì chúng).
+- Báo cáo tuần cho người thân đọc "cấp mở cao nhất" làm trình độ đang học, nên khi mọi cấp mở thì ai cũng
+  thành C2. Nay suy từ bài thi đã đạt và quyền mở cấp đóng băng từ trước, mặc định A1.
 
 ## Quyết định
 
@@ -29,5 +31,9 @@ Chủ dự án yêu cầu bỏ nâng cấp gói, miễn phí toàn bộ và gi�
 ## Chưa làm
 
 - Chủ dự án quyết có hoàn tiền cho người đã mua VIP hay không.
+- Chủ dự án xem `promo_until` ở `/admin` (mặc định `2027-01-01`): còn khuyến mãi thì tài khoản free được
+  tính như VIP (không giới hạn lượt, máy chủ cho giọng Studio); hết hạn thì về 30 lượt mà không còn dải báo.
+- Giọng đọc truyện (Gemini TTS, tính tiền) nay mở cho free và khách với văn bản bất kỳ tới 4000 ký tự, chỉ
+  chặn bằng hạn mức lượt và giới hạn tần suất.
 - Tab admin "Khuyến mãi giá" và "Nội dung gói" không còn nơi đọc; gỡ ở đợt sau.
 - Khoản đóng góp chuyển khoản không tự ghi nhận trong ứng dụng; xem ở sao kê ngân hàng.

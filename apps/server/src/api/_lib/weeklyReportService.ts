@@ -96,11 +96,12 @@ export async function collectWeeklyData(
     // `packages/core-learner/learnerState.ts`, KHÔNG phải bảng mới.
     pool.query<{
       weekly_goal: { goal?: number } | null
-      cefr_unlocked: string[] | null
+      cefr_exams: Record<string, unknown> | null
+      cefr_unlocked_grandfathered: string[] | null
       learned: string[] | null
       settings: unknown
     }>(
-      `select weekly_goal, cefr_unlocked, learned, settings
+      `select weekly_goal, cefr_exams, cefr_unlocked_grandfathered, learned, settings
        from public.learning_progress where user_id = $1`,
       [learnerId],
     ),
@@ -120,7 +121,7 @@ export async function collectWeeklyData(
       ? Math.min(7, progress.weekly_goal.goal)
       : DEFAULT_WEEKLY_GOAL_DAYS
 
-  const cefrLevel = latestCefrLevel(progress?.cefr_unlocked ?? [])
+  const cefrLevel = learningCefrLevel(progress?.cefr_exams, progress?.cefr_unlocked_grandfathered)
 
   return WeeklyReportDataSchema.parse({
     learnerName,
@@ -130,7 +131,7 @@ export async function collectWeeklyData(
     streakDays: computeStreakEndingAt(new Set(activeDays.map((r) => r.day)), addDays(weekStart, 6)),
     wordsPracticed,
     direction: parseDirection(progress?.settings),
-    ...(cefrLevel ? { cefrLevel } : {}),
+    cefrLevel,
   })
 }
 
@@ -151,16 +152,33 @@ export function parseDirection(settings: unknown): ContractDirection {
 const CEFR_ORDER = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'] as const
 export type CefrLevelName = (typeof CEFR_ORDER)[number]
 
-/** Cấp CEFR cao nhất đã mở — chỉ để nói "đang học trình độ nào", không phải điểm số. */
-export function latestCefrLevel(unlocked: string[]): CefrLevelName | undefined {
+/** Cấp CEFR cao nhất trong danh sách, bỏ qua giá trị lạ. */
+export function latestCefrLevel(levels: string[]): CefrLevelName | undefined {
   let best: CefrLevelName | undefined
-  for (const lv of unlocked) {
+  for (const lv of levels) {
     const idx = CEFR_ORDER.indexOf(lv as CefrLevelName)
     if (idx >= 0 && (best === undefined || idx > CEFR_ORDER.indexOf(best))) {
       best = CEFR_ORDER[idx]
     }
   }
   return best
+}
+
+/**
+ * Trình độ người học ĐANG học — chỉ để gợi câu hỏi cho người thân, không phải điểm số. Suy từ bằng
+ * chứng học (cấp kế sau bài thi đã đạt, cộng quyền mở cấp đóng băng từ trước ở migration 0077),
+ * KHÔNG đọc cột `cefr_unlocked`: mọi cấp mở cho mọi người nên cột đó luôn đủ A1→C2.
+ */
+export function learningCefrLevel(
+  exams: Record<string, unknown> | null | undefined,
+  grandfathered: string[] | null | undefined,
+): CefrLevelName {
+  // Đạt cấp nào thì đang học cấp kế tiếp; đạt cấp cuối (C2) thì vẫn là C2.
+  const reached = CEFR_ORDER.flatMap((level, i) => {
+    const exam = exams?.[level] as { passed?: unknown } | null | undefined
+    return exam?.passed === true ? [CEFR_ORDER[i + 1] ?? level] : []
+  })
+  return latestCefrLevel([...reached, ...(grandfathered ?? [])]) ?? 'A1'
 }
 
 /**
