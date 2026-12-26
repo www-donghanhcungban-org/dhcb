@@ -584,6 +584,14 @@ describe('TTS — ngân sách AI chung cho cache MISS', () => {
     expect(checkAndConsumeGuestTrial).toHaveBeenCalledOnce()
     expect(checkAndConsumeUsage).not.toHaveBeenCalled()
   })
+  it('khách không tạo mới bằng giọng Gemini — không trừ lượt, không gọi nhà cung cấp', async () => {
+    vi.spyOn(guest, 'resolveActor').mockResolvedValue({ kind: 'guest', guestKey: 'guest-1' })
+    vi.mocked(clampVoiceToPlan).mockResolvedValueOnce('Gemini-Leda')
+    const res = await handler(makeRequest({ text: 'Tự viết', voice: 'Gemini-Leda' }))
+    expect(res.status).toBe(403)
+    expect(checkAndConsumeGuestTrial).not.toHaveBeenCalled()
+    expect(refundGuestTrial).not.toHaveBeenCalled()
+  })
   it('khách cũng bị chặn khi cầu dao bật hoặc settings không khả dụng', async () => {
     vi.spyOn(guest, 'resolveActor').mockResolvedValue({ kind: 'guest', guestKey: 'guest-1' })
     vi.mocked(getAppSettings).mockResolvedValueOnce({ aiCircuitBreaker: true } as Awaited<
