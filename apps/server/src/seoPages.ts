@@ -6,6 +6,7 @@
 
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
+import { isKnownAppPath } from './appRoutes.js'
 import {
   buildSeoPages,
   ENGLISH,
@@ -172,6 +173,8 @@ export function renderPage(indexHtml: string, pathname: string, data: SiteData):
       CONTENT_PREFIXES.some((p) => clean.startsWith(p)) ||
       (data.hasStories && clean.startsWith(STORY_PREFIX))
     ) {
+      status = 404
+    } else if (!isKnownAppPath(clean)) {
       status = 404
     }
   }
