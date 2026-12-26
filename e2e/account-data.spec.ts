@@ -64,26 +64,25 @@ test('tải dữ liệu: xác minh mật khẩu rồi trình duyệt nhận đú
   ])
 })
 
-test('xoá tài khoản VIP: phải gõ câu xác nhận + nhận không hoàn tiền; xoá xong rời trang cá nhân', async ({
+test('xoá tài khoản: phải gõ câu xác nhận; xoá xong rời trang cá nhân', async ({
   page,
 }, testInfo) => {
   await mockLogin(page, 'vi', 'blue-sky')
   const posted = await mockAccount(page, {
     methods: ['password'],
     twoFactorRequired: false,
-    vipActive: true,
-    planExpiresAt: '2027-01-01T00:00:00.000Z',
+    vipActive: false,
+    planExpiresAt: null,
   })
   await openSection(page)
   const deleteForm = page.getByRole('form', { name: 'Xoá tài khoản' })
-  await expect(deleteForm.getByText(/KHÔNG được hoàn tiền/)).toBeVisible()
   const submit = deleteForm.getByRole('button', { name: 'Xoá vĩnh viễn tài khoản' })
   await expect(submit).toBeDisabled()
+  // Không còn gói trả phí nên không còn ô xác nhận mất quyền lợi.
+  await expect(deleteForm.getByRole('checkbox')).toHaveCount(0)
 
   await deleteForm.getByLabel('Mật khẩu hiện tại').fill('mat-khau-e2e')
   await deleteForm.getByLabel(/để xác nhận/).fill('xoa tai khoan')
-  await expect(submit).toBeDisabled() // chưa nhận không hoàn tiền
-  await deleteForm.getByRole('checkbox').check()
   await expect(submit).toBeEnabled()
 
   await freezeAnimations(page)
@@ -102,7 +101,6 @@ test('xoá tài khoản VIP: phải gõ câu xác nhận + nhận không hoàn t
       action: 'delete',
       reauth: { method: 'password', password: 'mat-khau-e2e' },
       confirmation: 'xoa tai khoan',
-      acknowledgeNoRefund: true,
     },
   ])
 })
