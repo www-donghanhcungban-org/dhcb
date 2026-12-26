@@ -58,6 +58,13 @@ describe('renderPage', () => {
     expect(html).not.toContain('<noscript><main>')
   })
 
+  it('địa chỉ bịa → 404 và noindex, trang thật của app giữ 200', () => {
+    const made = renderPage(INDEX, '/khong-co-trang-nay', WORDS)
+    expect(made.status).toBe(404)
+    expect(made.html).toMatch(/content="noindex, follow"/)
+    expect(renderPage(INDEX, '/uu-dai', WORDS).status).toBe(200)
+  })
+
   it('trang riêng tư gắn noindex', () => {
     expect(renderPage(INDEX, '/tien-do', WORDS).html).toMatch(/content="noindex, follow"/)
   })
