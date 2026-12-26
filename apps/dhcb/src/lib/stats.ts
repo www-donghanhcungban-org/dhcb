@@ -201,7 +201,7 @@ function circleDone(circle: CircleSummary, learned: Set<string>): number {
 }
 
 // % hoàn thành mỗi cấp = số từ đã thuộc / tổng số từ trong các vòng vocab của cấp.
-// Đây CHÍNH là cách RoadmapTab tính tiến độ + mở khóa cấp (ngưỡng 70%) — giữ nhất quán.
+// Đây CHÍNH là cách RoadmapTab tính tiến độ — giữ nhất quán.
 export async function getCefrProgress(learned: Set<string>): Promise<LevelProgress[]> {
   const [levels, foundation] = await Promise.all([loadCefr(), loadFoundationIndex()])
   const byId: Record<string, CircleSummary> = {}

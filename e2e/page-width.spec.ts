@@ -23,7 +23,7 @@ const AT_1440: Array<{ route: string; main: number; child: number; why: string }
   { route: '/goc-hoc-tap/english', main: 1152, child: 1120, why: 'standard' },
   { route: '/luyen-tap', main: 1152, child: 1120, why: 'standard' },
   { route: '/trang-ca-nhan', main: 1152, child: 1120, why: 'standard' },
-  { route: '/nang-cap', main: 1152, child: 1120, why: 'standard' },
+  { route: '/dong-gop', main: 768, child: 736, why: 'reading' },
   { route: '/ghi-chu', main: 1152, child: 1120, why: 'standard' },
   { route: '/ban-dong-hanh', main: 1152, child: 1120, why: 'standard' },
   { route: '/cai-dat', main: 768, child: 736, why: 'reading' },

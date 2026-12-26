@@ -20,9 +20,6 @@ import {
   levelVocabCounts,
   unitGrammarCounts,
   levelGrammarCounts,
-  computeLockedMap,
-  computeLockedMapFromServer,
-  getUnlockedLevels,
   isExamEligible,
   findNextStep,
 } from './cefrProgress'
@@ -79,7 +76,6 @@ const BY_ID: Record<string, Circle> = {
 }
 
 const A1 = level('A1', [unit('u1', ['g1', 'g2'], ['c1']), unit('u2', ['g3'], ['c2'])])
-const A2 = level('A2', [unit('u3', ['g4'], ['c3'])])
 
 beforeEach(() => {
   localStorage.clear()
@@ -208,53 +204,6 @@ describe('isExamEligible — điều kiện DỰ THI: ≥70% từ vựng + 100% 
   it('CHƯA đủ nếu ngữ pháp chưa xong hết (dù từ vựng đủ)', () => {
     const learned = new Set(['apple', 'banana', 'cat'])
     expect(isExamEligible(A1, BY_ID, learned, new Set(['g1', 'g2']))).toBe(false) // thiếu g3
-  })
-})
-
-describe('computeLockedMap — mở khóa cấp sau khi THI ĐẠT cấp trước', () => {
-  it('A1 luôn mở; A2 khóa khi chưa thi đạt A1', () => {
-    const map = computeLockedMap([A1, A2], new Set())
-    expect(map.get('A1')).toBe(false)
-    expect(map.get('A2')).toBe(true)
-  })
-
-  it('A2 mở khi A1 đã thi đạt', () => {
-    const map = computeLockedMap([A1, A2], new Set(['A1']))
-    expect(map.get('A2')).toBe(false)
-  })
-})
-
-// [SỬA CÓ CHỦ ĐÍCH — GĐ2a, 2026-09-12, đặc tả docs/specs/2026-09-12-gd2-vip-hoc-tu-do-mon-anh.md]
-// Nhóm test cũ kiểm `computeLockedMapPersisted` + `persistUnlockedLevels`: client TỰ TÍNH quyền
-// mở cấp rồi GHI vào `et_cefr_unlocked_*` và đẩy lên server. Đó chính là lỗ hổng đợt này vá —
-// server ghi hộ mà không kiểm chứng, sửa localStorage là mở được mọi cấp. Hai hàm đó đã bị XOÁ.
-// Thay bằng `computeLockedMapFromServer`: chỉ ĐỌC danh sách server cấp (bộ đệm `et_cefr_unlocked_*`
-// do progressSync ghi từ response). Grandfather chuyển sang cột DB `cefr_unlocked_grandfathered`
-// (migration 0077) nên bất biến "không ai mất quyền đã có" vẫn giữ, chỉ đổi chỗ thi hành.
-describe('computeLockedMapFromServer — đọc quyền mở cấp do SERVER cấp', () => {
-  it('có danh sách server → theo đúng danh sách đó, bỏ qua kết quả thi trên máy', () => {
-    localStorage.setItem('et_cefr_unlocked_u1', JSON.stringify(['A1', 'A2']))
-    // examPassed rỗng nhưng server đã cấp A2 (vd người dùng VIP) → A2 vẫn mở.
-    const map = computeLockedMapFromServer('u1', [A1, A2], new Set())
-    expect(map.get('A1')).toBe(false)
-    expect(map.get('A2')).toBe(false)
-  })
-
-  it('server CHỈ cấp A1 → A2 khoá, dù localStorage cũ từng ghi là đã thi đạt A1', () => {
-    localStorage.setItem('et_cefr_unlocked_u1', JSON.stringify(['A1']))
-    const map = computeLockedMapFromServer('u1', [A1, A2], new Set(['A1']))
-    expect(map.get('A2')).toBe(true) // server là nguồn sự thật, không phải máy người dùng
-  })
-
-  it('chưa có bộ đệm (lần đầu mở app / offline) → tạm dùng luật sống để hiển thị', () => {
-    const map = computeLockedMapFromServer('u1', [A1, A2], new Set(['A1']))
-    expect(map.get('A2')).toBe(false)
-  })
-
-  it('THUẦN: không ghi gì vào localStorage', () => {
-    computeLockedMapFromServer('u1', [A1, A2], new Set(['A1']))
-    expect(localStorage.getItem('et_cefr_unlocked_u1')).toBeNull()
-    expect(getUnlockedLevels('u1').size).toBe(0)
   })
 })
 

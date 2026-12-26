@@ -18,7 +18,6 @@ import { vnDateStr } from '../../lib/date'
 
 vi.mock('../../components/FirstTaskCard', () => ({ default: () => null }))
 vi.mock('../../components/Layout.js', () => ({ default: () => null }))
-vi.mock('../../components/PricePromoBanner.js', () => ({ default: () => null }))
 vi.mock('../../components/RewardTipBanner.js', () => ({ default: () => null }))
 vi.mock('../../components/Home/HomeAiBriefingCard.js', () => ({
   default: ({
@@ -237,8 +236,7 @@ describe('Home — khối Bộ môn & không gian dùng SUBJECT_ENTRIES (AC-19)'
   })
 })
 
-// [P0-1] AC-2 + AC-3: `pickHomeBanner` chọn ĐÚNG MỘT banner phụ, và khối "Hôm nay" đứng TRƯỚC
-// mọi banner phụ trong DOM.
+// [P0-1] AC-2 + AC-3: tối đa MỘT banner phụ, và khối "Hôm nay" đứng TRƯỚC nó trong DOM.
 describe('Home — banner phụ (P0-1)', () => {
   let container: HTMLDivElement
   let root: Root
@@ -269,30 +267,22 @@ describe('Home — banner phụ (P0-1)', () => {
     })
   }
 
-  it('AC-2: có cả khuyến mãi giá (còn nhiều ngày) LẪN mẹo thưởng → chỉ MỘT [data-home-banner], đúng kind pricePromo (ưu tiên cao hơn)', async () => {
+  it('AC-2: có mẹo thưởng chưa xem → đúng MỘT [data-home-banner]', async () => {
     vi.doMock('../../context/useAuth', () => ({
       useAuth: () => ({ user: { id: 'u2', name: 'Bình', email: 'binh@vd.vn', plan: 'free' } }),
-    }))
-    // Khuyến mãi giá còn 20 ngày (không "sắp hết" — chỉ đủ điều kiện `pricePromo`, không phải
-    // `promoEnding`) VÀ có mẹo thưởng chưa xem cùng lúc.
-    vi.doMock('../../lib/appSettings', () => ({
-      getAppSettings: () => ({ promoUntil: new Date(Date.now() + 20 * 86400000).toISOString() }),
     }))
     vi.doMock('../../lib/rewardTip', () => ({ shouldShowRewardTip: () => true }))
     await hienVoiBanner()
     const banners = container.querySelectorAll('[data-home-banner]')
     expect(banners).toHaveLength(1)
-    expect(banners[0].getAttribute('data-home-banner-kind')).toBe('pricePromo')
+    expect(banners[0].getAttribute('data-home-banner-kind')).toBe('rewardTip')
   })
 
   it('AC-3: tiêu đề "Hôm nay" (#today-card-heading) đứng TRƯỚC banner phụ trong DOM', async () => {
     vi.doMock('../../context/useAuth', () => ({
       useAuth: () => ({ user: { id: 'u3', name: 'Chi', email: 'chi@vd.vn', plan: 'free' } }),
     }))
-    vi.doMock('../../lib/appSettings', () => ({
-      getAppSettings: () => ({ promoUntil: new Date(Date.now() + 20 * 86400000).toISOString() }),
-    }))
-    vi.doMock('../../lib/rewardTip', () => ({ shouldShowRewardTip: () => false }))
+    vi.doMock('../../lib/rewardTip', () => ({ shouldShowRewardTip: () => true }))
     await hienVoiBanner()
     const heading = container.querySelector('#today-card-heading')
     const banner = container.querySelector('[data-home-banner]')
@@ -303,7 +293,7 @@ describe('Home — banner phụ (P0-1)', () => {
     expect(viTri & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
-  it('không có khuyến mãi lẫn mẹo thưởng → không có banner phụ nào', async () => {
+  it('không có mẹo thưởng → không có banner phụ nào', async () => {
     vi.doMock('../../context/useAuth', () => ({
       useAuth: () => ({ user: { id: 'u4', name: 'Dung', email: 'dung@vd.vn', plan: 'free' } }),
     }))

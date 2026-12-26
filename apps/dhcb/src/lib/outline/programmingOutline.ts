@@ -15,7 +15,6 @@
 import type { Outline, OutlineNode } from '@dhcb/core-contracts/outline'
 import {
   PROGRAMMING_LEVELS,
-  getProgrammingLevel,
   nhomUnitTheoTrack,
   type ProgrammingLevelId,
   type ProgrammingUnit,
@@ -27,7 +26,6 @@ import {
 } from '@dhcb/subject-programming/lessonsLoader'
 import { getShortCourse } from '@dhcb/subject-programming/courses/registry'
 import type { ShortCourseId } from '@dhcb/subject-programming/courses/types'
-import type { LevelLockInfo } from '@dhcb/subject-programming/levelLock'
 import type { ProgrammingLessonProgress } from '../programmingProgress'
 import { duongDanBaiHoc } from '../programmingRoutes'
 
@@ -40,8 +38,6 @@ export interface ProgrammingOutlineCtx {
   progress: readonly ProgrammingLessonProgress[]
   /** Chưa `ready` → mọi bài là `unknown` ("chưa tải được tiến độ"), KHÔNG phải `not-started`. */
   progressState: 'loading' | 'ready' | 'error'
-  /** Từ `levelLockMap()`; rỗng = coi như không khoá. Adapter KHÔNG tự tính lại luật khoá. */
-  lockMap: ReadonlyMap<string, LevelLockInfo>
 }
 
 /** Tiến độ của MỘT bài, theo đúng trạng thái tải. */
@@ -57,22 +53,13 @@ function tienDoBai(
     : { progress: 'in-progress', evidenceSource: EVIDENCE }
 }
 
-/** Câu giải thích khoá, lấy từ `LevelLockInfo` — không tự bịa luật, không tự bịa con số. */
-function lyDoKhoa(info: LevelLockInfo | undefined): string | undefined {
-  if (!info?.locked) return undefined
-  if (!info.requiredLevelId) return 'Bậc này chưa mở'
-  const ten = getProgrammingLevel(info.requiredLevelId)?.name ?? info.requiredLevelId.toUpperCase()
-  return `Còn ${info.remaining} bài ở ${info.requiredLevelId.toUpperCase()} · ${ten} nữa là mở`
-}
-
 function nutBai(
   lesson: LessonSummary,
   parentId: string,
   order: number,
   ctx: ProgrammingOutlineCtx,
-  opts: { courseId?: ShortCourseId; locked: boolean; lockReason?: string },
+  courseId?: ShortCourseId,
 ): OutlineNode {
-  const { courseId, locked, lockReason } = opts
   return {
     nodeId: courseId ? `lesson:${lesson.id}@${courseId}` : `lesson:${lesson.id}`,
     parentId,
@@ -82,10 +69,8 @@ function nutBai(
     kind: 'lesson',
     title: lesson.title,
     order,
-    // Bài khoá KHÔNG có href — không dẫn người học tới trang họ chưa vào được.
-    ...(locked ? {} : { href: duongDanBaiHoc(lesson, courseId ? { courseId } : undefined) }),
-    availability: locked ? 'locked' : 'available',
-    ...(locked && lockReason ? { lockReason } : {}),
+    href: duongDanBaiHoc(lesson, courseId ? { courseId } : undefined),
+    availability: 'available',
     ...tienDoBai(lesson.id, ctx),
   }
 }
@@ -103,10 +88,6 @@ export function buildLevelOutline(
   const level = PROGRAMMING_LEVELS.find((l) => l.id === levelId)
   if (!level) return undefined
 
-  const lockInfo = ctx.lockMap.get(level.id)
-  const locked = lockInfo?.locked === true
-  const lockReason = lyDoKhoa(lockInfo)
-
   const rootId = `level:${level.id}`
   const nodes: OutlineNode[] = [
     {
@@ -117,8 +98,7 @@ export function buildLevelOutline(
       title: `${level.id.toUpperCase()} · ${level.name}`,
       hint: `${level.units.length} unit`,
       order: 0,
-      availability: locked ? 'locked' : 'available',
-      ...(locked && lockReason ? { lockReason } : {}),
+      availability: 'available',
       progress: 'unknown',
     },
   ]
@@ -143,13 +123,12 @@ export function buildLevelOutline(
         title: track.title,
         hint: `${units.length} unit`,
         order: orderMach++,
-        availability: locked ? 'locked' : 'available',
-        ...(locked && lockReason ? { lockReason } : {}),
+        availability: 'available',
         progress: 'unknown',
       })
     }
     units.forEach((unit, unitIndex) => {
-      themUnit(nodes, unit, parentId, unitIndex, ctx, { locked, lockReason })
+      themUnit(nodes, unit, parentId, unitIndex, ctx)
     })
   }
 
@@ -162,7 +141,6 @@ function themUnit(
   parentId: string,
   order: number,
   ctx: ProgrammingOutlineCtx,
-  opts: { locked: boolean; lockReason?: string },
 ): void {
   const lessons = getUnitSummaries(unit.id)
   const unitNodeId = `chapter:${unit.id}`
@@ -177,17 +155,16 @@ function themUnit(
     // người học (biết phần này đang tới), chứ không sinh nút bài rỗng.
     hint: lessons.length === 0 ? 'sắp mở' : demBai(lessons.length),
     order,
-    availability: opts.locked ? 'locked' : 'available',
-    ...(opts.locked && opts.lockReason ? { lockReason: opts.lockReason } : {}),
+    availability: 'available',
     progress: 'unknown',
   })
   lessons.forEach((lesson, i) => {
-    nodes.push(nutBai(lesson, unitNodeId, i, ctx, opts))
+    nodes.push(nutBai(lesson, unitNodeId, i, ctx))
   })
 }
 
 /**
- * Cây một KHOÁ NGẮN: `course → chương → bài`. Khoá ngắn không có luật khoá nào (học độc lập).
+ * Cây một KHOÁ NGẮN: `course → chương → bài`.
  * Mã khoá lạ → `undefined`.
  *
  * Mọi nút mang `courseId`, và href bài mang `?khoa=<id>`: một bài có thể nằm trong nhiều khoá
@@ -238,7 +215,7 @@ export function buildCourseOutline(
       progress: 'unknown',
     })
     lessons.forEach((lesson, i) => {
-      nodes.push(nutBai(lesson, chapterNodeId, i, ctx, { courseId: course.id, locked: false }))
+      nodes.push(nutBai(lesson, chapterNodeId, i, ctx, course.id))
     })
   })
 

@@ -22,7 +22,6 @@ export const ARRAY_KEYS = [
   'et_cefr_grammar_', // lib/cefrProgress.ts
   'et_cefr_dialogue_', // lib/cefrProgress.ts
   'et_achievements_', // lib/achievements.ts
-  'dhcb_prog_levels_entered_', // lib/programmingLevelLock.ts (tập bậc đã vào)
 ] as const
 
 /** Khoá dạng OBJECT map — hợp nhất nông: khoá con của khách chỉ ĐIỀN VÀO chỗ còn trống. */
@@ -44,7 +43,9 @@ export const ALL_PREFIXES: readonly string[] = [
   PROGRAMMING_PROGRESS_PREFIX,
   'et_placement_',
   'et_weekly_goal_',
+  // Hai khoá của luật khoá cấp/bậc đã gỡ (2026-12-26): không ai đọc nữa, chỉ còn để dọn máy cũ.
   'et_cefr_unlocked_',
+  'dhcb_prog_levels_entered_',
   'et_chat_',
   'et_writing_',
   'et_speaking_',

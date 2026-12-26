@@ -20,6 +20,7 @@ const ROUTES = [
   '/bat-dau',
   '/bat-dau/doi-song',
   '/cai-dat',
+  '/dong-gop',
   '/ghi-chu',
   '/ghi-chu/kanban',
   '/gioi-thieu',

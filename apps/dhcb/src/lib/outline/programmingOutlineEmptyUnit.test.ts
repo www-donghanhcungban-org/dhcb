@@ -20,7 +20,6 @@ describe('buildLevelOutline — unit chưa soạn bài', () => {
     const outline = buildLevelOutline('p1', {
       progress: [],
       progressState: 'ready',
-      lockMap: new Map(),
     })!
     OutlineSchema.parse(outline)
 

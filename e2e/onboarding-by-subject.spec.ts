@@ -71,13 +71,15 @@ test('người mới chọn Tiếng Anh: đủ 4 bước như cũ, kết thúc �
   await expect(page.getByText('Bước 2 / 4')).toBeVisible()
 })
 
-test('ngôn ngữ giao diện nền tảng KHÔNG lấy từ chiều học: ui_lang=vi + chiều B → Pricing tiếng Việt', async ({
+test('ngôn ngữ giao diện nền tảng KHÔNG lấy từ chiều học: ui_lang=vi + chiều B → trang Đóng góp tiếng Việt', async ({
   page,
 }) => {
   await mockLogin(page, 'vi')
   await page.addInitScript(() => localStorage.setItem('et_direction', 'B'))
-  await page.goto('/nang-cap')
-  await expect(page.getByRole('heading', { name: /Nâng cấp gói/ })).toBeVisible()
+  await page.goto('/dong-gop')
+  await expect(
+    page.getByRole('heading', { name: 'Cùng nuôi một dự án vì cộng đồng' }),
+  ).toBeVisible()
 })
 
 test('chưa đặt ui_lang mà đang học chiều B → giao diện tiếng Anh (không đổi trải nghiệm cũ)', async ({
@@ -88,6 +90,8 @@ test('chưa đặt ui_lang mà đang học chiều B → giao diện tiếng Anh
     localStorage.removeItem('ui_lang')
     localStorage.setItem('et_direction', 'B')
   })
-  await page.goto('/nang-cap')
-  await expect(page.getByRole('heading', { name: /Upgrade your plan/ })).toBeVisible()
+  await page.goto('/dong-gop')
+  await expect(
+    page.getByRole('heading', { name: 'Help sustain a community project' }),
+  ).toBeVisible()
 })

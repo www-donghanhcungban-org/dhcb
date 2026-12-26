@@ -19,7 +19,7 @@ import type { WorkTask, WorkProject } from '@dhcb/core-contracts/work'
 import { buttonClass } from '@core/buttonStyles'
 import LoadError from '../../../components/LoadError'
 import { thongDiepLoiThanThien } from '../../../lib/friendlyError'
-import { formatDateVN } from '../../../lib/promoEndingBanner'
+import { formatDateVN } from '../../../lib/date'
 import { WORK_TASK_PRIORITY_LABEL } from '../../../lib/workTaskLabels'
 
 // Lưu ý màu: dải `zinc` là token ĐẢO theo theme (`--z-*`, packages/core-ui/theme.css) — `bg-zinc-950`

@@ -136,9 +136,9 @@ describe('pushProgressAsync', () => {
   })
 })
 
-// GĐ2a: quyền mở cấp là việc của server — client KHÔNG khai lên nữa (đặc tả §② progressSync.ts).
+// `cefrUnlocked` là trường chỉ đọc của server — client không khai lên.
 describe('sendProgressSnapshot — không gửi cefrUnlocked lên server', () => {
-  it('payload POST KHÔNG chứa khoá cefrUnlocked, dù localStorage có bộ đệm', async () => {
+  it('payload POST KHÔNG chứa khoá cefrUnlocked, dù máy còn bộ đệm của bản cũ', async () => {
     localStorage.setItem('et_cefr_unlocked_u1', JSON.stringify(['A1', 'A2', 'C2']))
     const bodies: Record<string, unknown>[] = []
     vi.stubGlobal(
@@ -151,20 +151,6 @@ describe('sendProgressSnapshot — không gửi cefrUnlocked lên server', () =>
     await pushProgressAsync('u1')
     expect(bodies.length).toBe(1)
     expect(bodies[0]).not.toHaveProperty('cefrUnlocked')
-  })
-
-  it('ghi bộ đệm từ cefrUnlocked server trả về trong response POST', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(
-        async () =>
-          new Response(JSON.stringify({ ok: true, cefrUnlocked: ['A1', 'A2'] }), {
-            status: 200,
-          }),
-      ),
-    )
-    await pushProgressAsync('u1')
-    expect(JSON.parse(localStorage.getItem('et_cefr_unlocked_u1') as string)).toEqual(['A1', 'A2'])
   })
 })
 
@@ -363,10 +349,9 @@ describe('pullProgress', () => {
     await expect(pullProgress('u1')).resolves.toBeUndefined()
   })
 
-  it('hợp nhất cefrGrammar, cefrDialogues, cefrUnlocked, achievements, streakFreezeDates', async () => {
+  it('hợp nhất cefrGrammar, cefrDialogues, achievements, streakFreezeDates', async () => {
     localStorage.setItem('et_cefr_grammar_u1', JSON.stringify(['g1']))
     localStorage.setItem('et_cefr_dialogue_u1', JSON.stringify(['d1']))
-    localStorage.setItem('et_cefr_unlocked_u1', JSON.stringify(['u1']))
     localStorage.setItem('et_achievements_u1', JSON.stringify(['a1']))
 
     const cloudData = {
@@ -400,15 +385,11 @@ describe('pullProgress', () => {
 
     const grammar = JSON.parse(localStorage.getItem('et_cefr_grammar_u1') as string)
     const dialogues = JSON.parse(localStorage.getItem('et_cefr_dialogue_u1') as string)
-    const unlocked = JSON.parse(localStorage.getItem('et_cefr_unlocked_u1') as string)
     const achievements = JSON.parse(localStorage.getItem('et_achievements_u1') as string)
     const exams = JSON.parse(localStorage.getItem('et_cefr_exams_u1') as string)
 
     expect(new Set(grammar)).toEqual(new Set(['g1', 'g2']))
     expect(new Set(dialogues)).toEqual(new Set(['d1', 'd2']))
-    // [SỬA CÓ CHỦ ĐÍCH — GĐ2a] cefrUnlocked KHÔNG hợp nhất nữa: server là nguồn sự thật duy nhất,
-    // lấy union sẽ giữ lại đúng những cấp giả mạo/hết hạn mà server vừa gỡ. Bản local 'u1' bị bỏ.
-    expect(new Set(unlocked)).toEqual(new Set(['u2']))
     expect(new Set(achievements)).toEqual(new Set(['a1', 'a2']))
     expect(exams.B1.passed).toBe(true)
   })

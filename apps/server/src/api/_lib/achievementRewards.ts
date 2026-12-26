@@ -253,8 +253,7 @@ export async function claimAchievementReward(
   if (!supportsPaidReward(id)) {
     return {
       ok: false,
-      message:
-        'Huy hiệu này được ghi nhận nhưng chưa hỗ trợ thưởng VIP từ bằng chứng học đã xác minh.',
+      message: 'Huy hiệu này được ghi nhận nhưng chưa hỗ trợ thưởng từ bằng chứng học đã xác minh.',
     }
   }
 

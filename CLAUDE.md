@@ -114,10 +114,10 @@ thì sửa cả hai bản. Danh sách các skill bản cũ: `docs/claude-md-chi-
   TTS `/api/tts` (cache mã hoá AES-256-GCM trên R2). **Cache TTS (`tts_cache`/`pronunciations`)
   giữ VĨNH VIỄN, KHÔNG xoá theo LRU** — chỉ xoá orphan qua
   `npm run seed:all -- --verify --clean-orphans --yes`; gần hết R2 thì trả phí thêm.
-- **Gói dịch vụ: ĐÚNG HAI gói `free` và `vip`** (`plus`/`pro` đã xoá, migration `0076`). Free =
-  **30 lượt AI/ngày** tính tổng mọi tính năng (cấu hình ở `/admin`, cột
-  `app_settings.pro_daily_limit` giữ tên cũ). VIP bán qua SePay. Nguồn sự thật:
-  `packages/core-billing/plan.ts`.
+- **Miễn phí toàn bộ, KHÔNG bán gói** (chốt 2026-12-26, `docs/specs/2026-12-26-mien-phi-va-dong-gop.md`):
+  mọi bài, cấp, bậc mở; đóng góp tự nguyện, không đổi lấy quyền lợi. `free`/`vip`
+  (`packages/core-billing/plan.ts`) chỉ quyết hạn mức AI: `free` 30 lượt/ngày (đổi ở `/admin`),
+  `vip` không giới hạn, có giọng Studio/ElevenLabs.
 - **Ba thứ CHƯA nâng vì RÀNG BUỘC THẬT — đừng thử lại trước khi ràng buộc mất:** TypeScript 7
   (`@typescript-eslint/parser` chỉ hỗ trợ `<6.1.0`) · ESLint 10 (`eslint-plugin-jsx-a11y` chỉ khai
   peer tới ESLint 9) · Node 26 (repo đã chạy xanh trên 26.13 — chỉ chờ nâng VPS, changelog 0689). **rolldown kiểm `exports` NGHIÊM:** viết đủ

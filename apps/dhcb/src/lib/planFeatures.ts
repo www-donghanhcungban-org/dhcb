@@ -46,10 +46,14 @@ export function getPlanFeatureMatrix(): PlanFeatureMatrix {
   return current
 }
 
-// Fail-open: tính năng chưa tải được ma trận (mới mở app, mất mạng) coi như BẬT — tránh chặn
-// nhầm người dùng vào tính năng lúc app chưa kịp đồng bộ xong.
-export function isFeatureEnabled(plan: Plan, featureKey: string): boolean {
-  return current.flags[featureKey]?.[plan] ?? true
+/**
+ * Tính năng không còn phân theo gói: chỉ tắt khi admin tắt ở MỌI gói. Không đọc riêng dòng `free`, vì
+ * CSDL đang chạy còn chat, luyện nói, hội thoại và đóng vai "free tắt" từ thời bán gói.
+ * Fail-open: chưa tải được ma trận (mới mở app, mất mạng) thì coi như BẬT.
+ */
+export function isFeatureOnForAnyPlan(featureKey: string): boolean {
+  const flags = current.flags[featureKey]
+  return !flags || Object.values(flags).some(Boolean)
 }
 
 export async function refreshPlanFeatures(): Promise<void> {

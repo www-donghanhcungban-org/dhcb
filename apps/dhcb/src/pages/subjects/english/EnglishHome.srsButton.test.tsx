@@ -11,7 +11,6 @@ import EnglishHome from './EnglishHome'
 const state = vi.hoisted(() => ({ levelId: 'A1' as string | undefined, due: 3, activity: false }))
 
 vi.mock('../../../components/Layout.js', () => ({ default: () => null }))
-vi.mock('../../../components/PricePromoBanner.js', () => ({ default: () => null }))
 vi.mock('../../../components/RewardTipBanner.js', () => ({ default: () => null }))
 vi.mock('../../../context/useAuth', () => ({
   useAuth: () => ({

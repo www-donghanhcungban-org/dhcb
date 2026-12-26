@@ -18,7 +18,6 @@
 //
 // KHÔNG gọi AI, không endpoint mới: chỉ đúng những nguồn dữ liệu đã có.
 import type { Outline } from '@dhcb/core-contracts/outline'
-import type { LockPlan } from '@dhcb/subject-programming/levelLock'
 import { summarizeOutline, type SubjectProgressSummary } from './progressSummary'
 
 export interface SubjectProgressCard {
@@ -41,7 +40,6 @@ async function theTiengAnh(uid: string): Promise<SubjectProgressCard | undefined
     outline,
     cefrProgress,
     vocab,
-    exam,
     today,
     storage,
   ] = await Promise.all([
@@ -51,7 +49,6 @@ async function theTiengAnh(uid: string): Promise<SubjectProgressCard | undefined
     import('./outline/cefrOutline'),
     import('./cefrProgress'),
     import('./vocab'),
-    import('./cefrExam'),
     import('./today/englishNext'),
     import('./storage'),
   ])
@@ -62,12 +59,6 @@ async function theTiengAnh(uid: string): Promise<SubjectProgressCard | undefined
   const learned = vocab.getLearnedWords(uid)
   const doneGrammar = cefrProgress.getDoneGrammar(uid)
   const circleById = Object.fromEntries(circles.map((c) => [c.id, c]))
-  // Khoá cấp: SERVER là nguồn sự thật (migration 0077) — đọc lại bản đồ đã có, không tự tính.
-  const lockedMap = cefrProgress.computeLockedMapFromServer(
-    uid,
-    [...levels],
-    exam.getPassedExamLevels(uid),
-  )
 
   // "Cấp hiện tại" = đúng cấp mà Trang chủ và "Hôm nay" đang mời học tiếp. Gọi lại `englishNext`
   // thay vì chép vòng lặp chọn cấp: hai nơi chọn khác nhau là hai câu trả lời khác nhau cho
@@ -78,14 +69,11 @@ async function theTiengAnh(uid: string): Promise<SubjectProgressCard | undefined
       circleById,
       learned,
       doneGrammar,
-      lockedMap,
       isA: storage.getDirection() === 'A',
     }).levelId ?? capDau.id
   const level = levels.find((l) => l.id === levelId)
   if (!level) return undefined
 
-  const chiSo = levels.findIndex((l) => l.id === level.id)
-  const capTruoc = chiSo > 0 ? levels[chiSo - 1]?.id : undefined
   // Tên hội thoại từng unit — để "Hội thoại" chỉ tính XONG khi đã học hết (đặc tả 2026-10-09).
   // Tải lỗi thì bỏ qua: adapter khi đó không khẳng định "đã học hết", thẻ vẫn hiện.
   const dialogueTitlesByUnit = await getDialogueTitlesByUnit(level.units.map((u) => u.id)).catch(
@@ -98,8 +86,6 @@ async function theTiengAnh(uid: string): Promise<SubjectProgressCard | undefined
     learnedDialogues: cefrProgress.getLearnedDialogues(uid),
     ...(dialogueTitlesByUnit ? { dialogueTitlesByUnit } : {}),
     circles: new Map(circles.map((c) => [c.id, c])),
-    lockedMap,
-    ...(capTruoc ? { prevLevelId: capTruoc } : {}),
   })
 
   return {
@@ -110,11 +96,10 @@ async function theTiengAnh(uid: string): Promise<SubjectProgressCard | undefined
   }
 }
 
-async function theLapTrinh(uid: string, plan: LockPlan): Promise<SubjectProgressCard | undefined> {
-  const [progOutline, progress, lock, next, routes, levels] = await Promise.all([
+async function theLapTrinh(uid: string): Promise<SubjectProgressCard | undefined> {
+  const [progOutline, progress, next, routes, levels] = await Promise.all([
     import('./outline/programmingOutline'),
     import('./programmingProgress'),
-    import('./programmingLevelLock'),
     import('./today/programmingNext'),
     import('./programmingRoutes'),
     import('@dhcb/subject-programming/curriculum'),
@@ -128,7 +113,6 @@ async function theLapTrinh(uid: string, plan: LockPlan): Promise<SubjectProgress
     progress: lessons,
     // Tải hỏng → mọi bài là `unknown` → thẻ nói "chưa đo được", KHÔNG phải "0 bài đã xong".
     progressState: state,
-    lockMap: lock.levelLockMap(uid, lessons, plan),
   })
   if (!cay) return undefined
 
@@ -145,12 +129,10 @@ async function theLapTrinh(uid: string, plan: LockPlan): Promise<SubjectProgress
  * Tiến độ của mọi môn có nội dung, dựng song song.
  *
  * @param uid id người học (khách cũng có id thật).
- * @param plan gói dịch vụ đã quy đổi (`effectivePlan`) — chỉ dùng cho luật khoá bậc Lập trình.
  * @returns các thẻ dựng được, theo thứ tự cố định; môn dựng hỏng bị bỏ qua.
  */
 export async function buildSubjectProgressBoard(
   uid: string,
-  plan: LockPlan,
 ): Promise<readonly SubjectProgressCard[]> {
   const cong = async (
     fn: () => Promise<SubjectProgressCard | undefined>,
@@ -165,7 +147,7 @@ export async function buildSubjectProgressBoard(
 
   const [anh, lapTrinh] = await Promise.all([
     cong(() => theTiengAnh(uid)),
-    cong(() => theLapTrinh(uid, plan)),
+    cong(() => theLapTrinh(uid)),
   ])
   return [anh, lapTrinh].filter((t): t is SubjectProgressCard => t !== undefined)
 }

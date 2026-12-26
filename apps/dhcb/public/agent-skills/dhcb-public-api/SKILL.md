@@ -49,10 +49,8 @@ curl -s https://www.donghanhcungban.org/api/mcp \
 ## API HTTP công khai
 
 - `GET /api/health` — `{"status":"ok","uptime":…,"time":"…"}`. Dùng để kiểm tra dịch vụ còn sống.
-- `GET /api/plan-prices` — bảng giá VIP hiện hành (kèm khuyến mãi nếu đang hiệu lực). Giới hạn
-  30 yêu cầu/phút/IP.
 
-Đặc tả đầy đủ ở `/openapi.json`. Giá trị tiền là **VND**.
+Đặc tả đầy đủ ở `/openapi.json`.
 
 ## Lưu ý
 

@@ -10,7 +10,6 @@ import {
   CefrAssessmentGrade,
 } from '@dhcb/core-contracts/cefrAssessment'
 import { computeUnlockedLevels } from '@dhcb/core-learner/cefrUnlock'
-import { resolvePlan } from '@dhcb/core-billing/plan'
 import { withTransaction } from '@dhcb/core-db/transaction'
 
 export const CEFR_ASSESSMENT_FEATURE = 'cefr_assessment_v1'
@@ -183,21 +182,6 @@ export async function readVerifiedCefrExams(runner: Pick<PoolClient, 'query'>, u
   )
   return z.record(z.string(), CefrExamResult).parse(rows[0]?.cefr_exams ?? {})
 }
-async function unlocked(client: PoolClient, userId: string, exams: Record<string, unknown>) {
-  const { rows } = await client.query<{
-    plan: string | null
-    plan_expires_at: Date | null
-    cefr_unlocked_grandfathered: string[] | null
-  }>(
-    `select p.plan,p.plan_expires_at,lp.cefr_unlocked_grandfathered from public.profiles p left join english.learning_progress lp on lp.user_id=p.id where p.id=$1`,
-    [userId],
-  )
-  return computeUnlockedLevels({
-    plan: resolvePlan(rows[0]?.plan, rows[0]?.plan_expires_at),
-    exams,
-    grandfathered: rows[0]?.cefr_unlocked_grandfathered,
-  })
-}
 export async function assessCefr(
   pool: Pool,
   userId: string,
@@ -217,8 +201,6 @@ export async function assessCefr(
     const state = State.parse(rows[0]?.state ?? { exams: {} })
     const now = Date.now()
     if (request.action === 'start') {
-      if (!(await unlocked(client, userId, state.exams)).includes(request.level))
-        throw new AssessmentError(403, 'Cấp này chưa được mở khóa')
       const old = state.attempt
       if (
         !old ||
@@ -275,7 +257,7 @@ export async function assessCefr(
       total: a.questions.length,
       correctAnswers: a.questions.map((q) => q.correct),
       result,
-      cefrUnlocked: await unlocked(client, userId, state.exams),
+      cefrUnlocked: computeUnlockedLevels(),
     }
     await save(client, userId, state)
     return a.grade

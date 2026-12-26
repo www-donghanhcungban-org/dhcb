@@ -338,8 +338,8 @@ export default function DashboardEnglishDetails({
           {weeklyCreditInfo?.unlimited ? (
             <p className="text-sm text-zinc-300 mt-1">
               {vi
-                ? `Đã dùng ${weeklyCreditInfo.usedToday ?? 0} lượt hôm nay. Gói còn hiệu lực: không giới hạn lượt AI.`
-                : `${weeklyCreditInfo.usedToday ?? 0} turns used today. Unlimited AI turns while your plan is active.`}
+                ? `Đã dùng ${weeklyCreditInfo.usedToday ?? 0} lượt hôm nay. Bạn đang được dùng không giới hạn lượt AI.`
+                : `${weeklyCreditInfo.usedToday ?? 0} turns used today. You have unlimited AI turns.`}
             </p>
           ) : weeklyCreditInfo && weeklyCreditInfo.freeWeeklyCredit !== null ? (
             <div className="mt-1.5">

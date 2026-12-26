@@ -139,7 +139,6 @@ describe('Nút CTA đặc không còn tự ghép màu lệch accent (M17 đợt 
     'components/location/TripActions.tsx',
     'components/chat/MessageInput.tsx',
     'components/TwoFactorSection.tsx',
-    'components/UpgradeSection.tsx',
     'pages/companion/ActionCanvas.tsx',
     'pages/core/AddFriend.tsx',
   ].map((p) => `apps/dhcb/src/${p}`)

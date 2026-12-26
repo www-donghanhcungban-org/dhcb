@@ -14,18 +14,16 @@ import type { MutableRefObject } from 'react'
 import { incrementUsage } from '../../../../lib/storage'
 import { speak, stopSpeaking, unlockAudio, type Voice } from '../../../../lib/tts'
 import { type Lesson } from '../../../../data/lessons/loader'
-import type { Plan, EvaluationResult } from '../../../../types'
+import type { EvaluationResult } from '../../../../types'
 import { startRecording, isRecordingSupported, type Recorder } from '../../../../lib/sttServer'
 import { callClaude, parseJson } from '../../../../lib/ai'
-import { effectivePlan } from '../../../../lib/promo'
-import { isFeatureEnabled } from '../../../../lib/planFeatures'
+import { isFeatureOnForAnyPlan } from '../../../../lib/planFeatures'
 import { useApiThrottle } from '../../../../lib/useApiThrottle'
 import type { Speed, WordSync } from './shared'
 
 type Params = {
   lesson: Lesson
   isA: boolean
-  plan: Plan
   userId: string
   /** Ref tốc độ/giọng của trình phát — đọc `.current` lúc phát để không bị closure cũ */
   speedRef: MutableRefObject<Speed>
@@ -38,7 +36,6 @@ type Params = {
 export function useRolePlay({
   lesson,
   isA,
-  plan,
   userId,
   speedRef,
   voiceARef,
@@ -51,9 +48,9 @@ export function useRolePlay({
   // dòng của vai người dùng thì DỪNG lại chờ họ bấm ghi âm và tự đọc. Hết hội thoại → gọi
   // AI chấm điểm 1 lần bằng đúng prompt speakingFullEvaluationPrompt() đang dùng ở trang
   // Luyện nói. Giống hệt cách làm ở DialogueView (src/components/CefrLessonViews.tsx),
-  // chỉ đổi tên trường dữ liệu cho khớp Lesson/Turn. Bật/tắt qua ma trận tính năng theo gói
-  // (feature key "dialogue_roleplay", dùng chung với /learning-path).
-  const isPro = isFeatureEnabled(effectivePlan(plan), 'dialogue_roleplay')
+  // chỉ đổi tên trường dữ liệu cho khớp Lesson/Turn. Mở cho mọi tài khoản; admin tắt được
+  // bằng công tắc "dialogue_roleplay" (dùng chung với /learning-path).
+  const rpEnabled = isFeatureOnForAnyPlan('dialogue_roleplay')
   const canRecord = isRecordingSupported()
   const [rolePlay, setRolePlay] = useState<{ role: 'A' | 'B' } | null>(null)
   const [rolePicker, setRolePicker] = useState(false)
@@ -309,7 +306,7 @@ export function useRolePlay({
   )
 
   return {
-    isPro,
+    rpEnabled,
     canRecord,
     rolePlay,
     rolePicker,

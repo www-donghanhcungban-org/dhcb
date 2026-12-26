@@ -32,7 +32,6 @@ import { fetchProgress, type ProgrammingLessonProgress } from '../../../lib/prog
 import { countCompleted, countCompletedByLevel } from '../../../lib/programmingNextLesson'
 import { programmingNext } from '../../../lib/today/programmingNext'
 import { PROGRAMMING_LEVELS, type ProgrammingLevel } from '@dhcb/subject-programming/curriculum'
-import { UNLOCK_PCT } from '@dhcb/subject-programming/levelLock'
 import { getProjectStages } from '@dhcb/subject-programming/projectSteps'
 import {
   getProjectTrack,
@@ -43,8 +42,6 @@ import { readCachedProjectTrack } from '../../../lib/programmingProjectTrack'
 import { PROGRAMMING_SPECIALIZATIONS } from '@dhcb/subject-programming/specializations/registry'
 import { SHORT_COURSES } from '@dhcb/subject-programming/courses/registry'
 import { LEARNING_PATHS } from '@dhcb/subject-programming/learningPaths/registry'
-import { levelLockMap, seedGrandfather, loiGiaiThichKhoa } from '../../../lib/programmingLevelLock'
-import { effectivePlan } from '../../../lib/promo'
 import { goToSubjects } from '../../../lib/subjectsHost'
 import {
   PROGRAMMING_PREFIX,
@@ -86,9 +83,6 @@ export default function ProgrammingHome() {
   useEffect(() => {
     if (!user) return
     void fetchProgress(user.id).then((p) => {
-      // Chống hồi tố: người đã học ở bậc nào từ TRƯỚC khi có luật khoá thì giữ nguyên quyền
-      // vào bậc đó (đặc tả §①.3). Phải chạy sau khi tiến độ về, trước khi tính bản đồ khoá.
-      seedGrandfather(user.id, p)
       setProgress(p)
       setTrack(normalizeProjectTrack(readCachedProjectTrack(user.id)))
       setFetched(true)
@@ -107,15 +101,6 @@ export default function ProgrammingHome() {
   const tienDoBac = bacDangHoc ? countCompletedByLevel(progress, bacDangHoc.id) : undefined
   const xongMon = loaded && picked === undefined
 
-  // Khoá bậc (GĐ3): Free đi tuần tự P1→P6, VIP vào bậc nào cũng được. Tính ở client CHỈ để
-  // hiển thị — tiến độ thật vẫn do server giữ, và nội dung bài học không phải bí mật.
-  const plan = user ? effectivePlan(user.plan) : 'free'
-  const lockMap = levelLockMap(user?.id, progress, plan)
-  // [P2-1, audit 2026-09-22] Câu "Còn N bài ở P1 nữa là mở…" lặp y hệt 5 lần (P2..P6) vì luật
-  // khoá kế thừa cùng requiredLevelId. Chỉ bậc KẾ TIẾP bậc đang học mới cần câu giải thích đầy
-  // đủ — bậc xa hơn chỉ cần biết "mở sau bậc nào" theo LevelMilestones bên dưới.
-  const bacKeTiepDangKhoa = PROGRAMMING_LEVELS.find((l) => lockMap.get(l.id)?.locked === true)?.id
-
   // Chặng dự án đang ở = chặng của bậc chứa bài học tiếp; xong môn thì là chặng cuối. Tên
   // chặng lấy theo DỰ ÁN đang chọn (mỗi dự án đặt tên chặng riêng, cùng thang P1–P5).
   const projectStages = getProjectStages(track)
@@ -128,9 +113,6 @@ export default function ProgrammingHome() {
     progressOf: (id: string) => countCompletedByLevel(progress, id),
     onOpen: (level: ProgrammingLevel) => nav(duongDanBac(level)),
     currentLevelId: loaded ? picked?.levelId : undefined,
-    lockOf: (id: string) => lockMap.get(id),
-    lockHint: loiGiaiThichKhoa,
-    nextLockedLevelId: bacKeTiepDangKhoa,
   }
 
   const nutPhu =
@@ -328,12 +310,6 @@ export default function ProgrammingHome() {
             <span>Cơ bản → Nâng cao — {coBanNangCao.length} bậc</span>
           </h2>
           <LevelMilestones levels={coBanNangCao} {...mocBac} />
-          {plan === 'free' && (
-            <p className="text-xs text-zinc-400 leading-relaxed read-measure">
-              Bậc sau mở khi bạn hoàn thành ít nhất {Math.round(UNLOCK_PCT * 100)}% số bài của bậc
-              trước. VIP vào bậc nào cũng được.
-            </p>
-          )}
         </section>
 
         {/* ⑥ Chuyên sâu theo nghề nghiệp — trả lời câu "học xong môn này rồi sao nữa?" ngay tại

@@ -69,32 +69,19 @@ export async function mockQuestsStatus(page: Page): Promise<void> {
   )
 }
 
-/**
- * `GET /api/plan-prices` — khớp `PlanPrices` ở apps/dhcb/src/lib/payment.ts; giá gốc theo
- * DEFAULT ở packages/core-billing/prices.ts (30k / 75k / 500k), giảm nhiều năm 10%/năm.
- * Không có giá thì nút mua bị `disabled` — axe BỎ QUA tương phản của phần tử disabled, nên
- * thiếu mock này là cổng không bao giờ đo được nút "Nâng cấp VIP".
- */
-export async function mockPlanPrices(page: Page): Promise<void> {
-  const entry = (priceVnd: number) => ({
-    priceVnd,
-    salePriceVnd: null,
-    saleUntil: null,
-    effectiveVnd: priceVnd,
-  })
-  await page.route('**/api/plan-prices', (route) =>
+/** `GET /api/support-info` — thiếu mock này thì trang Đóng góp chỉ vẽ khối lỗi, cổng không đo được. */
+export async function mockSupportInfo(page: Page): Promise<void> {
+  await page.route('**/api/support-info', (route) =>
     route.fulfill(
-      json({
-        vip: {
-          '10day': entry(30_000),
-          month: entry(75_000),
-          year: { ...entry(500_000), yearTotals: [500_000, 900_000, 1_050_000] },
-        },
-        promoPercent: null,
-        promoEndsAt: null,
-        maxPromoYears: 3,
-      }),
+      json({ bankAccount: '0000000000', bankName: 'MBBank', transferNote: 'UNG HO CONG DONG' }),
     ),
+  )
+  // Ảnh QR do dịch vụ ngoài vẽ — test không gọi ra ngoài.
+  await page.route('https://qr.sepay.vn/**', (route) =>
+    route.fulfill({
+      contentType: 'image/svg+xml',
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="208" height="208"/>',
+    }),
   )
 }
 

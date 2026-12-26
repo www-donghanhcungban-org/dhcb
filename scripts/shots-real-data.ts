@@ -20,7 +20,7 @@ import { join } from 'node:path'
 import { mockLogin, USER_ID, type ThemeName } from '../e2e/helpers/auth.js'
 import { screenshotFullPage, waitForShotReady } from '../e2e/helpers/fullPageShot.js'
 import {
-  mockPlanPrices,
+  mockSupportInfo,
   mockQuestsStatus,
   mockReferralStats,
   mockWorkData,
@@ -53,7 +53,7 @@ interface ShotPage {
 }
 
 const PAGES: ShotPage[] = [
-  { id: 'bang-gia', path: '/nang-cap', setup: mockPlanPrices },
+  { id: 'dong-gop', path: '/dong-gop', setup: mockSupportInfo },
   {
     id: 'nhiem-vu',
     path: '/nhiem-vu',

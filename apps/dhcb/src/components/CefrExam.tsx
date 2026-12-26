@@ -187,7 +187,6 @@ export default function CefrExam({
       setSavedPct(grade.result.bestPct)
       try {
         // Chỉ cache phản hồi vừa được máy chủ chấm, không tính quyền từ điểm trình duyệt.
-        localStorage.setItem(`et_cefr_unlocked_${uid}`, JSON.stringify(grade.cefrUnlocked))
         const key = `et_cefr_exams_${uid}`
         const old: unknown = JSON.parse(localStorage.getItem(key) ?? '{}')
         const map = typeof old === 'object' && old && !Array.isArray(old) ? old : {}
@@ -205,8 +204,8 @@ export default function CefrExam({
         if (days)
           toast.success(
             isA
-              ? `Chúc mừng qua cấp ${level.id}! Tặng ${days} ngày VIP.`
-              : `Passed ${level.id}! ${days} VIP days added.`,
+              ? `Chúc mừng qua cấp ${level.id}! Tặng ${days} ngày không giới hạn lượt AI.`
+              : `Passed ${level.id}! ${days} days of unlimited AI turns added.`,
           )
       }
     } catch (cause) {
@@ -258,8 +257,8 @@ export default function CefrExam({
               </p>
               <p className="text-sm text-zinc-400">
                 {isA
-                  ? 'Cấp tiếp theo đã được mở khóa. Tiếp tục hành trình nhé!'
-                  : 'The next level is now unlocked. Keep going!'}
+                  ? 'Bạn có thể sang cấp tiếp theo. Tiếp tục hành trình nhé!'
+                  : 'You are ready for the next level. Keep going!'}
               </p>
             </>
           ) : (

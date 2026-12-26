@@ -28,7 +28,7 @@ Khả năng đang có:
 - chat, writing, speaking, STT, phản hồi voice và chấm cuối phiên;
 - từ vựng theo chủ đề, CEFR A1–C2, SRS, phát âm, từ điển 12.000+ mục và truyện;
 - tiến độ đồng bộ PostgreSQL, streak, challenge, quest, achievement, referral và push/email;
-- Free / Pro / VIP, hạn mức server-side, VietQR/SePay, lịch sử thanh toán và admin controls;
+- miễn phí toàn bộ (từ 2026-12-26), hạn mức AI server-side, trang đóng góp tự nguyện, admin controls;
 - hub đa lĩnh vực mới ở mức experience shell; chưa sở hữu Personal OS business truth.
 
 Production vẫn là Learning-centric. Personal World Model, Life Graph, Knowledge Fabric, Context
@@ -56,12 +56,12 @@ Engine và Companion Runtime chưa được tuyên bố là đã chạy thật c
 
 ## 4. Mô hình kinh doanh
 
-Đồng Hành không còn ở trạng thái “chưa có thanh toán”. Production đã có:
+Từ 2026-12-26 Đồng Hành miễn phí toàn bộ và không bán gói; dự án sống bằng đóng góp tự nguyện vì cộng
+đồng (`docs/specs/2026-12-26-mien-phi-va-dong-gop.md`). Production có:
 
-- gói Free / Pro / VIP;
-- giá và feature flags quản trị từ DB;
-- checkout VietQR, webhook SePay, polling trạng thái và đối soát/admin match;
-- cấp entitlement atomic/idempotent, hạn dùng và lịch sử thanh toán;
+- trang đóng góp `/dong-gop` (VietQR), không đổi lấy quyền lợi;
+- webhook SePay, đối soát/admin match và lịch sử thanh toán cho các đơn đã tạo trước đó;
+- feature flags quản trị từ DB;
 - usage/cost controls theo tính năng.
 
 Giá niêm yết hiện là cấu hình vận hành, không phải invariant kiến trúc; nguồn runtime nằm ở

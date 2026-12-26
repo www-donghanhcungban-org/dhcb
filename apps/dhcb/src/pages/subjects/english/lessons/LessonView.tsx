@@ -345,7 +345,7 @@ export function LessonView({
 
   // ── Chế độ "Đóng vai" — state + logic ở useRolePlay.ts (tách 2026-09-06) ───────────
   const {
-    isPro,
+    rpEnabled,
     canRecord,
     rolePlay,
     rolePicker,
@@ -369,7 +369,6 @@ export function LessonView({
   } = useRolePlay({
     lesson,
     isA,
-    plan,
     userId,
     speedRef,
     voiceARef,
@@ -683,10 +682,10 @@ export function LessonView({
             {/* Vạch ngăn chỉ ở desktop: mobile cần từng điểm ảnh để giữ một hàng. */}
             {isDesktopPane && <div className="h-3.5 w-px bg-zinc-700" />}
 
-            {/* Đóng vai — chỉ VIP. Free thấy nút khoá + link nâng cấp. */}
+            {/* Đóng vai — ẩn khi admin tắt tính năng. */}
             <RolePlayToolbar
               isA={isA}
-              isPro={isPro}
+              enabled={rpEnabled}
               canRecord={canRecord}
               rolePlay={rolePlay}
               rolePicker={rolePicker}

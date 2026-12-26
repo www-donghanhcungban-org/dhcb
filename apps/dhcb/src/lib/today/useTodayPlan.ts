@@ -15,7 +15,7 @@ import type { CircleSummary } from '../../data/curriculum'
 import { loadCefr } from '../../data/cefrLoader'
 import { loadFoundationIndex } from '../../data/curriculumLoader'
 import { getLearnedWords } from '../vocab'
-import { computeLockedMapFromServer, getDoneGrammar } from '../cefrProgress'
+import { getDoneGrammar } from '../cefrProgress'
 import { getPassedExamLevels } from '../cefrExam'
 import { getSRSStats } from '../srs'
 import { isGuestId } from '@core/guestId'
@@ -160,7 +160,6 @@ export function useTodayPlan(uid: string): UseTodayPlanResult {
     const learned = getLearnedWords(uid)
     const doneGrammar = getDoneGrammar(uid)
     const examPassed = getPassedExamLevels(uid)
-    const lockedMap = computeLockedMapFromServer(uid, [...levels], examPassed)
 
     // BẰNG CHỨNG TRƯỚC, GỢI Ý SAU (S06-2, bất biến AC-3/AC-8/AC-12c).
     //
@@ -177,7 +176,6 @@ export function useTodayPlan(uid: string): UseTodayPlanResult {
       circleById,
       learned,
       doneGrammar,
-      lockedMap,
       isA: getDirection() === 'A',
       srsDue: getSRSStats(uid).due,
     })

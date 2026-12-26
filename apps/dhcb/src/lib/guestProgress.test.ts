@@ -3,9 +3,7 @@
 // Bất biến canh ở đây (đặc tả §⑤):
 //   - Khách KHÔNG BAO GIỜ gửi tiến độ lên server trước khi đăng nhập.
 //   - Hợp nhất chỉ TĂNG: tiến độ sẵn có của tài khoản không bao giờ bị bản của khách ghi đè mất.
-//   - Luật khoá bậc/cấp của khách dùng ĐÚNG hàm thuần như người đã đăng nhập, không lỏng hơn.
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { computeLevelLockMap } from '@dhcb/subject-programming/levelLock'
 
 const pushProgressAsync = vi.fn()
 const saveLessonProgress = vi.fn()
@@ -157,45 +155,6 @@ describe('clearGuestKeys', () => {
     clearGuestKeys(guest)
     expect(localStorage.getItem(`et_learned_${guest}`)).toBeNull()
     expect(localStorage.getItem('et_learned_u-1')).toBe('["b"]')
-  })
-})
-
-// ── Luật khoá bậc: khách dùng ĐÚNG hàm thuần, chỉ khác nguồn tiến độ ─────────────
-describe('khoá bậc với tiến độ localStorage của khách', () => {
-  const levels = [
-    { levelId: 'p1', lessonIds: ['a', 'b', 'c', 'd'] },
-    { levelId: 'p2', lessonIds: ['e', 'f'] },
-  ]
-
-  it('khách mới: P1 mở, P2 KHOÁ (không lỏng hơn người đã đăng nhập)', () => {
-    const map = computeLevelLockMap({
-      levels,
-      completedLessonIds: [],
-      plan: 'free',
-      everUnlocked: null,
-    })
-    expect(map.get('p1')?.locked).toBe(false)
-    expect(map.get('p2')?.locked).toBe(true)
-  })
-
-  it('khách học chưa đủ ngưỡng ở P1 → P2 vẫn khoá', () => {
-    const map = computeLevelLockMap({
-      levels,
-      completedLessonIds: ['a', 'b'], // 2/4 = 50% < 70%
-      plan: 'free',
-      everUnlocked: null,
-    })
-    expect(map.get('p2')?.locked).toBe(true)
-  })
-
-  it('khách học đủ ngưỡng → P2 mở, đúng như tài khoản thật', () => {
-    const map = computeLevelLockMap({
-      levels,
-      completedLessonIds: ['a', 'b', 'c'], // 3/4 = 75% ≥ 70%
-      plan: 'free',
-      everUnlocked: null,
-    })
-    expect(map.get('p2')?.locked).toBe(false)
   })
 })
 

@@ -14,7 +14,7 @@ import { mockLogin } from './helpers/auth'
 import { waitForStableDom } from './helpers/axe'
 import {
   mockFriendsState,
-  mockPlanPrices,
+  mockSupportInfo,
   mockQuestsStatus,
   mockReferralStats,
 } from './helpers/realDataMocks'
@@ -32,7 +32,7 @@ const AUTHED_ROUTES = [
   '/trang-ca-nhan',
   '/nhiem-vu',
   '/ban-be',
-  '/nang-cap',
+  '/dong-gop',
   '/ban-dong-hanh',
   '/action-canvas',
   '/ung-dung-thuc-te',
@@ -73,7 +73,7 @@ async function openRoute(page: Page, route: string, width: number) {
     await mockReferralStats(page)
     await mockQuestsStatus(page)
     await mockFriendsState(page)
-    await mockPlanPrices(page)
+    await mockSupportInfo(page)
   }
   await page.goto(route, { waitUntil: 'domcontentloaded' })
   await waitForStableDom(page)

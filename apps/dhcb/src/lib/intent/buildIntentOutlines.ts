@@ -2,18 +2,15 @@
 // Đặc tả: docs/specs/2026-09-15-learning-ux-s05-bat-dau-theo-y-dinh.md §③.3.1.
 //
 // Tách khỏi `pickStartAction.ts` có chủ đích: chỗ đó phải THUẦN để test quét mọi tổ hợp, còn chỗ
-// này mới là nơi chạm dữ liệu (tải chương trình học, đọc tiến độ, hỏi luật khoá).
+// này mới là nơi chạm dữ liệu (tải chương trình học, đọc tiến độ).
 //
 // Mọi dữ liệu nặng nạp bằng `import()` ĐỘNG và chỉ nạp ĐÚNG môn người dùng chọn — nhờ vậy chunk
 // của trang `/bat-dau` giữ nhỏ, và người chọn mỗi môn Lập trình không phải tải chương trình CEFR.
-//
-// KHÔNG nới luật khoá: bảng khoá lấy nguyên từ `levelLockMap`/bộ đệm cấp CEFR do server cấp.
 
 import type { Outline } from '@dhcb/core-contracts/outline'
 import type { IntentSubjectId, LearnerIntent } from '@dhcb/core-contracts/learnerIntent'
-import type { LockPlan } from '@dhcb/subject-programming/levelLock'
 
-/** Bậc/cấp khởi đầu — S05 KHÔNG nới khoá, nên "quen rồi" vẫn vào chặng đầu (quyết định Q2(a)). */
+/** Bậc/cấp khởi đầu — "quen rồi" vẫn vào chặng đầu (quyết định Q2(a) của S05). */
 const ENGLISH_START_LEVEL = 'A1'
 const PROGRAMMING_START_LEVEL = 'p1'
 
@@ -47,35 +44,26 @@ async function cayTiengAnh(uid: string): Promise<Outline | undefined> {
     learnedDialogues: cefrProgress.getLearnedDialogues(uid),
     ...(dialogueTitlesByUnit ? { dialogueTitlesByUnit } : {}),
     circles: new Map(circles.map((c) => [c.id, c])),
-    // Chỉ dựng cấp A1 — cấp này luôn mở cho mọi người, kể cả khách. Các cấp sau do SERVER
-    // cưỡng chế (migration 0077) và không được dựng ở đây, nên bản đồ khoá chỉ cần một dòng.
-    lockedMap: new Map([[level.id, false]]),
   })
 }
 
-async function cayLapTrinh(uid: string, plan: LockPlan): Promise<Outline | undefined> {
-  const [{ buildLevelOutline }, { fetchProgress }, { levelLockMap }] = await Promise.all([
+async function cayLapTrinh(uid: string): Promise<Outline | undefined> {
+  const [{ buildLevelOutline }, { fetchProgress }] = await Promise.all([
     import('../outline/programmingOutline'),
     import('../programmingProgress'),
-    import('../programmingLevelLock'),
   ])
   const progress = await fetchProgress(uid)
   return buildLevelOutline(PROGRAMMING_START_LEVEL, {
     progress,
     progressState: 'ready',
-    lockMap: levelLockMap(uid, progress, plan),
   })
 }
 
 /** Một môn dựng không được thì trả `undefined` — `pickStartAction` tự rơi về trang tổng quan. */
-async function cayMotMon(
-  subjectId: IntentSubjectId,
-  uid: string,
-  plan: LockPlan,
-): Promise<Outline | undefined> {
+async function cayMotMon(subjectId: IntentSubjectId, uid: string): Promise<Outline | undefined> {
   try {
     if (subjectId === 'english') return await cayTiengAnh(uid)
-    if (subjectId === 'programming') return await cayLapTrinh(uid, plan)
+    if (subjectId === 'programming') return await cayLapTrinh(uid)
     return undefined
   } catch {
     // Dữ liệu môn tải lỗi không được làm trắng trang: mất cây thì vẫn còn trang tổng quan môn.
@@ -87,10 +75,9 @@ async function cayMotMon(
 export async function buildIntentOutlines(
   intent: LearnerIntent,
   uid: string,
-  plan: LockPlan,
 ): Promise<Map<IntentSubjectId, Outline | undefined>> {
   const entries = await Promise.all(
-    intent.subjectIds.map(async (id) => [id, await cayMotMon(id, uid, plan)] as const),
+    intent.subjectIds.map(async (id) => [id, await cayMotMon(id, uid)] as const),
   )
   return new Map(entries)
 }

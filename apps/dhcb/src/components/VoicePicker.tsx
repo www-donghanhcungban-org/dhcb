@@ -1,6 +1,5 @@
 import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { Lock, Shuffle } from 'lucide-react'
+import { Shuffle } from 'lucide-react'
 import {
   getVoicePref,
   setVoicePref,
@@ -20,11 +19,8 @@ import {
   STUDIO_VOICE_IDS,
   RANDOM_EXCLUDED_VOICES,
   getAllowedVoices,
-  isVoicePromoActive,
   type VoiceOption,
 } from '../lib/voiceTiers'
-import { getAppSettings } from '../lib/appSettings'
-import { formatDateVN } from '../lib/promoEndingBanner'
 import type { Plan } from '../types'
 
 interface Props {
@@ -39,7 +35,6 @@ interface Props {
 // DEFAULT_SEED_VOICE_IDS) hiện TRƯỚC trong mỗi hàng (đúng thứ tự VOICE_OPTIONS) và phát ngay
 // lập tức; 6 giọng còn lại vẫn chọn được, chỉ chậm hơn 1 chút ở lần phát đầu tiên.
 export default function VoicePicker({ plan, isA }: Props) {
-  const nav = useNavigate()
   const [voice, setVoice] = useState<Voice>(getVoicePref())
   const [random, setRandom] = useState(getVoiceRandomPref())
   const [nativeOn, setNativeOn] = useState(isNativeVoiceSeparate())
@@ -48,18 +43,8 @@ export default function VoicePicker({ plan, isA }: Props) {
   const seeded = new Set(DEFAULT_SEED_VOICE_IDS)
   const eleven = new Set(ELEVEN_VOICE_IDS)
   const studio = new Set(STUDIO_VOICE_IDS)
-  const promoActive = isVoicePromoActive()
-  // Ngày hết khuyến mãi lấy ĐỘNG từ cấu hình server (app_settings) — trước đây viết cứng
-  // "31/12/2026" nên admin đổi mốc là banner nói sai.
-  const { promoUntil } = getAppSettings()
 
-  // Giọng ngoài quyền gói: bấm vào KHÔNG chọn giọng mà mở trang nâng cấp. Trước đây cuộn tới khối
-  // "Nâng cấp" của trang Hồ sơ — bộ chọn đã dời sang Cài đặt nên bấm không thấy gì xảy ra.
   function choose(v: Voice) {
-    if (!allowed.has(v)) {
-      nav('/nang-cap')
-      return
-    }
     setVoice(v)
     setVoicePref(v)
   }
@@ -119,14 +104,6 @@ export default function VoicePicker({ plan, isA }: Props) {
           {isA ? 'Giọng đọc (áp dụng cho cả app)' : 'Voice (applies app-wide)'}
         </span>
       </div>
-      {promoActive && promoUntil !== null && (
-        <p className="text-xs text-emerald-400 theme-light:text-emerald-800 mb-3">
-          {isA
-            ? `🎁 Khuyến mãi: mở thêm giọng miễn phí (${allowed.size} giọng) tới hết ${formatDateVN(promoUntil)}`
-            : `🎁 Promo: extra voices unlocked (${allowed.size} total) until ${formatDateVN(promoUntil)}`}
-        </p>
-      )}
-
       {/* Chế độ giọng ngẫu nhiên — áp dụng TOÀN BỘ trang (Từ điển, Chat, Luyện nói, Cụm từ...),
           vẫn giữ nguyên 1 giọng xuyên suốt trong 1 phiên/hội thoại, chỉ đổi khi mở tab mới hoặc
           bấm "Đổi giọng khác". Giới tính (Nữ/Nam chọn bên dưới) không đổi, chỉ đổi giọng cụ thể. */}
@@ -187,55 +164,42 @@ export default function VoicePicker({ plan, isA }: Props) {
         <div key={gender} className="mb-3 last:mb-0">
           <p className="text-xs text-zinc-400 mb-2">{label}</p>
           <div className="grid grid-cols-4 gap-2">
-            {VOICE_OPTIONS.filter((v) => v.gender === gender).map((v) => {
-              const isAllowed = allowed.has(v.id)
+            {VOICE_OPTIONS.filter((v) => v.gender === gender && allowed.has(v.id)).map((v) => {
               const isSelected = voice === v.id
               const isSeeded = seeded.has(v.id)
               const isEleven = eleven.has(v.id)
               const isStudio = studio.has(v.id)
               const slowHint = isA ? ' (tạo lần đầu chậm hơn 1 chút)' : ' (slower on first play)'
-              const elevenHint = isA ? ' — giọng đặc biệt VIP' : ' — special VIP voice'
+              const elevenHint = isA ? ' — giọng đặc biệt' : ' — special voice'
               const studioHint = isA
-                ? ' — giọng Studio cao cấp (VIP), chỉ tiếng Anh'
-                : ' — premium Studio voice (VIP), English only'
+                ? ' — giọng Studio, chỉ tiếng Anh'
+                : ' — Studio voice, English only'
               return (
                 <button
                   key={v.id}
                   type="button"
                   onClick={() => choose(v.id)}
-                  aria-disabled={!isAllowed}
                   title={
-                    !isAllowed
-                      ? isA
-                        ? 'Nâng cấp gói VIP để mở khoá giọng này — bấm để xem gói'
-                        : 'Upgrade to VIP to unlock this voice — tap to see plans'
-                      : isEleven
-                        ? `${v.id}${elevenHint}`
-                        : isStudio
-                          ? `${v.id}${studioHint}`
-                          : isSeeded
-                            ? v.id
-                            : `${v.id}${slowHint}`
+                    isEleven
+                      ? `${v.id}${elevenHint}`
+                      : isStudio
+                        ? `${v.id}${studioHint}`
+                        : isSeeded
+                          ? v.id
+                          : `${v.id}${slowHint}`
                   }
-                  aria-pressed={isAllowed ? isSelected : undefined}
+                  aria-pressed={isSelected}
                   className={`tap-44-y relative flex items-center justify-center gap-1 py-2 rounded-xl text-xs font-medium border transition ${
                     isSelected
                       ? 'bg-accent-500/20 border-accent-500/60 text-accent-300 theme-light:text-accent-800'
-                      : isAllowed
-                        ? 'bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-700'
-                        : 'bg-zinc-900/50 border-zinc-800/60 text-content-muted hover:border-amber-500/50 hover:text-amber-400 cursor-pointer'
+                      : 'bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-700'
                   }`}
                 >
-                  {!isAllowed && <Lock className="w-3 h-3 shrink-0" />}
                   {voiceLabel(v)}
-                  {isSeeded && isAllowed && <span aria-hidden>⚡</span>}
-                  {isEleven && isAllowed && (
-                    <span aria-hidden title="VIP">
-                      ✨
-                    </span>
-                  )}
-                  {isStudio && isAllowed && (
-                    <span aria-hidden title="Studio — VIP">
+                  {isSeeded && <span aria-hidden>⚡</span>}
+                  {isEleven && <span aria-hidden>✨</span>}
+                  {isStudio && (
+                    <span aria-hidden title="Studio">
                       🎓
                     </span>
                   )}

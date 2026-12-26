@@ -87,7 +87,9 @@ export default function QuestsPanel({ isA, userId }: { isA: boolean; userId?: st
     setClaiming(null)
     if (days) {
       toast.success(
-        isA ? `Tuyệt vời! Tặng thêm ${days} ngày dùng gói VIP 🎁` : `Nice! +${days} day of VIP 🎁`,
+        isA
+          ? `Tuyệt vời! Tặng thêm ${days} ngày không giới hạn lượt AI 🎁`
+          : `Nice! +${days} days of unlimited AI turns 🎁`,
       )
       void load()
     } else {
@@ -102,8 +104,8 @@ export default function QuestsPanel({ isA, userId }: { isA: boolean; userId?: st
     if (days) {
       toast.success(
         isA
-          ? `Chúc mừng cấp ${level}! Tặng thêm ${days} ngày dùng gói VIP 🎁`
-          : `Level ${level} — +${days} day of Pro 🎁`,
+          ? `Chúc mừng cấp ${level}! Tặng thêm ${days} ngày không giới hạn lượt AI 🎁`
+          : `Level ${level} — +${days} days of unlimited AI turns 🎁`,
       )
       void load()
     } else {
@@ -168,11 +170,11 @@ export default function QuestsPanel({ isA, userId }: { isA: boolean; userId?: st
         description={
           status.streak.rewardDays <= 0
             ? isA
-              ? `Chuỗi ngày học của bạn: ${status.streak.current} ngày. Mục này hiện không có thưởng VIP.`
-              : `Your learning streak: ${status.streak.current} days. This activity currently has no VIP reward.`
+              ? `Chuỗi ngày học của bạn: ${status.streak.current} ngày. Mục này hiện không có thưởng.`
+              : `Your learning streak: ${status.streak.current} days. This activity currently has no reward.`
             : isA
-              ? `Chuỗi ngày học hiện tại: ${status.streak.current}/${status.streak.required} ngày. Thưởng +${status.streak.rewardDays} ngày VIP, nhận lại được mỗi ${status.streak.cooldownDays} ngày.`
-              : `Current streak: ${status.streak.current}/${status.streak.required} days. +${status.streak.rewardDays} day of VIP, repeatable every ${status.streak.cooldownDays} days.`
+              ? `Chuỗi ngày học hiện tại: ${status.streak.current}/${status.streak.required} ngày. Thưởng +${status.streak.rewardDays} ngày không giới hạn lượt AI, nhận lại được mỗi ${status.streak.cooldownDays} ngày.`
+              : `Current streak: ${status.streak.current}/${status.streak.required} days. +${status.streak.rewardDays} days of unlimited AI turns, repeatable every ${status.streak.cooldownDays} days.`
         }
         status={status.streak.canClaim ? 'ready' : 'locked'}
         action={
@@ -195,8 +197,8 @@ export default function QuestsPanel({ isA, userId }: { isA: boolean; userId?: st
                   ? 'Đã nhận thưởng cho cấp này.'
                   : 'Reward already claimed for this level.'
                 : isA
-                  ? `Nhận +${e.rewardDays} ngày dùng gói VIP.`
-                  : `Claim +${e.rewardDays} day of Pro.`
+                  ? `Nhận +${e.rewardDays} ngày không giới hạn lượt AI.`
+                  : `Claim +${e.rewardDays} days of unlimited AI turns.`
             }
             status={e.claimed ? 'done' : 'ready'}
             action={
@@ -222,11 +224,11 @@ export default function QuestsPanel({ isA, userId }: { isA: boolean; userId?: st
         description={
           status.share.rewardDays <= 0
             ? isA
-              ? 'Bạn vẫn có thể chia sẻ kết quả học tập. Mục này hiện không có thưởng VIP.'
-              : 'You can still share your learning progress. This activity currently has no VIP reward.'
+              ? 'Bạn vẫn có thể chia sẻ kết quả học tập. Mục này hiện không có thưởng.'
+              : 'You can still share your learning progress. This activity currently has no reward.'
             : isA
-              ? `Bấm nút chia sẻ bên dưới và chọn nơi chia sẻ để nhận +${status.share.rewardDays} ngày VIP. Nhận lại được mỗi ${status.share.cooldownDays} ngày.`
-              : `Tap the share button below and pick where to share to get +${status.share.rewardDays} day of VIP. Repeatable every ${status.share.cooldownDays} days.`
+              ? `Bấm nút chia sẻ bên dưới và chọn nơi chia sẻ để nhận +${status.share.rewardDays} ngày không giới hạn lượt AI. Nhận lại được mỗi ${status.share.cooldownDays} ngày.`
+              : `Tap the share button below and pick where to share to get +${status.share.rewardDays} days of unlimited AI turns. Repeatable every ${status.share.cooldownDays} days.`
         }
         status={status.share.canClaim ? 'ready' : 'locked'}
         action={<ShareResultCard {...shareContent} isA={isA} />}

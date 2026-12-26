@@ -55,9 +55,10 @@ describe('apps/dhcb/index.html', () => {
     for (const [, body] of blocks) expect(() => JSON.parse(body)).not.toThrow()
   })
 
-  it('FAQ phân biệt AI miễn phí có hạn mức với VIP không giới hạn khi còn hiệu lực', () => {
-    expect(APP_HTML).toMatch(/hạn mức hiển thị/)
-    expect(APP_HTML).toMatch(/VIP.*không giới hạn lượt AI.*hiệu lực/)
+  it('FAQ nói rõ miễn phí, có mức dùng AI, đóng góp tự nguyện và không nhắc gói', () => {
+    expect(APP_HTML).toMatch(/lượt AI mỗi ngày theo mức hiển thị/)
+    expect(APP_HTML).toMatch(/đóng góp tự nguyện, không đổi lấy quyền lợi/)
+    expect(APP_HTML).not.toMatch(/VIP/)
   })
 
   it('không preconnect tới nhà cung cấp AI / api.sentry.io (client không bao giờ gọi)', () => {

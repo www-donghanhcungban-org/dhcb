@@ -6,7 +6,6 @@ import { PageShell } from '@core/PageShell'
 import { buttonClass } from '@core/buttonStyles'
 import { useLang } from '../../context/useLang'
 import { usePageTitle } from '../../lib/usePageTitle'
-import { useAppSettings } from '../../lib/useAppSettings'
 
 const LEARNING_STEPS = [
   {
@@ -53,7 +52,6 @@ const LEARNING_STEPS = [
 
 export default function About() {
   const vi = useLang().lang === 'vi'
-  const settings = useAppSettings()
   // Khách cũng có `user` tạm nên phải loại bằng `isGuest`.
   const { user, isGuest } = useAuth()
   const signedIn = !!user && !isGuest
@@ -168,42 +166,29 @@ export default function About() {
 
         <section className={section}>
           <h2 className={title}>
-            {vi
-              ? 'Bắt đầu miễn phí. Nâng cấp để học tự do.'
-              : 'Start free. Upgrade for more freedom.'}
+            {vi ? 'Miễn phí cho mọi người học.' : 'Free for every learner.'}
           </h2>
           <h3 className="text-base font-semibold text-content">
-            {vi ? 'Miễn phí — trải nghiệm trước' : 'Free — try it first'}
+            {vi ? 'Vào học ngay' : 'Start right away'}
           </h3>
           <p className={prose}>
             {vi
-              ? 'Không cần đăng nhập để khám phá nội dung và thử hoạt động được mở cho khách. Các tính năng AI miễn phí có hạn mức; số lượt dùng thử khác với tài khoản Free. Tiến độ khách được lưu trên trình duyệt này. Đăng ký khi cần lưu vào tài khoản và tiếp tục trên thiết bị khác.'
-              : 'Explore content and guest activities without signing in. Free AI has usage limits; the guest trial differs from a Free account. Guest progress is stored in this browser. Register to save it to an account and continue on another device.'}
+              ? 'Không cần đăng nhập để khám phá nội dung và thử hoạt động được mở cho khách. Mọi bài học, cấp tiếng Anh và bậc lập trình đều mở. AI có mức dùng hợp lý mỗi ngày để nhiều người cùng dùng được. Tiến độ khách được lưu trên trình duyệt này. Đăng ký khi cần lưu vào tài khoản và tiếp tục trên thiết bị khác.'
+              : 'Explore content and guest activities without signing in. Every lesson, English level and programming stage is open. AI has a fair daily allowance so more people can use it. Guest progress is stored in this browser. Register to save it to an account and continue on another device.'}
           </p>
           <h3 className="text-base font-semibold text-content">
-            {vi
-              ? 'VIP — tự chọn bài, chủ động cách học'
-              : 'VIP — choose lessons and your own order'}
+            {vi ? 'Đóng góp vì cộng đồng' : 'Contribute to the community'}
           </h3>
           <p className={prose}>
             {vi
-              ? 'Trong những nội dung đã mở, bạn có thể học phần đang cần trước, quay lại nền tảng hoặc tập trung vào chủ đề quan tâm. VIP mở các cấp tiếng Anh và bậc lập trình mà không bắt học lại chỉ để mở khóa. Quyền mở bài không phải chứng nhận đã thành thạo; bài kiểm tra vẫn giúp bạn tự đánh giá.'
-              : 'Within available content, study what you need first, revisit fundamentals or focus on a topic. VIP opens English and programming levels without repeating earlier levels just to unlock them. Access does not certify mastery; practice and assessments remain useful.'}
-          </p>
-          <p className={prose}>
-            {settings.vipUnlimited === true
-              ? vi
-                ? 'Không giới hạn lượt AI trong thời gian gói còn hiệu lực. Các kiểm soát chống lạm dụng, an toàn và gián đoạn kỹ thuật vẫn áp dụng; đây không phải cam kết hoạt động mãi mãi sau một lần mua.'
-                : 'Unlimited AI turns while your plan is active. Anti-abuse and safety controls and technical interruptions still apply; this is not lifetime access from any one purchase.'
-              : vi
-                ? 'Xem quyền lợi AI và thời hạn hiện hành ở trang nâng cấp trước khi thanh toán.'
-                : 'Check the current AI benefits and subscription term on the upgrade page before paying.'}
+              ? 'Dự án sống nhờ những người cùng góp sức. Đóng góp là tự nguyện, không đổi lấy quyền lợi riêng.'
+              : 'The project is sustained by people who chip in. Contributions are voluntary and buy no extra benefits.'}
           </p>
           <Link
-            to="/nang-cap"
+            to="/dong-gop"
             className="tap-44 inline-flex items-center text-sm font-semibold text-content underline underline-offset-2"
           >
-            {vi ? 'Xem gói VIP và nâng cấp' : 'View VIP and upgrade'}
+            {vi ? 'Xem cách đóng góp' : 'See how to contribute'}
           </Link>
         </section>
         <p className={prose}>

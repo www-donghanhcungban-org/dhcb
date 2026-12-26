@@ -43,7 +43,9 @@ vi.mock('../../../components/Layout', () => ({
     ) : null,
 }))
 
-const auth = vi.hoisted(() => ({ user: { id: 'u1', plan: 'vip' } as { id: string; plan: string } }))
+const auth = vi.hoisted(() => ({
+  user: { id: 'u1', plan: 'free' } as { id: string; plan: string },
+}))
 vi.mock('../../../context/useAuth', () => ({
   useAuth: () => ({ user: auth.user, loading: false }),
 }))
@@ -132,7 +134,7 @@ describe('S09c — trang Bài hội thoại mẫu', () => {
     locations.length = 0
     navTypes.length = 0
     vp.desktop = false
-    auth.user = { id: 'u1', plan: 'vip' }
+    auth.user = { id: 'u1', plan: 'free' }
     localStorage.clear()
     vi.mocked(speak).mockClear()
     vi.mocked(stopSpeaking).mockClear()
@@ -508,7 +510,7 @@ describe('S09c — huỷ đóng vai/chấm khi điều hướng (AC02, AC05, AC0
         return new Response(JSON.stringify(body), { status: 200 })
       }),
     )
-    auth.user = { id: 'u1', plan: 'vip' }
+    auth.user = { id: 'u1', plan: 'free' }
     vp.desktop = false
     localStorage.clear()
     vi.mocked(speak).mockReset()
@@ -645,7 +647,7 @@ describe('S09c — huỷ đóng vai/chấm khi điều hướng (AC02, AC05, AC0
     await waitUntil(() => btn(/Kết thúc & chấm điểm/) !== undefined, 'thanh chấm')
     act(() => btn(/Kết thúc & chấm điểm/)!.click())
     await waitUntil(() => container.textContent?.includes('Cố lên nhé!') === true, 'kết quả')
-    auth.user = { id: 'u2', plan: 'vip' }
+    auth.user = { id: 'u2', plan: 'free' }
     const { default: L } = await import('./Lessons')
     // Sau `vi.resetModules()` phải lấy ToastProvider CÙNG bản module với trang vừa import.
     const { ToastProvider } = await import('@core/ToastProvider')

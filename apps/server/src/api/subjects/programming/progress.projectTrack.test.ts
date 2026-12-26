@@ -3,7 +3,7 @@
 //
 // Tách khỏi progress.test.ts vì cần GIẢ LẬP dữ liệu T2/T3: hôm nay T2/T3 chưa có bước nào, nên
 // muốn kiểm "bước T2 được ghi y như bước T1" và "chọn được T2 khi T2 đã mở" thì phải giả một
-// bước T2 và cờ mở. Phần còn lại (khoá bậc, chấm lại, SQL) chạy mã thật.
+// bước T2 và cờ mở. Phần còn lại (chấm lại, SQL) chạy mã thật.
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const authState: { user: { userId: string } | null } = { user: { userId: 'user-1' } }
@@ -141,11 +141,7 @@ describe('POST { projectTrack } — chọn dự án trục', () => {
 })
 
 describe('bước dự án T2/T3 — đối xử y như bước T1', () => {
-  it('bước T2 có thật ở bậc P5: Free chưa học gì vẫn ghi được (không đi qua khoá bậc), không chấm lại', async () => {
-    // Thứ tự query: đọc plan (free) → đọc tiến độ (rỗng) → transaction.
-    query
-      .mockResolvedValueOnce({ rows: [{ plan: 'free', plan_expires_at: null }] })
-      .mockResolvedValueOnce({ rows: [] })
+  it('bước T2 có thật ở bậc P5: Free chưa học gì vẫn ghi được, không chấm lại', async () => {
     const res = await handler(req('POST', { lessonId: FAKE_T2_STEP_ID, status: 'completed' }))
     expect(res.status).toBe(200)
     expect(sqlCalls().at(-1)?.params).toEqual(['user-1', FAKE_T2_STEP_ID, 'completed', null])
@@ -153,9 +149,6 @@ describe('bước dự án T2/T3 — đối xử y như bước T1', () => {
   })
 
   it('bước T1 ở bậc P5 cũng vậy (đối chứng — cùng một luật)', async () => {
-    query
-      .mockResolvedValueOnce({ rows: [{ plan: 'free', plan_expires_at: null }] })
-      .mockResolvedValueOnce({ rows: [] })
     const res = await handler(req('POST', { lessonId: 'p5-s1', status: 'completed' }))
     expect(res.status).toBe(200)
   })
@@ -178,11 +171,6 @@ describe('bước dự án T2/T3 — đối xử y như bước T1', () => {
   })
 
   it('batch trộn bước T1 và T2 → ghi cả hai trong một transaction', async () => {
-    // Có attemptId: tra biên nhận (chưa có) → đọc plan → đọc tiến độ → transaction.
-    query
-      .mockResolvedValueOnce({ rows: [] })
-      .mockResolvedValueOnce({ rows: [{ plan: 'free', plan_expires_at: null }] })
-      .mockResolvedValueOnce({ rows: [] })
     const at = new Date().toISOString()
     const res = await handler(
       req('POST', {

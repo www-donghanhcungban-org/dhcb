@@ -2,14 +2,14 @@
 // BÀI THI CUỐI CẤP CEFR (End-of-level assessment)
 //
 // Mỗi cấp CEFR (A1→C2) có 1 bài thi tổng hợp CHẤT LƯỢNG CAO — đạt ≥70% mới
-// "qua cấp" và mở khóa cấp tiếp theo (xem docs/research/bai-kiem-tra-cuoi-cap.md).
+// "qua cấp" (xem docs/research/bai-kiem-tra-cuoi-cap.md).
 // TỪ GĐ2b (2026-10-10, PR #1320; đặc tả docs/specs/2026-10-12-gd2b-cham-thi-cefr-server.md):
 // bài thi cuối cấp do SERVER dựng đề, giữ đáp án và chấm (`/api/cefr-assessment`,
 // apps/server/src/api/_lib/cefrAssessment.ts) — trình duyệt KHÔNG còn chấm, KHÔNG còn tự quyết
 // "đạt". File này còn lại:
 //   1. Đọc KẾT QUẢ thi từ bộ đệm localStorage (`et_cefr_exams_*`) — bản chụp của sổ thi do
-//      server chấm (CefrExam.tsx ghi sau khi nộp, progressSync.ts ghi khi kéo về). Luật mở cấp
-//      THẬT nằm ở server (`packages/core-learner/cefrUnlock.ts`); bộ đệm chỉ để hiển thị.
+//      server chấm (CefrExam.tsx ghi sau khi nộp, progressSync.ts ghi khi kéo về); bộ đệm chỉ để
+//      hiển thị, không cấp quyền gì.
 //      `saveExamAttempt` giữ cho test cũ dựng dữ liệu, mã sản phẩm không gọi.
 //   2. buildExam(): DỰNG ĐỀ xáo trộn tại máy — nay chỉ còn bài test XẾP LỚP dùng
 //      (pages/Placement.tsx, không cấp quyền gì) và bài luyện nghe (buildListeningQuestions).
@@ -84,7 +84,7 @@ export function isExamPassed(uid: string, levelId: string): boolean {
   return getExamMap(uid)[levelId]?.passed ?? false
 }
 
-// Tập các cấp đã THI ĐẠT — dùng cho luật mở khóa (cefrProgress.ts).
+// Tập các cấp đã THI ĐẠT — dùng cho huy hiệu và làm bằng chứng "đã học".
 export function getPassedExamLevels(uid: string): Set<string> {
   const map = getExamMap(uid)
   return new Set(Object.keys(map).filter((id) => map[id]?.passed))

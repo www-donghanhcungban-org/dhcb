@@ -7,21 +7,17 @@ import { groupUnitsBySpec } from '@dhcb/subject-programming/specializations/unit
 import { useScrollToHash } from '../../../lib/useScrollToHash'
 import Disclosure from '../../../components/Disclosure'
 import InlineCode from '../../../components/programming/InlineCode'
-import { useEffect } from 'react'
 import { useNavigate, useParams, Navigate, useLocation } from 'react-router-dom'
-import { BookOpen, Hammer, Trophy, Lock, CheckCircle2, Play } from 'lucide-react'
+import { BookOpen, Hammer, Trophy, Lock, CheckCircle2 } from 'lucide-react'
 import Layout from '../../../components/Layout'
 import LangBadge from '../../../components/programming/LangBadge'
 import LessonStartButton from '../../../components/programming/LessonStartButton'
-import { useAuth } from '../../../context/useAuth'
 import { isLessonCompleted } from '../../../lib/programmingProgress'
-import { markLevelEntered, loiGiaiThichKhoa } from '../../../lib/programmingLevelLock'
 import { getProgrammingLevel, nhomUnitTheoTrack } from '@dhcb/subject-programming/curriculum'
 import { getUnitSummaries } from '@dhcb/subject-programming/lessonsLoader'
 import { buildSlugSegment, idFromSlugSegment } from '@core/slug'
 import { PROGRAMMING_PREFIX, duongDanBac, duongDanBaiHoc } from '../../../lib/programmingRoutes'
 import { PageShell } from '@core/PageShell'
-import { buttonClass } from '@core/buttonStyles'
 import { TwoPane } from '@core/TwoPane'
 import { useIsDesktopViewport } from '../../../lib/useIsDesktopViewport'
 import { buildLevelOutline } from '../../../lib/outline/programmingOutline'
@@ -32,7 +28,6 @@ import { usePageTitle } from '../../../lib/usePageTitle'
 
 export default function ProgrammingLevelPage() {
   const nav = useNavigate()
-  const { user } = useAuth()
   const { hash } = useLocation()
   // URL là `<mã bậc>--<tên bậc đã slug hoá>` — mã đứng đầu nên link cũ (chỉ mã) vẫn tra ra
   // đúng bậc rồi được chuyển hướng về URL chuẩn.
@@ -41,8 +36,8 @@ export default function ProgrammingLevelPage() {
   usePageTitle(
     `${level ? `Bậc ${level.id.toUpperCase()} — ${level.name}` : 'Bậc học'} | Môn Lập trình`,
   )
-  // Tiến độ + bản đồ khoá: MỘT hook dùng chung với trang bài và trang khoá ngắn (S07-2), để
-  // ba trang không lệch nhau về luật chống hồi tố và về cách phân biệt lỗi mạng với chưa học.
+  // Tiến độ: MỘT hook dùng chung với trang bài và trang khoá ngắn (S07-2), để ba trang không
+  // lệch nhau về cách phân biệt lỗi mạng với chưa học.
   const outlineCtx = useProgrammingOutlineCtx()
   const progress = outlineCtx.progress
   // Phải gọi TRƯỚC mọi `return` sớm bên dưới: hook gọi có điều kiện là vi phạm Rules of Hooks
@@ -54,11 +49,6 @@ export default function ProgrammingLevelPage() {
   // Chỉ P6 (65 unit, 4 mạch khác hẳn nhau) mới thật sự được chia nhóm.
   const nhomUnit = nhomUnitTheoTrack(level?.units ?? [])
   const coNhom = nhomUnit.length > 1
-  const fetched = outlineCtx.progressState !== 'loading'
-
-  // Khoá bậc (GĐ3): Free học tuần tự, VIP học tự do.
-  const lockInfo = level ? outlineCtx.lockMap.get(level.id) : undefined
-  const biKhoa = lockInfo?.locked === true
   useScrollToHash(level !== undefined)
 
   // Mục lục CÂY thay cho mục lục neo (S07-2): từ cột trái bấm thẳng vào một bài. Tiêu đề giữ
@@ -82,12 +72,6 @@ export default function ProgrammingLevelPage() {
       ? { footer: <LoiTienDo onRetry={outlineCtx.reload} /> }
       : {}),
   })
-
-  // Đã vào được bậc này thì ghi nhớ — luật khoá có siết sau này cũng không lấy lại quyền đã có.
-  useEffect(() => {
-    if (!user || !level || !fetched || biKhoa) return
-    markLevelEntered(user.id, level.id)
-  }, [user, level, fetched, biKhoa])
 
   // Id bậc lạ → về trang tổng quan môn, không render trang rỗng.
   if (!level) return <Navigate to={PROGRAMMING_PREFIX} replace />
@@ -198,18 +182,17 @@ export default function ProgrammingLevelPage() {
             </span>
           </p>
         )}
-        {!biKhoa &&
-          lessons.map((lesson) => (
-            <div key={lesson.id} className="space-y-1.5">
-              {/* Ngôn ngữ hiện TRƯỚC khi bấm (PR-UX1) — học viên biết sắp viết gì. */}
-              <LangBadge language={lesson.language} />
-              <LessonStartButton
-                title={lesson.title}
-                done={isLessonCompleted(progress, lesson.id)}
-                onClick={() => nav(duongDanBaiHoc(lesson))}
-              />
-            </div>
-          ))}
+        {lessons.map((lesson) => (
+          <div key={lesson.id} className="space-y-1.5">
+            {/* Ngôn ngữ hiện TRƯỚC khi bấm (PR-UX1) — học viên biết sắp viết gì. */}
+            <LangBadge language={lesson.language} />
+            <LessonStartButton
+              title={lesson.title}
+              done={isLessonCompleted(progress, lesson.id)}
+              onClick={() => nav(duongDanBaiHoc(lesson))}
+            />
+          </div>
+        ))}
       </div>
     )
   }
@@ -232,28 +215,6 @@ export default function ProgrammingLevelPage() {
               className="sr-only focus:outline-none"
             >{`Bậc ${level.id.toUpperCase()} — ${level.name}`}</h1>
             {trigger}
-
-            {/* Bậc đang khoá (Free học tuần tự — GĐ3). Đề cương vẫn hiện để người học biết mình
-            đang tiến tới cái gì; chỉ nút "Học bài" là chưa mở. */}
-            {biKhoa && lockInfo && (
-              <section className="rounded-3xl border border-amber-500/40 bg-amber-500/10 p-5 space-y-2">
-                <h2 className="text-base font-bold text-white flex items-center gap-2">
-                  <Lock className="w-5 h-5 text-amber-300 theme-light:text-amber-900" />
-                  <span>Bậc này chưa mở</span>
-                </h2>
-                <p className="text-sm text-zinc-100 leading-relaxed">
-                  {loiGiaiThichKhoa(lockInfo)} Học theo thứ tự giúp bạn không hổng nền — hoặc nâng
-                  VIP để vào bậc nào cũng được.
-                </p>
-                <button
-                  onClick={() => nav(PROGRAMMING_PREFIX)}
-                  className={buttonClass({ variant: 'primary' })}
-                >
-                  <Play className="w-4 h-4" />
-                  <span>Quay lại học tiếp</span>
-                </button>
-              </section>
-            )}
 
             {/* P6 soạn TRƯỚC mốc "P1–P5 chạy thật với người học" nên dễ phải sửa hơn — nói ra vì
             đây là cảnh báo có hệ quả thực tế cho người đang học, không phải tự bôi xấu. */}

@@ -1,7 +1,8 @@
 import { test, expect, type Page } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
-import { MOCK_APP_SETTINGS, mockLogin, USER_ID } from './helpers/auth'
+import { MOCK_APP_SETTINGS, mockLogin } from './helpers/auth'
 import { freezeAnimations } from './helpers/axe'
+import { mockSupportInfo } from './helpers/realDataMocks'
 
 async function mockPolicy(page: Page) {
   await page.route('**/api/app-settings**', (route) =>
@@ -27,7 +28,7 @@ for (const width of [390, 1440]) {
       }),
     ).toBeVisible()
     await expect(
-      page.getByText(/Không giới hạn lượt AI trong thời gian gói còn hiệu lực/),
+      page.getByText('Mọi bài học, cấp tiếng Anh và bậc lập trình đều mở.'),
     ).toBeVisible()
     await freezeAnimations(page)
     const { violations } = await new AxeBuilder({ page })
@@ -50,60 +51,38 @@ test('Landing tiếng Anh giữ ý định khi chuyển vào luồng khách', as
   await expect(page).toHaveURL(/\/bat-dau\?mon=english$/)
 })
 
-test('VIP hiển thị số đã dùng thật, không còn thanh hạn mức ngày hay quảng cáo 300 lượt cũ', async ({
+test('không còn bán gói: link nâng cấp cũ về trang Đóng góp, chọn được số tiền', async ({
   page,
-}, testInfo) => {
+}) => {
   await mockLogin(page)
-  await mockPolicy(page)
-  await page.route('**/api/auth?action=me', (route) =>
-    route.fulfill({
-      json: {
-        id: USER_ID,
-        email: 'vip-test@example.com',
-        name: 'VIP Test',
-        plan: 'vip',
-        onboarded: true,
-        planExpiresAt: '2099-12-31T00:00:00.000Z',
-      },
-    }),
-  )
-  await page.route('**/api/usage-summary**', (route) =>
-    route.fulfill({
-      json: {
-        plan: 'vip',
-        unlimited: true,
-        usedToday: 4321,
-        freeWeeklyCredit: null,
-        freeWeeklyCap: 0,
-      },
-    }),
-  )
-  await page.route('**/api/plan-marketing**', (route) =>
-    route.fulfill({
-      json: {
-        plans: {
-          vip: {
-            badge: 'VIP',
-            taglineVi: 'Học chủ động',
-            taglineEn: 'Active learning',
-            bullets: [{ textVi: '300 lượt AI/ngày', textEn: '300 AI turns/day' }],
-          },
-        },
-        updatedAt: '2026-10-06',
-      },
-    }),
-  )
+  await mockSupportInfo(page)
   await page.goto('/nang-cap')
-  await expect(page.getByText(/Hôm nay đã dùng 4321 lượt/)).toBeVisible()
-  const summary = page.getByRole('region', { name: 'Gói của bạn: VIP' })
-  await expect(summary).not.toContainText('300 lượt AI')
-  await expect(summary).not.toContainText('4321/')
-  await expect(summary).not.toContainText('Infinity')
+  await expect(page).toHaveURL(/\/dong-gop$/)
+  await expect(page.getByText('không đổi lấy quyền lợi riêng')).toBeVisible()
+  await expect(page.getByText(/VIP|Nâng cấp/)).toHaveCount(0)
+
+  const qr = page.getByRole('img', { name: 'Mã QR chuyển khoản đóng góp' })
+  await expect(qr).not.toHaveAttribute('src', /amount=/)
+  await page.getByRole('button', { name: '50.000đ' }).click()
+  await expect(qr).toHaveAttribute('src', /amount=50000/)
   await freezeAnimations(page)
   const { violations } = await new AxeBuilder({ page }).analyze()
   expect(violations).toEqual([])
-  await testInfo.attach('vip-unlimited', {
-    body: await page.screenshot({ fullPage: true }),
-    contentType: 'image/png',
-  })
+})
+
+test('trang Đóng góp: lỗi tải có nút thử lại', async ({ page }) => {
+  await mockLogin(page)
+  let fail = true
+  await page.route('**/api/support-info', (route) =>
+    fail
+      ? route.fulfill({ status: 503, json: { error: 'x' } })
+      : route.fulfill({
+          json: { bankAccount: '0000000000', bankName: 'MBBank', transferNote: 'UNG HO CONG DONG' },
+        }),
+  )
+  await page.goto('/dong-gop')
+  await expect(page.getByText('Bạn vẫn học bình thường.')).toBeVisible()
+  fail = false
+  await page.getByRole('button', { name: /Thử lại/ }).click()
+  await expect(page.getByText('0000000000')).toBeVisible()
 })

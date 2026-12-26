@@ -9,11 +9,10 @@ import { getShortCourse } from '@dhcb/subject-programming/courses/registry'
 import type { ProgrammingOutlineCtx } from './programmingOutline'
 import { lessonOutlineContext } from './lessonOutlineContext'
 
-/** Ngữ cảnh "đã tải tiến độ, chưa học gì, không bậc nào khoá". */
+/** Ngữ cảnh "đã tải tiến độ, chưa học gì". */
 const CTX: ProgrammingOutlineCtx = {
   progress: [],
   progressState: 'ready',
-  lockMap: new Map(),
 }
 
 const CHUNG = 'p3-u10-l1' // vừa ở P3 vừa ở khoá Git

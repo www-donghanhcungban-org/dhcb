@@ -233,6 +233,11 @@ export function buildSeoPages(stories: StorySummary[]): Map<string, SeoPage> {
       'Các tính năng và cách Đồng Hành Cùng Bạn hỗ trợ việc học.',
     ),
     page(
+      '/dong-gop',
+      'Đóng góp vì cộng đồng',
+      'Đồng Hành Cùng Bạn miễn phí cho mọi người học. Cùng góp sức duy trì và phát triển dự án.',
+    ),
+    page(
       '/welcome',
       'Nói tiếng Anh với AI — sửa lỗi bằng giọng Việt',
       'Nói tiếng Anh với AI — sai chỗ nào, được giảng lại bằng tiếng Việt. Hội thoại giọng Anh chuẩn.',

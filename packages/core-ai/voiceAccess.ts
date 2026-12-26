@@ -17,42 +17,20 @@ import {
 } from './elevenLabsTts.js'
 import { GEMINI_VOICE_IDS, type GeminiVoiceId } from './geminiTts.js'
 import type { Plan } from '@dhcb/core-billing/plan'
-import { effectivePlan } from '@dhcb/core-billing/promo'
 
 // Gộp 4 nguồn giọng: Chirp3-HD (Google) + giọng đặc biệt ElevenLabs + giọng Studio
 // (Google Cloud TTS cao cấp, chỉ tiếng Anh) + giọng Gemini (CHỈ dùng cho đọc truyện, xem
 // packages/core-ai/geminiTts.ts).
 export type AnyVoiceId = VoiceId | ElevenVoiceId | StudioVoiceId | GeminiVoiceId
 
-// Free: 4 giọng (2 nữ Kore/Aoede + 2 nam Puck/Charon) — đều nằm trong DEFAULT_SEED_VOICE_IDS
-// nên đã seed sẵn, phát ngay, KHÔNG phát sinh chi phí tạo audio động.
-// Pro: đúng 8 giọng đã seed sẵn (DEFAULT_SEED_VOICE_IDS).
-// VIP: 14 giọng Chirp3-HD + giọng ElevenLabs + 2 giọng Studio.
-//
-// Quyết định 2026-07-27: giọng Studio chuyển từ Pro/VIP sang CHỈ VIP. Lý do chi phí: Studio
-// giá $24/1 triệu ký tự và KHÔNG có hạn mức miễn phí hàng tháng, trong khi Chirp3-HD chỉ $2
-// và có 1 triệu ký tự miễn phí — đắt gấp 12 lần. Giữ Studio cho riêng VIP vừa chặn rủi ro chi
-// phí ở gói rẻ, vừa tạo lý do thật để nâng cấp lên VIP.
-// Giọng Gemini (đọc truyện) mở cho Pro + VIP — cùng bậc với các giọng Chirp3-HD "cao cấp"
-// (Leda/Orus...) mà STORY_KIND_VOICE vẫn dùng cho các thể loại đó từ trước, giữ nhất quán:
-// gói Free đọc truyện vẫn được (server tự hạ về DEFAULT_VOICE nếu voice ngoài quyền, xem
-// clampVoiceToPlan bên dưới), chỉ không có giọng đọc truyền cảm riêng theo thể loại.
+// free: 8 giọng đã seed sẵn + 6 giọng Gemini đọc truyện.
+// vip:  14 giọng Chirp3-HD + ElevenLabs + 2 giọng Studio + Gemini.
+// Studio ($24/1 triệu ký tự, không có hạn mức miễn phí, đắt gấp 12 lần Chirp3-HD) và ElevenLabs tính
+// tiền theo ký tự nên không mở cho mọi người khi nền tảng miễn phí (2026-12-26).
 // Xuất ra để test đối chiếu tự động với bảng client (api/_lib/voiceTierParity.test.ts).
 export const VOICE_TIERS: Record<Plan, AnyVoiceId[]> = {
-  free: ['Kore', 'Aoede', 'Puck', 'Charon'],
+  free: [...DEFAULT_SEED_VOICE_IDS, ...GEMINI_VOICE_IDS],
   vip: [...VOICE_IDS, ...ELEVEN_VOICE_IDS, ...STUDIO_VOICE_IDS, ...GEMINI_VOICE_IDS],
-}
-
-// Bộ giọng cấp cho gói Free TRONG LÚC KHUYẾN MÃI — CỐ Ý không phải bộ VIP đầy đủ.
-// GĐ1 2026-09-12 xoá gói Pro nên effectivePlan() nâng Free thẳng lên VIP khi tính HẠN MỨC;
-// quyền GIỌNG thì KHÔNG nâng theo vì Studio/ElevenLabs đắt gấp nhiều lần (xem ghi chú chi phí
-// ở VOICE_TIERS). Bộ này giữ ĐÚNG danh sách Free từng được nâng lên trước GĐ1 → chi phí không
-// đổi. PHẢI khớp apps/dhcb/src/lib/voiceTiers.ts.
-const PROMO_FREE_VOICES: AnyVoiceId[] = [...DEFAULT_SEED_VOICE_IDS, ...GEMINI_VOICE_IDS]
-
-async function getAllowedVoices(plan: Plan, now: Date): Promise<AnyVoiceId[]> {
-  if (plan === 'free' && (await effectivePlan(plan, now)) !== 'free') return PROMO_FREE_VOICES
-  return VOICE_TIERS[plan]
 }
 
 // Giọng mặc định THEO GIỚI TÍNH. PHẢI khớp defaultVoiceForGender() trong
@@ -90,12 +68,8 @@ function defaultVoiceForGender(gender: 'female' | 'male'): VoiceId {
 //      phép. Giữ đúng "chất giọng" nhân vật của thể loại truyện thay vì nhảy về Kore.
 //   2. Còn lại → giọng mặc định CÙNG GIỚI TÍNH (Kore/Puck). Trước đây user đang nghe giọng
 //      nam mà hết hạn gói sẽ đột ngột nghe giọng nữ — bất ngờ không cần thiết.
-export async function clampVoiceToPlan(
-  voice: AnyVoiceId,
-  plan: Plan,
-  now: Date = new Date(),
-): Promise<AnyVoiceId> {
-  const allowed = await getAllowedVoices(plan, now)
+export async function clampVoiceToPlan(voice: AnyVoiceId, plan: Plan): Promise<AnyVoiceId> {
+  const allowed = VOICE_TIERS[plan]
   if (allowed.includes(voice)) return voice
   if (voice.startsWith('Gemini-')) {
     const base = voice.slice('Gemini-'.length) as AnyVoiceId

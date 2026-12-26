@@ -22,6 +22,8 @@ const mockedGetPool = vi.mocked(getPgPool)
 const query = vi.fn()
 const release = vi.fn()
 
+const ALL_LEVELS = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2']
+
 const EMPTY_PROGRESS_ROW = {
   learned: [],
   hard: [],
@@ -29,7 +31,6 @@ const EMPTY_PROGRESS_ROW = {
   cefr_grammar: [],
   cefr_dialogues: [],
   cefr_unlocked: [],
-  cefr_unlocked_grandfathered: [],
   cefr_exams: {},
   placement: {},
   weekly_goal: {},
@@ -113,8 +114,8 @@ describe('GET /api/progress — đọc tiến độ học', () => {
     expect(json).toBeNull()
   })
 
-  // GĐ2a: `cefrUnlocked` KHÔNG còn là cột đọc thẳng — server tính lại mỗi lượt đọc từ gói +
-  // cefr_exams + grandfather, nên response không phản chiếu giá trị rác trong cột nữa.
+  // `cefrUnlocked` KHÔNG phải cột đọc thẳng: server luôn trả đủ sáu cấp, không phản chiếu giá trị
+  // cũ trong cột.
   it('có dữ liệu tiến độ → trả camelCase response', async () => {
     query.mockResolvedValue({ rows: [] })
     query.mockResolvedValueOnce({
@@ -126,7 +127,6 @@ describe('GET /api/progress — đọc tiến độ học', () => {
           cefr_grammar: ['g1'],
           cefr_dialogues: ['d1'],
           cefr_unlocked: ['u1'],
-          cefr_unlocked_grandfathered: ['A2'],
           cefr_exams: { e1: { score: 90 } },
           placement: { cefr: 'A2' },
           weekly_goal: { target: 10 },
@@ -147,8 +147,7 @@ describe('GET /api/progress — đọc tiến độ học', () => {
       srs: { apple: { reps: 3 } },
       cefrGrammar: ['g1'],
       cefrDialogues: ['d1'],
-      // 'u1' là giá trị client cũ tự khai — server BỎ QUA; A1 luôn mở, A2 nhờ grandfather.
-      cefrUnlocked: ['A1', 'A2'],
+      cefrUnlocked: ALL_LEVELS,
       cefrExams: {},
       placement: { cefr: 'A2' },
       weeklyGoal: { target: 10 },
@@ -208,103 +207,30 @@ describe('POST /api/progress — cộng thưởng lượt khi phát hiện học
   })
 })
 
-// ── GĐ2a: server là NGUỒN SỰ THẬT của quyền mở cấp CEFR ──────────────────────────────────
-// Đặc tả docs/specs/2026-09-12-gd2-vip-hoc-tu-do-mon-anh.md §④ — tiêu chí 4 (chống giả mạo) là
-// test quan trọng nhất của cả đợt: client POST mảng cefrUnlocked bịa ra phải bị BỎ QUA.
-describe('POST /api/progress — cefrUnlocked do SERVER tính, không nhận từ client', () => {
-  // Dựng mock DB: hàng tiến độ hiện có + gói trả về cho câu đọc public.profiles.
-  function mockDb(options: {
-    plan?: string
-    planExpiresAt?: Date | null
-    exams?: Record<string, unknown>
-    grandfathered?: string[]
-  }) {
+// ── Mọi cấp CEFR mở cho mọi tài khoản (docs/specs/2026-12-26-mien-phi-va-dong-gop.md AC-1) ──
+describe('/api/progress — cefrUnlocked đủ sáu cấp, không nhận từ client, không đọc gói', () => {
+  beforeEach(() => {
     query.mockImplementation(async (sql: string) => {
-      if (sql.includes('platform.feature_state'))
-        return {
-          rows: [
-            {
-              cefr_exams: Object.fromEntries(
-                Object.entries(options.exams ?? {}).map(([key, value]) => [
-                  key,
-                  { bestPct: 0, attempts: 1, lastAt: '2026-09-27', ...(value as object) },
-                ]),
-              ),
-            },
-          ],
-        }
-      if (sql.includes('select plan, plan_expires_at'))
-        return {
-          rows: [{ plan: options.plan ?? 'free', plan_expires_at: options.planExpiresAt ?? null }],
-        }
-      if (sql.includes('select learned, hard, srs, cefr_grammar'))
-        return {
-          rows: [
-            {
-              ...EMPTY_PROGRESS_ROW,
-              cefr_exams: options.exams ?? {},
-              cefr_unlocked_grandfathered: options.grandfathered ?? [],
-            },
-          ],
-        }
-      return { rows: [] }
-    })
-  }
-
-  // Tham số $7 của câu insert = cefr_unlocked (xem thứ tự cột trong handler).
-  function savedUnlocked(): string[] {
-    const call = findCall('insert into english.learning_progress')
-    if (!call) throw new Error('không thấy câu insert')
-    return JSON.parse((call[1] as unknown[])[6] as string) as string[]
-  }
-
-  it('TIÊU CHÍ 4 — Free POST cefrUnlocked giả [A1..C2] → server BỎ QUA, chỉ lưu [A1]', async () => {
-    mockDb({ plan: 'free' })
-    const resp = await handler(makeRequest({ cefrUnlocked: ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'] }))
-    expect(resp.status).toBe(200)
-    expect(savedUnlocked()).toEqual(['A1'])
-    // Response cũng trả đúng danh sách của server, không phải mảng client gửi.
-    expect((await resp.json()).cefrUnlocked).toEqual(['A1'])
-  })
-
-  it('TIÊU CHÍ 1 — VIP chưa thi cấp nào → lưu cả 6 cấp', async () => {
-    mockDb({ plan: 'vip' })
-    await handler(makeRequest({}))
-    expect(savedUnlocked()).toEqual(['A1', 'A2', 'B1', 'B2', 'C1', 'C2'])
-  })
-
-  it('TIÊU CHÍ 3 — Free đã thi đạt A1 → lưu [A1, A2]', async () => {
-    mockDb({ plan: 'free', exams: { A1: { passed: true, bestPct: 85, attempts: 1, lastAt: 'x' } } })
-    await handler(makeRequest({}))
-    expect(savedUnlocked()).toEqual(['A1', 'A2'])
-  })
-
-  it('TIÊU CHÍ 5 — grandfather giữ quyền của user cũ dù chưa thi cấp nào', async () => {
-    mockDb({ plan: 'free', grandfathered: ['A1', 'A2', 'B1'] })
-    await handler(makeRequest({}))
-    expect(savedUnlocked()).toEqual(['A1', 'A2', 'B1'])
-  })
-
-  it('TIÊU CHÍ 6 — VIP HẾT HẠN → chỉ còn cấp thi đạt thật, cấp mở nhờ VIP bị khoá lại', async () => {
-    mockDb({
-      plan: 'vip',
-      planExpiresAt: new Date('2020-01-01T00:00:00Z'), // đã quá hạn
-      exams: { A1: { passed: true } },
-    })
-    await handler(makeRequest({}))
-    expect(savedUnlocked()).toEqual(['A1', 'A2'])
-  })
-
-  it('FAIL-SAFE — đọc plan lỗi → coi như Free (khoá chặt), KHÔNG mở hết', async () => {
-    query.mockImplementation(async (sql: string) => {
-      if (sql.includes('select plan, plan_expires_at')) throw new Error('db down')
+      // Bảng hồ sơ hỏng cũng không được ảnh hưởng: mở cấp không còn phụ thuộc gói.
+      if (sql.includes('public.profiles')) throw new Error('không được đọc gói')
       if (sql.includes('select learned, hard, srs, cefr_grammar'))
         return { rows: [EMPTY_PROGRESS_ROW] }
       return { rows: [] }
     })
-    const resp = await handler(makeRequest({ cefrUnlocked: ['A1', 'C2'] }))
+  })
+
+  it('tài khoản free chưa học, chưa thi: GET trả đủ sáu cấp', async () => {
+    const resp = await handler(new Request('http://localhost/api/progress'))
+    expect((await resp.json()).cefrUnlocked).toEqual(ALL_LEVELS)
+  })
+
+  it('POST bỏ qua cefrUnlocked client gửi; vẫn lưu và trả đủ sáu cấp', async () => {
+    const resp = await handler(makeRequest({ cefrUnlocked: ['A1', 'Z9'] }))
     expect(resp.status).toBe(200)
-    expect(savedUnlocked()).toEqual(['A1'])
+    expect((await resp.json()).cefrUnlocked).toEqual(ALL_LEVELS)
+    // Tham số $7 của câu insert = cefr_unlocked (xem thứ tự cột trong handler).
+    const call = findCall('insert into english.learning_progress')!
+    expect(JSON.parse((call[1] as unknown[])[6] as string)).toEqual(ALL_LEVELS)
   })
 })
 
@@ -573,7 +499,6 @@ describe('Ca biên: cột DB trả NULL và chưa có bản ghi nào', () => {
           cefr_grammar: null,
           cefr_dialogues: null,
           cefr_unlocked: null,
-          cefr_unlocked_grandfathered: null,
           cefr_exams: null,
           placement: null,
           weekly_goal: null,
@@ -594,8 +519,7 @@ describe('Ca biên: cột DB trả NULL và chưa có bản ghi nào', () => {
       srs: {},
       cefrGrammar: [],
       cefrDialogues: [],
-      // Cột NULL hết → không có quyền nào được cấp, nhưng A1 luôn mở (sàn của luật mở cấp).
-      cefrUnlocked: ['A1'],
+      cefrUnlocked: ALL_LEVELS,
       cefrExams: {},
       placement: {},
       weeklyGoal: {},
@@ -677,7 +601,6 @@ describe('POST /api/progress — version, xung đột, replay (S09-1)', () => {
       const text = String(sql)
       if (text.includes('select endpoint, response'))
         return { rows: options.receipt ? [options.receipt] : [] }
-      if (text.includes('from public.profiles')) return { rows: [{ plan: 'free' }] }
       if (text.includes('for update'))
         return { rows: options.existing ? [{ ...EMPTY_PROGRESS_ROW, ...options.existing }] : [] }
       if (text.includes('insert into english.learning_progress'))
@@ -698,20 +621,7 @@ describe('POST /api/progress — version, xung đột, replay (S09-1)', () => {
     expect(String(upsert?.[0])).toContain('returning version')
   })
 
-  it('đọc gói LỖI → vẫn lưu tiến độ nhưng KHÔNG ghi biên nhận (không đóng băng danh sách hẹp)', async () => {
-    mockDb({ existing: { version: 4 }, nextVersion: 5 })
-    const base = query.getMockImplementation()
-    query.mockImplementation(async (sql: string, params?: unknown[]) => {
-      if (String(sql).includes('from public.profiles')) throw new Error('db down')
-      return base!(sql, params)
-    })
-    const resp = await handler(makeRequest({ learned: ['apple'], sync: envelope(4) }))
-    expect(resp.status).toBe(200)
-    expect(findCall('insert into english.learning_progress')).toBeDefined()
-    expect(findCall('insert into public.sync_receipts')).toBeUndefined()
-  })
-
-  it('đọc gói bình thường → CÓ ghi biên nhận', async () => {
+  it('có phong bì `sync` → ghi biên nhận', async () => {
     mockDb({ existing: { version: 4 }, nextVersion: 5 })
     await handler(makeRequest({ learned: ['apple'], sync: envelope(4) }))
     expect(findCall('insert into public.sync_receipts')).toBeDefined()
@@ -787,7 +697,7 @@ describe('POST /api/progress — version, xung đột, replay (S09-1)', () => {
   })
 })
 
-describe('CEFR chỉ cấp quyền từ sổ chấm thi máy chủ', () => {
+describe('Kết quả thi CEFR chỉ lấy từ sổ chấm thi máy chủ', () => {
   it('đọc được kết quả đã chấm dù chưa có hàng tiến độ legacy', async () => {
     query.mockImplementation(async (sql: string) => {
       if (sql.includes('platform.feature_state'))
@@ -801,7 +711,7 @@ describe('CEFR chỉ cấp quyền từ sổ chấm thi máy chủ', () => {
       return { rows: [] }
     })
     const response = await handler(new Request('http://localhost/api/progress'))
-    expect((await response.json()).cefrUnlocked).toEqual(['A1', 'A2'])
+    expect((await response.json()).cefrExams.A1.passed).toBe(true)
   })
   it('từ chối passed và marker tự khai kể cả từ dữ liệu legacy trong DB', async () => {
     query.mockImplementation(async (sql: string) => {
@@ -816,7 +726,7 @@ describe('CEFR chỉ cấp quyền từ sổ chấm thi máy chủ', () => {
     const response = await handler(
       makeRequest({ cefrExams: { A1: { passed: true, serverVerified: true, bestPct: 100 } } }),
     )
-    expect((await response.json()).cefrUnlocked).toEqual(['A1'])
+    expect(response.status).toBe(200)
     const saved = findCall('insert into english.learning_progress')!
     expect(JSON.parse((saved[1] as unknown[])[7] as string)).toEqual({})
   })

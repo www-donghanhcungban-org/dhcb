@@ -39,10 +39,6 @@ export interface CefrOutlineCtx {
   dialogueTitlesByUnit?: ReadonlyMap<string, readonly string[]>
   /** Vòng từ vựng theo id — bản tóm tắt `loadFoundationIndex()` là đủ (chỉ đếm tiến độ). */
   circles: ReadonlyMap<string, CircleSummary>
-  /** Khoá cấp — SERVER là nguồn sự thật (`computeLockedMapFromServer`), adapter không tự tính. */
-  lockedMap: ReadonlyMap<CefrLevel['id'], boolean>
-  /** Cấp liền trước, để viết đúng câu giải thích khoá như màn khoá hiện có. */
-  prevLevelId?: CefrLevel['id']
 }
 
 /** Loại hoạt động trong một unit CEFR. */
@@ -100,22 +96,9 @@ export function nodeIdHoatDong(ref: CefrActivityRef): string {
   return `activity:${ref.unitId}:${ref.kind}:${ref.contentId}`
 }
 
-/** Câu giải thích khoá — lấy nguyên văn luật đang hiện ở màn khoá của trang cấp. */
-function lyDoKhoa(prevLevelId: CefrLevel['id'] | undefined): string {
-  return prevLevelId
-    ? `Thi đạt bài kiểm tra cuối cấp ${prevLevelId} (≥70%) để mở khoá.`
-    : 'Cấp này chưa mở.'
-}
-
-/** Cây một cấp CEFR. Cấp khoá vẫn dựng đủ cây (để giao diện hiện lý do), chỉ là không có href. */
+/** Cây một cấp CEFR. */
 export function buildCefrOutline(level: CefrLevel, ctx: CefrOutlineCtx): Outline {
-  const locked = ctx.lockedMap.get(level.id) === true
-  const lockReason = locked ? lyDoKhoa(ctx.prevLevelId) : undefined
-  const chung = {
-    subjectId: SUBJECT_ID,
-    availability: locked ? ('locked' as const) : ('available' as const),
-    ...(lockReason ? { lockReason } : {}),
-  }
+  const chung = { subjectId: SUBJECT_ID, availability: 'available' as const }
 
   const rootId = `level:${level.id}`
   const nodes: OutlineNode[] = [
@@ -133,7 +116,7 @@ export function buildCefrOutline(level: CefrLevel, ctx: CefrOutlineCtx): Outline
 
   level.units.forEach((unit, unitIndex) => {
     const unitNodeId = `chapter:${unit.id}`
-    const hoatDong = hoatDongCuaUnit(level, unit, ctx, locked)
+    const hoatDong = hoatDongCuaUnit(level, unit, ctx)
     nodes.push({
       ...chung,
       nodeId: unitNodeId,
@@ -154,13 +137,7 @@ export function buildCefrOutline(level: CefrLevel, ctx: CefrOutlineCtx): Outline
 }
 
 /** Ba loại hoạt động của MỘT unit, đúng thứ tự ① từ vựng ② ngữ pháp ③ hội thoại. */
-function hoatDongCuaUnit(
-  level: CefrLevel,
-  unit: CefrUnit,
-  ctx: CefrOutlineCtx,
-  locked: boolean,
-): OutlineNode[] {
-  const lockReason = locked ? lyDoKhoa(ctx.prevLevelId) : undefined
+function hoatDongCuaUnit(level: CefrLevel, unit: CefrUnit, ctx: CefrOutlineCtx): OutlineNode[] {
   const nen = (
     kind: CefrActivityKind,
     contentId: string,
@@ -175,9 +152,8 @@ function hoatDongCuaUnit(
     title,
     ...(hint ? { hint } : {}),
     order: 0, // nơi gọi gán lại theo vị trí thật trong unit
-    ...(locked ? {} : { href: duongDanHoatDongCefr(level.id, unit.id, kind, contentId) }),
-    availability: locked ? 'locked' : 'available',
-    ...(lockReason ? { lockReason } : {}),
+    href: duongDanHoatDongCefr(level.id, unit.id, kind, contentId),
+    availability: 'available',
     ...tienDo,
   })
 

@@ -34,8 +34,6 @@ import TwoFactorSection from '../../components/TwoFactorSection'
 import PasswordChangeSection from '../../components/PasswordChangeSection'
 import AccountDataSection from '../../components/AccountDataSection'
 import { clearStoredToken } from '@core/authHeader'
-import UpgradeSection from '../../components/UpgradeSection'
-import PricePromoBanner from '../../components/PricePromoBanner'
 import FeedbackModal from '../../components/FeedbackModal'
 import { usePageTitle } from '../../lib/usePageTitle'
 import { useAuth } from '../../context/useAuth'
@@ -132,11 +130,10 @@ export default function Profile() {
     const result = await claimAchievementReward(id)
     setClaimingId(null)
     if (result) {
-      const planLabel = result.rewardPlan === 'vip' ? 'VIP' : 'Pro'
       toast.success(
         isA
-          ? `Tuyệt vời! Tặng thêm ${result.rewardDays} ngày gói ${planLabel} 🎁`
-          : `Nice! +${result.rewardDays} day of ${planLabel} 🎁`,
+          ? `Tuyệt vời! Thêm ${result.rewardDays} ngày không giới hạn lượt AI 🎁`
+          : `Nice! +${result.rewardDays} days of unlimited AI turns 🎁`,
       )
       loadRewards()
     } else {
@@ -225,22 +222,18 @@ export default function Profile() {
         <p className="t-caption mt-1 flex items-center justify-center gap-1.5 break-words text-content-muted">
           <Mail className="h-3.5 w-3.5 shrink-0" aria-hidden="true" /> {user.email}
         </p>
-        <span
-          className={`mt-3 inline-block rounded-full px-2.5 py-1 text-[0.6875rem] font-medium ${
-            user.plan === 'vip'
-              ? 'border border-violet-500/20 bg-violet-500/15 text-violet-300 theme-light:text-violet-800'
-              : 'border border-line-strong bg-surface-raised text-content-muted'
-          }`}
-        >
-          {user.plan === 'vip' ? T.planVip : T.planFree}
-        </span>
+        {user.plan === 'vip' && (
+          <span className="mt-3 inline-block rounded-full border border-violet-500/20 bg-violet-500/15 px-2.5 py-1 text-[0.6875rem] font-medium text-violet-300 theme-light:text-violet-800">
+            {T.planVip}
+          </span>
+        )}
         {/* Huy hiệu "Người tiên phong" — 2026 tài khoản đầu tiên, VIP vĩnh viễn.
             Chỉ là ghi nhận hiển thị: quyền VIP do server quyết qua (plan, plan_expires_at),
             xem packages/core-billing/founder.ts. Màu lấy từ token nhấn theo theme. */}
         {user.isFounder ? (
           <span className="t-caption mt-2 inline-flex items-center gap-1.5 rounded-full border border-accent-500/25 bg-accent-500/10 px-2.5 py-1 font-medium text-accent-300 theme-light:text-accent-900">
             <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            {isA ? 'Người tiên phong · VIP vĩnh viễn' : 'Founding member · Lifetime VIP'}
+            {isA ? 'Người tiên phong' : 'Founding member'}
           </span>
         ) : null}
       </section>
@@ -307,15 +300,11 @@ export default function Profile() {
                   <p className="text-sm text-zinc-400 break-words flex items-center gap-1.5 mt-0.5">
                     <Mail className="w-3.5 h-3.5 shrink-0" /> {user.email}
                   </p>
-                  <span
-                    className={`inline-block mt-2 text-[0.6875rem] px-2.5 py-1 rounded-full font-medium ${
-                      user.plan === 'vip'
-                        ? 'bg-violet-500/15 text-violet-300 theme-light:text-violet-800 border border-violet-500/20'
-                        : 'bg-zinc-800 text-zinc-400 border border-zinc-700'
-                    }`}
-                  >
-                    {user.plan === 'vip' ? T.planVip : T.planFree}
-                  </span>
+                  {user.plan === 'vip' && (
+                    <span className="mt-2 inline-block rounded-full border border-violet-500/20 bg-violet-500/15 px-2.5 py-1 text-[0.6875rem] font-medium text-violet-300 theme-light:text-violet-800">
+                      {T.planVip}
+                    </span>
+                  )}
                 </div>
               </section>
             )}
@@ -532,7 +521,9 @@ export default function Profile() {
                       {isA ? 'Nhiệm vụ' : 'Quests'}
                     </p>
                     <p className="text-xs text-zinc-400 mt-0.5">
-                      {isA ? 'Kiếm thêm ngày dùng gói VIP miễn phí' : 'Earn extra free days of VIP'}
+                      {isA
+                        ? 'Nhận thêm ngày không giới hạn lượt AI'
+                        : 'Earn days of unlimited AI turns'}
                     </p>
                   </div>
                 </div>
@@ -547,13 +538,20 @@ export default function Profile() {
               )}
             </section>
 
-            {/* Băng khuyến mãi % */}
-            <PricePromoBanner isA={isA} />
-
-            {/* Nâng cấp VIP — bản RÚT GỌN dẫn sang /nang-cap; bảng so sánh đầy đủ + luồng
-            thanh toán SePay nay ở trang riêng (audit UI/UX 2026-08-31 mục B9). Gói đang dùng
-            của người dùng vẫn hiện ở khối thông tin tài khoản phía trên. */}
-            <UpgradeSection isA={isA} currentPlan={user.plan} variant="compact" />
+            <button
+              type="button"
+              onClick={() => nav('/dong-gop')}
+              className="tap-44 w-full rounded-2xl border border-line-subtle bg-surface-card p-4 text-left transition-colors hover:border-accent-500/50"
+            >
+              <span className="block text-sm font-semibold text-white">
+                {isA ? 'Đóng góp vì cộng đồng' : 'Contribute to the community'}
+              </span>
+              <span className="mt-0.5 block text-xs text-content-secondary">
+                {isA
+                  ? 'Mọi bài học đều miễn phí. Cùng góp sức duy trì và phát triển dự án.'
+                  : 'Every lesson is free. Help sustain and grow the project.'}
+              </span>
+            </button>
 
             {/* Xác thực email */}
             {user.emailVerified === false && (
@@ -645,7 +643,6 @@ export default function Profile() {
                         const def = ACHIEVEMENTS.find((a) => a.id === r.id)
                         if (!def) return null
                         const name = isA ? def.nameVi : def.nameEn
-                        const planLabel = r.reward.rewardPlan === 'vip' ? 'VIP' : 'Pro'
                         return (
                           <div
                             key={r.id}
@@ -657,8 +654,8 @@ export default function Profile() {
                               <p className="text-xs text-amber-300 theme-light:text-amber-900 mt-0.5 flex items-center gap-1">
                                 <Gift className="w-3 h-3" />
                                 {isA
-                                  ? `+${r.reward.rewardDays} ngày gói ${planLabel}`
-                                  : `+${r.reward.rewardDays} day of ${planLabel}`}
+                                  ? `+${r.reward.rewardDays} ngày không giới hạn lượt AI`
+                                  : `+${r.reward.rewardDays} days of unlimited AI turns`}
                               </p>
                             </div>
                             <button

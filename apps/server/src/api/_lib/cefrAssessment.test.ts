@@ -38,7 +38,6 @@ function database() {
   const trace: string[] = []
   const releases = vi.fn()
   const key = (user: string, feature = CEFR_ASSESSMENT_FEATURE) => `${user}:${feature}`
-  const profile = { plan: 'free', plan_expires_at: null, cefr_unlocked_grandfathered: [] }
 
   Object.defineProperty(pool, 'connect', {
     value: async () => {
@@ -67,7 +66,6 @@ function database() {
             return { rows: [] }
           }
           const user = z.string().parse(values[0])
-          if (sql.includes('public.profiles')) return { rows: [profile] }
           const feature = z.string().parse(values[1])
           const rowKey = key(user, feature)
           if (sql.startsWith('insert into platform.feature_state')) {
@@ -168,14 +166,14 @@ describe('CEFR — thẩm quyền server, retry và transaction', () => {
     expect(db.releases).toHaveBeenCalledTimes(2)
   })
 
-  it('không mở đề cấp bị khóa; rollback cả dòng vừa tạo', async () => {
+  it('tài khoản free chưa thi cấp nào mở được đề của cả sáu cấp', async () => {
     const db = database()
-    await expect(
-      assessCefr(db.pool, 'u1', { action: 'start', level: 'B2', isA: true }),
-    ).rejects.toMatchObject({ status: 403 })
-    expect(db.snapshot().size).toBe(0)
-    expect(db.trace).toContain('rollback')
-    expect(db.releases).toHaveBeenCalledTimes(1)
+    for (const level of CefrAssessmentLevel.options) {
+      const exam = CefrAssessmentStart.parse(
+        await assessCefr(db.pool, 'u1', { action: 'start', level, isA: true }),
+      )
+      expect(exam.questions, level).toHaveLength(24)
+    }
   })
 
   it('attemptId của người khác không thể dùng để nộp bài', async () => {
@@ -239,7 +237,7 @@ describe('CEFR — thẩm quyền server, retry và transaction', () => {
       correct: 24,
       pct: 100,
       result: { attempts: 1 },
-      cefrUnlocked: ['A1', 'A2'],
+      cefrUnlocked: CefrAssessmentLevel.options,
     })
     results.forEach((result) => expect(result).toEqual(grade))
     expect(db.state().exams.A1?.attempts).toBe(1)
@@ -260,7 +258,7 @@ describe('CEFR — thẩm quyền server, retry và transaction', () => {
       }),
     )
     expect(grade.passed).toBe(false)
-    expect(grade.cefrUnlocked).toEqual(['A1'])
+    expect(grade.cefrUnlocked).toEqual(CefrAssessmentLevel.options)
     await expect(
       assessCefr(db.pool, 'u1', {
         action: 'submit',
@@ -316,7 +314,6 @@ describe('CEFR — thẩm quyền server, retry và transaction', () => {
     )
     expect(grade.passed).toBe(false)
     expect(grade.result).toMatchObject({ passed: true, bestPct: 100, attempts: 2 })
-    expect(grade.cefrUnlocked).toContain('A2')
   })
 
   it('lỗi lưu rollback; retry vẫn chấm đúng một lần', async () => {
