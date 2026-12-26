@@ -24,6 +24,11 @@
 # ─────────────────────────────────────────────────────────────────────────────
 set -euo pipefail
 
+# PM2 chép nguyên môi trường của shell này vào app và vào ~/.pm2/dump.pm2. Passphrase sao lưu (mở được
+# mọi bản sao trên R2) có thể còn sót từ bước sao lưu ngay trước khi deploy: bỏ nó trước lệnh pm2 đầu tiên.
+# Chỉ chặn lần này, KHÔNG gỡ được passphrase đã lọt từ trước (cách gỡ: docs/deploy-vps-ubuntu.md Bước 2b).
+unset ENV_BACKUP_PASSPHRASE
+
 PM2_PROCESS="dhcb"
 PORT="${PORT:-3001}"
 HEALTH_URL="http://localhost:$PORT/api/health"

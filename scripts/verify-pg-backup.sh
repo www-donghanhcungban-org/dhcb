@@ -14,6 +14,7 @@
 # thật + file backup thật):
 #   bash scripts/verify-pg-backup.sh /var/backups/dhcb_20260725.sql.gz
 #   (không truyền tham số → tự tìm file *.sql.gz mới nhất trong /var/backups)
+#   Bản .sql.gz.enc lấy từ R2: giải mã trước bằng `npm run restore:r2 -- --download`.
 #
 # Thoát mã 0 = phục hồi + kiểm tra OK. Khác 0 = có vấn đề, ĐỌC KỸ log trước khi
 # yên tâm rằng backup hiện tại dùng được.
