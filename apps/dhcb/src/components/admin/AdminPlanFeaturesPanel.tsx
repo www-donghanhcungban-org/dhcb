@@ -158,8 +158,9 @@ export default function AdminPlanFeaturesPanel() {
       <section className="bg-zinc-900/80 border border-zinc-800/80 rounded-2xl p-4 space-y-3">
         <p className="text-sm font-semibold text-white">Tính năng theo từng gói</p>
         <p className="text-xs text-zinc-500">
-          Bỏ tick = tính năng bị khoá cho gói đó (user thấy màn "Nâng cấp gói"). Đây là khoá hiển
-          thị/truy cập trang — hạn mức lượt AI/ngày vẫn cấu hình riêng ở tab "Hạn mức & khuyến mãi".
+          Mọi tính năng miễn phí nên không còn khoá theo gói: tính năng chỉ tắt khi bỏ tick ở TẤT CẢ
+          các gói (người dùng thấy "Tính năng đang tạm tắt"). Đây là khoá hiển thị/truy cập trang —
+          hạn mức lượt AI/ngày vẫn cấu hình riêng ở tab "Hạn mức & khuyến mãi".
         </p>
 
         {loading && (

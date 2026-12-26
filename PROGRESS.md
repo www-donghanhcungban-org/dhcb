@@ -11,7 +11,7 @@ Nhật ký: `docs/changelog/` (`npm run changelog`); nợ đã đóng: `docs/leg
 
 ## Tiếp theo
 
-- **[2026-12-26] Miễn phí toàn bộ + đóng góp** — [0792](docs/changelog/0792-2026-12-26-mien-phi-va-dong-gop.md). Chờ chủ dự án: có hoàn tiền cho người đã mua VIP không. Kế tiếp: tài khoản từ 18 tuổi.
+- **[2026-12-26] Miễn phí toàn bộ + đóng góp** — [0792](docs/changelog/0792-2026-12-26-mien-phi-va-dong-gop.md). Chờ chủ dự án: có hoàn tiền cho người đã mua VIP không. Kế tiếp: gỡ tab admin "Khuyến mãi giá" và "Nội dung gói" (không còn nơi đọc), rồi tài khoản từ 18 tuổi.
 
 - **[2026-12-26] Rà giao diện toàn bộ** — [0790](docs/changelog/0790-2026-12-26-ra-giao-dien-toan-bo.md) đã sửa lỗi 390px, công thức/ký tự thô, điều hướng sai. [0791](docs/changelog/0791-2026-12-26-bo-cuc-trang-dai.md) trang P6 chia theo hướng, trang dài có mục lục. Còn: chọn giữ lối vào Đồng Hành nào ở trang chủ.
 - **[2026-12-26] SEO/GEO** — [0787](docs/changelog/0787-2026-12-26-seo-meta-theo-trang.md) sơ đồ trang đúng tên miền, tiêu đề/canonical theo trang; [0788](docs/changelog/0788-2026-12-26-seo-geo-toan-dien.md) phủ bài học/truyện, `noindex` trang riêng; [0789](docs/changelog/0789-2026-12-26-seo-404-dia-chi-bia.md) địa chỉ bịa trả 404. Sơ đồ đã gửi Search Console (đọc đủ 937 và 11.688 trang); còn làm hằng tháng theo [hướng dẫn](docs/ops/seo-geo-hang-thang.md).

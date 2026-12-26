@@ -15,6 +15,9 @@ Chủ dự án yêu cầu bỏ nâng cấp gói, miễn phí toàn bộ và gi�
 - Tám giọng Google và sáu giọng đọc truyện mở cho mọi tài khoản.
 - `POST /api/checkout` trả 410, không tạo đơn mới. `GET /api/support-info` trả thông tin chuyển khoản.
 
+- Sửa ghi chú ở tab admin "Tính năng theo gói" theo luật mới; gỡ test của hai dải nhắc đã bỏ (E2E mảnh 1
+  trên PR đỏ 6 ca vì chúng).
+
 ## Quyết định
 
 - Giữ mức dùng AI mỗi ngày (mặc định 30, đổi ở `/admin`) cho tài khoản không có quyền không giới hạn, để một
@@ -26,4 +29,5 @@ Chủ dự án yêu cầu bỏ nâng cấp gói, miễn phí toàn bộ và gi�
 ## Chưa làm
 
 - Chủ dự án quyết có hoàn tiền cho người đã mua VIP hay không.
+- Tab admin "Khuyến mãi giá" và "Nội dung gói" không còn nơi đọc; gỡ ở đợt sau.
 - Khoản đóng góp chuyển khoản không tự ghi nhận trong ứng dụng; xem ở sao kê ngân hàng.
