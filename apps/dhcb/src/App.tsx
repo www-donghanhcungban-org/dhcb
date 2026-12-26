@@ -14,6 +14,7 @@ import BottomNav from './components/BottomNav'
 import LearningCompanionHost from './components/learning/LearningCompanionHost'
 import DesktopSidebar from './components/DesktopSidebar'
 import SafetyNoticeHost from './components/SafetyNoticeHost'
+import SpeechLimitNotice from './components/SpeechLimitNotice'
 import { SkipLink } from '@core/SkipLink'
 import { SignOutNotice } from '@core/SignOutNotice'
 import GuestBanner from './components/GuestBanner'
@@ -374,6 +375,7 @@ export default function App() {
                   Ở ngoài ErrorBoundary vì tự định vị `fixed`, giống BottomNav. */}
               <DesktopSidebar />
               <SafetyNoticeHost />
+              <SpeechLimitNotice />
               <ErrorBoundary>
                 {/* Chừa lề trái cho DesktopSidebar — xem components/appFrame.ts. */}
                 <div className={APP_CONTENT_COLUMN_CLASS}>

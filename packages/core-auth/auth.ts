@@ -14,6 +14,7 @@
 // POST /api/auth  body { action: 'logout' }               (cần đăng nhập — cookie)
 // GET  /api/auth?action=me                                 (cần đăng nhập — cookie)
 
+import { reserveSignup, releaseSignup, SIGNUP_LIMIT_MESSAGE } from './signupLimit.js'
 import { createHash } from 'node:crypto'
 import { z } from 'zod'
 import {
@@ -315,8 +316,13 @@ export default async function handler(req: Request): Promise<Response> {
 
   if (result.data.action === 'register') {
     const { email, name, password } = result.data
+    if (!(await reserveSignup(clientIp))) {
+      logSecurityEvent('RATE_LIMIT_EXCEEDED', clientIp, { path: '/api/auth', stage: 'signup' })
+      return jsonResponse({ error: SIGNUP_LIMIT_MESSAGE }, 429, allHeaders)
+    }
     const user = await createUserWithPassword(email, password)
     if (!user) {
+      await releaseSignup(clientIp)
       // Không nói rõ "email đã tồn tại" để tránh dò email hàng loạt — trả lỗi chung.
       return jsonResponse({ error: 'Không đăng ký được tài khoản này' }, 409, allHeaders)
     }

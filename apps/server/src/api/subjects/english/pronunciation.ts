@@ -16,6 +16,7 @@
 //   http://localhost:5173/api/pronunciation?word=apple&voice=male
 // (vite.config.ts đã gắn middleware gọi thẳng handler này, không cần deploy lên Vercel).
 
+import { recordSpeechCost, ttsCostUsd } from '@dhcb/core-ai/speechCost'
 import { getPgPool } from '@dhcb/core-db/pgPool'
 import {
   generateAudioFromGoogle,
@@ -243,6 +244,7 @@ export default async function handler(req: Request): Promise<Response> {
     audioData = isValidStudioVoice(voice)
       ? await generateStudioAudioFromGoogle(word, voice)
       : await generateAudioFromGoogle(word, voice, lang)
+    void recordSpeechCost('google', 'tts', 'pronunciation', ttsCostUsd('chirp3-hd', word.length))
   } catch (err) {
     // Google lỗi → người dùng không nhận được audio: hoàn lượt vừa trừ, ĐÚNG ngày đã trừ
     // (gate.day — xem refundUsage()). refundUsage tự nuốt lỗi hạ tầng (fail-open).

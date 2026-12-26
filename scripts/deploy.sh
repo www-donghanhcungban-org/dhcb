@@ -50,9 +50,10 @@ if [ -n "${GITHUB_TOKEN:-}" ]; then
   git checkout -f -B "$BRANCH" FETCH_HEAD
   git reset --hard FETCH_HEAD
 else
-  git fetch origin --prune --tags 2>/dev/null || true
-  git checkout -f -B "$BRANCH" "origin/$BRANCH" 2>/dev/null || git checkout -f -B "$BRANCH" 2>/dev/null || true
-  git reset --hard "origin/$BRANCH" 2>/dev/null || true
+  # Lỗi ở đây phải dừng deploy: nuốt đi thì build mã cũ mà vẫn báo đã khớp (AUD-CI-005).
+  git fetch origin --prune --tags
+  git checkout -f -B "$BRANCH" "origin/$BRANCH"
+  git reset --hard "origin/$BRANCH"
 fi
 echo "  → Đang ở commit:"
 git --no-pager log -1 --oneline

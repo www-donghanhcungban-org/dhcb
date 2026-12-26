@@ -1,4 +1,5 @@
 import { lessonHasAudioOwner } from './lessonAudioOwnership'
+import { announceSpeechLimit } from './speechLimit'
 import type { PlaybackHandle, TurnHandle } from './voiceMetrics'
 import type { Reason } from '@dhcb/core-contracts/voiceMetrics'
 // Text-to-Speech — gọi Google TTS qua /api/tts (server-side, có cache dùng chung)
@@ -528,6 +529,7 @@ export async function ensureAudioWithTimeline(
     // Riêng khách HẾT LƯỢT DÙNG THỬ: thử lại vô ích (hạn mức theo ngày) — báo lỗi ngay để
     // speak() rơi về Web Speech không phải chờ thêm 1.2s.
     if (res.status === 429) {
+      if (await announceSpeechLimit(res, window)) throw new Error('TTS API lỗi: 429 (hết lượt)')
       if (await isGuestTrialExhausted(res)) throw new Error(GUEST_TRIAL_EXHAUSTED_ERROR)
       await new Promise((r) => setTimeout(r, 1200))
       const retry = await callTts(2)

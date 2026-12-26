@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   INCIDENT_KINDS,
   OUTCOME_LOOKBACK_MS,
@@ -98,6 +98,9 @@ const busiestDay = (mails: string[]) => {
   const at = mails.map((m) => Number(m.split(':')[0]))
   return Math.max(0, ...at.map((t) => at.filter((x) => x >= t && x < t + DAY).length))
 }
+
+// Các ca mô phỏng nhiều ngày: vài giây khi máy rảnh, quá 5 giây khi chạy chung cả bộ (AUD-TEST-007).
+vi.setConfig({ testTimeout: 30_000 })
 
 describe('AI chính — bất biến', () => {
   // (a) Hỏng kéo dài thì luôn có thư, và còn lỗi mới thì còn nhắc.

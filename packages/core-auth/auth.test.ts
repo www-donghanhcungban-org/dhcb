@@ -11,6 +11,16 @@ const accountCounter = vi.hoisted(() => ({
   ),
   resetCounter: vi.fn<(key: string) => Promise<void>>(async () => undefined),
 }))
+const signup = vi.hoisted(() => ({
+  reserve: vi.fn(async () => true),
+  release: vi.fn(async () => {}),
+}))
+vi.mock('./signupLimit.js', () => ({
+  reserveSignup: signup.reserve,
+  releaseSignup: signup.release,
+  SIGNUP_LIMIT_MESSAGE: 'đã tạo quá nhiều tài khoản',
+}))
+
 vi.mock('./security.js', () => ({
   getCorsHeaders: () => ({}),
   SECURITY_HEADERS: {},
@@ -200,6 +210,21 @@ describe('/api/auth — action register/login (đối chiếu hành vi trước 
     expect(resp.status).toBe(200)
     const data = (await resp.json()) as { signupTrialGranted?: boolean }
     expect(data.signupTrialGranted).toBeUndefined()
+  })
+
+  it('hết trần đăng ký theo IP → 429, không tạo tài khoản', async () => {
+    signup.reserve.mockResolvedValueOnce(false)
+    authService.createUserWithPassword.mockClear()
+    const resp = await handler(
+      makeRequest({
+        action: 'register',
+        email: 'moi@example.com',
+        name: 'Mới',
+        password: 'mat-khau-du-dai-123',
+      }),
+    )
+    expect(resp.status).toBe(429)
+    expect(authService.createUserWithPassword).not.toHaveBeenCalled()
   })
 
   it('đăng ký email đã tồn tại → 409, không lộ lý do cụ thể', async () => {

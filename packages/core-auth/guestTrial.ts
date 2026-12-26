@@ -27,7 +27,7 @@ export const GUEST_DAILY_TRIAL = 3
 export const GUEST_IP_DAILY_TRIAL = 15
 
 export const GUEST_TRIAL_MESSAGE =
-  'Bạn đã dùng hết lượt thử miễn phí hôm nay. Đăng ký tài khoản (miễn phí) để có 30 lượt mỗi ngày nhé.'
+  'Bạn đã dùng hết lượt thử miễn phí hôm nay. Đăng ký tài khoản (miễn phí) và xác thực email để có 365 lượt mỗi ngày nhé.'
 
 /** Khoá bộ đếm — tách namespace rõ ràng để không đụng khoá của `checkRateLimit`. */
 function guestKeyOf(guestKey: string): string {
