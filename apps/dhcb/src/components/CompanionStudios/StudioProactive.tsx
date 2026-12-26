@@ -2,7 +2,6 @@ import { NavigateFunction } from 'react-router-dom'
 import NeuralMicroCurriculumCard from '../NeuralCurriculum/NeuralMicroCurriculumCard'
 import WorkplaceHarvesterCard from '../CompanionVoice/WorkplaceHarvesterCard'
 import A2ANegotiatorCard from '../CompanionVoice/A2ANegotiatorCard'
-import AmbientScreenCopilot from '../CompanionVoice/AmbientScreenCopilot'
 import NeuroAffectiveCard from '../CompanionVoice/NeuroAffectiveCard'
 import ActionCanvasBanner from './ActionCanvasBanner'
 import CompanionDailyCards from './CompanionDailyCards'
@@ -28,7 +27,6 @@ export default function StudioProactive({ navigate }: StudioProactiveProps) {
           tổng hợp đặt trên sẽ đẩy nó xuống dưới nếp gấp. */}
       <LifeSynthesisDashboard />
       <A2ANegotiatorCard />
-      <AmbientScreenCopilot />
       <NeuroAffectiveCard />
       {/* Dời từ studio "Tổng kết" đã gỡ (changelog 0475). Thẻ "Điều Phối Agent" (changelog 0481) và
           thẻ "Wearables" (changelog 0484) từng đứng trong studio này đã gỡ: chúng hiện kết quả

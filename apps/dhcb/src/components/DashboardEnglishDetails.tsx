@@ -298,7 +298,7 @@ export default function DashboardEnglishDetails({
       </div>
 
       {/* Lượt AI đã dùng hôm nay — số đọc từ SERVER (api/usage-summary.ts). Tài khoản không giới hạn
-          lượt khi đã xác minh email. Heading recovery target §4.1 — luôn visible, KHÔNG nằm trong panel disclosure. */}
+          lượt theo trần ngày. Heading recovery target §4.1 — luôn visible, KHÔNG nằm trong panel disclosure. */}
       <div className="mt-2">
         <div className="bg-zinc-900/60 border border-zinc-800/70 rounded-2xl p-2.5">
           <div className="flex items-start justify-between gap-2">
@@ -312,11 +312,7 @@ export default function DashboardEnglishDetails({
             </h3>
             {weeklyCreditInfo && (
               <span className="text-sm font-semibold text-accent-300 theme-light:text-accent-800 shrink-0">
-                {weeklyCreditInfo.unlimited
-                  ? vi
-                    ? 'Không giới hạn'
-                    : 'Unlimited'
-                  : `${weeklyCreditInfo.freeWeeklyCredit}/${weeklyCreditInfo.freeWeeklyCap} ${vi ? 'lượt còn' : 'left'}`}
+                {`${weeklyCreditInfo.freeWeeklyCredit}/${weeklyCreditInfo.freeWeeklyCap} ${vi ? 'lượt còn' : 'left'}`}
               </span>
             )}
           </div>
@@ -325,7 +321,7 @@ export default function DashboardEnglishDetails({
               {vi
                 ? `Đã dùng ${weeklyCreditInfo.usedToday} lượt hôm nay.`
                 : `${weeklyCreditInfo.usedToday} turns used today.`}
-              {!weeklyCreditInfo.unlimited && (
+              {!weeklyCreditInfo.verified && (
                 <>
                   {' '}
                   <Link
@@ -333,8 +329,8 @@ export default function DashboardEnglishDetails({
                     className="font-semibold text-accent-300 theme-light:text-accent-900 underline underline-offset-2"
                   >
                     {vi
-                      ? 'Xác minh email để dùng không giới hạn'
-                      : 'Verify your email to lift the limit'}
+                      ? 'Xác minh email để có 365 lượt mỗi ngày'
+                      : 'Verify your email for 365 turns a day'}
                   </Link>
                 </>
               )}

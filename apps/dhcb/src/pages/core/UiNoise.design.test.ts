@@ -130,7 +130,6 @@ const PING_PATTERN = /animate-ping\b/g
 const ALLOWED_PULSE_COUNT: Record<string, number> = {
   'components/CompanionLinkSection.tsx': 1, // skeleton tải
   'components/CompanionStudios/StudioDialogue.tsx': 2, // voice.state đang hoạt động + nút "Dừng Ghi Âm"
-  'components/CompanionVoice/AmbientScreenCopilot.tsx': 1, // đang chia sẻ màn hình (stream sống)
   'components/CompanionVoice/ArticulatoryPhoneticsVisualizer.tsx': 1, // minh hoạ dây thanh đang rung (thuộc tính âm vị thật)
   'components/CompanionVoice/NeuroAffectiveCard.tsx': 1, // đang ở trạng thái flow đỉnh cao
   'components/CompanionVoice/ScenarioHolodeckCard.tsx': 1, // áp lực phiên mô phỏng đang tăng cao

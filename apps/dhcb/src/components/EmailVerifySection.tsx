@@ -155,8 +155,8 @@ export default function EmailVerifySection({
       </div>
       <p className="text-xs text-amber-200/80 theme-light:text-amber-800 mb-1">
         {isA
-          ? 'Xác thực email để dùng AI không giới hạn lượt. Chưa xác thực thì mỗi ngày có 30 lượt.'
-          : 'Verify your email for unlimited AI. Without it you get 30 turns a day.'}
+          ? 'Xác thực email để có 365 lượt AI mỗi ngày. Chưa xác thực thì mỗi ngày có 30 lượt.'
+          : 'Verify your email for 365 AI turns a day. Without it you get 30.'}
       </p>
       <p className="text-xs text-amber-200/60 theme-light:text-amber-900 mb-3 break-all">
         {isA ? 'Mã gửi tới: ' : 'Code sent to: '}

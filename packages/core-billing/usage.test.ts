@@ -47,7 +47,6 @@ function mockPool(opts: {
   userError?: Error
   consumeResult?: unknown
   queryError?: Error
-  meterResult?: unknown
   meterError?: Error
   promoUntil?: string | null
   aiCircuitBreaker?: boolean
@@ -85,15 +84,13 @@ function mockPool(opts: {
       if (opts.meterError) throw opts.meterError
       return { rowCount: opts.consumeResult === false ? 0 : 1 }
     }
-    if (sql.includes('consume_usage_total'))
+    if (sql.includes('consume_usage_total')) {
+      if (opts.meterError) throw opts.meterError
       return {
         rows: [
           { consume_usage_total: Object.hasOwn(opts, 'consumeResult') ? opts.consumeResult : true },
         ],
       }
-    if (sql.includes('insert into public.daily_usage')) {
-      if (opts.meterError) throw opts.meterError
-      return { rows: [{ recorded: Object.hasOwn(opts, 'meterResult') ? opts.meterResult : true }] }
     }
     if (sql.includes('refund_usage')) return { rows: [] }
     return { rows: [] }
@@ -105,25 +102,36 @@ function consumeCallOf(pool: ReturnType<typeof getPgPool>) {
   return vi.mocked(pool.query).mock.calls.find(([sql]) => (sql as string).includes('consume_usage'))
 }
 
-describe('checkAndConsumeUsage — tài khoản không bị giới hạn lượt', () => {
+describe('checkAndConsumeUsage — tài khoản đã xác minh: trần 365 lượt/ngày', () => {
   beforeEach(() => mockedGetPool.mockReset())
 
   it.each(['chat', 'writing', 'speaking', 'stt', 'pronounce', 'code_feedback'] as const)(
-    'mode %s: cho qua và ghi đúng cột, không hề kiểm hạn mức',
+    'mode %s: trừ đúng cột với trần 365',
     async (mode) => {
-      const pool = mockPool({ consumeResult: false })
+      const pool = mockPool({ consumeResult: true })
       mockedGetPool.mockReturnValue(pool)
       const r = await checkAndConsumeUsage('u1', mode)
       expect(r.ok).toBe(true)
       if (r.ok) expect(r.day).toMatch(/^\d{4}-\d{2}-\d{2}$/)
-      const meter = vi
-        .mocked(pool.query)
-        .mock.calls.find(([sql]) => String(sql).includes('insert into public.daily_usage'))
-      expect(meter?.[0]).toContain(`daily_usage.${mode}_count + 1`)
-      expect(meter?.[1]).toEqual(['u1', expect.any(String), 'english'])
-      expect(consumeCallOf(pool)).toBeUndefined()
+      expect(consumeCallOf(pool)?.[1]).toEqual([
+        'u1',
+        expect.any(String),
+        `${mode}_count`,
+        365,
+        'english',
+      ])
     },
   )
+
+  it('hết 365 lượt → chặn, KHÔNG mời xác minh email', async () => {
+    mockedGetPool.mockReturnValue(mockPool({ consumeResult: false }))
+    const r = await checkAndConsumeUsage('u1', 'chat')
+    expect(r.ok).toBe(false)
+    if (!r.ok) {
+      expect(r.message).toMatch(/đã dùng hết lượt.*365/)
+      expect(r.message).not.toMatch(/xác minh email/i)
+    }
+  })
 
   it('cầu dao AI bật → vẫn chặn, không ghi lượt', async () => {
     const pool = mockPool({ aiCircuitBreaker: true })
@@ -136,8 +144,8 @@ describe('checkAndConsumeUsage — tài khoản không bị giới hạn lượt
 
   it.each([undefined, null, false, 1, 'true'])(
     'ghi lượt không xác minh được (%s) → không gọi provider',
-    async (meterResult) => {
-      mockedGetPool.mockReturnValue(mockPool({ meterResult }))
+    async (consumeResult) => {
+      mockedGetPool.mockReturnValue(mockPool({ consumeResult }))
       expect((await checkAndConsumeUsage('u1', 'chat')).ok).toBe(false)
     },
   )
@@ -264,7 +272,7 @@ describe('checkAiCircuitBreaker', () => {
 })
 
 describe('Chứng từ Companion', () => {
-  it('ghi một chứng từ cho mỗi lượt, không kiểm hạn mức', async () => {
+  it('ghi một chứng từ cho mỗi lượt, theo trần của tài khoản', async () => {
     const pool = mockPool({})
     mockedGetPool.mockReturnValue(pool)
     const a = await beginCompanionUsage('u1')
@@ -275,13 +283,13 @@ describe('Chứng từ Companion', () => {
       .mocked(pool.query)
       .mock.calls.filter(([q]) => String(q).includes('companion_pending_usage'))
     expect(calls).toHaveLength(2)
-    expect(calls[0]?.[0]).toContain('on conflict')
-    expect(calls[0]?.[0]).not.toContain('consume_usage_total')
+    expect(calls[0]?.[0]).toContain('consume_usage_total')
     expect(calls[0]?.[1]).toEqual([
       a.turnId,
       'u1',
       expect.stringMatching(/^\d{4}-\d\d-\d\d$/),
       'english',
+      365,
     ])
   })
   it.each([{ aiCircuitBreaker: true }, { meterError: new Error('pg') }])(
