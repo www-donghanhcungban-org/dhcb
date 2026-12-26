@@ -142,7 +142,7 @@ export async function handleAgentRequest(
   }
 
   // Rate limit: tối đa 5 request/phút mỗi IP
-  if (!(await checkRateLimit(clientIp, 5))) {
+  if (!(await checkRateLimit(clientIp, 5, 'agent'))) {
     logSecurityEvent('RATE_LIMIT_EXCEEDED', clientIp, { path: '/api/agent' })
     return jsonResponse(
       { error: { message: 'Quá nhiều yêu cầu — thử lại sau 1 phút' } },

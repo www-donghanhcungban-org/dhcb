@@ -2,10 +2,8 @@
 // Chỉ hiện khi email CHƯA xác thực. Xác thực xong thì khối tự biến mất.
 //
 // Vì sao không ép xác thực mới cho học: app miễn phí cho cộng đồng, chặn cứng sẽ đuổi cả người
-// học thật (mail vào spam, gõ nhầm email, học sinh không rành). Xác thực chỉ mở khoá phần
-// THƯỞNG mời bạn (api/_lib/referral.ts) và quà dùng thử Pro 14 ngày (api/_lib/trial.ts) —
-// riêng tài khoản Google/Facebook/Apple/Microsoft được cấp quà này NGAY lúc đăng nhập lần đầu
-// (4 kênh OAuth đó đã tự xác minh email cho ta rồi), chỉ email/password mới cần bước này.
+// học thật (mail vào spam, gõ nhầm email, học sinh không rành). Chưa xác thực chỉ bị giới hạn lượt AI
+// mỗi ngày; đăng nhập Google thì đã xác thực sẵn.
 
 import { useState } from 'react'
 import { MailCheck, Loader2 } from 'lucide-react'
@@ -53,7 +51,7 @@ export default function EmailVerifySection({
   const [sent, setSent] = useState(false)
 
   // Đổi email — cho người gõ nhầm email lúc đăng ký tự sửa, nếu không họ kẹt vĩnh viễn
-  // (không nhận được mã → không xác thực được → không mở khoá thưởng mời bạn).
+  // (không nhận được mã → không xác thực được → kẹt ở mức giới hạn).
   const [editing, setEditing] = useState(false)
   const [newEmail, setNewEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -157,8 +155,8 @@ export default function EmailVerifySection({
       </div>
       <p className="text-xs text-amber-200/80 theme-light:text-amber-800 mb-1">
         {isA
-          ? 'Xác thực email để nhận 14 ngày không giới hạn lượt AI (tặng 1 lần) và mở khoá thưởng mời bạn. Bạn vẫn học bình thường nếu chưa xác thực.'
-          : 'Verify your email for a one-time 14-day Pro trial and to unlock invite rewards. You can keep learning without it.'}
+          ? 'Xác thực email để dùng AI không giới hạn lượt. Chưa xác thực thì mỗi ngày có 30 lượt.'
+          : 'Verify your email for unlimited AI. Without it you get 30 turns a day.'}
       </p>
       <p className="text-xs text-amber-200/60 theme-light:text-amber-900 mb-3 break-all">
         {isA ? 'Mã gửi tới: ' : 'Code sent to: '}

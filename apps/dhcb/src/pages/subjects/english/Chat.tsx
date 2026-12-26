@@ -1,4 +1,5 @@
 import type { CompanionSafetyNotice } from '@dhcb/core-contracts/companionSafety'
+import VerifyEmailLink from '../../../components/VerifyEmailLink'
 import CrisisSupportCard from '../../../components/CompanionStudios/CrisisSupportCard'
 import { scrollToLatest } from '../../../lib/revealSupportCard'
 import { publishSafetyNotice } from '../../../lib/safetyNotice'
@@ -931,6 +932,7 @@ function ChatFor() {
                     className="text-center text-xs text-amber-400 theme-light:text-amber-800 bg-amber-500/10 border border-amber-500/20 rounded-xl px-4 py-3"
                   >
                     {error}
+                    <VerifyEmailLink message={error} />
                   </div>
                 )}
                 <div ref={bottomRef} />

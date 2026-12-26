@@ -261,7 +261,8 @@ function lockedEmailPool() {
           } else if (sql.startsWith('delete from public.email_verifications')) {
             if (failDelete) throw new Error('delete failed')
             state.challenge = null
-          } else throw new Error(`SQL chưa được mô phỏng: ${sql}`)
+          } else if (!sql.startsWith('delete from public.password_resets'))
+            throw new Error(`SQL chưa được mô phỏng: ${sql}`)
           return { rows: [], rowCount: 1 }
         },
       }

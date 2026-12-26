@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import VerifyEmailLink from '../../../components/VerifyEmailLink'
 import { thongDiepLoiThanThien } from '../../../lib/friendlyError'
 import { duongDanMonTiengAnh } from '../../../lib/subjectsHost'
 import { Send, RotateCcw, ChevronDown, Trophy } from 'lucide-react'
@@ -501,6 +502,7 @@ export default function Writing() {
       {error && (
         <div className="bg-red-500/10 border border-red-500/25 rounded-2xl px-4.5 py-3 text-sm text-red-400 theme-light:text-red-700 shadow-sm">
           {error}
+          <VerifyEmailLink message={error} />
         </div>
       )}
 
