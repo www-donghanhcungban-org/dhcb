@@ -34,7 +34,6 @@ import {
   type LevelProgress,
 } from '../../lib/stats'
 import { getWeeklyProgress } from '../../lib/weeklyGoal'
-import { effectivePlan } from '../../lib/promo'
 import { fetchWeeklyCredit, type WeeklyCreditInfo } from '../../lib/weeklyCredit'
 
 // Số tuần của lịch hoạt động trên desktop (bố cục tuần-theo-cột — xem chú thích ở khối
@@ -96,8 +95,7 @@ export default function Dashboard() {
     DashboardResource<WeeklyCreditInfo | null>
   >({ key: '', status: 'loading' })
 
-  const currentPlan = user ? effectivePlan(user.plan) : 'free'
-  const weeklyCreditKey = `weekly-credit:${user?.id ?? 'anonymous'}:${currentPlan}:${weeklyRetryRevision}`
+  const weeklyCreditKey = `weekly-credit:${user?.id ?? 'anonymous'}:${weeklyRetryRevision}`
   const cefrKey = `cefr:${user?.id ?? 'anonymous'}:${syncVersion}:${curriculumRetryRevision}`
   const weeklyCredit: DashboardResource<WeeklyCreditInfo | null> =
     weeklyCreditResource.key === weeklyCreditKey
@@ -105,12 +103,7 @@ export default function Dashboard() {
       : { key: weeklyCreditKey, status: 'loading' }
   const cefrState: DashboardResource<LevelProgress[]> =
     cefrResource.key === cefrKey ? cefrResource : { key: cefrKey, status: 'loading' }
-  const weeklyCreditInfo =
-    weeklyCredit.status === 'ready' &&
-    weeklyCredit.data &&
-    (weeklyCredit.data.unlimited === true || weeklyCredit.data.freeWeeklyCredit !== null)
-      ? { ...weeklyCredit.data, freeWeeklyCredit: weeklyCredit.data.freeWeeklyCredit }
-      : null
+  const weeklyCreditInfo = weeklyCredit.status === 'ready' ? (weeklyCredit.data ?? null) : null
   const cefr = cefrState.status === 'ready' ? cefrState.data : []
   const ready = cefrState.status === 'ready'
 

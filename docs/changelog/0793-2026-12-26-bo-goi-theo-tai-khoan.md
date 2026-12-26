@@ -19,7 +19,23 @@ Chủ dự án yêu cầu xoá VIP và Free, mặc định dùng không giới h
 - Webhook vẫn ghi nhận tiền của đơn tạo trước đó.
 - Đường lùi: hoàn nguyên PR; không đổi cơ sở dữ liệu.
 
-## Chưa làm (lát 2)
+## Lát 2 — xoá thứ không còn tác dụng
 
-- Thưởng "ngày không giới hạn" (mời bạn, nhiệm vụ, huy hiệu), dùng thử khi đăng ký, cấp gói và danh sách VIP
-  cùng ô hạn mức theo gói ở `/admin`, kiểu `Plan` trong mã.
+Chủ dự án: "xóa những thứ không còn tác dụng khi gỡ bỏ trả phí".
+
+- Xoá thưởng "ngày không giới hạn": trang Nhiệm vụ (`/nhiem-vu` chuyển sang `/tien-do`), API nhiệm vụ và
+  thưởng huy hiệu, thưởng mời bạn. Huy hiệu và liên kết mời giữ; lượt mời thành công vẫn được đếm.
+- Xoá dùng thử khi đăng ký, tự cấp VIP theo danh sách email, job hạ gói hết hạn.
+- `/admin`: xoá cấp gói tay, danh sách VIP, thưởng huy hiệu, hạn mức theo gói và khuyến mãi (giữ cầu dao AI
+  và bảng xếp hạng), cột gói và thống kê theo gói.
+- Bỏ nhánh "còn x/y lượt" ở trang Tiến độ và hợp đồng hạn mức theo gói trong `/api/app-settings`.
+
+## Giữ lại
+
+- Đường thanh toán: webhook SePay, đối soát và khớp đơn tay, lịch sử và huỷ đơn, `grantPlanDays`, kiểu `Plan`.
+- Cột và bảng CSDL (không migration); xuất và xoá dữ liệu cá nhân.
+- Huy hiệu "Người tiên phong" (chỉ ghi nhận), bảng "Bật tắt tính năng".
+
+## Chưa làm
+
+- Dọn cột, bảng gói trong CSDL: thao tác không đảo ngược, cần chủ dự án quyết.

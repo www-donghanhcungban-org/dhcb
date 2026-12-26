@@ -99,36 +99,28 @@ còn xử lý đơn tạo trước đó (chu kỳ ở `packages/core-billing/pri
 
 ---
 
-## 2. PHẦN THƯỞNG VIP & NHIỆM VỤ
+## 2. KHÔNG CÒN QUYỀN LỢI ĐỂ THƯỞNG
 
-1. **Mời bạn (`apps/server/src/api/_lib/referral.ts`):** `REFERRAL_REWARD_DAYS = 7` ngày VIP cho
-   **cả hai** bên, cấp qua `grantPlanDays` trong cùng transaction, khoá theo thứ tự cố định để
-   tránh deadlock. Điều kiện đủ và trần số lần thưởng của người mời do server tự kiểm — đọc file
-   trước khi đổi. Mỗi người chỉ được mời một lần.
-   - **Sổ chống lạm dụng sau xoá tài khoản** (`packages/core-billing/erasedBenefitLedger.ts`,
-     changelog 0545): xoá tài khoản ghi HMAC email/thiết bị + quyền lợi đã hưởng vào
-     `platform.erased_benefit_ledger` (12 tháng, không user_id/plaintext). Cấp dùng thử
-     (`packages/core-auth/trial.ts`) và thưởng giới thiệu tra sổ trước; trần người mời cộng lượt
-     của tài khoản cũ cùng email. Thiếu `ERASED_BENEFIT_LEDGER_KEY` ⇒ sổ tắt, KHÔNG chặn xoá.
-   - **CHƯA CÓ:** lộ trình mốc 1/3/5/10 bạn và danh hiệu.
-2. **Nhiệm vụ (`apps/server/src/api/_lib/quests.ts`):** 4 nhiệm vụ, xếp theo độ tin cậy xác minh.
-   "Chia sẻ công khai" và "Học liên tiếp N ngày" **đã tắt thưởng VIP** (thưởng 0 ngày) vì client
-   không chứng minh được; "Thi đạt cấp CEFR" thưởng 3 ngày và chỉ đọc kết quả do server chấm.
-   **Luật: không cấp quyền lợi từ thứ client tự khai.**
-3. **Cộng dồn hạn:** `grantPlanDays` (`packages/core-billing/planGrant.ts`) tính hạn mới từ hạn cũ
-   — đừng viết đường cấp gói thứ hai.
-4. **Streak freeze:** chỉ có mảng `streak_freeze_dates` trong tiến độ người học
-   (`apps/server/src/api/core/progress.ts`). **CHƯA CÓ** "rương bí ẩn" hay token freeze thưởng từ
-   nhiệm vụ.
+Từ 2026-12-26 dự án miễn phí toàn bộ, không quyền theo gói
+(`docs/specs/2026-12-26-bo-goi-theo-tai-khoan.md`): đã xoá thưởng "ngày VIP" (mời bạn, nhiệm vụ,
+huy hiệu), dùng thử khi đăng ký, tự cấp VIP, job hạ gói hết hạn và cấp gói tay ở `/admin`.
+
+1. **Mời bạn (`apps/server/src/api/_lib/referral.ts`):** chỉ còn ghi nhận lời mời và đánh dấu lượt
+   mời thành công (cột `rewarded_at`) khi email đã xác minh và có bài do server chấm; mỗi thiết bị
+   một lượt, sổ chống lạm dụng sau xoá tài khoản (`packages/core-billing/erasedBenefitLedger.ts`)
+   vẫn tra trước khi đánh dấu. **Luật: không tính lượt mời từ thứ client tự khai.**
+2. **`grantPlanDays` (`packages/core-billing/planGrant.ts`)** chỉ còn phục vụ đối soát đơn thanh toán
+   cũ (webhook SePay, khớp đơn tay) — đừng viết đường cấp gói mới.
+3. **Streak freeze:** chỉ có mảng `streak_freeze_dates` trong tiến độ người học
+   (`apps/server/src/api/core/progress.ts`).
 
 ---
 
 ## 3. CHI PHÍ AI
 
-1. **Giới hạn thật = đếm lượt theo gói:** mọi lệnh gọi AI phải qua
-   `checkAndConsumeUsage` (`packages/core-billing/usage.ts`) — Free 30 lượt/ngày tính tổng mọi
-   tính năng, VIP theo cấu hình. Đếm ở SERVER, nguyên tử qua hàm SQL `consume_usage_total`; lỗi
-   CSDL thì **từ chối** chứ không cho qua (fail-closed) — giữ nguyên tính chất này khi sửa.
+1. **Đếm lượt ở server:** mọi lệnh gọi AI phải qua `checkAndConsumeUsage`
+   (`packages/core-billing/usage.ts`) — tài khoản KHÔNG giới hạn lượt nhưng vẫn ghi sổ để theo dõi
+   chi phí; khách có hạn mức thử riêng. Lỗi CSDL thì **từ chối** chứ không cho qua (fail-closed).
    Audio TTS cũng là chi phí AI: đường TẠO audio mới (cache MISS) của `/api/tts` và
    `/api/pronunciation` trừ lượt mode `speaking` trước khi gọi provider; cache HIT miễn phí
    (`/api/pronunciation` thêm từ changelog 0534).

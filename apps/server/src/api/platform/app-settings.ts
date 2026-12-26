@@ -1,16 +1,12 @@
-// api/app-settings.ts — Đọc CÔNG KHAI hạn mức/khuyến mãi hiện hành (bảng app_settings) để
-// client đồng bộ ngay lúc mở app, KHÔNG cần đăng nhập (chỉ là số hạn mức theo gói + mốc
-// khuyến mãi, không phải dữ liệu riêng tư của user nào) — khác api/admin-settings.ts (đọc/SỬA,
-// bắt buộc admin). Client dùng src/lib/appSettings.ts để gọi + cache endpoint này.
+// api/app-settings.ts — Đọc CÔNG KHAI cấu hình vận hành (bảng app_settings) để client đồng bộ ngay
+// lúc mở app, KHÔNG cần đăng nhập — khác api/admin-settings.ts (đọc/SỬA, bắt buộc admin). Client dùng
+// src/lib/appSettings.ts.
 //
-// Hỗ trợ ETag/If-None-Match (token = updated_at của dòng cấu hình) — client gửi lại token
-// đã có, admin CHƯA đổi gì thì trả 304 rỗng (không tốn băng thông parse lại JSON mỗi lần mở
-// app), đổi rồi thì mới trả body mới + token mới.
+// Hỗ trợ ETag/If-None-Match (token = updated_at của dòng cấu hình): chưa đổi thì trả 304 rỗng.
 //
 // GET /api/app-settings
 
 import { getAppSettings } from '@dhcb/core-db/settings'
-import { AI_USAGE_POLICY_VERSION, hasUnlimitedAiTurns } from '@dhcb/core-billing/aiUsagePolicy'
 import {
   getCorsHeaders,
   SECURITY_HEADERS,
@@ -31,11 +27,7 @@ export default async function handler(req: Request): Promise<Response> {
   }
 
   const settings = await getAppSettings()
-  const data = {
-    ...settings,
-    vipUnlimited: hasUnlimitedAiTurns('vip'),
-    updatedAt: `${settings.updatedAt}:${AI_USAGE_POLICY_VERSION}`,
-  }
+  const data = settings
   const etag = `"${data.updatedAt}"`
 
   // Cache ngắn ở CDN/trình duyệt cộng thêm cơ chế ETag — số này hiếm khi đổi.

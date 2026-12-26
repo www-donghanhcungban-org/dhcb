@@ -56,8 +56,6 @@ import feedbackHandler from './api/core/feedback.js'
 import adminSettingsHandler from './api/admin/admin-settings.js'
 import offersHandler from './api/platform/offers.js'
 import appSettingsHandler from './api/platform/app-settings.js'
-import adminGrantPlanHandler from './api/admin/admin-grant-plan.js'
-import adminVipWhitelistHandler from './api/admin/admin-vip-whitelist.js'
 import planFeaturesHandler from './api/billing/plan-features.js'
 import adminPlanFeaturesHandler from './api/admin/admin-plan-features.js'
 import analyticsHandler from './api/platform/analytics.js'
@@ -65,14 +63,11 @@ import analyticsSummaryHandler from './api/admin/analytics-summary.js'
 import adminUsageStatsHandler from './api/admin/admin-usage-stats.js'
 import adminUsersHandler from './api/admin/admin-users.js'
 import referralHandler from './api/platform/referral.js'
-import questsHandler from './api/platform/quests.js'
-import achievementsHandler from './api/platform/achievements.js'
 import friendsHandler from './api/platform/friends.js'
 import chatHandler from './api/core/chat.js'
 import locationHandler from './api/platform/location.js'
 import companionLinkHandler from './api/personal/companion-link.js'
 import examPlanHandler from './api/learning/exam-plan.js'
-import adminAchievementRewardsHandler from './api/admin/admin-achievement-rewards.js'
 import adminPaymentsHandler from './api/admin/admin-payments.js'
 import adminSystemControlHandler from './api/admin/admin-system-control.js'
 import adminTtsCacheHandler from './api/admin/admin-tts-cache.js'
@@ -308,8 +303,6 @@ export function registerApiRoutes(app: express.Express): void {
   app.all('/api/admin-settings', wrapEdge(adminSettingsHandler))
   app.all('/api/offers', wrapEdge(offersHandler))
   app.all('/api/app-settings', wrapEdge(appSettingsHandler))
-  app.all('/api/admin-grant-plan', wrapEdge(adminGrantPlanHandler))
-  app.all('/api/admin-vip-whitelist', wrapEdge(adminVipWhitelistHandler))
   app.all('/api/plan-features', wrapEdge(planFeaturesHandler))
   app.all('/api/admin-plan-features', wrapEdge(adminPlanFeaturesHandler))
   app.all('/api/analytics', wrapEdge(analyticsHandler))
@@ -317,14 +310,11 @@ export function registerApiRoutes(app: express.Express): void {
   app.all('/api/admin-usage-stats', wrapEdge(adminUsageStatsHandler))
   app.all('/api/admin-users', wrapEdge(adminUsersHandler))
   app.all('/api/referral', wrapEdge(referralHandler))
-  app.all('/api/quests', wrapEdge(questsHandler))
-  app.all('/api/achievements', wrapEdge(achievementsHandler))
   app.all('/api/friends', wrapEdge(friendsHandler))
   app.all('/api/chat', wrapEdge(chatHandler))
   app.all('/api/location', wrapEdge(locationHandler))
   app.all('/api/companion-link', wrapEdge(companionLinkHandler))
   app.all('/api/exam-plan', wrapEdge(examPlanHandler))
-  app.all('/api/admin-achievement-rewards', wrapEdge(adminAchievementRewardsHandler))
   app.all('/api/admin-payments', wrapEdge(adminPaymentsHandler))
   app.all('/api/admin-system-control', wrapEdge(adminSystemControlHandler))
   app.all('/api/admin-tts-cache', wrapEdge(adminTtsCacheHandler))

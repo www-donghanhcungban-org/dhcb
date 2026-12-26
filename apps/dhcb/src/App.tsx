@@ -65,7 +65,6 @@ const Intake = lazyWithRetry(() => import('./pages/core/Intake'))
 const StartByIntent = lazyWithRetry(() => import('./pages/core/StartByIntent'))
 const MistakeBank = lazyWithRetry(() => import('./pages/core/MistakeBank'))
 const ExamPlan = lazyWithRetry(() => import('./pages/learning/ExamPlan'))
-const Quests = lazyWithRetry(() => import('./pages/core/Quests'))
 const About = lazyWithRetry(() => import('./pages/core/About'))
 const AdminDashboard = lazyWithRetry(() => import('./pages/core/AdminDashboard'))
 const Friends = lazyWithRetry(() => import('./pages/core/Friends'))
@@ -885,16 +884,7 @@ export default function App() {
                           </AllowGuest>
                         }
                       />
-                      <Route
-                        path="/nhiem-vu"
-                        element={
-                          <RequireAccount>
-                            <FeatureGate featureKey="quests">
-                              <Quests />
-                            </FeatureGate>
-                          </RequireAccount>
-                        }
-                      />
+                      <Route path="/nhiem-vu" element={<Navigate to="/tien-do" replace />} />
                       <Route
                         path="/gioi-thieu"
                         element={

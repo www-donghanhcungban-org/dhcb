@@ -158,9 +158,8 @@ describe('Dashboard — async truth, retry và focus', () => {
     mocks.isDesktop = false
     mocks.isWide = false
     mocks.fetchWeeklyCredit.mockReset().mockResolvedValue({
-      plan: 'free',
-      freeWeeklyCredit: 3,
-      freeWeeklyCap: 30,
+      unlimited: true,
+      usedToday: 3,
     })
     mocks.loadCurriculum.mockReset().mockResolvedValue(undefined)
     mocks.getCefrProgress.mockReset().mockResolvedValue([level('A1', 'A1 hiện tại')])
@@ -205,7 +204,7 @@ describe('Dashboard — async truth, retry và focus', () => {
     return button
   }
 
-  it('weekly null → error; Retry chỉ tạo một request, credit 0 ready và focus về heading', async () => {
+  it('weekly null → error; Retry chỉ tạo một request, 0 lượt ready và focus về heading', async () => {
     const retryResult = deferred<WeeklyCreditInfo | null>()
     mocks.fetchWeeklyCredit.mockResolvedValueOnce(null).mockReturnValueOnce(retryResult.promise)
     await renderDashboard()
@@ -221,10 +220,8 @@ describe('Dashboard — async truth, retry và focus', () => {
     expect(mocks.fetchWeeklyCredit).toHaveBeenCalledTimes(2)
     expect(retry.getAttribute('aria-disabled')).toBe('true')
 
-    await act(async () =>
-      retryResult.resolve({ plan: 'free', freeWeeklyCredit: 0, freeWeeklyCap: 30 }),
-    )
-    expect(container.textContent).toContain('0/30')
+    await act(async () => retryResult.resolve({ unlimited: true, usedToday: 0 }))
+    expect(container.textContent).toContain('Đã dùng 0 lượt')
     expect(document.activeElement).toBe(heading)
   })
 
@@ -240,9 +237,7 @@ describe('Dashboard — async truth, retry và focus', () => {
     document.body.appendChild(outside)
     outside.focus()
 
-    await act(async () =>
-      retryResult.resolve({ plan: 'free', freeWeeklyCredit: 5, freeWeeklyCap: 30 }),
-    )
+    await act(async () => retryResult.resolve({ unlimited: true, usedToday: 5 }))
     expect(document.activeElement).toBe(outside)
     outside.remove()
   })
@@ -255,46 +250,11 @@ describe('Dashboard — async truth, retry và focus', () => {
 
     mocks.user = { ...mocks.user, id: 'u2' }
     await rerenderDashboard()
-    await act(async () => second.resolve({ plan: 'free', freeWeeklyCredit: 8, freeWeeklyCap: 30 }))
-    expect(container.textContent).toContain('8/30')
-    await act(async () => first.resolve({ plan: 'free', freeWeeklyCredit: 1, freeWeeklyCap: 30 }))
-    expect(container.textContent).toContain('8/30')
-    expect(container.textContent).not.toContain('1/30')
-  })
-
-  // [audit M9] VIP cũng có hạn mức TỔNG/ngày (300) — phải hỏi server như Free, không còn
-  // đọc hạn mức theo chế độ ở client (từng ra "0/").
-  it('VIP cũng hỏi server và hiện "x/300 lượt"', async () => {
-    mocks.user = { ...mocks.user, plan: 'vip' }
-    mocks.fetchWeeklyCredit.mockResolvedValueOnce({
-      plan: 'vip',
-      freeWeeklyCredit: 288,
-      freeWeeklyCap: 300,
-    })
-    await renderDashboard()
-    expect(mocks.fetchWeeklyCredit).toHaveBeenCalledTimes(1)
-    expect(container.textContent).toContain('288/300 lượt')
-  })
-
-  it('đổi Free → VIP gọi lại endpoint và response Free cũ không xuất hiện', async () => {
-    const oldFreeRequest = deferred<WeeklyCreditInfo | null>()
-    const vipRequest = deferred<WeeklyCreditInfo | null>()
-    mocks.fetchWeeklyCredit
-      .mockReturnValueOnce(oldFreeRequest.promise)
-      .mockReturnValueOnce(vipRequest.promise)
-    await renderDashboard()
-    mocks.user = { ...mocks.user, plan: 'vip' }
-    await rerenderDashboard()
-    expect(mocks.fetchWeeklyCredit).toHaveBeenCalledTimes(2)
-
-    await act(async () =>
-      oldFreeRequest.resolve({ plan: 'free', freeWeeklyCredit: 4, freeWeeklyCap: 30 }),
-    )
-    expect(container.textContent).not.toContain('4/30')
-    await act(async () =>
-      vipRequest.resolve({ plan: 'vip', freeWeeklyCredit: 250, freeWeeklyCap: 300 }),
-    )
-    expect(container.textContent).toContain('250/300')
+    await act(async () => second.resolve({ unlimited: true, usedToday: 8 }))
+    expect(container.textContent).toContain('Đã dùng 8 lượt')
+    await act(async () => first.resolve({ unlimited: true, usedToday: 1 }))
+    expect(container.textContent).toContain('Đã dùng 8 lượt')
+    expect(container.textContent).not.toContain('Đã dùng 1 lượt')
   })
 
   function openEnglishDetails(): HTMLButtonElement {

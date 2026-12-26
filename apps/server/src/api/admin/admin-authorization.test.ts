@@ -22,10 +22,8 @@ import { getUserById } from '@dhcb/core-auth/authService'
 import { validateAuth } from '@dhcb/core-auth/security'
 import { runAllFeatureChecks } from '../_lib/featureStatusChecks.js'
 import { runTtsCacheAudit } from '@dhcb/core-ai/ttsCacheAudit'
-import achievementRewards from './admin-achievement-rewards.js'
 import featureStatus from './admin-feature-status.js'
 import feedback from './admin-feedback.js'
-import grantPlan from './admin-grant-plan.js'
 import intakeStats from './admin-intake-stats.js'
 import payments from './admin-payments.js'
 import planFeatures from './admin-plan-features.js'
@@ -35,15 +33,12 @@ import systemControl from './admin-system-control.js'
 import ttsCache from './admin-tts-cache.js'
 import usageStats from './admin-usage-stats.js'
 import users from './admin-users.js'
-import vipWhitelist from './admin-vip-whitelist.js'
 import analyticsSummary from './analytics-summary.js'
 
 type Handler = (req: Request) => Promise<Response>
 const endpoints: [string, Handler, string[]][] = [
-  ['admin-achievement-rewards', achievementRewards, ['GET', 'PUT']],
   ['admin-feature-status', featureStatus, ['GET', 'POST']],
   ['admin-feedback', feedback, ['GET', 'PATCH']],
-  ['admin-grant-plan', grantPlan, ['GET', 'POST']],
   ['admin-intake-stats', intakeStats, ['GET']],
   ['admin-payments', payments, ['GET', 'POST']],
   ['admin-plan-features', planFeatures, ['GET', 'POST', 'PUT', 'DELETE']],
@@ -53,7 +48,6 @@ const endpoints: [string, Handler, string[]][] = [
   ['admin-tts-cache', ttsCache, ['GET', 'POST']],
   ['admin-usage-stats', usageStats, ['GET']],
   ['admin-users', users, ['GET']],
-  ['admin-vip-whitelist', vipWhitelist, ['GET', 'POST', 'DELETE']],
   ['analytics-summary', analyticsSummary, ['GET']],
 ]
 const routes = endpoints.flatMap(([path, handler, methods]) =>

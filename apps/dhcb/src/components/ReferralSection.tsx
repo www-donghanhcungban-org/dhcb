@@ -1,9 +1,9 @@
 // src/components/ReferralSection.tsx — Khối "Mời bạn cùng học" trong trang Hồ sơ.
-// Hiện mã mời + link copy được + tiến độ thưởng. Thưởng bằng NGÀY GÓI PRO (không phải tiền),
-// và chỉ được tính khi người được mời HỌC THẬT 1 phiên — xem api/_lib/referral.ts.
+// Hiện mã mời + link copy được + số bạn đã mời. Lượt mời chỉ tính khi người được mời HỌC THẬT
+// một phiên — xem api/_lib/referral.ts. Không có phần thưởng.
 
 import { useEffect, useState } from 'react'
-import { Gift, Copy, Check } from 'lucide-react'
+import { Users, Copy, Check } from 'lucide-react'
 import { fetchReferralStats, buildReferralLink, type ReferralStats } from '../lib/referral'
 
 export default function ReferralSection({ isA }: { isA: boolean }) {
@@ -48,7 +48,7 @@ export default function ReferralSection({ isA }: { isA: boolean }) {
   return (
     <section className="bg-zinc-900/80 border border-zinc-800/80 rounded-2xl p-4 animate-fade-in">
       <div className="flex items-center gap-2 mb-3">
-        <Gift className="w-4 h-4 text-accent-400" />
+        <Users className="w-4 h-4 text-accent-400" />
         <h2 className="text-sm font-semibold text-white">
           {isA ? 'Mời bạn cùng học' : 'Invite a friend'}
         </h2>
@@ -58,12 +58,6 @@ export default function ReferralSection({ isA }: { isA: boolean }) {
         <div className="h-16 rounded-xl bg-zinc-800/50 animate-pulse" />
       ) : (
         <>
-          <p className="text-xs text-zinc-400 mb-3">
-            {isA
-              ? `Bạn và bạn của bạn mỗi người được +${stats.rewardDays} ngày không giới hạn lượt AI khi họ học xong buổi đầu tiên.`
-              : `You and your friend each get +${stats.rewardDays} days of Pro once they finish their first session.`}
-          </p>
-
           <div className="flex items-center gap-2 mb-3">
             <code className="flex-1 min-w-0 truncate bg-zinc-800 border border-zinc-700 rounded-xl px-3 py-2.5 text-sm font-mono tracking-widest text-accent-400 theme-light:text-accent-900">
               {stats.code}
@@ -80,8 +74,8 @@ export default function ReferralSection({ isA }: { isA: boolean }) {
 
           <p className="text-xs text-zinc-400">
             {isA
-              ? `Đã mời thành công: ${stats.rewardedCount}/${stats.maxRewarded} lượt được thưởng`
-              : `Successful invites: ${stats.rewardedCount}/${stats.maxRewarded} rewarded`}
+              ? `Đã mời thành công: ${stats.rewardedCount} bạn`
+              : `Successful invites: ${stats.rewardedCount}`}
             {stats.pendingCount > 0 &&
               (isA
                 ? ` · ${stats.pendingCount} bạn chưa học buổi đầu`

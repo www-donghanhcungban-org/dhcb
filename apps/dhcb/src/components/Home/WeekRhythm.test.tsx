@@ -61,16 +61,6 @@ describe('WeekRhythm', () => {
     expect(link?.textContent).toContain('Tuần này 4/7 ngày')
   })
 
-  it('hiện dòng nhiệm vụ khi có quests', async () => {
-    const el = await render(model({ quests: { done: 1, total: 3 } }))
-    expect(el.textContent).toContain('Nhiệm vụ 1/3')
-  })
-
-  it('ẩn dòng nhiệm vụ khi quests undefined', async () => {
-    const el = await render(model({ quests: undefined }))
-    expect(el.textContent).not.toContain('Nhiệm vụ')
-  })
-
   it('hiện huy hiệu mới nhất khi có', async () => {
     const el = await render(model({ latestBadge: { id: 'streak_7', label: 'Chuỗi 7 ngày' } }))
     expect(el.textContent).toContain('Huy hiệu mới: Chuỗi 7 ngày')
@@ -81,10 +71,10 @@ describe('WeekRhythm', () => {
     expect(el.textContent).not.toContain('Huy hiệu')
   })
 
-  it('cả khối là một Link tới /nhiem-vu', async () => {
+  it('cả khối là một Link tới /lich-su-hoc', async () => {
     const el = await render(model())
     const link = el.querySelector('a')
-    expect(link?.getAttribute('href')).toBe('/nhiem-vu')
+    expect(link?.getAttribute('href')).toBe('/lich-su-hoc')
   })
 
   it('visible=false → không render gì', async () => {
@@ -93,16 +83,12 @@ describe('WeekRhythm', () => {
   })
 
   it('AC-3: không có ký tự % trong DOM', async () => {
-    const el = await render(
-      model({ quests: { done: 1, total: 3 }, latestBadge: { id: 'x', label: 'Huy hiệu X' } }),
-    )
+    const el = await render(model({ latestBadge: { id: 'x', label: 'Huy hiệu X' } }))
     expect(el.textContent).not.toMatch(/%/)
   })
 
   it('AC-3: không có chuỗi khớp cấp CEFR (A1..C2) hay bậc P1-6', async () => {
-    const el = await render(
-      model({ quests: { done: 1, total: 3 }, latestBadge: { id: 'x', label: 'Huy hiệu X' } }),
-    )
+    const el = await render(model({ latestBadge: { id: 'x', label: 'Huy hiệu X' } }))
     expect(el.textContent).not.toMatch(/\b[ABC][12]\b/)
     expect(el.textContent).not.toMatch(/\bP[1-6]\b/)
   })

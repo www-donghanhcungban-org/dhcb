@@ -5,11 +5,7 @@ import { freezeAnimations } from './helpers/axe'
 import { mockSupportInfo } from './helpers/realDataMocks'
 
 async function mockPolicy(page: Page) {
-  await page.route('**/api/app-settings**', (route) =>
-    route.fulfill({
-      json: { ...MOCK_APP_SETTINGS, vipUnlimited: true, updatedAt: '2026-10-06:vip-unlimited' },
-    }),
-  )
+  await page.route('**/api/app-settings**', (route) => route.fulfill({ json: MOCK_APP_SETTINGS }))
 }
 
 for (const width of [390, 1440]) {

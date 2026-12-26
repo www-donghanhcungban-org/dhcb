@@ -1,5 +1,5 @@
 // api/admin-users.ts — Tab "Người dùng" trong /admin-s: liệt kê user thật để admin theo dõi
-// (tìm theo email, xem gói/trạng thái xác thực/lần hoạt động gần nhất), không phải báo cáo
+// (tìm theo email, xem trạng thái xác thực/lần hoạt động gần nhất), không phải báo cáo
 // tổng hợp (khác api/admin-usage-stats.ts — file đó GROUP BY toàn bảng, không lộ danh sách).
 //
 // GET /api/admin-users?search=&limit=&offset=   (cần đăng nhập — cookie, ID trong ADMIN_USER_IDS)
@@ -20,20 +20,11 @@ import { jsonResponse, getClientIp } from '@dhcb/core-http/http'
 const DEFAULT_LIMIT = 20
 const MAX_LIMIT = 100
 
-// Phải khớp EFFECTIVE_PLAN_SQL ở api/admin-usage-stats.ts (nguồn chân lý logic resolvePlan()).
-const EFFECTIVE_PLAN_SQL = `case
-  when p.plan in ('plus', 'pro', 'vip') and (p.plan_expires_at is null or p.plan_expires_at > now())
-    then 'vip'
-  else 'free'
-end`
-
 interface UserRow {
   id: string
   email: string
   created_at: string
   email_verified: string | null
-  plan: 'free' | 'vip'
-  plan_expires_at: string | null
   last_active_day: string | null
 }
 
@@ -75,10 +66,8 @@ export default async function handler(req: Request): Promise<Response> {
 
   const { rows } = await pool.query<UserRow>(
     `select u.id, u.email, u.created_at, u.email_verified,
-            ${EFFECTIVE_PLAN_SQL} as plan, p.plan_expires_at,
             (select max(day) from public.daily_usage d where d.user_id = u.id) as last_active_day
      from public.users u
-     left join public.profiles p on p.id = u.id
      where u.email ilike $1
      order by u.created_at desc
      limit $2 offset $3`,
@@ -93,8 +82,6 @@ export default async function handler(req: Request): Promise<Response> {
         email: r.email,
         createdAt: new Date(r.created_at).toISOString(),
         emailVerified: r.email_verified != null,
-        plan: r.plan,
-        planExpiresAt: r.plan_expires_at ? new Date(r.plan_expires_at).toISOString() : null,
         lastActiveDay: r.last_active_day,
       })),
     },

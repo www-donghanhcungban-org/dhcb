@@ -28,21 +28,10 @@ import { getUnitCostsUsd, getUsdVndRate, estimateCostUsd } from '@dhcb/core-ai/a
 import { getDailyBudgetUsd } from '@dhcb/core-ai/aiTokenUsage'
 import { type UsageMode } from '@dhcb/core-billing/usage'
 import { vnDateStr, addDays } from '@dhcb/core-db/date'
-import { getAppSettings } from '@dhcb/core-db/settings'
 
 const DEFAULT_DAYS = 30
 const MAX_DAYS = 180
 const TOP_USERS_LIMIT = 10
-
-// Biểu thức SQL "gói ĐANG có hiệu lực" — VIP đã quá hạn thì tính là free. Phải khớp logic
-// resolvePlan() ở packages/core-billing/plan.ts; viết bằng SQL vì gộp theo gói ngay trong DB rẻ
-// hơn nhiều so với kéo toàn bộ profiles về Node rồi lọc. Giá trị cũ 'plus'/'pro' còn sót trong
-// DB (gói đã xoá ở GĐ1 2026-09-12) được coi như VIP — đúng như normalizePlan().
-const EFFECTIVE_PLAN_SQL = `case
-  when p.plan in ('plus', 'pro', 'vip') and (p.plan_expires_at is null or p.plan_expires_at > now())
-    then 'vip'
-  else 'free'
-end`
 
 // Tổng mọi lượt AI của 1 dòng daily_usage (KHÔNG gồm learn_count — học từ vựng chạy ở
 // client, không tốn tiền AI; gộp vào sẽ thổi phồng chi phí ước tính).
@@ -66,17 +55,6 @@ interface UsageDayRow {
   active_users: number
 }
 
-interface PlanUsageRow {
-  plan: string
-  users: number
-  chat: number
-  writing: number
-  speaking: number
-  stt: number
-  pronounce: number
-  code_feedback: number
-}
-
 // Một dòng token THẬT gộp theo provider/model (bảng platform.ai_token_usage_daily, mục N4).
 // numeric/bigint của Postgres về Node dưới dạng CHUỖI (pg không tự ép để tránh mất chính xác)
 // → khai kiểu string rồi Number() một lần khi gộp.
@@ -93,7 +71,6 @@ interface TokenUsageRow {
 
 interface TopUserRow {
   email: string
-  plan: string
   chat: number
   writing: number
   speaking: number
@@ -102,24 +79,6 @@ interface TopUserRow {
   code_feedback: number
   total: number
   active_days: number
-}
-
-function toCounts(row: {
-  chat: number
-  writing: number
-  speaking: number
-  stt: number
-  pronounce: number
-  code_feedback: number
-}): Record<UsageMode, number> {
-  return {
-    chat: row.chat,
-    writing: row.writing,
-    speaking: row.speaking,
-    stt: row.stt,
-    pronounce: row.pronounce,
-    code_feedback: row.code_feedback,
-  }
 }
 
 export default async function handler(req: Request): Promise<Response> {
@@ -153,21 +112,14 @@ export default async function handler(req: Request): Promise<Response> {
   const pool = getPgPool()
 
   try {
-    // Hạn mức ngày của gói Free (cấu hình được ở /admin — xem packages/core-db/settings.ts).
-    const { limits } = await getAppSettings()
-    const freeDailyLimit = limits.free
-
     const [
       usersRes,
-      planRes,
       dailyRes,
-      planUsageRes,
       reachRes,
       activeRes,
       paymentRes,
       paidBreakdownRes,
       revenueDailyRes,
-      creditRes,
       topUsersRes,
       tokenRes,
     ] = await Promise.all([
@@ -178,12 +130,6 @@ export default async function handler(req: Request): Promise<Response> {
                   as new_in_range
          from public.users`,
         [days],
-      ),
-
-      // ② Phân bổ theo gói ĐANG hiệu lực
-      pool.query<{ plan: string; count: number }>(
-        `select ${EFFECTIVE_PLAN_SQL} as plan, count(*)::int as count
-         from public.profiles p group by 1`,
       ),
 
       // ③ Lượt dùng từng tính năng theo ngày (+ số người hoạt động mỗi ngày)
@@ -201,23 +147,6 @@ export default async function handler(req: Request): Promise<Response> {
          where day >= $1
          group by day
          order by day asc`,
-        [from],
-      ),
-
-      // ④ Lượt dùng chia theo gói — biết gói nào ngốn chi phí, để chỉnh giá/hạn mức
-      pool.query<PlanUsageRow>(
-        `select ${EFFECTIVE_PLAN_SQL} as plan,
-                count(distinct d.user_id)::int as users,
-                sum(d.chat_count)::int      as chat,
-                sum(d.writing_count)::int   as writing,
-                sum(d.speaking_count)::int  as speaking,
-                sum(d.stt_count)::int       as stt,
-                sum(d.pronounce_count)::int as pronounce,
-                sum(d.code_feedback_count)::int as code_feedback
-         from public.daily_usage d
-         left join public.profiles p on p.id = d.user_id
-         where d.day >= $1
-         group by 1`,
         [from],
       ),
 
@@ -283,27 +212,9 @@ export default async function handler(req: Request): Promise<Response> {
         [days],
       ),
 
-      // ⑩ Sức khoẻ hạn mức NGÀY của gói Free (GĐ1 2026-09-12 — thay cho kho lượt cửa sổ trượt
-      // 7 ngày đã bỏ): trong khoảng đang xem, bao nhiêu người-ngày CHẠM trần hạn mức (dấu hiệu
-      // hạn mức quá chặt) so với tổng số người-ngày có dùng AI. Chỉ tính người đang ở gói Free.
-      pool.query<{ users: number; total: number; exhausted: number }>(
-        `select count(*)::int as users,
-                coalesce(sum(greatest($3::int - used, 0)), 0)::int as total,
-                count(*) filter (where used >= $3::int)::int as exhausted
-         from (
-           select d.user_id, d.day, ${AI_SUM_D_SQL} as used
-           from public.daily_usage d
-           join public.profiles p on p.id = d.user_id
-           where d.day >= $1 and d.day <= $2
-             and (${EFFECTIVE_PLAN_SQL}) = 'free'
-         ) t`,
-        [from, today, freeDailyLimit],
-      ),
-
-      // ⑪ Top người dùng theo tổng lượt AI — phát hiện lạm dụng / user cần mời lên gói cao
+      // ⑪ Top người dùng theo tổng lượt AI — phát hiện lạm dụng
       pool.query<TopUserRow>(
         `select u.email,
-                ${EFFECTIVE_PLAN_SQL} as plan,
                 sum(d.chat_count)::int      as chat,
                 sum(d.writing_count)::int   as writing,
                 sum(d.speaking_count)::int  as speaking,
@@ -314,9 +225,8 @@ export default async function handler(req: Request): Promise<Response> {
                 count(*)::int as active_days
          from public.daily_usage d
          join public.users u on u.id = d.user_id
-         left join public.profiles p on p.id = d.user_id
          where d.day >= $1
-         group by u.email, ${EFFECTIVE_PLAN_SQL}
+         group by u.email
          having sum(${AI_SUM_D_SQL}) > 0
          order by total desc
          limit ${TOP_USERS_LIMIT}`,
@@ -344,16 +254,6 @@ export default async function handler(req: Request): Promise<Response> {
 
     // ── Gộp số liệu, tính chi phí ────────────────────────────────────────────
     const totalUsers = usersRes.rows[0]?.total ?? 0
-    const planCounts = { free: 0, vip: 0 }
-    for (const row of planRes.rows) {
-      if (row.plan === 'vip') planCounts.vip = row.count
-      else planCounts.free = row.count
-    }
-    // Người dùng chưa có dòng profiles vẫn là người dùng Free thật — nếu bỏ qua, tổng cộng
-    // các gói sẽ không bằng tổng người dùng và bảng nhìn như bị mất dữ liệu.
-    const profiledTotal = planCounts.free + planCounts.vip
-    planCounts.free += Math.max(totalUsers - profiledTotal, 0)
-
     const usageTotals = {
       chat: 0,
       writing: 0,
@@ -390,13 +290,6 @@ export default async function handler(req: Request): Promise<Response> {
     }
     const createdOrders = payments.pending + payments.paid + payments.failed + payments.expired
 
-    const planUsage = planUsageRes.rows.map((row) => ({
-      plan: row.plan,
-      users: row.users,
-      counts: toCounts(row),
-      costUsd: estimateCostUsd(toCounts(row)),
-    }))
-
     // ── Token THẬT: gộp tổng + đổi chuỗi numeric của Postgres sang số ────────
     const tokenRows = tokenRes.rows.map((row) => ({
       provider: row.provider,
@@ -420,7 +313,6 @@ export default async function handler(req: Request): Promise<Response> {
     )
 
     const activeRow = activeRes.rows[0] ?? { dau: 0, wau: 0, mau: 0, returning: 0 }
-    const paidUsers = planCounts.vip
     const costVnd = totalCostUsd * usdVndRate
 
     return jsonResponse(
@@ -429,10 +321,6 @@ export default async function handler(req: Request): Promise<Response> {
         users: {
           total: totalUsers,
           newInRange: usersRes.rows[0]?.new_in_range ?? 0,
-          byPlan: planCounts,
-          paidUsers,
-          // Tỉ lệ trả phí — chỉ số quyết định giá/gói quan trọng nhất.
-          paidRatio: totalUsers > 0 ? paidUsers / totalUsers : 0,
           dau: activeRow.dau,
           wau: activeRow.wau,
           mau: activeRow.mau,
@@ -442,7 +330,6 @@ export default async function handler(req: Request): Promise<Response> {
           totals: usageTotals,
           daily: dailyRes.rows,
           reach: reachRes.rows[0] ?? {},
-          byPlan: planUsage,
         },
         cost: {
           unitCostsUsd,
@@ -450,8 +337,7 @@ export default async function handler(req: Request): Promise<Response> {
           totalUsd: totalCostUsd,
           totalVnd: costVnd,
           byFeature: costByFeature,
-          // Chi phí bình quân trên MỘT người hoạt động tháng — so trực tiếp với giá gói
-          // (Pro 40.000đ/tháng) để biết bán một gói có lãi không.
+          // Chi phí bình quân trên MỘT người hoạt động tháng.
           perActiveUserVnd: activeRow.mau > 0 ? costVnd / activeRow.mau : 0,
         },
         // Chi phí ĐO THẬT theo token (mục N4). `dailyBudgetUsd` = null nghĩa là chưa đặt
@@ -472,10 +358,6 @@ export default async function handler(req: Request): Promise<Response> {
           daily: revenueDailyRes.rows,
           // Lãi/lỗ thô: doanh thu trừ chi phí AI ước tính (CHƯA trừ VPS, tên miền...).
           marginVnd: revenueVnd - costVnd,
-        },
-        freeCredit: {
-          cap: freeDailyLimit,
-          ...(creditRes.rows[0] ?? { users: 0, total: 0, exhausted: 0 }),
         },
         topUsers: topUsersRes.rows,
       },

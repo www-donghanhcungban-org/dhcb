@@ -19,12 +19,6 @@ const USER = {
 }
 
 const APP_SETTINGS = {
-  limits: {
-    free: { chat: 30, writing: 30, speaking: 30, stt: 30, pronounce: 30 },
-    pro: { chat: 100, writing: 100, speaking: 100, stt: 100, pronounce: 100 },
-    vip: { chat: 1000000, writing: 1000000, speaking: 1000000, stt: 1000000, pronounce: 1000000 },
-  },
-  promoUntil: null,
   leaderboardEnabled: false,
   updatedAt: '1970-01-01T00:00:00.000Z',
 }

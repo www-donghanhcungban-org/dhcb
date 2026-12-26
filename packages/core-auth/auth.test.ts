@@ -71,9 +71,6 @@ vi.mock('./emailVerification.js', () => ({
 
 vi.mock('./adminAuth.js', () => ({ isAdminUser: () => false }))
 
-const trial = vi.hoisted(() => ({ grantSignupTrial: vi.fn(async () => true) }))
-vi.mock('./trial.js', () => ({ ...trial, SIGNUP_TRIAL_DAYS: 14 }))
-
 vi.mock('./changeEmail.js', () => ({ changeEmail: vi.fn() }))
 vi.mock('./passwordReset.js', () => ({
   requestPasswordReset: vi.fn(),
@@ -107,11 +104,10 @@ beforeEach(() => {
     name,
     planExpiresAt: null,
   }))
-  trial.grantSignupTrial.mockResolvedValue(true)
 })
 
 describe('/api/auth — action google (One Tap idToken)', () => {
-  it('idToken hợp lệ, user đã tồn tại → đăng nhập, KHÔNG cấp lại quà dùng thử', async () => {
+  it('idToken hợp lệ, user đã tồn tại → đăng nhập', async () => {
     authService.verifyGoogleIdToken.mockResolvedValue({
       googleId: 'g-1',
       email: 'a@b.com',
@@ -127,11 +123,10 @@ describe('/api/auth — action google (One Tap idToken)', () => {
     const data = (await resp.json()) as { token: string; signupTrialGranted: boolean }
     expect(data).not.toHaveProperty('token')
     expect(data).toHaveProperty('authenticated', true)
-    expect(data.signupTrialGranted).toBe(false)
-    expect(trial.grantSignupTrial).not.toHaveBeenCalled()
+    expect(data).not.toHaveProperty('signupTrialGranted')
   })
 
-  it('user MỚI qua Google → cấp quà dùng thử ngay (không cần xác thực email)', async () => {
+  it('user MỚI qua Google → đăng nhập ngay (không cần xác thực email)', async () => {
     authService.verifyGoogleIdToken.mockResolvedValue({
       googleId: 'g-2',
       email: 'new@b.com',
@@ -144,9 +139,7 @@ describe('/api/auth — action google (One Tap idToken)', () => {
 
     const resp = await handler(makeRequest({ action: 'google', idToken: 'x'.repeat(20) }))
     expect(resp.status).toBe(200)
-    const data = (await resp.json()) as { signupTrialGranted: boolean }
-    expect(data.signupTrialGranted).toBe(true)
-    expect(trial.grantSignupTrial).toHaveBeenCalledWith('user-2')
+    expect(await resp.json()).toHaveProperty('authenticated', true)
   })
 
   it('idToken không hợp lệ → 401, không tạo phiên', async () => {
@@ -207,7 +200,6 @@ describe('/api/auth — action register/login (đối chiếu hành vi trước 
     expect(resp.status).toBe(200)
     const data = (await resp.json()) as { signupTrialGranted?: boolean }
     expect(data.signupTrialGranted).toBeUndefined()
-    expect(trial.grantSignupTrial).not.toHaveBeenCalled()
   })
 
   it('đăng ký email đã tồn tại → 409, không lộ lý do cụ thể', async () => {
@@ -412,7 +404,6 @@ describe('/api/auth — action facebook/apple/microsoft', () => {
     })
     const resp = await handler(makeRequest({ action: 'apple', idToken: 'z'.repeat(20) }))
     expect(resp.status).toBe(200)
-    expect(trial.grantSignupTrial).toHaveBeenCalledWith('user-ap')
   })
 
   it('apple: idToken không hợp lệ → 401', async () => {
@@ -529,7 +520,7 @@ describe('/api/auth — method/route không hợp lệ', () => {
   })
 })
 
-it('Microsoft chưa liên kết → 409 rõ ràng, không tạo phiên/trial', async () => {
+it('Microsoft chưa liên kết → 409 rõ ràng, không tạo phiên', async () => {
   authService.verifyMicrosoftIdToken.mockResolvedValue({
     microsoftId: 'new',
     email: 'victim@example.com',
@@ -540,7 +531,6 @@ it('Microsoft chưa liên kết → 409 rõ ràng, không tạo phiên/trial', a
   expect(response.status).toBe(409)
   expect(await response.json()).toMatchObject({ code: 'OAUTH_ACCOUNT_LINK_REQUIRED' })
   expect(authService.createSession).not.toHaveBeenCalled()
-  expect(trial.grantSignupTrial).not.toHaveBeenCalled()
 })
 
 describe('hợp đồng phiên cookie không lộ secret', () => {
@@ -598,7 +588,7 @@ describe('hợp đồng phiên cookie không lộ secret', () => {
   )
 
   it.each(['google', 'google-token', 'facebook', 'apple'])(
-    '%s: cần liên kết danh tính → 409, không tạo phiên hay cấp trial',
+    '%s: cần liên kết danh tính → 409, không tạo phiên',
     async (action) => {
       const info = {
         googleId: 'g',
@@ -626,7 +616,6 @@ describe('hợp đồng phiên cookie không lộ secret', () => {
       expect(response.status).toBe(409)
       expect(await response.json()).toMatchObject({ code: 'OAUTH_ACCOUNT_LINK_REQUIRED' })
       expect(authService.createSession).not.toHaveBeenCalled()
-      expect(trial.grantSignupTrial).not.toHaveBeenCalled()
     },
   )
 })

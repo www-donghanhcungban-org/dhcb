@@ -30,6 +30,10 @@ KHÔNG làm: xoá cột, bảng, dữ liệu gói và thanh toán; tự động 
 - **AC-4** Không tài khoản nào khiến máy chủ tổng hợp giọng Studio hay ElevenLabs.
 - **AC-5** Người học không còn thấy chữ VIP, Free, gói hay số lượt còn lại.
 
+- **AC-6** Không còn nơi nào cấp ngày VIP, dùng thử hay hạn mức theo gói; đường thanh toán cũ vẫn chạy.
+
+Lát 2 giữ: `grantPlanDays` và kiểu `Plan` (đơn cũ), cột/bảng CSDL, huy hiệu, liên kết mời.
+
 ## ④ Rủi ro và đường lùi
 
 - Chi phí AI không còn trần theo tài khoản; một người có thể dùng rất nhiều. Theo dõi ở `/admin`, chặn khẩn

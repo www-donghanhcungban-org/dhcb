@@ -170,7 +170,6 @@ export default function AccountDataSection({
   const [exportError, setExportError] = useState('')
   const [exportDone, setExportDone] = useState('')
   const [confirmation, setConfirmation] = useState('')
-  const [ackNoRefund, setAckNoRefund] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [deleteError, setDeleteError] = useState('')
 
@@ -288,14 +287,6 @@ export default function AccountDataSection({
       setDeleteError(isA ? 'Câu xác nhận chưa đúng.' : 'The confirmation phrase does not match.')
       return
     }
-    if (options.vipActive && !ackNoRefund) {
-      setDeleteError(
-        isA
-          ? 'Hãy đánh dấu ô xác nhận về quyền không giới hạn lượt AI.'
-          : 'Please tick the confirmation box.',
-      )
-      return
-    }
     if (deleteDraft.method === 'password' && !deleteDraft.password) {
       setDeleteError(isA ? 'Nhập mật khẩu hiện tại.' : 'Enter your current password.')
       return
@@ -317,7 +308,6 @@ export default function AccountDataSection({
       await deleteMyAccount({
         reauth,
         confirmation,
-        ...(options.vipActive ? { acknowledgeNoRefund: true } : {}),
         ...(deleteDraft.twoFactorCode ? { twoFactorCode: deleteDraft.twoFactorCode.trim() } : {}),
       })
       onDeleted()
@@ -485,38 +475,6 @@ export default function AccountDataSection({
                   onCancelled={removePendingPayment}
                 />
 
-                {load.options.vipActive && (
-                  <div className="space-y-2 rounded-xl border border-line-strong p-3">
-                    <p className="text-sm font-semibold text-content">
-                      {isA
-                        ? 'Quyền không giới hạn lượt AI còn hạn'
-                        : 'Your unlimited AI access is still active'}
-                      {load.options.planExpiresAt
-                        ? ` (${isA ? 'tới' : 'until'} ${new Date(load.options.planExpiresAt).toLocaleDateString(isA ? 'vi-VN' : 'en-GB')})`
-                        : isA
-                          ? ' (vĩnh viễn)'
-                          : ' (lifetime)'}
-                    </p>
-                    <p className="text-sm text-content">
-                      {isA
-                        ? 'Xoá tài khoản sẽ mất phần thời hạn không giới hạn lượt AI còn lại và KHÔNG được hoàn tiền.'
-                        : 'Deleting your account forfeits the remaining unlimited AI time and is NOT refunded.'}
-                    </p>
-                    <label className="tap-44 flex items-center gap-3 text-sm text-content">
-                      <input
-                        type="checkbox"
-                        checked={ackNoRefund}
-                        onChange={(e) => setAckNoRefund(e.target.checked)}
-                        disabled={deleting}
-                        className="h-5 w-5 shrink-0"
-                      />
-                      {isA
-                        ? 'Tôi hiểu thời hạn không giới hạn lượt AI còn lại sẽ mất và không hoàn tiền.'
-                        : 'I understand the remaining unlimited AI time is lost and not refunded.'}
-                    </label>
-                  </div>
-                )}
-
                 <ReauthFields
                   isA={isA}
                   idPrefix={`${uid}-delete`}
@@ -556,8 +514,7 @@ export default function AccountDataSection({
                   disabled={
                     deleting ||
                     load.options.pendingPayments.length > 0 ||
-                    !isDeleteConfirmationValid(confirmation) ||
-                    (load.options.vipActive && !ackNoRefund)
+                    !isDeleteConfirmationValid(confirmation)
                   }
                   className={buttonClass({ variant: 'danger', fullWidth: true })}
                 >

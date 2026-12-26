@@ -21,24 +21,13 @@ const ledger = vi.hoisted(() => ({
   erasedBenefitUnits: vi.fn<(...args: unknown[]) => Promise<number>>(),
 }))
 vi.mock('@dhcb/core-billing/erasedBenefitLedger', () => ledger)
-const granted: { calls: { userId: string; days: number }[] } = { calls: [] }
-vi.mock('@dhcb/core-billing/planGrant', () => ({
-  grantPlanDays: vi.fn(async (userId: string, _plan: string, days: number) => {
-    granted.calls.push({ userId, days })
-    return { plan: 'vip', planExpiresAt: new Date() }
-  }),
-}))
-
 import {
   claimReferral,
   rewardReferralIfEligible,
   ensureReferralCode,
   getReferralStats,
-  MAX_REWARDED_REFERRALS,
-  REFERRAL_REWARD_DAYS,
 } from './referral'
 import { getPgPool } from '@dhcb/core-db/pgPool'
-import { grantPlanDays } from '@dhcb/core-billing/planGrant'
 
 const mockedGetPool = vi.mocked(getPgPool)
 const query = vi.fn()
@@ -47,10 +36,8 @@ beforeEach(() => {
   query.mockReset()
   query.mockResolvedValue({ rows: [], rowCount: 0 })
   mockedGetPool.mockReturnValue({ query } as unknown as ReturnType<typeof getPgPool>)
-  granted.calls = []
   security.logSecurityEvent.mockReset()
   ledger.isBenefitBlocked.mockReset().mockResolvedValue(false)
-  ledger.erasedBenefitUnits.mockReset().mockResolvedValue(0)
 })
 
 describe('claimReferral', () => {
@@ -97,34 +84,21 @@ describe('rewardReferralIfEligible — bằng chứng, nguyên tử và đồng 
     reward_blocked_at?: Date | null
   }
   const referrals = new Map<string, Referral>()
-  const balances = new Map<string, number>()
+  let rewardWrites = 0
   const locks = new Map<string, Promise<void>>()
-  const states = new Map<
-    unknown,
-    {
-      days: Map<string, number>
-      reward: string | null
-      blocked: string | null
-      acquire: (key: string) => Promise<void>
-      recipients: string[]
-    }
-  >()
   let verified: boolean
   let graded: boolean
   let cefrPassed: boolean
-  let failGrantFor: string | null
   let failCommit: boolean
   let clients: PoolClient[]
 
   beforeEach(() => {
     referrals.clear()
-    balances.clear()
+    rewardWrites = 0
     locks.clear()
-    states.clear()
     verified = true
     graded = true
     cefrPassed = false
-    failGrantFor = null
     failCommit = false
     clients = []
     referrals.set('u2', { referrer_id: 'u1', device_hash: null, rewarded_at: null })
@@ -145,11 +119,8 @@ describe('rewardReferralIfEligible — bằng chứng, nguyên tử và đồng 
       }
       const finish = () => releases.splice(0).forEach((release) => release())
       const state = {
-        days: new Map<string, number>(),
         reward: null as string | null,
         blocked: null as string | null,
-        acquire,
-        recipients: [] as string[],
       }
       const transactionQuery = vi.fn(async (sql: string, params: unknown[] = []) => {
         if (sql === 'begin') return { rows: [] }
@@ -162,8 +133,10 @@ describe('rewardReferralIfEligible — bằng chứng, nguyên tử và đồng 
             failCommit = false
             throw new Error('commit failed')
           }
-          state.days.forEach((days, id) => balances.set(id, (balances.get(id) ?? 0) + days))
-          if (state.reward) referrals.get(state.reward)!.rewarded_at = new Date()
+          if (state.reward) {
+            referrals.get(state.reward)!.rewarded_at = new Date()
+            rewardWrites++
+          }
           if (state.blocked) referrals.get(state.blocked)!.reward_blocked_at = new Date()
           finish()
           return { rows: [] }
@@ -210,20 +183,6 @@ describe('rewardReferralIfEligible — bằng chứng, nguyên tử và đồng 
             ],
           }
         }
-        if (sql.includes('count(*)')) {
-          expect(held.has(`referral:referrer:${String(params[0])}`)).toBe(true)
-          return {
-            rows: [
-              {
-                count: String(
-                  [...referrals.values()].filter(
-                    (row) => row.referrer_id === params[0] && row.rewarded_at,
-                  ).length,
-                ),
-              },
-            ],
-          }
-        }
         if (sql.startsWith('update public.referrals set reward_blocked_at')) {
           state.blocked = String(params[0])
           return { rows: [], rowCount: 1 }
@@ -238,117 +197,75 @@ describe('rewardReferralIfEligible — bằng chứng, nguyên tử và đồng 
         query: transactionQuery,
         release: vi.fn(finish),
       })
-      states.set(client, state)
       clients.push(client)
       return client
     })
     mockedGetPool.mockReturnValue(Object.assign(new Pool(), { query, connect }))
-    vi.mocked(grantPlanDays).mockReset()
-    vi.mocked(grantPlanDays).mockImplementation(async (userId, _plan, days, _now, client) => {
-      const state = states.get(client)
-      expect(state).toBeDefined() // Bắt mọi lần cấp ngoài transaction.
-      if (!state) throw new Error('grant outside transaction')
-      state.recipients.push(userId)
-      expect(state.recipients).toEqual([...state.recipients].sort())
-      await state.acquire(`profile:${userId}`)
-      if (failGrantFor === userId) {
-        failGrantFor = null
-        throw new Error('grant failed')
-      }
-      state.days.set(userId, (state.days.get(userId) ?? 0) + days)
-      return { plan: 'vip', planExpiresAt: new Date() }
-    })
   })
 
-  it('chưa xác minh email không thưởng dù bài đã được server chấm', async () => {
+  it('chưa xác minh email không tính lượt mời dù bài đã được server chấm', async () => {
     verified = false
     await rewardReferralIfEligible('u2')
-    expect(balances.size).toBe(0)
     expect(referrals.get('u2')?.rewarded_at).toBeNull()
   })
 
-  it('chỉ có lịch sử tự khai / bài chưa đạt thì không thưởng', async () => {
+  it('chưa có bằng chứng đạt bài thì chưa tính', async () => {
     graded = false
     await rewardReferralIfEligible('u2')
-    expect(balances.size).toBe(0)
     expect(referrals.get('u2')?.rewarded_at).toBeNull()
-    expect(query).not.toHaveBeenCalled() // Tất cả đọc/ghi dùng client giao dịch.
   })
 
-  it('CEFR được server xác minh cũng đủ bằng chứng', async () => {
+  it('đạt bài thi CEFR do server chấm cũng tính lượt mời', async () => {
     graded = false
     cefrPassed = true
     await rewardReferralIfEligible('u2')
-    expect(balances.get('u1')).toBe(REFERRAL_REWARD_DAYS)
-    expect(balances.get('u2')).toBe(REFERRAL_REWARD_DAYS)
+    expect(referrals.get('u2')?.rewarded_at).toBeInstanceOf(Date)
   })
 
-  it('không có lời mời thì không thưởng', async () => {
+  it('không có lời mời thì không ghi gì', async () => {
     referrals.clear()
     await rewardReferralIfEligible('u2')
-    expect(balances.size).toBe(0)
+    expect(rewardWrites).toBe(0)
   })
 
-  it('hai lần hoàn thành đồng thời và retry chỉ cấp mỗi bên một lần', async () => {
+  it('hai lần hoàn thành đồng thời và retry chỉ đánh dấu một lần', async () => {
     await Promise.all([rewardReferralIfEligible('u2'), rewardReferralIfEligible('u2')])
     await rewardReferralIfEligible('u2')
-    expect(balances.get('u1')).toBe(REFERRAL_REWARD_DAYS)
-    expect(balances.get('u2')).toBe(REFERRAL_REWARD_DAYS)
-    expect(referrals.get('u2')?.rewarded_at).toBeInstanceOf(Date)
+    expect(rewardWrites).toBe(1)
     expect(clients.every((client) => vi.mocked(client.release).mock.calls.length === 1)).toBe(true)
   })
 
-  it.each(['u1', 'u2', 'commit'])(
-    'lỗi %s rollback cả hai gói và rewarded_at; retry khôi phục đủ',
-    async (failedStep) => {
-      const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
-      try {
-        failGrantFor = failedStep === 'commit' ? null : failedStep
-        failCommit = failedStep === 'commit'
-        await rewardReferralIfEligible('u2')
-        expect(balances.size).toBe(0)
-        expect(referrals.get('u2')?.rewarded_at).toBeNull()
-        await rewardReferralIfEligible('u2')
-        expect(balances.get('u1')).toBe(REFERRAL_REWARD_DAYS)
-        expect(balances.get('u2')).toBe(REFERRAL_REWARD_DAYS)
-      } finally {
-        spy.mockRestore()
-      }
-    },
-  )
+  it('lỗi commit không để lại rewarded_at; retry khôi phục', async () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      failCommit = true
+      await rewardReferralIfEligible('u2')
+      expect(referrals.get('u2')?.rewarded_at).toBeNull()
+      await rewardReferralIfEligible('u2')
+      expect(referrals.get('u2')?.rewarded_at).toBeInstanceOf(Date)
+    } finally {
+      spy.mockRestore()
+    }
+  })
 
-  it('cùng thiết bị, khác người mời, chạy đồng thời vẫn chỉ một lượt thưởng', async () => {
+  it('cùng thiết bị, khác người mời, chạy đồng thời vẫn chỉ một lượt được tính', async () => {
     referrals.get('u2')!.device_hash = 'shared-device'
     referrals.set('u4', { referrer_id: 'u3', device_hash: 'shared-device', rewarded_at: null })
     await Promise.all([rewardReferralIfEligible('u2'), rewardReferralIfEligible('u4')])
     expect([...referrals.values()].filter((row) => row.rewarded_at)).toHaveLength(1)
-    expect([...balances.values()].reduce((a, b) => a + b, 0)).toBe(2 * REFERRAL_REWARD_DAYS)
   })
 
-  it('hai lượt đồng thời ở sát trần chỉ cộng người mời đúng một lần', async () => {
-    for (let i = 0; i < MAX_REWARDED_REFERRALS - 1; i++) {
-      referrals.set(`old-${i}`, { referrer_id: 'u1', device_hash: null, rewarded_at: new Date() })
-    }
-    referrals.set('u3', { referrer_id: 'u1', device_hash: null, rewarded_at: null })
-    await Promise.all([rewardReferralIfEligible('u2'), rewardReferralIfEligible('u3')])
-    expect(balances.get('u1')).toBe(REFERRAL_REWARD_DAYS)
-    expect(balances.get('u2')).toBe(REFERRAL_REWARD_DAYS)
-    expect(balances.get('u3')).toBe(REFERRAL_REWARD_DAYS)
-  })
-
-  it('0545: người được mời trùng tài khoản đã xoá từng được thưởng ⇒ không thưởng ai, log không PII', async () => {
+  it('0545: người được mời trùng tài khoản đã xoá ⇒ đánh dấu bị chặn, log không PII', async () => {
     referrals.get('u2')!.device_hash = 'dev-u2'
     ledger.isBenefitBlocked.mockResolvedValue(true)
     await rewardReferralIfEligible('u2')
-    expect(balances.size).toBe(0)
     expect(referrals.get('u2')?.rewarded_at).toBeNull()
     // Đánh dấu bị chặn ⇒ không còn "chờ"; lần chấm bài sau không tra sổ lại.
     expect(referrals.get('u2')?.reward_blocked_at).toBeInstanceOf(Date)
     await rewardReferralIfEligible('u2')
     expect(ledger.isBenefitBlocked).toHaveBeenCalledOnce()
-    expect(balances.size).toBe(0)
     const [db, userId, benefit, devices] = ledger.isBenefitBlocked.mock.calls[0] ?? []
-    expect(clients).toContain(db) // tra trong CHÍNH transaction thưởng
+    expect(clients).toContain(db) // tra trong CHÍNH transaction
     expect([userId, benefit, devices]).toEqual(['u2', 'referral_referee', ['dev-u2']])
     expect(security.logSecurityEvent).toHaveBeenCalledWith(
       'REFERRAL_REPEAT_AFTER_ERASURE',
@@ -357,35 +274,10 @@ describe('rewardReferralIfEligible — bằng chứng, nguyên tử và đồng 
     )
   })
 
-  it('0545: lượt thưởng của tài khoản cũ cùng email tính vào trần ⇒ người mời không được thêm', async () => {
-    referrals.set('old-0', { referrer_id: 'u1', device_hash: null, rewarded_at: new Date() })
-    ledger.erasedBenefitUnits.mockResolvedValue(MAX_REWARDED_REFERRALS - 1)
-    await rewardReferralIfEligible('u2')
-    expect(balances.get('u1')).toBeUndefined()
-    expect(balances.get('u2')).toBe(REFERRAL_REWARD_DAYS)
-    expect(ledger.erasedBenefitUnits.mock.calls[0]?.slice(1)).toEqual(['u1', 'referral_referrer'])
-  })
-
-  it('0545: dưới trần sau khi cộng sổ ⇒ người mời vẫn được thưởng', async () => {
-    ledger.erasedBenefitUnits.mockResolvedValue(MAX_REWARDED_REFERRALS - 1)
-    await rewardReferralIfEligible('u2')
-    expect(balances.get('u1')).toBe(REFERRAL_REWARD_DAYS)
-    expect(balances.get('u2')).toBe(REFERRAL_REWARD_DAYS)
-  })
-
-  it('0545: người mời đã xoá tài khoản (referrer_id null) ⇒ chỉ người được mời nhận', async () => {
+  it('0545: người mời đã xoá tài khoản (referrer_id null) ⇒ lượt mời vẫn được đánh dấu', async () => {
     referrals.get('u2')!.referrer_id = null
     await rewardReferralIfEligible('u2')
-    expect([...balances]).toEqual([['u2', REFERRAL_REWARD_DAYS]])
     expect(referrals.get('u2')?.rewarded_at).toBeInstanceOf(Date)
-    expect(ledger.erasedBenefitUnits).not.toHaveBeenCalled()
-  })
-
-  it('mời chéo khóa profile cùng thứ tự ID và hoàn thành cả hai giao dịch', async () => {
-    referrals.set('u1', { referrer_id: 'u2', device_hash: null, rewarded_at: null })
-    await Promise.all([rewardReferralIfEligible('u1'), rewardReferralIfEligible('u2')])
-    expect(balances.get('u1')).toBe(2 * REFERRAL_REWARD_DAYS)
-    expect(balances.get('u2')).toBe(2 * REFERRAL_REWARD_DAYS)
   })
 })
 
@@ -454,20 +346,17 @@ describe('ensureReferralCode', () => {
 })
 
 describe('getReferralStats', () => {
-  it('trả về đủ thống kê: mã, số đã thưởng, số đang chờ, trần, số ngày thưởng', async () => {
+  it('trả về đủ thống kê: mã, số mời thành công, số đang chờ', async () => {
     query
       .mockResolvedValueOnce({ rows: [{ referral_code: 'ABCDEF' }] }) // ensureReferralCode
       .mockResolvedValueOnce({ rows: [{ rewarded: '3', pending: '2' }] })
-    ledger.erasedBenefitUnits.mockResolvedValueOnce(1) // 1 lượt của người được mời đã xoá (0545)
     const stats = await getReferralStats('u1')
     const statsSql = query.mock.calls[1]?.[0] as string
     expect(statsSql).toContain('rewarded_at is null and reward_blocked_at is null')
     expect(stats).toEqual({
       code: 'ABCDEF',
-      rewardedCount: 4,
+      rewardedCount: 3,
       pendingCount: 2,
-      maxRewarded: MAX_REWARDED_REFERRALS,
-      rewardDays: REFERRAL_REWARD_DAYS,
     })
   })
 })

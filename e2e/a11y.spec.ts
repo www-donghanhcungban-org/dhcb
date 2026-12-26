@@ -8,7 +8,6 @@ import { freezeAnimations, waitForStableDom } from './helpers/axe'
 import {
   mockFriendsState,
   mockSupportInfo,
-  mockQuestsStatus,
   mockReferralStats,
   mockWorkData,
 } from './helpers/realDataMocks'
@@ -212,14 +211,6 @@ const REAL_DATA_CASES: RealDataCase[] = [
     route: '/trang-ca-nhan',
     mock: mockReferralStats,
     ready: (page) => page.getByRole('main').getByRole('button', { name: /Đóng góp vì cộng đồng/ }),
-  },
-  {
-    route: '/nhiem-vu',
-    mock: async (page) => {
-      await mockReferralStats(page)
-      await mockQuestsStatus(page)
-    },
-    ready: (page) => page.getByText('DHCB7Q2K'),
   },
   {
     route: '/ban-be',

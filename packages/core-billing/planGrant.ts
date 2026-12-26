@@ -13,7 +13,6 @@ import type { Pool, PoolClient } from 'pg'
 import { getPgPool } from '@dhcb/core-db/pgPool'
 import { withTransaction } from '@dhcb/core-db/transaction'
 import { resolvePlan, type Plan } from './plan.js'
-import { getAppSettings } from '@dhcb/core-db/settings'
 
 // Thứ hạng gói để so sánh cao/thấp — free < vip (GĐ1 2026-09-12 xoá 2 bậc trung gian
 // plus/pro; giữ bảng hạng vì luật "không bao giờ hạ cấp" vẫn cần so sánh).
@@ -35,10 +34,7 @@ export interface PlanGrantResult {
  * @param grantPlan   gói muốn cấp ('vip')
  * @param days        số ngày cấp thêm (> 0)
  * @param now         mốc thời gian tham chiếu (cho test)
- * @param promoUntil  hạn khuyến mãi hiện hành (null = không có). Quyết định 2026-07-26: cấp
- *                    gói trả phí TRONG lúc khuyến mãi thì hạn dùng KHÔNG bị đếm lùi ngay —
- *                    chỉ thực sự bắt đầu tính từ lúc khuyến mãi kết thúc (không thiệt thời
- *                    gian vì khuyến mãi Free/Pro lúc đó vốn đã gần như đủ dùng).
+
  */
 export function computePlanGrant(
   currentPlanRaw: string | null | undefined,
@@ -46,7 +42,6 @@ export function computePlanGrant(
   grantPlan: Exclude<Plan, 'free'>,
   days: number,
   now: Date = new Date(),
-  promoUntil: Date | string | null = null,
 ): PlanGrantResult {
   // Gói ĐANG CÒN HIỆU LỰC (VIP hết hạn đã tự coi như free — xem plan.ts).
   const activePlan = resolvePlan(currentPlanRaw, currentExpiresAt, now)
@@ -61,16 +56,10 @@ export function computePlanGrant(
   // Số ngày âm/0 không hợp lệ — không làm gì (phòng lỗi gọi sai, không tự ý trừ hạn của user).
   const safeDays = Number.isFinite(days) && days > 0 ? Math.floor(days) : 0
 
-  // Mốc bắt đầu cộng: nối tiếp từ hạn cũ nếu còn hiệu lực (không mất phần còn lại), từ bây giờ
-  // nếu đã hết hạn/chưa có gì — NHƯNG không sớm hơn lúc khuyến mãi kết thúc (nếu đang trong lúc
-  // khuyến mãi): hạn mới luôn tính từ promoUntil trở đi, không đếm lùi trong lúc khuyến mãi.
+  // Mốc bắt đầu cộng: nối tiếp hạn cũ nếu còn hiệu lực, từ bây giờ nếu đã hết hạn hoặc chưa có.
   const currentExpiryMs =
     activePlan !== 'free' && currentExpiresAt != null ? new Date(currentExpiresAt).getTime() : 0
-  const promoUntilMs =
-    promoUntil && now.getTime() < new Date(promoUntil).getTime()
-      ? new Date(promoUntil).getTime()
-      : 0
-  const base = Math.max(now.getTime(), currentExpiryMs, promoUntilMs)
+  const base = Math.max(now.getTime(), currentExpiryMs)
   const newExpiry = new Date(base + safeDays * MS_DAY)
 
   // Ca 1: không bao giờ hạ cấp — giữ gói cao hơn trong 2 gói.
@@ -96,10 +85,6 @@ export async function grantPlanDays(
   now: Date = new Date(),
   runner: Pool | PoolClient = getPgPool(),
 ): Promise<PlanGrantResult> {
-  const { promoUntil } = await getAppSettings({
-    requireAvailable: true,
-    ...('release' in runner ? { runner } : {}),
-  })
   const grant = async (client: PoolClient): Promise<PlanGrantResult> => {
     // Tạo hàng trước khi khóa: hai lần cấp đồng thời vẫn tuần tự khi user chưa có profile.
     await client.query(
@@ -111,14 +96,7 @@ export async function grantPlanDays(
       'select plan, plan_expires_at from public.profiles where id = $1 for update',
       [userId],
     )
-    const next = computePlanGrant(
-      rows[0]?.plan,
-      rows[0]?.plan_expires_at,
-      grantPlan,
-      days,
-      now,
-      promoUntil,
-    )
+    const next = computePlanGrant(rows[0]?.plan, rows[0]?.plan_expires_at, grantPlan, days, now)
 
     await client.query(
       `insert into public.profiles (id, plan, plan_expires_at)

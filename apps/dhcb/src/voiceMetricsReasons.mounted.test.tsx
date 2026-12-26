@@ -14,7 +14,6 @@ import type { VoiceEvent, TurnOptions } from '@dhcb/core-contracts/voiceMetrics'
 import Companion from './pages/companion/Companion'
 import Speaking from './pages/subjects/english/Speaking'
 import { getUsage, incrementUsage } from './lib/storage'
-import { getDailyLimit, totalAiUsage } from './lib/appSettings'
 import { setStoredToken } from '@core/authHeader'
 import { FixtureMediaRecorder, installMediaFixture } from './voiceLifecycleFixtures'
 
@@ -450,24 +449,18 @@ it('INDEPENDENT Speaking marker changes before permission continuation is unknow
   expect(fixture.agentRequests).toHaveLength(0)
   expect(microphoneEnd()).toMatchObject({ status: 'cancelled', reason: 'unknown' })
 })
-// Bộ đếm ở máy không được chặn câu đã nghe xong: máy chủ là cổng hạn mức thật, và là nơi đọc dấu hiệu
+// Bộ đếm ở máy không được chặn câu đã nghe xong: máy chủ là cổng thật, và là nơi đọc dấu hiệu
 // khủng hoảng để trả số hỗ trợ kèm báo hết lượt.
-it('INDEPENDENT Speaking last STT allowance reaches local VIP quota, sentence still goes to server', async () => {
+it('INDEPENDENT Speaking with a large local usage count, sentence still goes to server', async () => {
   boundary.user.plan = 'vip'
   await openSpeaking('A')
-  const cap = getDailyLimit('vip')
-  expect(Number.isFinite(cap)).toBe(true)
-  expect(cap).toBeLessThanOrEqual(10000)
-  while (totalAiUsage(getUsage('voice-user-1')) < cap - 1)
-    incrementUsage('voice-user-1', 'chatCount')
-  expect(totalAiUsage(getUsage('voice-user-1'))).toBe(cap - 1)
+  for (let i = 0; i < 400; i++) incrementUsage('voice-user-1', 'chatCount')
   await sendServerRecording('A')
-  fixture.respond('synthetic last-STT allowance sentence')
+  fixture.respond('synthetic heavy-usage sentence')
   await drain()
-  expect(totalAiUsage(getUsage('voice-user-1'))).toBe(cap)
   await tickConfirm()
   expect(fixture.agentRequests).toHaveLength(1)
-  expect(fixture.agentRequests[0]!.init?.body).toContain('synthetic last-STT allowance sentence')
+  expect(fixture.agentRequests[0]!.init?.body).toContain('synthetic heavy-usage sentence')
 })
 it('INDEPENDENT CONTROL Speaking explicit New room retains user', async () => {
   await openSpeaking('A')

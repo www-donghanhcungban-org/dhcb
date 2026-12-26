@@ -23,7 +23,7 @@ function baseProps(
     onToggle: () => {},
     srsDue: 3,
     weeklyCredit: {
-      info: { freeWeeklyCredit: 10, freeWeeklyCap: 30 },
+      info: { usedToday: 10 },
       status: 'ready',
       retryRevision: 0,
     },
@@ -190,15 +190,15 @@ describe('DashboardEnglishDetails (R3-4)', () => {
     expect(panel.textContent).toContain('Tổng kết')
   })
 
-  it('summary state: chưa đo/tải/lỗi phải nói bằng chữ, credit 0 vẫn là ready hợp lệ', () => {
+  it('summary state: chưa đo/tải/lỗi phải nói bằng chữ, 0 lượt vẫn là ready hợp lệ', () => {
     render({
       weeklyCredit: {
         ...baseProps().weeklyCredit,
-        info: { freeWeeklyCredit: 0, freeWeeklyCap: 30 },
+        info: { usedToday: 0 },
       },
       cefr: { state: { status: 'loading' }, retryRevision: 0, examMap: {}, overallPct: 0 },
     })
-    expect(container.textContent).toContain('0/30')
+    expect(container.textContent).toContain('Đã dùng 0 lượt hôm nay.')
     expect(container.textContent).toContain('Đang tải…')
   })
 
@@ -212,20 +212,5 @@ describe('DashboardEnglishDetails (R3-4)', () => {
     })
     expect(container.textContent).toContain('Chưa tải được lượt AI hôm nay.')
     expect(container.textContent).not.toMatch(/Error|undefined|NaN/)
-  })
-
-  // [audit M9] VIP từng hiện lưới Chat/Nói/Viết đọc hạn mức THEO CHẾ ĐỘ (đã bỏ từ GĐ1) → "0/".
-  // Nay mọi gói cùng một thẻ: số còn lại / hạn mức TỔNG/ngày do server trả.
-  it('VIP dùng chung thẻ lượt TỔNG/ngày: hiện "x/300 lượt", không có mẫu số rỗng', () => {
-    render({
-      weeklyCredit: {
-        info: { freeWeeklyCredit: 288, freeWeeklyCap: 300 },
-        status: 'ready',
-        retryRevision: 0,
-      },
-    })
-    expect(container.querySelector('#dashboard-weekly-credit-heading')).not.toBeNull()
-    expect(container.textContent).toContain('288/300 lượt')
-    expect(container.textContent).not.toMatch(/\d\/(\s|$)|undefined|NaN/)
   })
 })

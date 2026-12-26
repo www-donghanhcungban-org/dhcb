@@ -7,8 +7,6 @@
 import { randomUUID } from 'node:crypto'
 import { getPgPool } from '@dhcb/core-db/pgPool'
 import { vnDateStr } from '@dhcb/core-db/date'
-import { resolvePlan, type Plan } from './plan.js'
-import { effectivePlan } from './promo.js'
 import { getAppSettings } from '@dhcb/core-db/settings'
 
 // 'code_feedback' (PR-L5, môn Lập trình): AI đọc code góp ý / gợi ý Socratic / giải thích lỗi.
@@ -66,17 +64,6 @@ function today(): string {
 
 const CIRCUIT_BREAKER_MESSAGE =
   'Hệ thống AI đang tạm dừng để bảo trì. Vui lòng thử lại sau ít phút.'
-
-// Tra gói hiện tại của user (mặc định 'free' nếu chưa có hồ sơ; VIP đã hết hạn → coi như free).
-// Export cho api/usage-summary.ts (hiển thị UI) dùng lại — tránh trùng logic tra gói.
-export async function lookupPlan(userId: string): Promise<Plan> {
-  const pool = getPgPool()
-  const { rows: profileRows } = await pool.query<{ plan: string; plan_expires_at: Date | null }>(
-    'select plan, plan_expires_at from public.profiles where id = $1',
-    [userId],
-  )
-  return effectivePlan(resolvePlan(profileRows[0]?.plan, profileRows[0]?.plan_expires_at))
-}
 
 /**
  * Cầu dao AI chung cho MỌI người gọi provider — tài khoản lẫn khách (audit 2026-10-26,

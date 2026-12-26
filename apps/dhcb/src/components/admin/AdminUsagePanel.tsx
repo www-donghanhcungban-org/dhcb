@@ -3,16 +3,7 @@
 // là trả lời nhanh 3 câu: tính năng nào đáng giữ, chi phí AI bao nhiêu, doanh thu có bù nổi
 // không. Vì vậy mọi con số đều đi kèm ngữ cảnh so sánh (chi phí/người, tỉ lệ trả phí, lãi/lỗ).
 import { useCallback, useEffect, useState } from 'react'
-import {
-  Activity,
-  Loader2,
-  ShieldAlert,
-  RefreshCw,
-  TrendingUp,
-  Wallet,
-  Users,
-  Gauge,
-} from 'lucide-react'
+import { Activity, Loader2, ShieldAlert, RefreshCw, TrendingUp, Users, Gauge } from 'lucide-react'
 import { getAuthHeader } from '@core/authHeader'
 import { thongDiepLoiQuanTri } from '../../lib/friendlyError'
 
@@ -35,9 +26,6 @@ interface Stats {
   users: {
     total: number
     newInRange: number
-    byPlan: Record<string, number>
-    paidUsers: number
-    paidRatio: number
     dau: number
     wau: number
     mau: number
@@ -47,7 +35,6 @@ interface Stats {
     totals: Record<string, number>
     daily: UsageDay[]
     reach: Record<string, number>
-    byPlan: { plan: string; users: number; counts: Record<Mode, number>; costUsd: number }[]
   }
   cost: {
     unitCostsUsd: Record<Mode, number>
@@ -91,10 +78,8 @@ interface Stats {
     daily: { day: string; count: number; vnd: number }[]
     marginVnd: number
   }
-  freeCredit: { cap: number; users: number; total: number; exhausted: number }
   topUsers: {
     email: string
-    plan: string
     total: number
     active_days: number
     chat: number
@@ -270,26 +255,12 @@ export default function AdminUsagePanel() {
                 value={stats.users.total.toLocaleString('vi-VN')}
                 hint={`+${stats.users.newInRange} trong kỳ`}
               />
-              <Tile
-                label="Đang trả phí"
-                value={stats.users.paidUsers.toLocaleString('vi-VN')}
-                hint={`${pct(stats.users.paidRatio)} tổng số`}
-              />
               <Tile label="DAU / WAU" value={`${stats.users.dau} / ${stats.users.wau}`} />
               <Tile
                 label="MAU"
                 value={stats.users.mau.toLocaleString('vi-VN')}
                 hint={`${stats.users.returningInRange} người học ≥ 2 ngày`}
               />
-            </div>
-            <div className="grid grid-cols-2 gap-2.5 mt-2.5">
-              {(['free', 'vip'] as const).map((plan) => (
-                <Tile
-                  key={plan}
-                  label={`Gói ${plan.toUpperCase()}`}
-                  value={(stats.users.byPlan[plan] ?? 0).toLocaleString('vi-VN')}
-                />
-              ))}
             </div>
           </Card>
 
@@ -350,28 +321,6 @@ export default function AdminUsagePanel() {
                   </tr>
                 </tbody>
               </table>
-            </div>
-          </Card>
-
-          {/* ── Chi phí theo gói ───────────────────────────────────────── */}
-          <Card
-            title="Chi phí theo gói"
-            icon={Wallet}
-            note="So chi phí bình quân/người của từng gói với giá bán để biết gói nào đang lỗ."
-          >
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-              {stats.usage.byPlan.map((p) => (
-                <Tile
-                  key={p.plan}
-                  label={`Gói ${p.plan.toUpperCase()} — ${p.users} người hoạt động`}
-                  value={vnd(p.costUsd * stats.cost.usdVndRate)}
-                  hint={
-                    p.users > 0
-                      ? `${vnd((p.costUsd * stats.cost.usdVndRate) / p.users)}/người trong kỳ`
-                      : 'chưa có lượt dùng'
-                  }
-                />
-              ))}
             </div>
           </Card>
 
@@ -520,33 +469,6 @@ export default function AdminUsagePanel() {
             )}
           </Card>
 
-          {/* ── Sức khoẻ hạn mức NGÀY của gói Free (GĐ1 2026-09-12) ────── */}
-          <Card
-            title="Hạn mức ngày của gói Free"
-            icon={Wallet}
-            note={`Hạn mức hiện tại ${stats.freeCredit.cap} lượt/ngày (chỉnh ở tab "Hạn mức"). Nhiều người-ngày CHẠM TRẦN = hạn mức đang quá chặt (mất người dùng); còn dư nhiều = có thể giảm để tiết kiệm chi phí AI.`}
-          >
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-              <Tile
-                label="Người-ngày có dùng AI"
-                value={stats.freeCredit.users.toLocaleString('vi-VN')}
-              />
-              <Tile
-                label="Chạm trần hạn mức"
-                value={stats.freeCredit.exhausted.toLocaleString('vi-VN')}
-                hint={
-                  stats.freeCredit.users > 0
-                    ? pct(stats.freeCredit.exhausted / stats.freeCredit.users)
-                    : undefined
-                }
-              />
-              <Tile
-                label="Lượt còn dư (tổng)"
-                value={stats.freeCredit.total.toLocaleString('vi-VN')}
-              />
-            </div>
-          </Card>
-
           {/* ── Top người dùng ─────────────────────────────────────────── */}
           <Card
             title={`Top ${stats.topUsers.length} người dùng nhiều nhất`}
@@ -561,7 +483,6 @@ export default function AdminUsagePanel() {
                   <thead>
                     <tr className="text-left text-zinc-500">
                       <th className="pb-2 pr-3 font-medium">Email</th>
-                      <th className="pb-2 px-3 font-medium">Gói</th>
                       <th className="pb-2 px-3 font-medium text-right">Ngày học</th>
                       <th className="pb-2 px-3 font-medium text-right">Tổng lượt</th>
                       <th className="pb-2 pl-3 font-medium text-right">Chi phí ước tính</th>
@@ -584,7 +505,6 @@ export default function AdminUsagePanel() {
                       return (
                         <tr key={u.email} className="border-t border-zinc-800/80">
                           <td className="py-2 pr-3 text-zinc-300 break-all">{u.email}</td>
-                          <td className="py-2 px-3 text-zinc-400 uppercase">{u.plan}</td>
                           <td className="py-2 px-3 text-right text-zinc-400 tabular-nums">
                             {u.active_days}
                           </td>

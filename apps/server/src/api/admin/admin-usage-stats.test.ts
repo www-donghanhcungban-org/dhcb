@@ -1,14 +1,9 @@
 // Test /api/admin-usage-stats — chặn quyền, kẹp tham số days, và các phép tính tiền bạc
-// (chi phí ước tính, lãi/lỗ, tỉ lệ trả phí) phải đúng vì đây là số liệu để ra quyết định.
+// (chi phí ước tính, lãi/lỗ, tỉ lệ đơn đã trả) phải đúng vì đây là số liệu để ra quyết định.
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 
 vi.mock('@dhcb/core-db/pgPool', () => ({ getPgPool: vi.fn() }))
 
-// Hạn mức Free đọc từ app_settings (GĐ1 2026-09-12) — mock để KHÔNG tiêu mất một lượt gọi của
-// `query` giả bên dưới (nó trả kết quả theo THỨ TỰ, lệch một nhịp là sai toàn bộ assertion).
-vi.mock('@dhcb/core-db/settings', () => ({
-  getAppSettings: async () => ({ limits: { free: 30, vip: 300 } }),
-}))
 const authState: { user: { userId: string } | null; rateLimitOk: boolean } = {
   user: { userId: 'user-1' },
   rateLimitOk: true,
@@ -31,23 +26,17 @@ import { getUnitCostsUsd, getUsdVndRate } from '@dhcb/core-ai/aiCost'
 const mockedGetPool = vi.mocked(getPgPool)
 const query = vi.fn()
 
-// Trả kết quả theo THỨ TỰ Promise.all trong handler (12 truy vấn; ⑫ token thật mặc định rỗng).
+// Trả kết quả theo THỨ TỰ Promise.all trong handler (token thật ⑫ mặc định rỗng).
 function seedQueries(overrides: Record<number, unknown[]> = {}) {
   const defaults: unknown[][] = [
-    [{ total: 100, new_in_range: 10 }], // ① users
-    [
-      { plan: 'free', count: 90 },
-      { plan: 'vip', count: 10 },
-    ], // ② plan
-    [], // ③ daily
-    [], // ④ plan usage
-    [{}], // ⑤ reach
-    [{ dau: 5, wau: 20, mau: 50, returning: 12 }], // ⑥ active
-    [], // ⑦ payments
-    [], // ⑧ paid breakdown
-    [], // ⑨ revenue daily
-    [{ users: 0, total: 0, exhausted: 0 }], // ⑩ sức khoẻ hạn mức ngày gói Free
-    [], // ⑪ top users
+    [{ total: 100, new_in_range: 10 }], // 0: users
+    [], // 1: daily
+    [{}], // 2: reach
+    [{ dau: 5, wau: 20, mau: 50, returning: 12 }], // 3: active
+    [], // 4: payments
+    [], // 5: paid breakdown
+    [], // 6: revenue daily
+    [], // 7: top users
   ]
   let call = 0
   query.mockImplementation(() => {
@@ -70,7 +59,7 @@ function makeRequest(qs = ''): Request {
 
 interface Body {
   range: { days: number }
-  users: { byPlan: Record<string, number>; paidUsers: number; paidRatio: number }
+  users: { total: number }
   usage: { totals: Record<string, number> }
   cost: { totalUsd: number; totalVnd: number; perActiveUserVnd: number }
   revenue: { vnd: number; marginVnd: number; payRate: number; createdOrders: number }
@@ -104,22 +93,11 @@ describe('GET /api/admin-usage-stats', () => {
     expect(((await (await handler(makeRequest('?days=-5'))).json()) as Body).range.days).toBe(30)
   })
 
-  it('người dùng chưa có dòng profiles vẫn được tính là Free', async () => {
-    // 100 user nhưng chỉ 30 dòng profiles → 70 người còn lại phải rơi vào Free.
-    seedQueries({
-      1: [{ plan: 'vip', count: 30 }],
-    })
-    const body = (await (await handler(makeRequest())).json()) as Body
-    expect(body.users.byPlan.free).toBe(70)
-    expect(body.users.paidUsers).toBe(30)
-    expect(body.users.paidRatio).toBeCloseTo(0.3)
-  })
-
   it('chi phí ước tính = lượt × đơn giá, và lãi/lỗ = doanh thu − chi phí', async () => {
     const unit = getUnitCostsUsd()
     const rate = getUsdVndRate()
     seedQueries({
-      2: [
+      1: [
         {
           day: '2026-07-01',
           chat: 100,
@@ -132,7 +110,7 @@ describe('GET /api/admin-usage-stats', () => {
           active_users: 7,
         },
       ],
-      6: [{ status: 'paid', count: 3, vnd: 120_000 }],
+      4: [{ status: 'paid', count: 3, vnd: 120_000 }],
     })
     const body = (await (await handler(makeRequest())).json()) as Body
 
@@ -149,13 +127,13 @@ describe('GET /api/admin-usage-stats', () => {
     expect(body.usage.totals.learn).toBe(500)
     expect(body.revenue.vnd).toBe(120_000)
     expect(body.revenue.marginVnd).toBeCloseTo(120_000 - expectedUsd * rate, 4)
-    // mau = 50 theo dữ liệu mẫu ⑥
+    // mau = 50 theo dữ liệu mẫu active
     expect(body.cost.perActiveUserVnd).toBeCloseTo((expectedUsd * rate) / 50, 6)
   })
 
   it('tỉ lệ trả tiền tính trên TỔNG đơn đã tạo, không chỉ đơn đã trả', async () => {
     seedQueries({
-      6: [
+      4: [
         { status: 'paid', count: 2, vnd: 80_000 },
         { status: 'pending', count: 6, vnd: 240_000 },
         { status: 'expired', count: 2, vnd: 80_000 },
@@ -171,13 +149,12 @@ describe('GET /api/admin-usage-stats', () => {
   it('không có dữ liệu nào → vẫn trả 200 với số 0, không chia cho 0', async () => {
     seedQueries({
       0: [{ total: 0, new_in_range: 0 }],
-      1: [],
-      5: [{ dau: 0, wau: 0, mau: 0, returning: 0 }],
+      3: [{ dau: 0, wau: 0, mau: 0, returning: 0 }],
     })
     const res = await handler(makeRequest())
     expect(res.status).toBe(200)
     const body = (await res.json()) as Body
-    expect(body.users.paidRatio).toBe(0)
+    expect(body.users.total).toBe(0)
     expect(body.cost.perActiveUserVnd).toBe(0)
     expect(body.revenue.payRate).toBe(0)
   })
@@ -211,22 +188,19 @@ describe('GET /api/admin-usage-stats', () => {
     const body = (await res.json()) as Body & {
       users: { total: number; newInRange: number; dau: number; returningInRange: number }
       usage: { reach: Record<string, number> }
-      freeCredit: { cap: number; users: number; total: number; exhausted: number }
     }
     expect(body.users).toMatchObject({
       total: 0,
       newInRange: 0,
-      byPlan: { free: 0, vip: 0 },
       dau: 0,
       returningInRange: 0,
     })
     expect(body.usage.reach).toEqual({})
-    expect(body.freeCredit).toEqual({ cap: 30, users: 0, total: 0, exhausted: 0 })
   })
 
   it('trạng thái đơn lạ (không thuộc 4 trạng thái biết) bị bỏ qua, không làm sai tỉ lệ', async () => {
     seedQueries({
-      6: [
+      4: [
         { status: 'paid', count: 1, vnd: 40_000 },
         { status: 'refunded', count: 99, vnd: 0 },
       ],
@@ -239,24 +213,9 @@ describe('GET /api/admin-usage-stats', () => {
     expect(body.revenue.payRate).toBe(1)
   })
 
-  it('lượt dùng theo gói: chi phí từng gói = lượt × đơn giá của gói đó', async () => {
-    const unit = getUnitCostsUsd()
-    const counts = { chat: 4, writing: 0, speaking: 1, stt: 0, pronounce: 0, code_feedback: 2 }
-    seedQueries({ 3: [{ plan: 'free', users: 3, ...counts }] })
-    const body = (await (await handler(makeRequest())).json()) as {
-      usage: { byPlan: Array<{ plan: string; users: number; counts: unknown; costUsd: number }> }
-    }
-    expect(body.usage.byPlan).toHaveLength(1)
-    expect(body.usage.byPlan[0]).toMatchObject({ plan: 'free', users: 3, counts })
-    expect(body.usage.byPlan[0]!.costUsd).toBeCloseTo(
-      4 * unit.chat + 1 * unit.speaking + 2 * unit.code_feedback,
-      10,
-    )
-  })
-
   it('token THẬT (⑫): chuỗi numeric của Postgres đổi sang số, NULL/rác → 0, cộng tổng đúng', async () => {
     seedQueries({
-      11: [
+      8: [
         {
           provider: 'gemini',
           model: 'm1',
