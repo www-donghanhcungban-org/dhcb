@@ -49,7 +49,7 @@ export function GpsRelativity() {
           <div className="space-y-2 text-xs text-zinc-400">
             <div className="p-3 rounded-lg bg-zinc-950 border border-zinc-800">
               <span className="text-rose-400 theme-light:text-rose-800 font-bold">
-                • Thuyết tương đối hẹp (Do vận tốc $v = 14.000$ km/h):
+                • Thuyết tương đối hẹp (Do vận tốc v = 14.000 km/h):
               </span>
               <div>Làm đồng hồ vệ tinh chạy CHẬM hơn {Math.abs(gpsSimResult.srDilationUs)} μs.</div>
             </div>
@@ -68,7 +68,7 @@ export function GpsRelativity() {
             <div className="text-2xl font-black text-cyan-400 theme-light:text-cyan-800 mt-1">
               +{gpsSimResult.netDilationUs} micro-giây
             </div>
-            <div className="text-xs text-zinc-500 mt-0.5">Tốc độ ánh sáng $c = 300.000$ km/s</div>
+            <div className="text-xs text-zinc-500 mt-0.5">Tốc độ ánh sáng c = 300.000 km/s</div>
           </div>
 
           <div className="p-3.5 rounded-lg bg-rose-950/40 theme-light:bg-rose-50 border border-rose-500/40">

@@ -287,11 +287,7 @@ export default function HomeUniversalAiBar({ isDesktop }: HomeUniversalAiBarProp
           onChange={(e) => setQuery(e.target.value)}
           aria-label="Câu hỏi của bạn"
           aria-invalid={error !== null}
-          placeholder={
-            isListening
-              ? 'Đang lắng nghe câu hỏi của bạn...'
-              : 'Bạn muốn học gì? (Tiếng Anh, Lập trình, thí nghiệm mô phỏng)...'
-          }
+          placeholder={isListening ? 'Đang lắng nghe câu hỏi của bạn...' : 'Bạn muốn học gì?'}
           className="tap-44-y flex-1 bg-transparent px-2 py-1 text-xs sm:text-sm text-zinc-100 placeholder-zinc-500 outline-none min-w-0"
         />
 

@@ -300,41 +300,41 @@ export default function Notes() {
       </div>
 
       {/* Tab Navigation */}
-      <div className="flex items-center gap-2 border-b border-zinc-800 pb-2">
+      <div className="flex items-center gap-0.5 sm:gap-2 overflow-x-auto border-b border-zinc-800 pb-2">
         <button
           onClick={() => setActiveTab('tasks')}
-          className={`tap-44 flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium transition ${
+          className={`tap-44 shrink-0 whitespace-nowrap flex items-center gap-2 px-1.5 sm:px-4 py-2 rounded-xl text-sm font-medium transition ${
             activeTab === 'tasks' ? TAB_DANG_CHON : 'text-zinc-400 hover:text-zinc-200'
           }`}
         >
-          <CheckSquare className="w-4 h-4" />
+          <CheckSquare className="hidden sm:block w-4 h-4" />
           Công việc{loading || loadError ? '' : ` (${tasks.length})`}
         </button>
         <button
           onClick={() => setActiveTab('projects')}
-          className={`tap-44 flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium transition ${
+          className={`tap-44 shrink-0 whitespace-nowrap flex items-center gap-2 px-1.5 sm:px-4 py-2 rounded-xl text-sm font-medium transition ${
             activeTab === 'projects' ? TAB_DANG_CHON : 'text-zinc-400 hover:text-zinc-200'
           }`}
         >
-          <FolderKanban className="w-4 h-4" />
+          <FolderKanban className="hidden sm:block w-4 h-4" />
           Dự án{loading || loadError ? '' : ` (${projects.length})`}
         </button>
         <button
           onClick={() => setActiveTab('meetings')}
-          className={`tap-44 flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium transition ${
+          className={`tap-44 shrink-0 whitespace-nowrap flex items-center gap-2 px-1.5 sm:px-4 py-2 rounded-xl text-sm font-medium transition ${
             activeTab === 'meetings' ? TAB_DANG_CHON : 'text-zinc-400 hover:text-zinc-200'
           }`}
         >
-          <Users className="w-4 h-4" />
+          <Users className="hidden sm:block w-4 h-4" />
           Cuộc họp{loading || loadError ? '' : ` (${meetings.length})`}
         </button>
         <button
           onClick={() => setActiveTab('documents')}
-          className={`tap-44 flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium transition ${
+          className={`tap-44 shrink-0 whitespace-nowrap flex items-center gap-2 px-1.5 sm:px-4 py-2 rounded-xl text-sm font-medium transition ${
             activeTab === 'documents' ? TAB_DANG_CHON : 'text-zinc-400 hover:text-zinc-200'
           }`}
         >
-          <FileText className="w-4 h-4" />
+          <FileText className="hidden sm:block w-4 h-4" />
           Ghi chú{loading || loadError ? '' : ` (${documents.length})`}
         </button>
       </div>

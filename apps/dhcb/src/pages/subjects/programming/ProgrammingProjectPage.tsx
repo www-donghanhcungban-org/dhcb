@@ -364,7 +364,7 @@ export default function ProgrammingProjectPage() {
         )}
 
         {/* Thanh bước dự án */}
-        <nav aria-label="Các bước dự án" className="flex gap-1.5 overflow-x-auto pb-1">
+        <nav aria-label="Các bước dự án" className="flex flex-wrap gap-1.5 pb-1">
           {steps.map((s, i) => {
             const unlocked = isUnlocked(i)
             return (

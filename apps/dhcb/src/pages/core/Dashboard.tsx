@@ -266,7 +266,7 @@ export default function Dashboard() {
               vi={vi}
               weekTotal={stats.weekTotal}
               weekly={stats.weekly}
-              onChangeGoal={() => nav('/trang-ca-nhan')}
+              onChangeGoal={() => nav('/cai-dat')}
               calendar={{
                 calendar: stats.calendar,
                 uid: user.id,

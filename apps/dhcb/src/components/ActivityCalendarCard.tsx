@@ -232,7 +232,7 @@ export default function ActivityCalendarCard({
         // [U6 · M6, WCAG 2.5.8] Vùng chạm desktop 24×24px (trước: 16×16, dưới sàn AA). Ô màu
         // nhìn thấy là <span> bên trong, nhỏ hơn 6px — giữ mật độ "lưới chấm" dễ đọc, các ô
         // nằm sát nhau (gap 0) nên bước lưới chỉ tăng 20→24px. Mobile giữ 44px (luật dự án).
-        className={`${isDesktop ? 'w-6 h-6 p-[3px]' : 'w-11 h-11'} rounded-[6px] focus:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring ${
+        className={`${isDesktop ? 'w-6 h-6 p-[3px]' : 'w-11 h-11 p-[3px]'} rounded-[6px] focus:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring ${
           isSel ? 'ring-2 ring-accent-300' : isLast ? 'ring-1 ring-accent-400/70' : ''
         }`}
       >
@@ -281,7 +281,7 @@ export default function ActivityCalendarCard({
           className={
             isDesktop
               ? 'sticky left-0 z-[1] grid grid-rows-7 gap-0 text-[0.6875rem] text-zinc-400 shrink-0 bg-zinc-900'
-              : 'grid w-max grid-cols-7 gap-1.5 mb-1.5'
+              : 'grid w-max grid-cols-7 gap-0 mb-1.5'
           }
         >
           {wdow.map((w, i) => (
@@ -307,7 +307,7 @@ export default function ActivityCalendarCard({
           aria-label={vi ? 'Lịch hoạt động theo ngày' : 'Daily activity calendar'}
           onKeyDown={onKeyDown}
           className={
-            isDesktop ? 'grid grid-rows-7 grid-flow-col gap-0' : 'grid w-max grid-cols-7 gap-1.5'
+            isDesktop ? 'grid grid-rows-7 grid-flow-col gap-0' : 'grid w-max grid-cols-7 gap-0'
           }
         >
           {rows}

@@ -11,6 +11,7 @@ Nhật ký: `docs/changelog/` (`npm run changelog`); nợ đã đóng: `docs/leg
 
 ## Tiếp theo
 
+- **[2026-12-26] Rà giao diện toàn bộ** — [0790](docs/changelog/0790-2026-12-26-ra-giao-dien-toan-bo.md) đã sửa lỗi 390px, công thức/ký tự thô, điều hướng sai. Còn đợt bố cục: trang P6 quá dài, mục lục cho trang dài, khung chat trên điện thoại.
 - **[2026-12-26] SEO/GEO** — [0787](docs/changelog/0787-2026-12-26-seo-meta-theo-trang.md) sơ đồ trang đúng tên miền, tiêu đề/canonical theo trang; [0788](docs/changelog/0788-2026-12-26-seo-geo-toan-dien.md) phủ bài học/truyện, `noindex` trang riêng; [0789](docs/changelog/0789-2026-12-26-seo-404-dia-chi-bia.md) địa chỉ bịa trả 404. Sơ đồ đã gửi Search Console (đọc đủ 937 và 11.688 trang); còn làm hằng tháng theo [hướng dẫn](docs/ops/seo-geo-hang-thang.md).
 
 - **[2026-12-25] Dải nhắc và phòng nói** — [0784](docs/changelog/0784-2026-12-25-dai-nhac-khach-va-phong-noi.md) chữ ở ba dải nhắc đọc được ở giao diện sáng, thẻ số hỗ trợ theo khách khi đăng nhập, tự hỏi lại phiên khi máy chủ lỗi. Chờ CI.
