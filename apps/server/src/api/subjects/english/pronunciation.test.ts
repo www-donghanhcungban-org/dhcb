@@ -81,7 +81,9 @@ afterEach(() => {
 beforeEach(() => {
   authState.user = { userId: 'user-1' }
   rateLimitOk.value = true
-  query.mockReset()
+  query.mockReset().mockImplementation(async (sql: string) => ({
+    rows: sql.includes('insert into public.tts_cache_pending') ? [{ stamp: '1' }] : [],
+  }))
   generateAudioFromGoogle.mockReset()
   generateStudioAudioFromGoogle.mockReset()
   saveAudio.mockReset()
@@ -160,8 +162,7 @@ describe('/api/pronunciation', () => {
       'có cồn; thuộc về người nghiện rượu',
       'có thể/có khả năng',
     ]) {
-      query.mockReset()
-      query.mockResolvedValueOnce({ rows: [] }).mockResolvedValueOnce({ rows: [] })
+      query.mockClear()
       generateAudioFromGoogle.mockReset().mockResolvedValue(new ArrayBuffer(8))
       saveAudio.mockReset().mockResolvedValue('https://cdn/vi.mp3')
       const handler = await importHandler()
@@ -195,9 +196,8 @@ describe('/api/pronunciation', () => {
   })
 
   it('cache MISS (voice_version cũ) → gọi Google TTS, lưu file + DB, trả cached:false', async () => {
-    query
-      .mockResolvedValueOnce({ rows: [{ audio_url: 'old.mp3', voice_version: 'old' }] }) // select cache cũ
-      .mockResolvedValueOnce({ rows: [] }) // insert/upsert
+    query.mockResolvedValueOnce({ rows: [{ audio_url: 'old.mp3', voice_version: 'old' }] }) // select cache cũ
+
     generateAudioFromGoogle.mockResolvedValue(new ArrayBuffer(8))
     saveAudio.mockResolvedValue('https://cdn/apple-new.mp3')
     const handler = await importHandler()
@@ -247,7 +247,10 @@ describe('/api/pronunciation', () => {
   })
 
   it('lưu DB lỗi sau khi tạo audio thành công → vẫn trả 200 (best-effort)', async () => {
-    query.mockResolvedValueOnce({ rows: [] }).mockRejectedValueOnce(new Error('db error'))
+    query.mockImplementation(async (sql: string) => {
+      if (sql.includes('insert into english.pronunciations')) throw new Error('db error')
+      return { rows: sql.includes('insert into public.tts_cache_pending') ? [{ stamp: '1' }] : [] }
+    })
     generateAudioFromGoogle.mockResolvedValue(new ArrayBuffer(8))
     saveAudio.mockResolvedValue('https://cdn/apple.mp3')
     const handler = await importHandler()
@@ -306,7 +309,7 @@ describe('/api/pronunciation', () => {
 // tiền nên phải trừ lượt Free/VIP — cùng khuôn /api/tts. Cache HIT vẫn miễn phí.
 describe('/api/pronunciation — trừ lượt AI khi cache MISS', () => {
   function missThenUpsert() {
-    query.mockResolvedValueOnce({ rows: [] }).mockResolvedValueOnce({ rows: [] })
+    query.mockResolvedValueOnce({ rows: [] })
   }
 
   it('cache HIT không trừ lượt — kể cả khi đã hết lượt', async () => {
@@ -349,7 +352,12 @@ describe('/api/pronunciation — trừ lượt AI khi cache MISS', () => {
     expect(generateAudioFromGoogle).not.toHaveBeenCalled()
     expect(generateStudioAudioFromGoogle).not.toHaveBeenCalled()
     expect(saveAudio).not.toHaveBeenCalled()
-    expect(query).toHaveBeenCalledTimes(1) // chỉ câu tra cache, không upsert
+    expect(query.mock.calls.map(([sql]) => sql)).toEqual([
+      expect.stringContaining('select audio_url'),
+      expect.stringContaining('insert into public.tts_cache_pending'),
+      expect.stringContaining('select audio_url'),
+      expect.stringContaining('delete from public.tts_cache_pending'),
+    ])
     expect(refundUsage).not.toHaveBeenCalled()
   })
 
@@ -405,5 +413,85 @@ describe('/api/pronunciation — trừ lượt AI khi cache MISS', () => {
       expect((await handler(makeRequest(qs))).status).toBe(400)
     }
     expect(checkAndConsumeUsage).not.toHaveBeenCalled()
+  })
+})
+
+describe('/api/pronunciation — nhiều yêu cầu cùng trượt cache', () => {
+  const pending = new Map<string, string>()
+  const cache = new Map<string, string>()
+  beforeEach(() => {
+    pending.clear()
+    cache.clear()
+    let id = 0
+    query.mockImplementation(async (sql: string, values: string[]) => {
+      const [key, stamp] = values
+      if (sql.includes('insert into public.tts_cache_pending')) {
+        if (pending.has(key!)) return { rows: [] }
+        pending.set(key!, String(++id))
+        return { rows: [{ stamp: String(id) }] }
+      }
+      if (sql.includes('delete from public.tts_cache_pending')) {
+        if (pending.get(key!) === stamp) pending.delete(key!)
+      }
+      if (sql.includes('insert into english.pronunciations')) {
+        cache.set(JSON.stringify([values[0], values[1], values[3]]), values[2]!)
+      }
+      if (sql.includes('select audio_url')) {
+        const url = cache.get(JSON.stringify(values))
+        return { rows: url ? [{ audio_url: url, voice_version: 'v3' }] : [] }
+      }
+      return { rows: [] }
+    })
+    generateAudioFromGoogle.mockResolvedValue(new ArrayBuffer(8))
+    saveAudio.mockResolvedValue('https://cdn/apple.mp3')
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('hai lần cùng từ + giọng + ngôn ngữ chỉ tính một lượt và gọi Google một lần', async () => {
+    const handler = await importHandler()
+    const results = await Promise.all([
+      handler(makeRequest('word=APPLE&voice=kore')),
+      handler(makeRequest('word=apple&voice=Kore')),
+    ])
+    expect(results.map((r) => r.status)).toEqual([200, 200])
+    expect(checkAndConsumeUsage).toHaveBeenCalledExactlyOnceWith('user-1', 'speaking')
+    expect(generateAudioFromGoogle).toHaveBeenCalledOnce()
+    const data = await Promise.all(
+      results.map((r) => r.json() as Promise<{ cached: boolean; audio_url: string }>),
+    )
+    expect(data.map((d) => d.cached).sort()).toEqual([false, true])
+    expect(data.map((d) => d.audio_url)).toEqual(['https://cdn/apple.mp3', 'https://cdn/apple.mp3'])
+    expect(pending.size).toBe(0)
+  })
+
+  it('Google lỗi thì hoàn đúng một lần, nhả khoá để thử lại', async () => {
+    const handler = await importHandler()
+    generateAudioFromGoogle.mockRejectedValueOnce(new Error('provider'))
+    expect((await handler(makeRequest())).status).toBe(500)
+    expect(refundUsage).toHaveBeenCalledExactlyOnceWith('user-1', 'speaking', CHARGED_DAY)
+    expect(pending.size).toBe(0)
+    expect((await handler(makeRequest())).status).toBe(200)
+    expect(checkAndConsumeUsage).toHaveBeenCalledTimes(2)
+    expect(refundUsage).toHaveBeenCalledOnce()
+    expect(pending.size).toBe(0)
+  })
+
+  it('hết thời gian chờ trả 503, không tự sinh và không nhả khoá của lượt khác', async () => {
+    const handler = await importHandler()
+    vi.useFakeTimers()
+    query.mockResolvedValue({ rows: [] })
+    const response = handler(makeRequest())
+    await vi.advanceTimersByTimeAsync(21_000)
+    expect((await response).status).toBe(503)
+    expect(checkAndConsumeUsage).not.toHaveBeenCalled()
+    expect(generateAudioFromGoogle).not.toHaveBeenCalled()
+    expect(
+      query.mock.calls.some(([sql]) =>
+        String(sql).includes('delete from public.tts_cache_pending'),
+      ),
+    ).toBe(false)
   })
 })
