@@ -1,6 +1,6 @@
 // ──────────────────────────────────────────────────────────────────────────
 // PRELOADER trang HỌC — nạp TOÀN BỘ từ điển (~560KB, cho lộ trình) + preload audio
-// 20 từ "hôm nay". CHỈ trang cấp CEFR (/learning-path/a1…b2 — nơi có tab "Hôm nay")
+// nhóm từ "hôm nay". CHỈ trang cấp CEFR (/learning-path/a1…b2 — nơi có tab "Hôm nay")
 // import file này → curriculum + dữ liệu FOUNDATION (~100KB) KHÔNG lọt vào bundle
 // khởi động (chỉ nằm trong chunk của trang đó).
 // Việc nạp trước chunk Bài học/Cụm từ (nhẹ) tách sang preloadBrowse.ts.
@@ -8,9 +8,9 @@
 // Audio lưu IndexedDB (bền qua lần đóng/mở tab) nên lần sau khỏi tải lại.
 // ──────────────────────────────────────────────────────────────────────────
 
-import { loadCurriculum, getTodayBatch } from './curriculum'
+import type { DictEntry } from '../types'
+import { loadCurriculum, getTodayBatchFrom, getDailySpeed, getSkippedToday } from './curriculum'
 import { getLearnedWords } from './vocab'
-import { getCachedOnboarding } from './onboarding'
 import { getStoredToken, getAuthHeader } from '@core/authHeader'
 import { getVoicePref } from './tts'
 import { audioCacheKey, getAudioBuffer, setAudioBuffer } from './audioCache'
@@ -18,20 +18,24 @@ import { preloadFlags } from './preloadState'
 
 // ── Tải + giải mã 1 audio rồi lưu vào IndexedDB ──────────────────────────────
 // Nếu đã có trong IndexedDB thì bỏ qua (không tải lại).
-async function prefetchAudio(text: string, lang: string, voice: string): Promise<void> {
+async function prefetchAudio(
+  text: string,
+  lang: string,
+  voice: string,
+  active: () => boolean,
+): Promise<'stop' | void> {
   if (!text.trim()) return
   const key = audioCacheKey(text, lang, voice)
 
-  // Đã cache → bỏ qua
-  if (await getAudioBuffer(key)) return
-
   try {
+    if (await getAudioBuffer(key)) return
+    if (!active()) return 'stop'
     const res = await fetch('/api/tts', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', ...getAuthHeader() },
       body: JSON.stringify({ text, lang, voice }),
     })
-    if (!res.ok) return
+    if (!res.ok || !active()) return 'stop'
 
     const { audio_url, key_b64, iv_b64 } = (await res.json()) as {
       audio_url: string
@@ -40,6 +44,7 @@ async function prefetchAudio(text: string, lang: string, voice: string): Promise
     }
 
     // Tải file audio mã hoá
+    if (!active()) return 'stop'
     const cipherRes = await fetch(audio_url)
     if (!cipherRes.ok) return
     const cipherBuffer = await cipherRes.arrayBuffer()
@@ -65,18 +70,23 @@ async function prefetchAudio(text: string, lang: string, voice: string): Promise
     )
 
     // Lưu ArrayBuffer (đã giải mã) vào IndexedDB
-    await setAudioBuffer(key, plain)
+    if (active()) await setAudioBuffer(key, plain)
   } catch {
-    // Bỏ qua lỗi preload — không ảnh hưởng UX
+    return 'stop'
   }
 }
 
 // Ngủ để nhường main thread
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
 
-// ── Trang Học: từ điển đầy đủ + audio 20 từ hôm nay ──────────────────────────
+// ── Trang Học: từ điển đầy đủ + audio của nhóm từ hôm nay ──────────────────────────
 // GỌI KHI VÀO /learn (idle), KHÔNG gọi lúc đăng nhập.
-export async function preloadLearnData(userId: string): Promise<void> {
+export async function preloadLearnData(
+  userId: string,
+  pool: DictEntry[] = [],
+  sessionCap?: number,
+  token = getStoredToken(),
+): Promise<void> {
   if (preloadFlags.learn) return
   preloadFlags.learn = true
 
@@ -92,23 +102,28 @@ export async function preloadLearnData(userId: string): Promise<void> {
   }
 
   // Chỉ nạp trước audio khi giao diện đã xác nhận phiên cookie.
-  const token = getStoredToken()
-  if (!token) {
+  const active = () => !!token && getStoredToken() === token
+  if (!active()) {
     preloadFlags.learn = false
     return
   }
 
-  // Preload audio cho Today batch (20 từ hôm nay) — tuần tự, chậm, kick-off không await.
+  // Cùng danh sách, tốc độ và từ đã bỏ qua với TodayLesson.
   const learned = getLearnedWords(userId)
-  const todayWords = getTodayBatch(learned, undefined, getCachedOnboarding(userId)?.ageGroup)
+  const todayWords = getTodayBatchFrom(
+    pool,
+    learned,
+    sessionCap ?? getDailySpeed(userId),
+    getSkippedToday(userId),
+  )
   const voice = getVoicePref()
-  void (async () => {
-    for (const entry of todayWords) {
-      await Promise.all([
-        prefetchAudio(entry.word, 'en-US', voice),
-        entry.ex_en ? prefetchAudio(entry.ex_en, 'en-US', voice) : Promise.resolve(),
-      ])
-      await sleep(80)
-    }
-  })()
+  for (const entry of todayWords) {
+    if (!active()) return
+    const pair = await Promise.all([
+      prefetchAudio(entry.word, 'en-US', voice, active),
+      prefetchAudio(entry.ex_en || '', 'en-US', voice, active),
+    ])
+    if (pair.includes('stop') || !active()) return
+    await sleep(80)
+  }
 }
