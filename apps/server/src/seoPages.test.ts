@@ -25,6 +25,18 @@ const DICT = '/goc-hoc-tap/english/tu-dien'
 const canonicalOf = (html: string) => /rel="canonical" href="([^"]*)"/.exec(html)?.[1]
 
 describe('renderPage', () => {
+  it.each([
+    ['/quyen-rieng-tu', 'Chính sách quyền riêng tư'],
+    ['/dieu-khoan', 'Điều khoản sử dụng'],
+  ])('đặt tiêu đề riêng cho %s trước khi chạy JavaScript', (url, name) => {
+    const { status, html } = renderPage(INDEX, url, WORDS)
+    expect(status).toBe(200)
+    expect(html.match(/<title>[^<]*<\/title>/g)).toEqual([
+      `<title>${name} | Đồng Hành Cùng Bạn</title>`,
+    ])
+    expect(canonicalOf(html)).toBe(WWW + url)
+  })
+
   it('trang chủ giữ nguyên', () => {
     expect(renderPage(INDEX, '/', WORDS)).toEqual({ status: 200, html: INDEX })
   })

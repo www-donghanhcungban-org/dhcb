@@ -5,6 +5,7 @@ import Layout from '../../components/Layout'
 import LessonProse from '../../components/programming/LessonProse'
 import privacy from '../../content/quyen-rieng-tu.md?raw'
 import terms from '../../content/dieu-khoan.md?raw'
+import { usePageTitle } from '../../lib/usePageTitle'
 
 const DOCS = {
   privacy: { title: 'Chính sách quyền riêng tư', body: privacy },
@@ -13,6 +14,7 @@ const DOCS = {
 
 export default function Legal({ doc }: { doc: keyof typeof DOCS }) {
   const { title, body } = DOCS[doc]
+  usePageTitle(title)
   const sections = body.split(/^## /m).filter((s) => s.trim())
   return (
     <div className="min-h-dvh bg-zinc-950">

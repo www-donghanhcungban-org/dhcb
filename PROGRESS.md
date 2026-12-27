@@ -15,6 +15,7 @@ dưới **chờ chủ dự án**. Nhật ký: `docs/changelog/` (`npm run change
 - **Người đóng góp** (`0794`) — sau deploy: bộ lọc webhook SePay phải gửi cả giao dịch không mã đơn; chuyển thử một khoản có tên.
 - **Miễn phí + đóng góp** (`0792`, `0793`) — chờ chủ dự án: hoàn tiền người đã mua VIP? Cột/bảng gói trong CSDL giữ nguyên.
 - **Rà giao diện** (`0790`, `0791`) — còn chọn giữ lối vào Đồng Hành nào ở trang chủ.
+- **0808** — Đặt tiêu đề trong HTML và cập nhật khi điều hướng. Thêm hai URL công khai vào sitemap theo sổ trang.
 - **SEO/GEO** (`0787`–`0789`) — sơ đồ đã gửi Search Console; còn làm hằng tháng theo `docs/ops/seo-geo-hang-thang.md`.
 - **X-gaming** (`0768`) — xác minh sau phát hành theo `docs/goals/GOAL-2026-1222.md`.
 - **0805** — Kiểm tra cấu trúc phản hồi và cache cục bộ bằng cùng schema. Giữ dữ liệu hợp lệ khi phản hồi mới sai.
