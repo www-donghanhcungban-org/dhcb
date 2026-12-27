@@ -68,6 +68,40 @@ async function incrementCount(channel: MailChannel, now: Date): Promise<void> {
   }
 }
 
+// PostgreSQL tuần tự hoá các lần tranh suất cuối trên cùng một hàng ngày.
+async function reservePrimary(
+  day: string,
+  limit: number,
+): Promise<'reserved' | 'full' | 'unavailable'> {
+  if (limit < 1) return 'full'
+  try {
+    const { rows } = await getPgPool().query(
+      `insert into public.email_daily_usage (day, primary_sent) values ($1, 1)
+       on conflict (day) do update set primary_sent = email_daily_usage.primary_sent + 1
+       where email_daily_usage.primary_sent < $2
+       returning primary_sent`,
+      [day, limit],
+    )
+    return rows.length ? 'reserved' : 'full'
+  } catch {
+    // Giữ chính sách fail-open khi CSDL hỏng để người dùng vẫn nhận mã.
+    console.warn('[mailQuota] Không giữ được suất do lỗi CSDL')
+    return 'unavailable'
+  }
+}
+
+async function releasePrimary(day: string): Promise<void> {
+  try {
+    await getPgPool().query(
+      'update public.email_daily_usage set primary_sent = primary_sent - 1 where day = $1 and primary_sent > 0',
+      [day],
+    )
+  } catch {
+    // Không thử trừ lần nữa khi chưa biết UPDATE đã thành công hay chưa.
+    console.warn('[mailQuota] Không xác nhận được hoàn suất')
+  }
+}
+
 export interface QuotaMailResult extends MailResult {
   // Kênh đã thực sự gửi (null nếu không gửi được qua kênh nào).
   channel: MailChannel | null
@@ -89,22 +123,21 @@ export async function sendMailWithQuota(
   },
   now: Date = new Date(),
 ): Promise<QuotaMailResult> {
-  const counts = await getDailyCounts(now)
-  const overPrimaryLimit = counts.primarySent >= primaryDailyLimit()
+  const day = vnDateStr(now)
+  const limit = primaryDailyLimit()
+  const reservation = await reservePrimary(day, limit)
+  const overPrimaryLimit = reservation === 'full'
   const hasFallback = isMailerConfigured('fallback')
 
   // ── 1. Kênh chính, nếu còn hạn mức ──────────────────────────────────────
   if (!overPrimaryLimit) {
     const result = await sendMail(opts, 'primary')
-    if (result.status === 'sent') {
-      await incrementCount('primary', now)
+    // Giữ suất cả khi địa chỉ bị từ chối, như cách đếm trước đây.
+    if (result.status === 'sent' || result.status === 'rejected') {
+      if (reservation === 'unavailable') await incrementCount('primary', now)
       return { ...result, channel: 'primary', switchedToFallback: false }
     }
-    // 'rejected' = địa chỉ người nhận sai — đổi kênh cũng vô ích, trả về luôn để UI báo đúng.
-    if (result.status === 'rejected') {
-      await incrementCount('primary', now)
-      return { ...result, channel: 'primary', switchedToFallback: false }
-    }
+    if (reservation === 'reserved') await releasePrimary(day)
     // Còn lại là lỗi phía nhà cung cấp/chưa cấu hình → thử kênh dự phòng bên dưới.
     if (!hasFallback) return { ...result, channel: null, switchedToFallback: false }
   } else if (!hasFallback) {
@@ -120,7 +153,7 @@ export async function sendMailWithQuota(
   // ── 2. Kênh dự phòng ────────────────────────────────────────────────────
   if (overPrimaryLimit) {
     console.warn(
-      `[mailQuota] Kênh chính đã gửi ${counts.primarySent}/${primaryDailyLimit()} thư hôm nay — ` +
+      `[mailQuota] Kênh chính đã gửi ${limit}/${limit} thư hôm nay — ` +
         'chuyển sang kênh dự phòng.',
     )
   }

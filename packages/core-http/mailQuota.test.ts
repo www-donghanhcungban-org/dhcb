@@ -34,7 +34,9 @@ const MAIL = { to: 'a@b.com', subject: 's', text: 't' }
 
 // Số thư kênh chính đã gửi hôm nay do test quy định.
 function primarySentToday(n: number) {
-  query.mockResolvedValueOnce({ rows: [{ primary_sent: n, fallback_sent: 0 }] })
+  query.mockResolvedValueOnce({
+    rows: n < primaryDailyLimit() ? [{ primary_sent: n + 1, fallback_sent: 0 }] : [],
+  })
 }
 
 beforeEach(() => {
@@ -65,6 +67,29 @@ describe('primaryDailyLimit', () => {
 })
 
 describe('sendMailWithQuota', () => {
+  it('hai yêu cầu đồng thời chỉ giữ được một suất cuối', async () => {
+    process.env.SMTP_FALLBACK_HOST = 'ses'
+    let count = 99
+    query.mockImplementation(async (sql: string) => {
+      if (sql.includes('returning primary_sent'))
+        return { rows: count < 100 ? [{ primary_sent: ++count }] : [] }
+      return { rows: [{ primary_sent: count }] }
+    })
+    await Promise.all([sendMailWithQuota(MAIL), sendMailWithQuota(MAIL)])
+    expect(sent.map((s) => s.channel).sort()).toEqual(['fallback', 'primary'])
+    expect(count).toBe(100)
+  })
+
+  it('hoàn đúng một suất khi lỗi rồi thử lại thành công', async () => {
+    behaviour.primary = 'error'
+    primarySentToday(0)
+    await sendMailWithQuota(MAIL)
+    behaviour.primary = 'sent'
+    primarySentToday(0)
+    expect((await sendMailWithQuota(MAIL)).status).toBe('sent')
+    expect(query.mock.calls.filter(([sql]) => sql.includes('primary_sent - 1'))).toHaveLength(1)
+  })
+
   it('còn hạn mức → gửi qua kênh CHÍNH', async () => {
     primarySentToday(10)
     const r = await sendMailWithQuota(MAIL)
