@@ -1,7 +1,8 @@
 // apps/dhcb/src/components/studyTabs/SRSReview.tsx — tách từ components/StudyTabs.tsx (2.071 dòng) ngày 2026-09-06, mã GIỮ NGUYÊN.
 // Barrel `components/StudyTabs.tsx` re-export nên nơi dùng không đổi đường import.
 
-import { useRef, useState, useEffect } from 'react'
+import { useMemo, useRef, useState, useEffect } from 'react'
+import { useAuth } from '../../context/useAuth'
 import WordCard from '../WordCard'
 import type { DictEntry } from '../../types'
 import { haptics } from '../../lib/haptics'
@@ -55,7 +56,6 @@ export function SRSReview({
   const [isOffline, setIsOffline] = useState(() =>
     typeof navigator !== 'undefined' ? !navigator.onLine : false,
   )
-  const [offlineStatus, setOfflineStatus] = useState<SrsOfflineStatus | null>(null)
   const [preloading, setPreloading] = useState(false)
   const [preloadProgress, setPreloadProgress] = useState<{ done: number; total: number } | null>(
     null,
@@ -82,12 +82,41 @@ export function SRSReview({
     })
   }, [uid, activePool, cap])
 
-  // Cập nhật trạng thái audio offline của các thẻ SRS due
+  const { user, isGuest } = useAuth()
+  const signedIn = !isGuest && user?.id === uid
   useEffect(() => {
-    if (uid && activePool.length > 0) {
-      void getSrsOfflineAudioStatus(uid, activePool).then(setOfflineStatus)
+    return () => {
+      stopPreloadRef.current = true
     }
-  }, [uid, activePool, due, sessionDone])
+  }, [uid, activePool, signedIn, isOffline])
+  const [scan, setScan] = useState(0)
+  const request = useMemo(
+    () => ({ uid, activePool, due, sessionDone, isOffline, scan }),
+    [uid, activePool, due, sessionDone, isOffline, scan],
+  )
+  const [result, setResult] = useState<{
+    request: typeof request
+    status: SrsOfflineStatus
+  } | null>(null)
+  const offlineStatus = result?.request === request ? result.status : null
+  // Chỉ lần đọc mới nhất được báo đủ âm. Đọc lại khi mất mạng hoặc kết thúc tải.
+  useEffect(() => {
+    let current = true
+    const { uid, activePool } = request
+    if (uid && activePool.length > 0) {
+      void getSrsOfflineAudioStatus(uid, activePool).then(
+        (status) => {
+          if (current) setResult({ request, status })
+        },
+        () => {
+          if (current) setResult(null)
+        },
+      )
+    }
+    return () => {
+      current = false
+    }
+  }, [request])
 
   async function handlePreloadOffline() {
     if (preloading) {
@@ -95,6 +124,7 @@ export function SRSReview({
       stopPreloadRef.current = true
       return
     }
+    if (!signedIn || isOffline) return
     stopPreloadRef.current = false
     setPreloading(true)
     // Tổng lấy từ chính bộ đếm trạng thái (mục = câu × giọng), KHÔNG phải due.length —
@@ -105,10 +135,12 @@ export function SRSReview({
         onProgress: (done, total) => setPreloadProgress({ done, total }),
         shouldStop: () => stopPreloadRef.current,
       })
+    } catch {
+      // Kho có thể lỗi giữa lượt tải. Đọc lại phần đã lưu để người học thử tiếp.
     } finally {
       setPreloading(false)
       stopPreloadRef.current = false
-      setOfflineStatus(await getSrsOfflineAudioStatus(uid, activePool))
+      setScan((n) => n + 1)
     }
   }
 
@@ -206,24 +238,25 @@ export function SRSReview({
           <WifiOff className="w-4 h-4 shrink-0 text-amber-400 theme-light:text-amber-900" />
           <div>
             <p className="font-semibold">{isA ? 'Chế độ Học Offline' : 'Offline Learning Mode'}</p>
-            <p className="text-amber-200 theme-light:text-amber-900/80">
-              {isA
-                ? 'Bạn đang ôn tập ngoại tuyến. Lịch SRS & Âm thanh đã sẵn sàng offline, tiến độ tự đồng bộ khi có mạng.'
-                : 'Reviewing offline. SRS schedule & audio ready offline, progress auto-syncs when online.'}
-            </p>
+            {(!offlineStatus || !offlineStatus.totalDue) && (
+              <p>
+                {isA
+                  ? 'Chưa xác nhận được số tệp âm thanh đã lưu.'
+                  : 'Saved audio count unavailable.'}
+              </p>
+            )}
           </div>
         </div>
       )}
 
-      {/* Thanh tải trước Offline Audio khi Online */}
-      {!isOffline && offlineStatus && offlineStatus.totalDue > 0 && (
+      {offlineStatus && offlineStatus.totalDue > 0 && (
         <div className="glass rounded-xl px-3.5 py-2.5 mb-3 space-y-2 text-xs">
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <Download className="w-4 h-4 text-sky-400 theme-light:text-sky-900 shrink-0" />
               <div>
                 <span className="text-zinc-200 font-medium">
-                  {isA ? 'Tải trước SRS Offline:' : 'Offline SRS Pre-download:'}
+                  {isA ? 'Đã lưu trên máy' : 'Saved on this device'}
                 </span>{' '}
                 <span className="text-zinc-400">
                   {offlineStatus.cachedCount}/{offlineStatus.totalDue}{' '}
@@ -231,37 +264,56 @@ export function SRSReview({
                 </span>
               </div>
             </div>
-            <button
-              onClick={handlePreloadOffline}
-              className="px-3 py-1.5 rounded-lg bg-sky-500/20 hover:bg-sky-500/30 text-sky-300 theme-light:text-sky-900 font-medium transition text-xs shrink-0"
-            >
-              {preloading
-                ? isA
-                  ? `Dừng (${preloadProgress?.done ?? 0}/${preloadProgress?.total ?? 0})`
-                  : `Stop (${preloadProgress?.done ?? 0}/${preloadProgress?.total ?? 0})`
-                : offlineStatus.isFullyPrepared
+            {!isOffline && signedIn && (
+              <button
+                onClick={handlePreloadOffline}
+                className="min-h-11 px-3 py-1.5 rounded-lg bg-sky-500/20 hover:bg-sky-500/30 text-sky-300 theme-light:text-sky-900 font-medium transition text-xs"
+              >
+                {preloading
                   ? isA
-                    ? 'Tải lại'
-                    : 'Re-check'
-                  : isA
-                    ? 'Tải ngay'
-                    : 'Pre-download'}
-            </button>
+                    ? 'Dừng'
+                    : 'Stop'
+                  : offlineStatus.isFullyPrepared
+                    ? isA
+                      ? 'Kiểm tra lại'
+                      : 'Re-check'
+                    : isA
+                      ? 'Tải ngay'
+                      : 'Pre-download'}
+              </button>
+            )}
           </div>
 
-          {/* Thanh tiến độ + giải thích phạm vi: bao nhiêu từ × bao nhiêu giọng của gói */}
+          {preloading && preloadProgress && (
+            <p className="text-zinc-400">
+              {isA ? 'Đã xử lý' : 'Processed'} {preloadProgress.done}/{preloadProgress.total}
+            </p>
+          )}
+          {/* Số mục đã xử lý có thể gồm cả lượt tải lỗi. Chỉ đếm tệp đọc được từ kho. */}
           <div className="h-1 bg-zinc-800 rounded-full overflow-hidden">
             <div
               className="h-full bg-sky-500 rounded-full transition-[width]"
               style={{
-                width: `${Math.round(((preloading ? (preloadProgress?.done ?? 0) : offlineStatus.cachedCount) / Math.max(offlineStatus.totalDue, 1)) * 100)}%`,
+                width: `${Math.round((offlineStatus.cachedCount / offlineStatus.totalDue) * 100)}%`,
               }}
             />
           </div>
-          <p className="text-zinc-400">
-            {isA
-              ? `${offlineStatus.wordCount} ${offlineStatus.isLookahead ? 'từ chuẩn bị trước' : 'từ cần ôn + từ mới hôm nay'} × ${offlineStatus.voiceCount} giọng đọc (kể cả từ và câu ví dụ) — tải xong là nghe được offline dù bật giọng ngẫu nhiên.`
-              : `${offlineStatus.wordCount} ${offlineStatus.isLookahead ? 'words prepared ahead' : "words due + today's new words"} × ${offlineStatus.voiceCount} voices (words and example sentences) — works offline even with random-voice mode on.`}
+          <p role="status" className="text-zinc-400">
+            {offlineStatus.isFullyPrepared
+              ? isA
+                ? 'Âm thanh đã sẵn sàng để ôn ngoại tuyến.'
+                : 'Audio is ready for offline review.'
+              : isOffline
+                ? isA
+                  ? 'Bạn chỉ nghe được các tệp đã lưu.'
+                  : 'Only saved audio is available offline.'
+                : !signedIn
+                  ? isA
+                    ? 'Đăng nhập để tải trước âm thanh.'
+                    : 'Sign in to download audio for offline use.'
+                  : isA
+                    ? `Tải âm thanh cho ${offlineStatus.wordCount} từ với ${offlineStatus.voiceCount} giọng đọc, gồm cả câu ví dụ nếu có.`
+                    : `Download audio for ${offlineStatus.wordCount} words in ${offlineStatus.voiceCount} voices, including examples when available.`}
           </p>
         </div>
       )}

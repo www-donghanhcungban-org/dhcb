@@ -65,6 +65,7 @@ import {
   getBeyondCefrWords,
   getLearningPath,
 } from '../../../lib/curriculum'
+import { getStoredToken } from '@core/authHeader'
 import { preloadLearnData } from '../../../lib/preloader'
 import { useAsyncLoad } from '../../../lib/useAsyncLoad'
 import LoadError from '../../../components/LoadError'
@@ -487,21 +488,6 @@ export default function CefrLevelPage() {
     if (g) setLesson(g)
   }
 
-  // Preload audio 20 từ "hôm nay" khi browser rảnh (chuyển từ trang /learning-path
-  // sang đây vì tab "Hôm nay" giờ nằm ở trang cấp).
-  useEffect(() => {
-    if (!uid) return
-    const run = () => {
-      void preloadLearnData(uid)
-    }
-    if ('requestIdleCallback' in window) {
-      const id = requestIdleCallback(run, { timeout: 3000 })
-      return () => cancelIdleCallback(id)
-    }
-    const tid = setTimeout(run, 500)
-    return () => clearTimeout(tid)
-  }, [uid])
-
   // Từ vựng dùng cho 4 tab học: từ của CẤP này; cấp CUỐI (B2) cộng thêm phần
   // ngoài lộ trình CEFR để học tiếp sau khi xong cấp.
   const studyPool = useMemo(() => {
@@ -510,6 +496,23 @@ export default function CefrLevelPage() {
     const isLast = levels[levels.length - 1]?.id === level.id
     return isLast ? [...words, ...getBeyondCefrWords(onboarding?.ageGroup)] : words
   }, [dictReady, level, levels, onboarding?.ageGroup])
+
+  // Nạp trước âm của nhóm từ "hôm nay" khi browser rảnh (chuyển từ trang /learning-path
+  // sang đây vì tab "Hôm nay" giờ nằm ở trang cấp).
+  useEffect(() => {
+    if (!uid || !studyPool.length) return
+    const token = getStoredToken()
+    if (!token) return
+    const run = () => {
+      void preloadLearnData(uid, studyPool, sessionCap, token)
+    }
+    if ('requestIdleCallback' in window) {
+      const id = requestIdleCallback(run, { timeout: 3000 })
+      return () => cancelIdleCallback(id)
+    }
+    const tid = setTimeout(run, 500)
+    return () => clearTimeout(tid)
+  }, [uid, studyPool, sessionCap])
 
   // Toàn bộ từ đã học (mọi cấp + Mở rộng) — dùng riêng cho tab Ôn SRS để KHÔNG
   // bỏ sót từ đến hạn của cấp khác (trước đây lọc theo studyPool khiến từ A1

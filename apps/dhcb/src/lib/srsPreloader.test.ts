@@ -36,6 +36,7 @@ vi.mock('./audioCache.js', () => ({
 
 import { addToSRS, _resetSrsMemCacheForTests } from './srs'
 import { getSrsOfflineAudioStatus, preloadSrsAudio } from './srsPreloader'
+import { getAudioBuffer } from './audioCache'
 import type { DictEntry } from '../types'
 
 const W = (word: string, ex_en?: string): DictEntry => ({ word, ex_en }) as DictEntry
@@ -111,6 +112,22 @@ describe('srsPreloader — Pre-downloading audio for SRS offline review', () => 
 
     vi.useRealTimers()
   })
+
+  it.each([0, 7, 8])(
+    'chỉ báo sẵn sàng khi đủ âm từ và ví dụ của cả bốn giọng (%i/8)',
+    async (cached) => {
+      mockVoices.mockReturnValue(['Kore', 'Puck', 'Aoede', 'Charon'])
+      for (let i = 0; i < 8; i++) {
+        vi.mocked(getAudioBuffer).mockResolvedValueOnce(i < cached ? new ArrayBuffer(10) : null)
+      }
+      const status = await getSrsOfflineAudioStatus('user_empty', [W('apple', 'An apple a day')])
+      expect(status).toMatchObject({
+        totalDue: 8,
+        cachedCount: cached,
+        isFullyPrepared: cached === 8,
+      })
+    },
+  )
 
   it('đếm cả câu ví dụ, không bỏ sót như trước', async () => {
     mockVoices.mockReturnValue(['Kore'])
