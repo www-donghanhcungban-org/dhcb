@@ -24,6 +24,7 @@ dưới **chờ chủ dự án**. Nhật ký: `docs/changelog/` (`npm run change
 - **Pha HARDEN** (`0712`–`0719`) — NO-GO chờ chủ dự án: `BLUEPRINT.md`, gỡ ask `gh pr merge`.
 - **Nâng cấp từ stored** S01–S06 đã deploy; chờ chủ dự án: nhãn tay + floor S05, benchmark vector thật, đo acoustic S06
   (`docs/goals/2026-10-16-stored-upgrades.md`). L107
+- **0812** — Dùng khoá chờ có thời hạn trên bảng tts_cache_pending. Kiểm lại cache trước khi trừ lượt tạo âm cho cùng từ và giọng.
 - **Rà soát chéo** — mục 1 (`opusplan`) chờ chủ dự án quyết chi phí (`0630`). L128
 - **Bạn Đồng Hành 4 GĐ** — việc tay sau deploy: `migrate:pg`, key Gemini, bật 3 công tắc, eval companion/routing, theo dõi chi
   phí. L134
