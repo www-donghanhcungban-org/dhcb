@@ -1,13 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { sendEmailReminders } from './emailReminders.js'
 
+const tokenQuery = vi.hoisted(() => vi.fn())
 vi.mock('@dhcb/core-db/pgPool', () => {
   const query = vi.fn()
   // Câu cấp mã huỷ nhận không chiếm lượt trong hàng đợi mock theo thứ tự của các ca.
   const run = (sql: string, params?: unknown[]) =>
-    sql.includes('returning unsubscribe_token')
-      ? Promise.resolve({ rows: [{ unsubscribe_token: 'tok' }] })
-      : query(sql, params)
+    sql.includes('returning unsubscribe_token') ? tokenQuery(sql, params) : query(sql, params)
   return { getPgPool: () => ({ query: Object.assign(run, { mock: query }) }) }
 })
 
@@ -23,6 +22,7 @@ describe('sendEmailReminders', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
+    tokenQuery.mockReset().mockResolvedValue({ rows: [{ unsubscribe_token: 'tok' }] })
   })
 
   it('không gửi nếu không có ai chưa học', async () => {
@@ -62,6 +62,8 @@ describe('sendEmailReminders', () => {
     expect(res.skipped).toBe(0)
     expect(sendMailWithQuota).toHaveBeenCalledOnce()
     const mail = vi.mocked(sendMailWithQuota).mock.calls[0]![0]
+    expect(mail.html).toContain('background-color: #065f46')
+    expect(mail.html).not.toMatch(/#10b981|#a1a1aa/)
     expect(mail.text).toContain('/api/email-unsubscribe?token=tok')
     expect(mail.headers?.['List-Unsubscribe']).toContain('token=tok')
   })
@@ -147,6 +149,21 @@ describe('sendEmailReminders', () => {
     queryMock.mockResolvedValueOnce({ rows: [] })
     queryMock.mockResolvedValueOnce({ rows: [] })
   }
+
+  it('bỏ qua người huỷ khi thư đầu đang gửi và kiểm lại đúng email đã xác minh', async () => {
+    queueTwoTargets()
+    queryMock.mockResolvedValueOnce({ rows: [] })
+    vi.mocked(sendMailWithQuota).mockImplementationOnce(async () => {
+      tokenQuery.mockResolvedValueOnce({ rows: [] })
+      return { status: 'sent', channel: 'primary', switchedToFallback: false }
+    })
+    expect(await sendEmailReminders()).toEqual({ sent: 1, skipped: 1, failed: 0 })
+    expect(sendMailWithQuota).toHaveBeenCalledOnce()
+    const [sql, params] = tokenQuery.mock.calls[1]!
+    expect(params.slice(0, 2)).toEqual(['u6', 'u6@example.com'])
+    expect(sql).toContain('email_verified is not null')
+    expect(sql).toContain('unsubscribed_at is null')
+  })
 
   it('SMTP lỗi / chưa cấu hình → đếm vào failed, KHÔNG lẫn vào skipped', async () => {
     const send = sendMailWithQuota as ReturnType<typeof vi.fn>

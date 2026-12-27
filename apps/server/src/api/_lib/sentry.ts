@@ -19,6 +19,22 @@ export function initSentryServer(): void {
     dsn,
     environment: process.env.NODE_ENV ?? 'development',
     tracesSampleRate: 0,
+    // SDK có thể tự thêm query, header và breadcrumb sau captureException.
+    // Chỉ giữ sự kiện tối thiểu khi có liên kết huỷ, kể cả ở breadcrumb của yêu cầu khác.
+    beforeSend(event) {
+      try {
+        if (!JSON.stringify(event).toLowerCase().includes('email-unsubscribe')) return event
+      } catch {
+        return null
+      }
+      return {
+        type: undefined,
+        event_id: event.event_id,
+        timestamp: event.timestamp,
+        level: event.level,
+        message: 'Lỗi máy chủ liên quan /api/email-unsubscribe',
+      }
+    },
     // unhandledRejection/uncaughtException do processSafetyNet.ts lo (chạy cả khi KHÔNG có
     // DSN, và tránh gửi trùng): bỏ hai integration mặc định của SDK (tên theo @sentry/node 11).
     integrations: (defaults) =>

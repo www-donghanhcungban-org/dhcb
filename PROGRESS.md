@@ -33,9 +33,11 @@ dưới **chờ chủ dự án**. Nhật ký: `docs/changelog/` (`npm run change
   quyết kiến trúc. L183–L185
 - **UI/UX + sư phạm** — S05/S10 chờ chuyên gia, S12 chờ pilot; thiếu bằng chứng a11y thiết bị thật
   (`docs/goals/2026-09-23-uiux-su-pham.md`). L198
+- **0810** — Kiểm lại trạng thái huỷ thư, địa chỉ và điều kiện nhận khi cấp mã. Tăng tương phản chữ và nút trong thư.
 - **Mời 5 người học thật, quan sát 2 tuần** — việc tay; sau đó đọc phễu + DAU/returning quyết bước tiếp. L243
 - **Góc học tập/trang chủ** — UX-R4 chưa làm; việc tay: 301 nginx + Search Console (`0377`). L294
 - **Nội dung** — `vsl-b1` cần bộ từ Việt phân bậc (cần đặc tả); Swift PR-M4–M6 chờ `swift:conformance`. L339
+- **0809** — Chỉ gửi đường dẫn không có query. Lọc sự kiện chứa tuyến huỷ trước khi gửi đến Sentry.
 - **Kỹ thuật** — ECC đợt 2 mục (6) chờ quyết (`0468`); đọc lại `pm2 logs dhcb --err` (Redis) sau khi VPS có swap. L522
 
 ## ⚠️ Cần làm tay (không cần PR)
