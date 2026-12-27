@@ -27,6 +27,7 @@ dưới **chờ chủ dự án**. Nhật ký: `docs/changelog/` (`npm run change
 - **Rà soát chéo** — mục 1 (`opusplan`) chờ chủ dự án quyết chi phí (`0630`). L128
 - **Bạn Đồng Hành 4 GĐ** — việc tay sau deploy: `migrate:pg`, key Gemini, bật 3 công tắc, eval companion/routing, theo dõi chi
   phí. L134
+- **0811** — Giữ suất trước khi gửi để hai yêu cầu đồng thời không cùng dùng suất cuối. Hoàn suất khi kênh chính gặp lỗi.
 - **Lập trình trục T2/T3** — P1→P5 xong, nội dung `draft` chưa duyệt sư phạm (`0571`). L173
 - **20 khoá AI Engineering** — B2 hoạt hoạ Git chờ chuyên gia chốt storyboard; 3 hoạt hoạ chờ reviewer; gói chấm #1239 chờ
   quyết kiến trúc. L183–L185
