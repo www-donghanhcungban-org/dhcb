@@ -17,6 +17,7 @@ dưới **chờ chủ dự án**. Nhật ký: `docs/changelog/` (`npm run change
 - **Rà giao diện** (`0790`, `0791`) — còn chọn giữ lối vào Đồng Hành nào ở trang chủ.
 - **SEO/GEO** (`0787`–`0789`) — sơ đồ đã gửi Search Console; còn làm hằng tháng theo `docs/ops/seo-geo-hang-thang.md`.
 - **X-gaming** (`0768`) — xác minh sau phát hành theo `docs/goals/GOAL-2026-1222.md`.
+- **0805** — Kiểm tra cấu trúc phản hồi và cache cục bộ bằng cùng schema. Giữ dữ liệu hợp lệ khi phản hồi mới sai.
 - **Sau gỡ bốn môn** (`0763`, `docs/ops/go-bon-mon-s5-runbook.md`) — thiết bị không mở lại app, origin `hoc-tap.` cũ, bản sao
   ngoài hệ thống; thưởng giới thiệu cho Lập trình cần đặc tả.
 - **0807** — Tải trước đúng nhóm từ của phiên học. Dừng khi gặp 429 hoặc đổi phiên. Tab ôn kiểm tra số tệp đã lưu trước khi báo sẵn sàng.

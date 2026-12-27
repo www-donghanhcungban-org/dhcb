@@ -44,6 +44,47 @@ describe('planFeatures — ma trận tính năng theo gói', () => {
     expect(getPlanFeatureMatrix().flags).toEqual({})
   })
 
+  it('không cho phản hồi 200 sai hợp đồng bật lại tính năng đang tắt, phục hồi bằng dữ liệu hợp lệ', async () => {
+    const valid = {
+      catalog: [],
+      flags: { chat: { free: false, vip: false } },
+      updatedAt: '2026-12-01T00:00:00.000Z',
+    }
+    localStorage.setItem('plan_features_cache', JSON.stringify(valid))
+    const { refreshPlanFeatures, isFeatureOnForAnyPlan, getPlanFeatureMatrix } =
+      await import('./planFeatures')
+    for (const invalid of [
+      {},
+      { ...valid, flags: { chat: { free: 'no', vip: false } } },
+      { ...valid, catalog: [{}] },
+      { ...valid, updatedAt: 'bad' },
+    ]) {
+      vi.mocked(fetch).mockResolvedValueOnce(Response.json(invalid))
+      await refreshPlanFeatures()
+      expect(getPlanFeatureMatrix()).toEqual(valid)
+      expect(isFeatureOnForAnyPlan('chat')).toBe(false)
+      expect(localStorage.getItem('plan_features_cache')).toBe(JSON.stringify(valid))
+    }
+    vi.mocked(fetch).mockResolvedValueOnce(
+      Response.json({ ...valid, flags: { chat: { free: true, vip: true } } }),
+    )
+    await refreshPlanFeatures()
+    expect(isFeatureOnForAnyPlan('chat')).toBe(true)
+  })
+
+  it('bỏ qua cache có cờ sai kiểu', async () => {
+    localStorage.setItem(
+      'plan_features_cache',
+      JSON.stringify({
+        catalog: [],
+        flags: { chat: null },
+        updatedAt: '2026-12-01T00:00:00.000Z',
+      }),
+    )
+    const { getPlanFeatureMatrix } = await import('./planFeatures')
+    expect(getPlanFeatureMatrix().flags).toEqual({})
+  })
+
   it('refreshPlanFeatures thành công → cập nhật current + lưu cache mới', async () => {
     const { refreshPlanFeatures, getPlanFeatureMatrix } = await import('./planFeatures')
     const newData = {

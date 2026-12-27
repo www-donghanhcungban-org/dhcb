@@ -1,20 +1,24 @@
 // src/lib/planFeatures.ts — Đọc ma trận "tính năng nào bật cho gói nào" từ server
 // (/api/plan-features, public, admin chỉnh qua tab "Tính năng theo gói" trong /admin). Cùng
 // pattern với src/lib/appSettings.ts: hydrate ngay từ localStorage, refresh ở App.tsx.
-import type { Plan } from '../types'
+import * as z from 'zod/mini'
 
-export interface FeatureCatalogItem {
-  key: string
-  label: string
-  description: string | null
-  sortOrder: number
-}
-
-export interface PlanFeatureMatrix {
-  catalog: FeatureCatalogItem[]
-  flags: Record<string, Record<Plan, boolean>>
-  updatedAt: string
-}
+const catalogItem = z.object({
+  key: z.string(),
+  label: z.string(),
+  description: z.nullable(z.string()),
+  sortOrder: z.int(),
+})
+const matrixSchema = z.object({
+  catalog: z.array(catalogItem),
+  flags: z.record(
+    z.string(),
+    z.strictObject({ free: z.boolean(), vip: z.boolean(), pro: z.optional(z.boolean()) }),
+  ),
+  updatedAt: z.iso.datetime(),
+})
+export type FeatureCatalogItem = z.infer<typeof catalogItem>
+export type PlanFeatureMatrix = z.infer<typeof matrixSchema>
 
 const DEFAULT_MATRIX: PlanFeatureMatrix = {
   catalog: [],
@@ -28,13 +32,7 @@ function loadFromLocalStorage(): PlanFeatureMatrix | null {
   try {
     const raw = localStorage.getItem(CACHE_KEY)
     if (!raw) return null
-    const parsed = JSON.parse(raw) as Partial<PlanFeatureMatrix>
-    if (!parsed.flags || !parsed.updatedAt) return null
-    return {
-      catalog: parsed.catalog ?? [],
-      flags: parsed.flags,
-      updatedAt: parsed.updatedAt,
-    }
+    return matrixSchema.safeParse(JSON.parse(raw)).data ?? null
   } catch {
     return null
   }
@@ -53,7 +51,7 @@ export function getPlanFeatureMatrix(): PlanFeatureMatrix {
  */
 export function isFeatureOnForAnyPlan(featureKey: string): boolean {
   const flags = current.flags[featureKey]
-  return !flags || Object.values(flags).some(Boolean)
+  return !flags || flags.free || flags.vip
 }
 
 export async function refreshPlanFeatures(): Promise<void> {
@@ -63,7 +61,8 @@ export async function refreshPlanFeatures(): Promise<void> {
     })
     if (res.status === 304) return
     if (!res.ok) return
-    const data = (await res.json()) as PlanFeatureMatrix
+    const { data } = matrixSchema.safeParse(await res.json())
+    if (!data) return
     current = data
     localStorage.setItem(CACHE_KEY, JSON.stringify(data))
   } catch {
