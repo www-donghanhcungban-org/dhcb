@@ -160,10 +160,14 @@ export async function sendEmailReminders(): Promise<EmailReminderResult> {
 
     // Mã huỷ nhận: tạo hàng nếu chưa có, trả mã đang dùng.
     // Không lấy được mã thì không gửi: thư nhắc nào cũng phải huỷ được.
-    const token = await unsubscribeToken(uid).catch((err) => {
+    const token = await unsubscribeToken(uid, email, cooldownLimit, today).catch((err) => {
       console.error('[reminder:email] không tạo được mã huỷ nhận:', uid, err)
       return ''
     })
+    if (token === null) {
+      skipped++
+      continue
+    }
     if (!token) {
       failed++
       continue
@@ -180,16 +184,16 @@ export async function sendEmailReminders(): Promise<EmailReminderResult> {
       },
       text: `${msg.body}\n\nĐăng nhập ngay để tiếp tục lộ trình học của bạn: https://www.donghanhcungban.org${msg.url}\n\nKhông muốn nhận thư nữa: ${unsubscribeUrl}`,
       html: `
-        <div style="font-family: sans-serif; max-width: 500px; margin: 0 auto; padding: 20px; border: 1px solid #e4e4e7; rounded: 12px;">
-          <h2 style="color: #10b981; margin-top: 0;">${msg.title}</h2>
+        <div style="font-family: sans-serif; max-width: 500px; margin: 0 auto; padding: 20px; border: 1px solid #e4e4e7; border-radius: 12px; background-color: #ffffff; color: #18181b;">
+          <h2 style="color: #065f46; margin-top: 0;">${msg.title}</h2>
           <p style="font-size: 14px; color: #3f3f46; line-height: 1.6;">${msg.body}</p>
           <div style="margin-top: 24px; text-align: center;">
-            <a href="https://www.donghanhcungban.org${msg.url}" style="background-color: #10b981; color: white; padding: 10px 20px; text-decoration: none; border-radius: 6px; font-weight: bold; font-size: 14px; display: inline-block;">
+            <a href="https://www.donghanhcungban.org${msg.url}" style="background-color: #065f46; color: white; padding: 10px 20px; text-decoration: none; border-radius: 6px; font-weight: bold; font-size: 14px; display: inline-block;">
               Vào Học Ngay
             </a>
           </div>
           <hr style="border: 0; border-top: 1px solid #e4e4e7; margin: 24px 0;" />
-          <p style="font-size: 11px; color: #a1a1aa; text-align: center;">
+          <p style="font-size: 11px; color: #3f3f46; text-align: center;">
             Thư nhắc học tự động từ Đồng Hành Cùng Bạn. Bạn nhận được thư này vì bạn đã đăng ký tài khoản học tiếng Anh.
             <a href="${unsubscribeUrl}" style="color: #52525b;">Huỷ nhận thư nhắc học</a>
           </p>
@@ -221,13 +225,25 @@ export async function sendEmailReminders(): Promise<EmailReminderResult> {
   return { sent, skipped, failed }
 }
 
-async function unsubscribeToken(userId: string): Promise<string> {
+// Kiểm tra lại ở thời điểm cấp mã, không dùng riêng danh sách chốt đầu đợt.
+async function unsubscribeToken(
+  userId: string,
+  email: string,
+  cooldownLimit: Date,
+  today: string,
+): Promise<string | null> {
   const { rows } = await getPgPool().query<{ unsubscribe_token: string }>(
     `insert into public.email_reminders (user_id, last_sent_at)
-     values ($1, null)
+     select u.id, null from public.users u
+     where u.id = $1 and u.email = $2 and u.email_verified is not null
+       and not exists (select 1 from public.push_subscriptions where user_id = u.id)
+       and not exists (select 1 from public.daily_usage where user_id = u.id and day = $4
+         and (chat_count > 0 or writing_count > 0 or speaking_count > 0 or stt_count > 0 or learn_count > 0))
      on conflict (user_id) do update set user_id = excluded.user_id
+       where email_reminders.unsubscribed_at is null
+         and (email_reminders.last_sent_at is null or email_reminders.last_sent_at < $3)
      returning unsubscribe_token`,
-    [userId],
+    [userId, email, cooldownLimit, today],
   )
-  return rows[0]?.unsubscribe_token ?? ''
+  return rows[0]?.unsubscribe_token ?? null
 }
