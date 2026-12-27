@@ -320,7 +320,11 @@ export default async function handler(req: Request): Promise<Response> {
     const { email, name, password } = result.data
     if (!(await reserveSignup(clientIp))) {
       logSecurityEvent('RATE_LIMIT_EXCEEDED', clientIp, { path: '/api/auth', stage: 'signup' })
-      return jsonResponse({ error: SIGNUP_LIMIT_MESSAGE }, 429, allHeaders)
+      return jsonResponse(
+        { error: SIGNUP_LIMIT_MESSAGE, code: 'signup_daily_limit' },
+        429,
+        allHeaders,
+      )
     }
     const user = await createUserWithPassword(email, password)
     if (!user) {

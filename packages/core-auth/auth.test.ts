@@ -226,6 +226,7 @@ describe('/api/auth — action register/login (đối chiếu hành vi trước 
       }),
     )
     expect(resp.status).toBe(429)
+    expect(await resp.json()).toMatchObject({ code: 'signup_daily_limit' })
     expect(authService.createUserWithPassword).not.toHaveBeenCalled()
   })
 

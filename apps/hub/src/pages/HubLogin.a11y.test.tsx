@@ -1,3 +1,4 @@
+import { RegistrationError } from '@core/registrationError'
 // HubLogin.a11y.test.tsx — cổng canh audit UI/UX 2026-09-30, mục C3 + C4 (hub): form đăng nhập
 // / đăng ký của hub phải có nhãn HIỆN, `autocomplete` đúng mục đích, luật mật khẩu cố định nối
 // `aria-describedby`, khối lỗi `role="alert"`, ô sai `aria-invalid`, hai nút chế độ
@@ -135,6 +136,29 @@ describe('HubLogin', () => {
     await type(pw, 'a')
     expect(host.querySelector(`#${hintId}`)).not.toBeNull()
     expect(pw.minLength).toBe(15)
+  })
+
+  it.each([
+    ['daily', 'ngày mai'],
+    ['minute', '1 phút'],
+    ['unavailable', 'tạm thời'],
+    ['rejected', 'kiểm tra thông tin'],
+  ] as const)('đăng ký %s: báo lỗi chung và giữ dữ liệu', async (reason, message) => {
+    if (reason === 'rejected') registerMock.mockResolvedValueOnce(null)
+    else registerMock.mockRejectedValueOnce(new RegistrationError(reason))
+    await mountForm()
+    await click(modeButton('Đăng ký mới'))
+    await type(byId('hub-name'), 'An')
+    await type(byId('hub-email'), 'a@b.co')
+    await type(byId('hub-password'), 'MatKhauDuDai123')
+    const box = host.querySelector<HTMLInputElement>('input[type="checkbox"]')!
+    await click(box)
+    await submit()
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain(message)
+    expect(byId('hub-email').getAttribute('aria-invalid')).not.toBe('true')
+    expect(byId('hub-email').value).toBe('a@b.co')
+    expect(byId('hub-password').value).toBe('MatKhauDuDai123')
+    expect(box.checked).toBe(true)
   })
 
   it('chỉ gửi đăng ký khi ô xác nhận đang được tích', async () => {

@@ -153,3 +153,6 @@ export function buttonClass({
     .filter(Boolean)
     .join(' ')
 }
+
+// Nút gửi của hai biểu mẫu cần giãn theo nhãn khi người học tăng cỡ chữ.
+export const authSubmitClass = `${buttonVariantClass()} mt-1 w-full min-h-11 rounded-xl px-4 py-2 text-sm font-semibold whitespace-normal [overflow-wrap:anywhere] transition-colors disabled:opacity-50 disabled:pointer-events-none`
