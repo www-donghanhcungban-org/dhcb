@@ -10,6 +10,7 @@
 // Có thể ép model riêng qua STT_MODEL.
 
 import { fetchWithTimeout } from '@dhcb/core-http/fetchTimeout'
+import { recordSpeechCost, sttCostUsd } from './speechCost.js'
 import { groqKeyPool, isSkippableGroqKeyError, nextGroqKeyStartIndex } from './groqKeyPool.js'
 
 // STT có thể chậm hơn chat (phải xử lý cả file audio) → cho timeout rộng hơn.
@@ -23,7 +24,7 @@ interface SttProvider {
   // key hiện tại lỗi 401/429 (xem groqKeyPool.ts). OpenAI: luôn đúng 1 key.
   apiKeys: string[]
   model: string
-  name: string
+  name: 'Groq' | 'OpenAI'
 }
 
 // Quyết định dùng nhà cung cấp nào dựa trên key có sẵn trong môi trường.
@@ -115,6 +116,8 @@ export async function transcribeAudio(
     if (typeof data.text !== 'string') {
       throw new Error(`${provider.name} STT trả về cấu trúc không hợp lệ (thiếu trường text)`)
     }
+    const source = provider.name === 'Groq' ? 'groq' : 'openai'
+    void recordSpeechCost(source, 'stt', provider.model, sttCostUsd(source, provider.model))
     return data.text.trim()
   }
 

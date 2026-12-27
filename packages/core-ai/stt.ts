@@ -11,7 +11,6 @@
 // auth + rate limit + giới hạn dung lượng. API key giữ ở server — xem api/_lib/openaiStt.ts
 // (ưu tiên GROQ_API_KEY, fallback OPENAI_API_KEY).
 
-import { recordSpeechCost, sttCostUsd } from './speechCost.js'
 import { hasGroqKey } from './groqKeyPool.js'
 import { z } from 'zod'
 import { transcribeAudio, type SttLang } from './openaiStt.js'
@@ -127,7 +126,6 @@ export default async function handler(req: Request): Promise<Response> {
 
   try {
     const text = await withConcurrencyLimit('stt', () => transcribeAudio(audio, mime, lang))
-    void recordSpeechCost('groq', 'stt', 'whisper-large-v3-turbo', sttCostUsd())
     return jsonResponse({ text }, 200, allHeaders)
   } catch (err) {
     // Provider STT lỗi → người dùng không nhận được kết quả: hoàn lại lượt vừa trừ.

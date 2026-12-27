@@ -17,6 +17,8 @@ vi.mock('@dhcb/core-billing/usage', () => ({
   refundUsage: vi.fn(async () => {}),
 }))
 vi.mock('./openaiStt.js', () => ({ transcribeAudio: vi.fn() }))
+const query = vi.hoisted(() => vi.fn())
+vi.mock('@dhcb/core-db/pgPool', () => ({ getPgPool: () => ({ query }) }))
 
 import handler from './stt.js'
 import * as security from '@dhcb/core-auth/security'
@@ -44,7 +46,40 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  vi.unstubAllEnvs()
+  vi.unstubAllGlobals()
   vi.restoreAllMocks()
+})
+
+describe('ghi nhận chi phí STT theo yêu cầu thực tế', () => {
+  it.each([
+    ['groq', '', 'whisper-large-v3-turbo', 0.04 / 120],
+    ['groq', 'whisper-large-v3', 'whisper-large-v3', 0],
+    ['openai', '', 'gpt-4o-mini-transcribe', 0],
+    ['openai', 'whisper-large-v3-turbo', 'whisper-large-v3-turbo', 0],
+  ] as const)('%s với STT_MODEL=%s', async (provider, override, model, cost) => {
+    vi.stubEnv('GROQ_API_KEY', provider === 'groq' ? 'first,second' : '')
+    vi.stubEnv('OPENAI_API_KEY', 'fake')
+    vi.stubEnv('STT_MODEL', override)
+    vi.stubEnv('OPENAI_STT_MODEL', '')
+    const request = vi.fn(async (_url: string, init: RequestInit) => {
+      expect((init.body as FormData).get('model')).toBe(model)
+      return Response.json({ text: 'ok' })
+    })
+    if (provider === 'groq') request.mockResolvedValueOnce(new Response('', { status: 429 }))
+    vi.stubGlobal('fetch', request)
+    const real = await vi.importActual<typeof import('./openaiStt.js')>('./openaiStt.js')
+    mockedTranscribe.mockImplementationOnce(real.transcribeAudio)
+    expect(await (await handler(makeRequest())).json()).toEqual({ text: 'ok' })
+    expect(request).toHaveBeenCalledTimes(provider === 'groq' ? 2 : 1)
+    expect(query).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('ai_token_usage_daily'), [
+      expect.any(String),
+      provider,
+      model,
+      'stt',
+      expect.closeTo(cost, 9),
+    ])
+  })
 })
 
 describe('handler /api/stt — cổng vào', () => {
@@ -112,6 +147,7 @@ describe('handler /api/stt — luồng nhận diện', () => {
   it('transcribeAudio ném lỗi → 500 + HOÀN lượt', async () => {
     mockedTranscribe.mockRejectedValueOnce(new Error('Groq STT lỗi (500): boom'))
     const res = await handler(makeRequest())
+    expect(query).not.toHaveBeenCalled()
     expect(res.status).toBe(500)
     // Hoàn lượt phải nhắm ĐÚNG NGÀY đã trừ (do checkAndConsumeUsage trả về), không phải
     // "hôm nay" tính lại — audit 2026-08-12: một lượt trừ lúc 23:59 giờ VN mà hoàn lúc 00:01

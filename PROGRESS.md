@@ -22,6 +22,7 @@ dưới **chờ chủ dự án**. Nhật ký: `docs/changelog/` (`npm run change
 - **Trợ giúp 3D trong bài** (`0749`) — kiểm thiết bị thật.
 - **Khám phá tác tử AI** (`0709`) — việc tay: quét lại isitagentready.com, DNS-AID (rủi ro DNSSEC, `docs/ops/dns-aid.md`).
 - **Pha HARDEN** (`0712`–`0719`) — NO-GO chờ chủ dự án: `BLUEPRINT.md`, gỡ ask `gh pr merge`.
+- **0813** — Ghi một lượt sau khi phản hồi hợp lệ, kể cả sau khi đổi khoá hoặc nhà cung cấp. Không gán giá Groq cho model khác.
 - **Nâng cấp từ stored** S01–S06 đã deploy; chờ chủ dự án: nhãn tay + floor S05, benchmark vector thật, đo acoustic S06
   (`docs/goals/2026-10-16-stored-upgrades.md`). L107
 - **Rà soát chéo** — mục 1 (`opusplan`) chờ chủ dự án quyết chi phí (`0630`). L128
