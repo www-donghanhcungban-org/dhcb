@@ -8,6 +8,8 @@
 App chạy thật (`donghanhcungban.org`). **Đóng băng mở rộng phạm vi** tới khi có số đo người học thật (L239); phần lớn việc
 dưới **chờ chủ dự án**. Nhật ký: `docs/changelog/` (`npm run changelog`); nợ đã đóng: `docs/legacy/no-ky-thuat-da-dong.md`.
 
+[Audit 27/12](docs/goals/GOAL-2026-1227.md) ghi nhận 52 mục mở ở thời điểm đo. Theo dõi 11 PR từ #1655 đến #1665.
+
 ## Tiếp theo
 
 - **Chờ merge** — #1651 (hook), #1654 (chính sách, đồng ý, huỷ thư; migration `0103`); #1652, #1653 đã đóng (thay bằng #1654).
