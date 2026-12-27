@@ -64,6 +64,13 @@ for (const theme of THEMES) {
     await expect(page.getByLabel(/Email/i).first()).toBeVisible()
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
     expect(await scan(page)).toEqual([])
+    await expect(page.getByText(/Tiếp tục nghĩa là bạn đủ 16 tuổi/)).toBeVisible()
+    await page.getByRole('button', { name: 'Đăng ký mới' }).click()
+    const consent = page.getByRole('checkbox', { name: /Tôi đủ 16 tuổi/ })
+    await expect(consent).not.toBeChecked()
+    await expect(consent).toHaveAttribute('required', '')
+    await expect(page.locator('form a')).toHaveCount(2)
+    expect(await scan(page)).toEqual([])
   })
 }
 

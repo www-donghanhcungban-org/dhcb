@@ -75,7 +75,7 @@ export async function createUserWithPassword(
   const passwordHash = await hashPassword(password)
   try {
     const { rows } = await pool.query<AuthUserRow>(
-      'insert into public.users (email, password_hash) values ($1, $2) returning id, email',
+      'insert into public.users (email, password_hash, terms_accepted_at) values ($1, $2, now()) returning id, email',
       [email.toLowerCase().trim(), passwordHash],
     )
     return rows[0] ?? null
@@ -581,11 +581,4 @@ export async function ensureProfileRow(userId: string, name: string): Promise<Pr
       plan !== 'free' && row?.plan_expires_at ? row.plan_expires_at.toISOString() : null,
     isFounder: row?.is_founder === true,
   }
-}
-
-/** Ghi thời điểm người dùng xác nhận đủ 16 tuổi và đồng ý điều khoản lúc đăng ký. */
-export async function recordTermsAccepted(userId: string): Promise<void> {
-  await getPgPool().query('update public.users set terms_accepted_at = now() where id = $1', [
-    userId,
-  ])
 }

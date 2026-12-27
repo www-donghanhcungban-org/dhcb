@@ -137,6 +137,26 @@ describe('HubLogin', () => {
     expect(pw.minLength).toBe(15)
   })
 
+  it('chỉ gửi đăng ký khi ô xác nhận đang được tích', async () => {
+    await mountForm()
+    await click(modeButton('Đăng ký mới'))
+    await type(byId('hub-name'), 'An')
+    await type(byId('hub-email'), 'a@b.co')
+    await type(byId('hub-password'), 'MatKhauDuDai123')
+    await submit()
+    expect(registerMock).not.toHaveBeenCalled()
+    const box = host.querySelector<HTMLInputElement>('input[type="checkbox"]')!
+    expect(box.required).toBe(true)
+    expect(box.checked).toBe(false)
+    await click(box)
+    await click(box)
+    await submit()
+    expect(registerMock).not.toHaveBeenCalled()
+    await click(box)
+    await submit()
+    expect(registerMock).toHaveBeenCalledWith('a@b.co', 'An', 'MatKhauDuDai123', true)
+  })
+
   it('mật khẩu quá ngắn: role=alert + chỉ ô mật khẩu aria-invalid, không gọi API', async () => {
     await mountForm()
     await click(modeButton('Đăng ký mới'))

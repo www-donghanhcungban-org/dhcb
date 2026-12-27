@@ -1,3 +1,4 @@
+import { APP_URL } from './appUrl'
 import { useState, useEffect } from 'react'
 import {
   Sparkles,
@@ -43,13 +44,6 @@ import { GRADIENT_TEXT, HERO_ACCENT_GRADIENT } from '@core/gradientText'
 //      không xếp loại người dùng, không so sánh với người khác, không bảng điểm năng lực
 //      trên trang chủ, không hứa điều nền tảng chưa làm được.
 //   4. Ẩn số người dùng và lượt học với non-admin (chỉ admin thấy qua /api/hub-stats).
-
-// URL app nền tảng. Tên biến mới là VITE_APP_URL; vẫn đọc VITE_ENGLISH_APP_URL để không
-// phải sửa .env trên VPS ngay (tên cũ có từ thời nền tảng chỉ có môn tiếng Anh).
-const APP_URL =
-  (import.meta.env.VITE_APP_URL as string | undefined) ||
-  (import.meta.env.VITE_ENGLISH_APP_URL as string | undefined) ||
-  'https://www.donghanhcungban.org'
 
 const PROFILE_URL = `${APP_URL}/trang-ca-nhan`
 const START_URL = `${APP_URL}/bat-dau`
