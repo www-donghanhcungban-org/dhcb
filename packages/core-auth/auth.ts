@@ -35,7 +35,6 @@ import {
   ensureProfileRow,
   getUserById,
   validateSessionToken,
-  recordTermsAccepted,
 } from './authService.js'
 import type { Plan } from '@dhcb/core-billing/plan'
 import {
@@ -329,7 +328,6 @@ export default async function handler(req: Request): Promise<Response> {
       // Không nói rõ "email đã tồn tại" để tránh dò email hàng loạt — trả lỗi chung.
       return jsonResponse({ error: 'Không đăng ký được tài khoản này' }, 409, allHeaders)
     }
-    await recordTermsAccepted(user.id)
     const profile = await ensureProfileRow(user.id, name)
     const token = await createSession(user.id)
     // Gửi mã xác thực ngay sau khi tạo tài khoản. KHÔNG chặn đăng ký nếu gửi lỗi/chưa cấu hình

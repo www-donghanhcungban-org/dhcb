@@ -166,6 +166,26 @@ describe('Login — chế độ đăng ký', () => {
     expect(pw.minLength).toBe(15)
   })
 
+  it('chỉ gửi đăng ký khi ô xác nhận đang được tích', async () => {
+    await mount(<Login />)
+    await click(tabButton(t.vi.loginTabRegister))
+    await type(byId('name'), 'An')
+    await type(byId('email'), 'a@b.co')
+    await type(byId('password'), 'MatKhauDuDai123')
+    await submit()
+    expect(registerMock).not.toHaveBeenCalled()
+    const box = host.querySelector<HTMLInputElement>('input[type="checkbox"]')!
+    expect(box.required).toBe(true)
+    expect(box.checked).toBe(false)
+    await click(box)
+    await click(box)
+    await submit()
+    expect(registerMock).not.toHaveBeenCalled()
+    await click(box)
+    await submit()
+    expect(registerMock).toHaveBeenCalledWith('a@b.co', 'An', 'MatKhauDuDai123', true)
+  })
+
   it('mật khẩu quá ngắn: role=alert + chỉ ô mật khẩu aria-invalid, không gọi API', async () => {
     await mount(<Login />)
     await click(tabButton(t.vi.loginTabRegister))

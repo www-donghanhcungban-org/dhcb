@@ -7,7 +7,7 @@
 //   2. Bản xuất chỉ được TẢI VỀ — giao diện không đọc/hiển thị nội dung (Luật số 1: hồ sơ năng lực
 //      ẩn không bao giờ hiện lên màn hình).
 
-import LegalLinks from './LegalLinks'
+import LegalLinks from '@core/LegalLinks'
 import { ChevronDown } from 'lucide-react'
 import { useId, useState } from 'react'
 import { buttonClass } from '@core/buttonStyles'

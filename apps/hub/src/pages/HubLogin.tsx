@@ -2,6 +2,8 @@
 // Phục vụ tại https://donghanhcungban.org/login và https://www.donghanhcungban.org/login.
 // Tự động cấp cookie phiên Domain=.donghanhcungban.org và chuyển hướng người dùng an toàn về subdomains (en-vi., math., v.v.).
 
+import { RegistrationConsent, GoogleNotice } from '@core/LegalLinks'
+import { APP_URL } from '../appUrl'
 import { useState, useEffect } from 'react'
 import {
   Sparkles,
@@ -42,6 +44,7 @@ type AuthField = 'name' | 'email' | 'password'
 
 export default function HubLogin() {
   const [mode, setMode] = useState<'login' | 'register'>('login')
+  const [accepted, setAccepted] = useState(false)
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -124,7 +127,8 @@ export default function HubLogin() {
           setInvalidFields(['name'])
           return
         }
-        const u = await register(email.trim(), name.trim(), password)
+        if (!accepted) return
+        const u = await register(email.trim(), name.trim(), password, accepted)
         if (!u) {
           setError('Email này đã được sử dụng hoặc thông tin không hợp lệ.')
           setInvalidFields(['email'])
@@ -303,6 +307,7 @@ export default function HubLogin() {
                   type="button"
                   aria-pressed={mode === m}
                   onClick={() => {
+                    if (m !== mode) setAccepted(false)
                     setMode(m)
                     setError('')
                     setInvalidFields([])
@@ -404,6 +409,14 @@ export default function HubLogin() {
                 )}
               </div>
 
+              {mode === 'register' && (
+                <RegistrationConsent
+                  isA
+                  appUrl={APP_URL}
+                  accepted={accepted}
+                  setAccepted={setAccepted}
+                />
+              )}
               {mode === 'login' && (
                 <button
                   type="button"
@@ -495,6 +508,7 @@ export default function HubLogin() {
                 <span>Đăng nhập Google (Chuyển trang)</span>
               </button>
             )}
+            <GoogleNotice isA appUrl={APP_URL} />
           </>
         )}
 

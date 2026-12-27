@@ -68,6 +68,12 @@ describe('packages/core-ui/clientAuth.ts', () => {
       expect(res).toBeNull()
     })
 
+    it('không gửi yêu cầu đăng ký khi chưa đồng ý', async () => {
+      const { register } = await import('./clientAuth.js')
+      const request = vi.spyOn(global, 'fetch')
+      await expect(register('test@example.com', 'An', 'MatKhauDuDai123', false)).resolves.toBeNull()
+      expect(request).not.toHaveBeenCalled()
+    })
     it('register lưu token và trả user', async () => {
       const { register } = await import('./clientAuth.js')
       const mockUser = {
@@ -83,7 +89,7 @@ describe('packages/core-ui/clientAuth.ts', () => {
         json: async () => ({ authenticated: true, user: mockUser }),
       } as unknown as Response)
 
-      const user = await register('test@example.com', 'User 1', 'password123')
+      const user = await register('test@example.com', 'User 1', 'password123', true)
       expect(user).toEqual(mockUser)
       expect(localStorage.getItem('gsa_session_present_v1')).toMatch(/^session:/)
     })
@@ -904,7 +910,7 @@ describe('register / login — nhánh còn thiếu (Đợt 2 coverage 2026-09-05
       ok: false,
       status: 409,
     } as unknown as Response)
-    const user = await register('trung@example.com', 'Trùng', 'MatKhau123')
+    const user = await register('trung@example.com', 'Trùng', 'MatKhau123', true)
     expect(user).toBeNull()
     expect(localStorage.getItem('gsa_session_present_v1')).toBeNull()
   })

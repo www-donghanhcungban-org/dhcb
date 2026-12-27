@@ -36,7 +36,6 @@ vi.mock('./security.js', () => ({
 }))
 
 const authService = vi.hoisted(() => ({
-  recordTermsAccepted: vi.fn(async () => {}),
   createUserWithPassword: vi.fn(),
   verifyUserPassword: vi.fn(),
   verifyGoogleIdToken: vi.fn(),

@@ -90,7 +90,7 @@ describe('src/lib/auth.ts', () => {
       })
       const { register } = await import('./auth')
 
-      const user = await register('new@b.com', 'New', 'a-strong-password')
+      const user = await register('new@b.com', 'New', 'a-strong-password', true)
 
       expect(user?.id).toBe('u2')
       expect(localStorage.getItem('gsa_session_present_v1')).toMatch(/^session:/)
@@ -101,7 +101,7 @@ describe('src/lib/auth.ts', () => {
       fetchMock.mockResolvedValue({ ok: false, json: async () => ({ error: 'trùng' }) })
       const { register } = await import('./auth')
 
-      expect(await register('a@b.com', 'A', 'a-strong-password')).toBeNull()
+      expect(await register('a@b.com', 'A', 'a-strong-password', true)).toBeNull()
     })
   })
 

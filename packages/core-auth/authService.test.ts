@@ -700,7 +700,12 @@ describe(
 
     it('email CHƯA tồn tại → insert thành công, trả đúng user vừa tạo', async () => {
       mockedGetPool.mockReturnValue(
-        mockPool(async () => ({ rows: [{ id: 'u9', email: 'moi@example.com' }] })),
+        mockPool(async (sql) => {
+          expect(sql).toMatch(
+            /insert into public\.users \(email, password_hash, terms_accepted_at\) values \(\$1, \$2, now\(\)\)/i,
+          )
+          return { rows: [{ id: 'u9', email: 'moi@example.com' }] }
+        }),
       )
       const result = await createUserWithPassword('moi@example.com', 'MatKhau123')
       expect(result).toEqual({ id: 'u9', email: 'moi@example.com' })
