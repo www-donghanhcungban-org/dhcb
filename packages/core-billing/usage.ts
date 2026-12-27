@@ -66,8 +66,7 @@ function today(): string {
 export const UNVERIFIED_DAILY_LIMIT = 30
 // Trần an toàn: người học thật không chạm tới, chỉ chặn script đốt tiền AI.
 export const VERIFIED_DAILY_LIMIT = 365
-const LIMIT_MESSAGE =
-  'Bạn đã dùng hết lượt hôm nay. Xác minh email ở trang cá nhân để dùng không giới hạn. (Daily limit reached — verify your email on your profile page.)'
+const LIMIT_MESSAGE = `Bạn đã dùng hết lượt hôm nay (${UNVERIFIED_DAILY_LIMIT} lượt). Xác minh email ở trang cá nhân để nâng hạn mức lên ${VERIFIED_DAILY_LIMIT} lượt/ngày. (Daily limit of ${UNVERIFIED_DAILY_LIMIT} reached. Verify your email on your profile page to raise your limit to ${VERIFIED_DAILY_LIMIT} per day.)`
 
 const VERIFIED_LIMIT_MESSAGE = `Bạn đã dùng hết lượt hôm nay (${VERIFIED_DAILY_LIMIT} lượt). Mai quay lại nhé. (Daily limit of ${VERIFIED_DAILY_LIMIT} reached — try again tomorrow.)`
 

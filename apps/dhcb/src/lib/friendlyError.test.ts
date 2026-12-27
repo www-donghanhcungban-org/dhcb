@@ -95,10 +95,13 @@ describe('laBaoHetLuot', () => {
   // Đọc câu thật ở máy chủ: ai đổi câu chữ mà quên giao diện thì ca này đỏ.
   const cauCuaServer = (file: string, name: string) => {
     const source = readFileSync(join(SRC_DIR, '../../../packages', file), 'utf8')
-    return new RegExp(`const ${name} =\\s*'([^']+)'`).exec(source)![1]!
+    const literal = new RegExp(`const ${name} =\\s*` + "(['`])(.+?)\\1").exec(source)
+    if (!literal) throw new Error(`Không đọc được ${name} trong ${file}`)
+    return literal[2]!
   }
   it.each([
     ['core-billing/usage.ts', 'LIMIT_MESSAGE', true],
+    ['core-billing/usage.ts', 'VERIFIED_LIMIT_MESSAGE', true],
     ['core-auth/guestTrial.ts', 'GUEST_TRIAL_MESSAGE', true],
     ['core-auth/guestTrial.ts', 'GUEST_TRIAL_UNAVAILABLE_MESSAGE', false],
     ['core-billing/usage.ts', 'CIRCUIT_BREAKER_MESSAGE', false],
