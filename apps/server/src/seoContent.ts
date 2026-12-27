@@ -214,6 +214,16 @@ function englishPages(stories: StorySummary[]): SeoPage[] {
 export function buildSeoPages(stories: StorySummary[]): Map<string, SeoPage> {
   const pages = [
     page(
+      '/quyen-rieng-tu',
+      'Chính sách quyền riêng tư',
+      'Dữ liệu Đồng Hành Cùng Bạn thu thập, cách sử dụng, thời gian lưu giữ và quyền của bạn.',
+    ),
+    page(
+      '/dieu-khoan',
+      'Điều khoản sử dụng',
+      'Điều kiện tạo tài khoản, cách sử dụng dịch vụ và giới hạn sử dụng AI trên Đồng Hành Cùng Bạn.',
+    ),
+    page(
       '/goc-hoc-tap',
       'Góc học tập',
       'Các môn học của Đồng Hành Cùng Bạn: Tiếng Anh và Lập trình.',
