@@ -179,7 +179,29 @@ describe('tài khoản CHƯA xác minh email — giới hạn 30 lượt/ngày',
     mockedGetPool.mockReturnValue(mockPool({ verified: false, consumeResult: false }))
     const r = await checkAndConsumeUsage('u1', 'chat')
     expect(r.ok).toBe(false)
-    if (!r.ok) expect(r.message).toMatch(/đã dùng hết lượt.*[Xx]ác minh email/)
+    if (!r.ok) {
+      expect(r.message).toMatch(/đã dùng hết lượt.*30.*Xác minh email.*365/)
+      expect(r.message).toMatch(/30.*Verify your email.*365/)
+      expect(r.message).not.toMatch(/không giới hạn|unlimited/i)
+    }
+  })
+
+  it('sang ngày mới ở Việt Nam dùng khoá ngày mới và giữ trần 30', async () => {
+    vi.useFakeTimers()
+    try {
+      for (const [instant, day] of [
+        ['2026-12-27T16:59:59Z', '2026-12-27'],
+        ['2026-12-27T17:00:00Z', '2026-12-28'],
+      ] as const) {
+        vi.setSystemTime(new Date(instant))
+        const pool = mockPool({ verified: false, consumeResult: true })
+        mockedGetPool.mockReturnValue(pool)
+        await checkAndConsumeUsage('u1', 'chat')
+        expect(consumeCallOf(pool)?.[1]).toEqual(['u1', day, 'chat_count', 30, 'english'])
+      }
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('không đọc được trạng thái xác minh → từ chối', async () => {

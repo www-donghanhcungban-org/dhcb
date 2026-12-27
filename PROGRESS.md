@@ -13,6 +13,7 @@ dưới **chờ chủ dự án**. Nhật ký: `docs/changelog/` (`npm run change
 - **Đăng ký (0804)** — Hub và app yêu cầu xác nhận trước khi đăng ký. Kiểm tra các xác nhận cũ với chủ dự án.
 - **Sau #1654** — thử trang chính sách, đăng ký, huỷ thư; nhờ người hiểu luật xem (`docs/legal/`).
 - **Người đóng góp** (`0794`) — sau deploy: bộ lọc webhook SePay phải gửi cả giao dịch không mã đơn; chuyển thử một khoản có tên.
+- **0814** — Hiển thị 30 và 365 lượt theo chính các hằng số hạn mức. Không thay đổi cách trừ lượt.
 - **Miễn phí + đóng góp** (`0792`, `0793`) — chờ chủ dự án: hoàn tiền người đã mua VIP? Cột/bảng gói trong CSDL giữ nguyên.
 - **Rà giao diện** (`0790`, `0791`) — còn chọn giữ lối vào Đồng Hành nào ở trang chủ.
 - **0808** — Đặt tiêu đề trong HTML và cập nhật khi điều hướng. Thêm hai URL công khai vào sitemap theo sổ trang.
