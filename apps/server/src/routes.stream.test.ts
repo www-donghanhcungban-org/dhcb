@@ -281,3 +281,18 @@ describe('Web response → HTTP', () => {
     )
   })
 })
+
+it('không đưa query vào ngữ cảnh lỗi của bộ chuyển HTTP', async () => {
+  await withHttpServer(
+    async () => {
+      throw new Error('db')
+    },
+    async (url) => {
+      expect((await collect(url + '?token=synthetic').result).response.statusCode).toBe(500)
+    },
+  )
+  expect(sentry.captureServerException).toHaveBeenCalledWith(expect.any(Error), {
+    path: '/api/companion',
+    method: 'GET',
+  })
+})
