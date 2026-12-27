@@ -9,7 +9,7 @@ describe('ước tính chi phí giọng nói (cho cảnh báo ngân sách)', () 
   })
 
   it('nhận giọng: tính 30 giây mỗi lượt theo $0,04/giờ', () => {
-    expect(sttCostUsd()).toBeCloseTo(0.000333, 6)
+    expect(sttCostUsd('groq', 'whisper-large-v3-turbo')).toBeCloseTo(0.000333, 6)
   })
 
   it('không có ký tự → 0', () => {

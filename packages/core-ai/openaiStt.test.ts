@@ -8,6 +8,8 @@ import { describe, it, expect, afterEach, vi } from 'vitest'
 import { transcribeAudio } from './openaiStt.js'
 import { __resetGroqKeyRotationForTests } from './groqKeyPool.js'
 
+vi.mock('@dhcb/core-db/pgPool', () => ({ getPgPool: () => ({ query: vi.fn() }) }))
+
 const OLD_GROQ = process.env.GROQ_API_KEY
 const OLD_OPENAI = process.env.OPENAI_API_KEY
 

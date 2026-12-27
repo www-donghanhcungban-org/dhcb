@@ -23,13 +23,17 @@ export function ttsCostUsd(tier: TtsTier, chars: number): number {
   return (chars * TTS_USD_PER_MILLION_CHARS[tier]) / 1_000_000
 }
 
-export function sttCostUsd(): number {
+type SttProvider = 'groq' | 'openai'
+
+export function sttCostUsd(provider: SttProvider, model: string): number {
+  // cost_usd NOT NULL. Vẫn đếm lượt khi chưa biết giá, không cộng ước tính sai vào ngân sách.
+  if (provider !== 'groq' || model !== 'whisper-large-v3-turbo') return 0
   return (STT_ASSUMED_SECONDS * STT_USD_PER_HOUR) / 3600
 }
 
 /** Cộng vào cùng bảng chi phí với AI hội thoại (token để 0). Nuốt lỗi: đo đạc không được làm hỏng lượt. */
 export async function recordSpeechCost(
-  provider: 'google' | 'groq',
+  provider: 'google' | SttProvider,
   mode: 'tts' | 'stt',
   model: string,
   costUsd: number,
