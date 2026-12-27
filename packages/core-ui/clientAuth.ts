@@ -6,6 +6,7 @@
 // nhưng API dạng hàm nên chỉ kéo đúng phần dùng (~7 kB). Đo 2026-10-10 — xem changelog đợt này.
 import * as z from 'zod/mini'
 import { setStoredToken, clearStoredToken, getAuthHeader, getStoredToken } from './authHeader.js'
+import { RegistrationError } from './registrationError.js'
 import { confirmSignOut, signOutPending, startSession } from './signOut.js'
 
 export { confirmSignOut, logout, signOutPending } from './signOut.js'
@@ -119,6 +120,15 @@ export async function callAuthApi(
     credentials: 'include',
     body: JSON.stringify(body),
   })
+  if (!resp.ok && body.action === 'register') {
+    if (resp.status === 429) {
+      const daily = z
+        .object({ code: z.literal('signup_daily_limit') })
+        .safeParse(await resp.json().catch(() => null))
+      throw new RegistrationError(daily.success ? 'daily' : 'minute')
+    }
+    if (resp.status === 503) throw new RegistrationError('unavailable')
+  }
   if (!resp.ok) return null
   const parsed = authResponseSchema.safeParse(await resp.json())
   return parsed.success ? parsed.data : null

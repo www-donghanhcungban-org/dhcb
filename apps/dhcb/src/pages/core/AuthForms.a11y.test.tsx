@@ -1,3 +1,4 @@
+import { RegistrationError } from '@core/registrationError'
 // AuthForms.a11y.test.tsx — cổng canh audit UI/UX 2026-09-30, mục C3 (WCAG 1.3.5, 3.3.2, 4.1.2,
 // 4.1.3): form đăng nhập / đăng ký / đặt lại mật khẩu phải có nhãn HIỆN, `autocomplete` đúng mục
 // đích, luật mật khẩu cố định nối `aria-describedby`, khối lỗi `role="alert"`, ô sai
@@ -164,6 +165,29 @@ describe('Login — chế độ đăng ký', () => {
     await type(pw, 'a')
     expect(host.querySelector(`#${hintId}`)).not.toBeNull()
     expect(pw.minLength).toBe(15)
+  })
+
+  it.each([
+    ['daily', 'ngày mai'],
+    ['minute', '1 phút'],
+    ['unavailable', 'tạm thời'],
+    ['rejected', 'kiểm tra thông tin'],
+  ] as const)('đăng ký %s: báo lỗi chung và giữ dữ liệu', async (reason, message) => {
+    if (reason === 'rejected') registerMock.mockResolvedValueOnce(null)
+    else registerMock.mockRejectedValueOnce(new RegistrationError(reason))
+    await mount(<Login />)
+    await click(tabButton(t.vi.loginTabRegister))
+    await type(byId('name'), 'An')
+    await type(byId('email'), 'a@b.co')
+    await type(byId('password'), 'MatKhauDuDai123')
+    const box = host.querySelector<HTMLInputElement>('input[type="checkbox"]')!
+    await click(box)
+    await submit()
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain(message)
+    expect(byId('email').getAttribute('aria-invalid')).not.toBe('true')
+    expect(byId('email').value).toBe('a@b.co')
+    expect(byId('password').value).toBe('MatKhauDuDai123')
+    expect(box.checked).toBe(true)
   })
 
   it('chỉ gửi đăng ký khi ô xác nhận đang được tích', async () => {

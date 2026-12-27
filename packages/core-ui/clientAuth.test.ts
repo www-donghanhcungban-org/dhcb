@@ -903,6 +903,20 @@ describe('preloadOAuthProviders — nhánh còn thiếu (Đợt 2 coverage 2026-
 })
 
 describe('register / login — nhánh còn thiếu (Đợt 2 coverage 2026-09-05)', () => {
+  it.each([
+    [429, { code: 'signup_daily_limit' }, 'daily'],
+    [429, {}, 'minute'],
+    [503, {}, 'unavailable'],
+  ] as const)('register: %i %j → %s, không mở phiên', async (status, body, reason) => {
+    const { register } = await import('./clientAuth.js')
+    localStorage.removeItem('gsa_session_present_v1')
+    vi.spyOn(global, 'fetch').mockResolvedValueOnce(Response.json(body, { status }))
+    await expect(register('a@example.com', 'An', 'MatKhauDuDai123', true)).rejects.toMatchObject({
+      reason,
+    })
+    expect(localStorage.getItem('gsa_session_present_v1')).toBeNull()
+  })
+
   it('register: email đã tồn tại (callAuthApi trả null) → null, không lưu token', async () => {
     const { register } = await import('./clientAuth.js')
     localStorage.removeItem('gsa_session_present_v1')

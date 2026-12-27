@@ -20,7 +20,8 @@ import { useLang } from '../../context/useLang'
 import { useToast } from '@core/ToastProvider'
 import ThemeToggle from '../../components/ThemeToggle'
 import type { UiLang } from '../../lib/uiLang'
-import { buttonClass } from '@core/buttonStyles'
+import { RegistrationError } from '@core/registrationError'
+import { authSubmitClass } from '@core/buttonStyles'
 
 // Nhãn tính năng lấy từ i18n theo `key` (icon + màu cố định, chữ dịch theo ngôn ngữ)
 const FEATURES = [
@@ -131,8 +132,7 @@ export default function Login() {
         if (!accepted) return
         const u = await register(email.trim(), name.trim(), password, accepted)
         if (!u) {
-          setError(T.errEmailInvalid)
-          setInvalidFields(['email'])
+          setError(new RegistrationError('rejected').localized(isA ? 'vi' : 'en'))
           return
         }
         // Mời bạn: gửi mã đang chờ (lưu lúc vào landing qua link ?ref=) NGAY SAU khi đăng ký
@@ -148,8 +148,10 @@ export default function Login() {
       }
       await refresh()
       nav('/')
-    } catch {
-      setError(T.errConnection)
+    } catch (err) {
+      setError(
+        err instanceof RegistrationError ? err.localized(isA ? 'vi' : 'en') : T.errConnection,
+      )
     } finally {
       setLoading(false)
     }
@@ -402,11 +404,7 @@ export default function Login() {
             </div>
           )}
 
-          <button
-            type="submit"
-            disabled={loading}
-            className={buttonClass({ fullWidth: true, className: 'mt-1' })}
-          >
+          <button type="submit" disabled={loading} className={authSubmitClass}>
             {loading ? (
               <span className="flex items-center justify-center gap-2">
                 <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin inline-block" />{' '}

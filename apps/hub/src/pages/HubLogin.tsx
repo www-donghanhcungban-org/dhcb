@@ -31,7 +31,8 @@ import {
 } from '@core/clientAuth'
 import { SignOutNotice } from '@core/SignOutNotice'
 import { ThemeToggle } from '@core/ThemeToggle'
-import { buttonClass } from '@core/buttonStyles'
+import { RegistrationError } from '@core/registrationError'
+import { buttonClass, authSubmitClass } from '@core/buttonStyles'
 
 // Đích mặc định sau đăng nhập = app nền tảng (không phải riêng môn tiếng Anh).
 // Tên biến mới VITE_APP_URL; vẫn đọc VITE_ENGLISH_APP_URL để không phải sửa .env trên VPS.
@@ -130,8 +131,7 @@ export default function HubLogin() {
         if (!accepted) return
         const u = await register(email.trim(), name.trim(), password, accepted)
         if (!u) {
-          setError('Email này đã được sử dụng hoặc thông tin không hợp lệ.')
-          setInvalidFields(['email'])
+          setError(new RegistrationError('rejected').localized('vi'))
           return
         }
       } else {
@@ -144,8 +144,12 @@ export default function HubLogin() {
       }
       // Chuyển hướng tới trang đích an toàn (subdomain của nền tảng)
       window.location.href = targetRedirectUrl
-    } catch {
-      setError('Không thể kết nối đến máy chủ. Vui lòng thử lại.')
+    } catch (err) {
+      setError(
+        err instanceof RegistrationError
+          ? err.localized('vi')
+          : 'Không thể kết nối đến máy chủ. Vui lòng thử lại.',
+      )
     } finally {
       setLoading(false)
     }
@@ -443,11 +447,7 @@ export default function HubLogin() {
                 </div>
               )}
 
-              <button
-                type="submit"
-                disabled={loading}
-                className={buttonClass({ fullWidth: true, className: 'mt-1' })}
-              >
+              <button type="submit" disabled={loading} className={authSubmitClass}>
                 {loading ? (
                   <span className="flex items-center justify-center gap-2">
                     <span className="w-4 h-4 border-2 border-[#09090b]/30 border-t-[#09090b] rounded-full animate-spin inline-block" />
