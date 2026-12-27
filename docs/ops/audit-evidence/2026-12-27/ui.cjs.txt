@@ -1,0 +1,113 @@
+// Chạy từ gốc kho sau npm run build. Máy chủ chỉ phục vụ bản tĩnh trên loopback.
+// Tất cả phản hồi API đều giả lập. Mỗi mã lỗi in FAIL khi còn tái hiện được.
+const { chromium } = require('playwright')
+const express = require('express')
+const { once } = require('node:events')
+const path = require('node:path')
+const { mockLogin, USER_ID } = require('./e2e/helpers/auth.ts')
+
+function check(id, ok, evidence) {
+  console.log(ok ? 'PASS' : 'FAIL', id, evidence)
+  if (!ok) process.exitCode = 1
+}
+
+async function inspect(browser, hub, font) {
+  const dir = path.resolve(hub ? 'apps/hub/dist' : 'dist')
+  const app = express()
+  app.use(express.static(dir))
+  app.get(/.*/, (_req, res) => res.sendFile(path.join(dir, 'index.html')))
+  const server = app.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  const base = 'http://127.0.0.1:' + server.address().port
+  const page = await browser.newPage({
+    viewport: { width: 320, height: 844 },
+    reducedMotion: 'reduce',
+    serviceWorkers: 'block',
+    locale: 'vi-VN',
+  })
+  const label = hub ? 'Hub' : 'App'
+  const submissions = []
+  let tts = 0
+  try {
+    await page.route('**/*', route => {
+      const req = route.request()
+      const url = new URL(req.url())
+      if (url.origin !== base) return route.abort()
+      if (!url.pathname.startsWith('/api/')) return route.continue()
+      if (url.pathname === '/api/tts') {
+        tts++
+        return route.fulfill({ status: 429, json: { error: 'Bạn đã dùng hết lượt hôm nay.' } })
+      }
+      if (url.pathname === '/api/auth' && req.method() === 'POST') {
+        const body = req.postDataJSON()
+        if (body.action === 'register') {
+          submissions.push(body.acceptTerms)
+          return route.fulfill({ status: 429, json: { error: 'Thử lại vào ngày mai.' } })
+        }
+      }
+      return route.fulfill({ json: { authenticated: false } })
+    })
+    await page.goto(base + '/login')
+    await page.getByRole('button', { name: /Đăng ký/i }).first().click()
+    const submit = page.locator('button[type=submit]')
+    await page.evaluate(() => document.fonts.ready)
+    if (font === 32) {
+      const [button, text] = await submit.evaluate(el => {
+        const range = document.createRange()
+        range.selectNodeContents(el)
+        return [el.getBoundingClientRect().width, range.getBoundingClientRect().width]
+      })
+      check('AUD-A11Y-005', text <= button + 1, { label, font, button, text })
+      return
+    }
+    await page.locator('input[name=name]').fill('Kiểm thử')
+    await page.locator('input[name=email]').fill('local@example.test')
+    await page.locator('input[name=password]').fill('example-for-local-tests')
+    const box = page.getByRole('checkbox', { name: /16/ })
+    const hasBox = (await box.count()) === 1
+    if (hasBox && await submit.isEnabled()) await submit.click()
+    const before = submissions.length
+    if (hasBox) await box.check()
+    await Promise.all([
+      page.waitForResponse(r => r.url() === base + '/api/auth' && r.status() === 429),
+      submit.click(),
+    ])
+    await page.getByRole('alert').first().waitFor({ timeout: 5000 })
+    check('AUD-DATA-004', hasBox && !before && submissions.length === 1 && submissions[0] === true,
+      { label, hasBox, before, submissions })
+    const error = await page.getByRole('alert').first().innerText()
+    check('AUD-A11Y-004', !/email/i.test(error) && /thử lại|giới hạn|chờ|quá nhiều/i.test(error),
+      { label, error })
+    if (hub) return
+    await mockLogin(page, 'vi', 'blue-sky')
+    await page.addInitScript(uid => localStorage.setItem('et_speed_' + uid, '5'), USER_ID)
+    await page.route('**/api/plan-features', r => r.fulfill({
+      json: { flags: {}, catalog: [], updatedAt: new Date(0).toISOString() },
+    }))
+    await page.goto(base + '/lo-trinh-hoc/a1')
+    await page.getByRole('heading', { name: /A1 — Sơ cấp/ }).first().waitFor()
+    // Cửa sổ quan sát tải nền sau khi đã thấy đúng nội dung của A1.
+    await page.waitForTimeout(6000)
+    check('AUD-PERF-001', tts <= 2, { tts })
+  } finally {
+    await page.close()
+    server.close()
+  }
+}
+
+async function main() {
+  for (const font of [16, 32]) {
+    const browser = await chromium.launch({ args: ['--blink-settings=defaultFontSize=' + font] })
+    try {
+      if (font === 16) await inspect(browser, true, font)
+      await inspect(browser, false, font)
+    } finally {
+      await browser.close()
+    }
+  }
+}
+
+main().catch(e => {
+  console.error(e)
+  process.exitCode = 2
+})
