@@ -49,7 +49,7 @@ export default function LocalQuality({ uid, isA }: { uid: string; isA: boolean }
   }
   return (
     <details className="rounded-xl border border-zinc-600 bg-zinc-950 p-4 text-sm text-zinc-100">
-      <summary className="cursor-pointer py-2 font-semibold">
+      <summary className="min-h-11 cursor-pointer py-3 font-semibold">
         {t('Nhật ký chất lượng trên máy này', 'Quality log on this device')}
       </summary>
       <div className="space-y-3 pt-2">
