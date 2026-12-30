@@ -58,12 +58,10 @@ describe('callClaude — xử lý lỗi thân thiện (song ngữ, không phơi 
   })
 
   it('JSON lỗi không làm lộ đoạn phản hồi từ thông báo của trình phân tích', async () => {
-    global.fetch = vi
-      .fn()
-      .mockResolvedValue({
-        ok: true,
-        json: () => Promise.reject(new Error('private-synthetic')),
-      }) as unknown as typeof fetch
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: () => Promise.reject(new Error('private-synthetic')),
+    }) as unknown as typeof fetch
     await expect(callClaude([], CHAT)).rejects.toThrow(/Phản hồi từ AI bị lỗi định dạng/)
     expect(captureException).toHaveBeenCalledWith('response')
     expect(JSON.stringify(vi.mocked(captureException).mock.calls)).not.toContain(
