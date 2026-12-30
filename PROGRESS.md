@@ -12,7 +12,7 @@ dưới **chờ chủ dự án**. Nhật ký: `docs/changelog/` (`npm run change
 
 ## Tiếp theo
 
-- **[TinyASR](docs/goals/GOAL-2026-1230.md)** — S0 duyệt nhập giọng nói nội bộ, sau hợp nhất kiểm tra tập đo và khả năng chạy trên máy. Chưa mở cho người học.
+- **[TinyASR](docs/goals/GOAL-2026-1230.md)** — S0 đã hợp nhất (#1673). S1 kiểm tra cách chấm WER và CER trên ví dụ giả lập. Chưa mở cho người học.
 - **Đăng ký (0804)** — Hub và app yêu cầu xác nhận trước khi đăng ký. Kiểm tra các xác nhận cũ với chủ dự án.
 - **Sau #1654** — thử trang chính sách, đăng ký, huỷ thư; nhờ người hiểu luật xem (`docs/legal/`).
 - **0806** — Phân biệt giới hạn phút, giới hạn ngày và lỗi dịch vụ. Giữ dữ liệu nhập và cho phép nhãn nút xuống dòng.
