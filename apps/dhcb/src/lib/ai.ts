@@ -20,16 +20,14 @@ interface ClaudeMessage {
 // Thông điệp chung khi phản hồi AI sai định dạng hoặc mạng lỗi — song ngữ (không cần biết
 // `dir` ở tầng này) để người học A1 vẫn hiểu cần làm gì tiếp, thay vì lỗi kỹ thuật tiếng Anh
 // thuần ("Invalid API response: missing content") không có hành động rõ ràng đi kèm.
-// Chi tiết kỹ thuật vẫn console.warn + gửi Sentry (nếu đã bật DSN) để debug được.
 const FRIENDLY_INVALID_RESPONSE =
   'Phản hồi từ AI bị lỗi định dạng, vui lòng thử lại. / Invalid AI response, please try again.'
 const FRIENDLY_NETWORK_ERROR =
   'Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại. / Network error — check your connection and try again.'
 
-function reportAndThrow(friendlyMessage: string, technicalDetail: unknown): never {
-  console.warn('callClaude:', technicalDetail)
-  void captureException(technicalDetail, { where: 'callClaude' })
-  throw new Error(friendlyMessage)
+function reportAndThrow(code: 'network' | 'response'): never {
+  captureException(code)
+  throw new Error(code === 'network' ? FRIENDLY_NETWORK_ERROR : FRIENDLY_INVALID_RESPONSE)
 }
 
 export async function callClaude(
@@ -66,9 +64,9 @@ export async function callClaude(
       headers: { 'content-type': 'application/json', ...authHeader },
       body: JSON.stringify({ prompt, messages }),
     })
-  } catch (e) {
+  } catch {
     request?.end('error', 'network')
-    return reportAndThrow(FRIENDLY_NETWORK_ERROR, e)
+    return reportAndThrow('network')
   }
 
   // Server gắn thẻ vào cả phản hồi lỗi (AI hỏng, bài không chấm được) → đọc ở cả hai nhánh.
@@ -95,25 +93,25 @@ export async function callClaude(
     // không trả được message nào (vd lỗi hạ tầng ngoài dự kiến).
     const serverMsg = (err as { error?: { message?: string } }).error?.message
     if (serverMsg) throw new Error(serverMsg)
-    return reportAndThrow(FRIENDLY_NETWORK_ERROR, { status: resp.status })
+    return reportAndThrow('network')
   }
 
   let data: unknown
   try {
     data = await resp.json()
-  } catch (error) {
+  } catch {
     request?.end('error', 'invalid_response')
-    throw error
+    return reportAndThrow('response')
   }
   deliverSafety(data)
   if (!data || typeof data !== 'object' || !('content' in data)) {
     request?.end('error', 'invalid_response')
-    return reportAndThrow(FRIENDLY_INVALID_RESPONSE, { reason: 'missing content', data })
+    return reportAndThrow('response')
   }
   const content = (data as { content?: unknown }).content
   if (!Array.isArray(content) || content.length === 0) {
     request?.end('error', 'invalid_response')
-    return reportAndThrow(FRIENDLY_INVALID_RESPONSE, { reason: 'empty content array', data })
+    return reportAndThrow('response')
   }
   // Đọc khối `type: 'text'` đầu tiên, KHÔNG đọc theo vị trí: model Claude đời mới có thể trả
   // khối `thinking` đứng trước câu trả lời (server đã lọc, đây là lớp phòng thủ thứ hai).
@@ -124,7 +122,7 @@ export async function callClaude(
   const text = (textBlock ?? (content[0] as { text?: unknown })).text
   if (typeof text !== 'string') {
     request?.end('error', 'invalid_response')
-    return reportAndThrow(FRIENDLY_INVALID_RESPONSE, { reason: 'non-string text', data })
+    return reportAndThrow('response')
   }
   request?.end('ok')
   options?.metrics?.textReady('assistant')

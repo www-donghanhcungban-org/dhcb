@@ -9,6 +9,25 @@
 
 import * as Sentry from '@sentry/node'
 
+// Chỉ cho phép nhãn vận hành cố định, kể cả sau khi SDK bổ sung ngữ cảnh.
+const categories = new Set([
+  'vapid-leaked-key',
+  'reminder-scheduler-push',
+  'reminder-scheduler-email',
+  'weekly-report-scheduler',
+  'sync-receipt-cleanup',
+  'erased-benefit-ledger-cleanup',
+  'retention-cleanup',
+  'companion-memory-maintenance',
+  'companion-reflection',
+  'companion-reflection-sweep',
+  'location-purge-scheduler',
+  '/api/email-unsubscribe',
+])
+function category(value: unknown) {
+  return typeof value === 'string' && categories.has(value) ? value : 'server-error'
+}
+
 let initialized = false
 
 // Gọi 1 lần lúc server khởi động (server.ts, SAU dotenv.config()).
@@ -19,20 +38,15 @@ export function initSentryServer(): void {
     dsn,
     environment: process.env.NODE_ENV ?? 'development',
     tracesSampleRate: 0,
-    // SDK có thể tự thêm query, header và breadcrumb sau captureException.
-    // Chỉ giữ sự kiện tối thiểu khi có liên kết huỷ, kể cả ở breadcrumb của yêu cầu khác.
+    maxBreadcrumbs: 0,
+    sendDefaultPii: false,
+    // Tạo lại sự kiện thay vì chỉ lọc những khóa nhạy cảm đã biết.
     beforeSend(event) {
-      try {
-        if (!JSON.stringify(event).toLowerCase().includes('email-unsubscribe')) return event
-      } catch {
-        return null
-      }
+      const unsubscribe = event.request?.url?.split('?')[0]?.endsWith('/api/email-unsubscribe')
       return {
         type: undefined,
-        event_id: event.event_id,
-        timestamp: event.timestamp,
-        level: event.level,
-        message: 'Lỗi máy chủ liên quan /api/email-unsubscribe',
+        level: 'error',
+        message: unsubscribe ? '/api/email-unsubscribe' : category(event.message),
       }
     },
     // unhandledRejection/uncaughtException do processSafetyNet.ts lo (chạy cả khi KHÔNG có
@@ -44,9 +58,11 @@ export function initSentryServer(): void {
 }
 
 // Gửi 1 lỗi lên Sentry. No-op nếu chưa cấu hình SENTRY_DSN (initSentryServer() chưa bật).
-export function captureServerException(error: unknown, extra?: Record<string, unknown>): void {
+export function captureServerException(_error: unknown, extra?: Record<string, unknown>): void {
   if (!initialized) return
-  Sentry.captureException(error, extra ? { extra } : undefined)
+  // Giữ chữ ký của bộ xử lý lỗi tiến trình, không chuyển ngoại lệ thô cho SDK.
+  void _error
+  Sentry.captureMessage(category(extra?.context ?? extra?.path), 'error')
 }
 
 // Chờ Sentry gửi nốt sự kiện đang đợi (dùng trước khi thoát tiến trình). Chưa bật Sentry → true ngay.

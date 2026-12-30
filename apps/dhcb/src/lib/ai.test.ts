@@ -54,7 +54,21 @@ describe('callClaude — xử lý lỗi thân thiện (song ngữ, không phơi 
       .fn()
       .mockRejectedValue(new TypeError('Failed to fetch')) as unknown as typeof fetch
     await expect(callClaude([], CHAT)).rejects.toThrow(/Không kết nối được máy chủ/)
-    expect(captureException).toHaveBeenCalled()
+    expect(captureException).toHaveBeenCalledWith('network')
+  })
+
+  it('JSON lỗi không làm lộ đoạn phản hồi từ thông báo của trình phân tích', async () => {
+    global.fetch = vi
+      .fn()
+      .mockResolvedValue({
+        ok: true,
+        json: () => Promise.reject(new Error('private-synthetic')),
+      }) as unknown as typeof fetch
+    await expect(callClaude([], CHAT)).rejects.toThrow(/Phản hồi từ AI bị lỗi định dạng/)
+    expect(captureException).toHaveBeenCalledWith('response')
+    expect(JSON.stringify(vi.mocked(captureException).mock.calls)).not.toContain(
+      'private-synthetic',
+    )
   })
 
   it('server trả lỗi CÓ message (vd hết lượt) → GIỮ NGUYÊN message đó (đã thân thiện sẵn)', async () => {
@@ -81,10 +95,7 @@ describe('callClaude — xử lý lỗi thân thiện (song ngữ, không phơi 
       json: () => Promise.resolve({}),
     }) as unknown as typeof fetch
     await expect(callClaude([], CHAT)).rejects.toThrow(/Phản hồi từ AI bị lỗi định dạng/)
-    expect(captureException).toHaveBeenCalledWith(
-      expect.objectContaining({ reason: 'missing content' }),
-      { where: 'callClaude' },
-    )
+    expect(captureException).toHaveBeenCalledWith('response')
   })
 
   it('content là mảng rỗng → thông điệp thân thiện', async () => {

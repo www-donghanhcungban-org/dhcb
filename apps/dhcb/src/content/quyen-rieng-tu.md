@@ -24,7 +24,7 @@ Nhiều bên đặt máy chủ ngoài Việt Nam.
 - **Lưu file và sao lưu:** Cloudflare R2 — file âm thanh đọc mẫu, bản sao cơ sở dữ liệu.
 - **Mạng và bảo vệ trang:** Cloudflare — dữ liệu truy cập.
 - **Gửi thư:** Nhà cung cấp dịch vụ gửi thư điện tử — địa chỉ email, nội dung thư.
-- **Báo lỗi:** Sentry (nếu bật) — thông tin lỗi kỹ thuật.
+- **Báo lỗi:** ứng dụng không tự gửi ngoại lệ JavaScript từ trình duyệt đến Sentry. Khi bật Sentry trên máy chủ, ứng dụng gửi nhãn lỗi vận hành. Trình duyệt vẫn có thể gửi báo cáo vi phạm chính sách bảo mật nội dung (CSP) đến Sentry, gồm địa chỉ trang và tài nguyên bị chặn.
 - **Nhận đóng góp:** SePay và ngân hàng — số tiền, mã, nội dung chuyển khoản.
 - **Đăng nhập, bản đồ, thông báo:** Google, Facebook, Apple, Microsoft, dịch vụ đẩy của trình duyệt — theo tính năng bạn dùng.
 
