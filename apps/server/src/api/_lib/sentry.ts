@@ -39,7 +39,6 @@ export function initSentryServer(): void {
     environment: process.env.NODE_ENV ?? 'development',
     tracesSampleRate: 0,
     maxBreadcrumbs: 0,
-    sendDefaultPii: false,
     // Tạo lại sự kiện thay vì chỉ lọc những khóa nhạy cảm đã biết.
     beforeSend(event) {
       const unsubscribe = event.request?.url?.split('?')[0]?.endsWith('/api/email-unsubscribe')
