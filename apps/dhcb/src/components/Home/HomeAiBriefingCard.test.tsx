@@ -16,6 +16,9 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import HomeAiBriefingCard, { type HomeComeback } from './HomeAiBriefingCard'
 
+// happy-dom không có sẵn cờ này để React nhận biết môi trường kiểm thử.
+;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+
 const fetchBriefing = vi.fn()
 const speak = vi.fn()
 vi.mock('../../lib/proactiveBriefingApi', () => ({
@@ -23,9 +26,6 @@ vi.mock('../../lib/proactiveBriefingApi', () => ({
 }))
 vi.mock('../../lib/tts', () => ({ speak: (...args: unknown[]) => speak(...args) }))
 vi.mock('../../lib/analytics', () => ({ track: vi.fn() }))
-
-// happy-dom không có sẵn cờ này; React 18 cần nó để act() không cảnh báo.
-;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
 let container: HTMLDivElement
 let root: Root
