@@ -263,7 +263,12 @@ async function callAnthropicTextObserved(
 
   // Đọc stop_reason TRƯỚC content: refusal vẫn là HTTP 200 nhưng không có câu trả lời thật.
   if (response.stop_reason === 'refusal') {
-    return unusable('refusal', response.stop_details?.category ?? 'không rõ')
+    return unusable(
+      'refusal',
+      response.stop_details?.type === 'refusal'
+        ? (response.stop_details.category ?? 'không rõ')
+        : 'không rõ',
+    )
   }
   // Bị cắt vì chạm trần token: câu trả lời dở dang (JSON chấm điểm sẽ hỏng) → coi là lỗi.
   if (response.stop_reason === 'max_tokens') {
