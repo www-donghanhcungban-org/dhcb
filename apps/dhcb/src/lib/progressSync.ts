@@ -373,7 +373,7 @@ export function pullProgress(userId: string): Promise<void> {
 
 async function doPull(userId: string): Promise<void> {
   let data: unknown
-  const finish=measureProgressDownload(userId)
+  const finish = measureProgressDownload(userId)
   try {
     const resp = await fetch('/api/progress', { headers: getAuthHeader() })
     if (!resp.ok) {
