@@ -235,7 +235,7 @@ export function wrapEdge(handler: (req: Request) => Promise<Response>) {
       // `{error: 'chuỗi', code}` như nhánh 403 ở trên — handler cũ đọc `error` là chuỗi.
       // AppError 4xx là lỗi người dùng đã lường trước — không đẩy lên Sentry.
       if (!isAppError(err) || err.status >= 500) {
-        console.error('[server] Lỗi handler:', err)
+        console.error('[server] Lỗi handler')
         captureServerException(err, { path: req.path, method: req.method })
       }
       if (res.headersSent || res.destroyed) {
