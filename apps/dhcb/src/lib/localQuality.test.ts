@@ -76,6 +76,20 @@ it('hết dung lượng giữ số liệu cũ, dừng ghi và cho phép xóa đ�
   expect(qualityFull('full')).toBe(false)
 })
 
+it('không ghi lại trường giọng đọc lẫn trong bản ghi theo ngày', async () => {
+  await measureProgressDownload('alice')?.('success')
+  const journal = readQuality('alice')!
+  const key = 'dhcb_quality_v1_alice'
+  localStorage.setItem(
+    key,
+    JSON.stringify({ ...journal, rows: [{ ...journal.rows[0], byGender: 'private' }] }),
+  )
+  const before = localStorage.getItem(key)
+  expect(readQuality('alice')).toBeNull()
+  expect(measureProgressDownload('alice')).toBeUndefined()
+  expect(localStorage.getItem(key)).toBe(before)
+})
+
 it('không xuất dữ liệu ngoài danh sách trường hoặc ghi khi bộ nhớ bị chặn', () => {
   localStorage.setItem(
     'dhcb_quality_v1_alice',

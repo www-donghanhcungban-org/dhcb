@@ -1,12 +1,12 @@
-import { z } from 'zod'
+import * as z from 'zod/mini'
 import { isGuestId } from '@core/guestId'
 import { sessionEpoch } from '@core/sessionEpoch'
 import { version } from '../../../../package.json'
 
-const count = z.number().int().nonnegative()
+const count = z.int().check(z.nonnegative())
 const row = z.strictObject({
   day: z.iso.date(),
-  version: z.string().regex(/^\d+\.\d+\.\d+$/),
+  version: z.string().check(z.regex(/^\d+\.\d+\.\d+$/)),
   feature: z.literal('progressDownload'),
   success: count,
   error: count,
@@ -49,7 +49,24 @@ async function update(uid: string, change: (data: Journal) => boolean) {
       const data = readQuality(uid)
       if (!data) throw Error('STORAGE')
       if (!change(data)) return
-      localStorage.setItem(storageKey, JSON.stringify(journal.parse(data)))
+      // Dựng bản ghi từ các trường đã kiểm tra, không ghi lại nguyên đối tượng đọc từ bộ nhớ.
+      const { enabled, revision, rows } = journal.parse(data)
+      const snapshot: Journal = {
+        enabled: enabled === true,
+        revision: Number(revision),
+        rows: rows.map((r) => ({
+          feature: 'progressDownload',
+          day: new Date(r.day).toISOString().slice(0, 10),
+          version: r.version.split('.').map(Number).join('.'),
+          success: Number(r.success),
+          error: Number(r.error),
+          empty: Number(r.empty),
+          under500ms: Number(r.under500ms),
+          under2s: Number(r.under2s),
+          from2s: Number(r.from2s),
+        })),
+      }
+      localStorage.setItem(storageKey, JSON.stringify(snapshot))
       failures.delete(uid)
       window.dispatchEvent(new Event(qualityChange))
     }
