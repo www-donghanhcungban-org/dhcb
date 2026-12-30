@@ -18,7 +18,7 @@ Chủ dự án quyết định phạm vi toàn ứng dụng ngày 30/12/2026. Tr
 ## Các PR và điều kiện hoàn tất
 
 1. P0 · Kiểm kê và duyệt đặc tả. Lập danh sách trường được giữ cho tài khoản, thanh toán, hạn mức và tiến độ trước khi đổi từng đường ghi.
-2. P1 · Thay sự kiện sử dụng bằng nhật ký chất lượng trên thiết bị trong tối đa 7 ngày. Chặn ghi ở API cũ. Xác minh không có yêu cầu nền hoặc dòng mới. Kiểm tra cả Hub.
+2. P1 · Thay sự kiện sử dụng bằng nhật ký chất lượng trên thiết bị, không tự hết hạn. Chặn ghi ở API cũ. Xác minh không có yêu cầu nền hoặc dòng mới. Kiểm tra cả Hub.
 3. P2 · Chặn báo lỗi ngoài phạm vi và lọc log máy chủ, hàng đợi, nhà cung cấp. Kiểm tra bằng dữ liệu giả có dấu nhận biết.
 4. P3 · Cấp và rút quyền theo mục đích. Tách đồng bộ tiến độ. Từng PR riêng cho lịch sử, AI, ghi chú, tin nhắn, vị trí, tệp, thông báo và các miền còn lại.
 5. P4 · Chuyển dữ liệu cũ về máy, đối chiếu đủ và chỉ xóa sau xác nhận của người dùng. Kiểm tra xuất và xóa trên hai thiết bị, tài khoản dùng chung máy, bản cũ và phục hồi.

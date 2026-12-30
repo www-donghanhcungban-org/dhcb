@@ -20,7 +20,7 @@ Kiểm tra quyền ở cả giao diện và máy chủ theo chủ thể, mục �
 
 Chỉ giữ tổng số lần thành công, lỗi, kết quả trống và phân bố thời gian theo nhóm tính năng, ngày và phiên bản ứng dụng. Không ghi chuỗi tự do, đường dẫn, từ khóa, giọng nói, bản chép, nội dung bài, mã người dùng, mã thiết bị, IP, token hoặc lỗi thô. Không thay sự kiện tiếp thị bằng bản sao cục bộ. Dữ liệu tổng hợp đo độ ổn định, không đủ tính WER hoặc CER trên lời nói thật.
 
-Giữ tối đa 7 ngày, dọn khi mở, khi quay lại ứng dụng và trước đọc, ghi, xuất. Bản ghi hết hạn sau 168 giờ, không được gia hạn khi đọc. Khi trình duyệt đóng, dọn vật lý ở lần mở kế tiếp. Có nút tắt, xem, xuất JSON đã xem trước và xóa ngay trên máy. Không tự gửi tệp, không đưa vào đồng bộ hay báo lỗi. Không ghi khi không xác định đúng vùng lưu. Khi bộ nhớ bị chặn, bỏ qua phép đo, không cản thao tác chính. Phiên bản cũ gọi POST /api/analytics không được làm phát sinh dòng mới hoặc log thân yêu cầu. Giữ xác thực, giới hạn yêu cầu và kiểm tra đầu vào hiện hành.
+Không giới hạn thời gian lưu trên thiết bị. Không tự xóa bản ghi cũ theo tuổi hoặc số lượng. Khi hết chỗ, giữ bản cũ, dừng ghi mới và báo để người dùng xuất hoặc xóa. Có nút tắt, xem, xuất JSON đã xem trước và xóa ngay trên máy. Không tự gửi tệp, không đưa vào đồng bộ hay báo lỗi. Không ghi khi không xác định đúng vùng lưu. Khi bộ nhớ bị chặn, bỏ qua phép đo, không cản thao tác chính. Phiên bản cũ gọi POST /api/analytics không được làm phát sinh dòng mới hoặc log thân yêu cầu. Giữ xác thực, giới hạn yêu cầu và kiểm tra đầu vào hiện hành.
 
 ## Chuyển dữ liệu cũ
 
@@ -33,7 +33,7 @@ Giữ tối đa 7 ngày, dọn khi mở, khi quay lại ứng dụng và trướ
 
 > Mặc định, nội dung của bạn được lưu trên thiết bị này. Máy chủ lưu tiến độ học tập, thông tin tối thiểu để duy trì tài khoản, phiên đăng nhập và thanh toán, cùng những gì bạn cho phép lưu. Trước lần đầu gửi nội dung cho từng mục đích, chúng tôi sẽ hỏi bạn. Bạn có thể rút quyền trong phần Dữ liệu và quyền riêng tư.
 
-> Nhật ký chất lượng chỉ chứa số liệu tổng hợp trên máy này. Bạn có thể xem, tắt, tải về hoặc xóa. Nếu xóa dữ liệu trình duyệt hay đổi máy, bạn có thể mất dữ liệu chưa xuất.
+> Nhật ký chất lượng chỉ chứa số liệu tổng hợp trên máy này và không tự hết hạn. Bạn có thể xem, tắt, tải về hoặc xóa. Nếu xóa dữ liệu trình duyệt hay đổi máy, bạn có thể mất dữ liệu chưa xuất.
 
 Thông báo riêng cho tài khoản còn dữ liệu cũ phải nêu dữ liệu nào vẫn ở máy chủ, nút tải và trạng thái xác nhận. Trước khi chuyển xong không dùng lời hứa trên cho đường ghi chưa đạt. Cập nhật đồng bộ tiếng Việt và tiếng Anh, trang đăng ký, chính sách, cài đặt và hộp xin quyền.
 
@@ -44,7 +44,7 @@ Thông báo riêng cho tài khoản còn dữ liệu cũ phải nêu dữ liệu
 | AC1 | Khách, tài khoản mới, từ chối, đóng, đổi tài khoản                     | Không gửi tùy chọn qua HTTP, WebSocket, beacon hoặc URL. Không lộ dữ liệu chéo.                            |
 | AC2 | Chỉ đồng ý xử lý, thử gọi API trực tiếp, thao tác đồng thời            | Đúng bên nhận và mục đích. Không có nội dung trong DB, log, hàng đợi, lưu trữ hoặc nhà cung cấp sau xử lý. |
 | AC3 | Rút quyền khi đang gửi, mất mạng, mở tab khác và thử lại               | Kiểm tra lại quyền trước ghi, không đồng bộ ngược hoặc tự khôi phục quyền.                                 |
-| AC4 | Nhật ký, trình duyệt cũ, hết dung lượng, quá hạn, xuất và xóa          | Chỉ số liệu cho phép trên máy, không có sự kiện máy chủ mới. Không cản học.                                |
+| AC4 | Nhật ký, trình duyệt cũ, hết dung lượng, đổi ngày, xuất và xóa         | Bản cũ vẫn còn sau 365 ngày giả lập. Không ghi máy chủ, không cản học. Xóa xong không xuất hiện lại.       |
 | AC5 | Thiếu tệp, sai tài khoản, mất mạng, chưa xác nhận, có bản mới, xóa lặp | Không xóa nhầm hoặc xóa sớm. Có bằng chứng đối chiếu, kiểm tra phục hồi và trạng thái sao lưu.             |
 | AC6 | Đăng nhập, học, trả phí, hoàn tiền, khôi phục tài khoản                | Tiến độ và quyền lợi chính xác, không tính hai lần, không thêm nội dung ngoài danh sách.                   |
 | AC7 | Kiểm tra ở từng màn hình, hai ngôn ngữ, bàn phím và trình đọc màn hình | Thông báo đúng hành vi và trạng thái dữ liệu cũ. Đạt hai bộ E2E trợ năng của dự án.                        |
