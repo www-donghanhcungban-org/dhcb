@@ -17,6 +17,8 @@ Chủ dự án quyết định phạm vi toàn ứng dụng ngày 30/12/2026. Tr
 
 ## Các PR và điều kiện hoàn tất
 
+P0 đã hợp nhất qua #1676 tại `12b6a7de`. P1 xử lý sự kiện tiếp thị và đo lượt tải tiến độ học tập của tài khoản. Khách không ghi nhật ký. Không tìm thấy nơi gọi `/api/analytics` trong Hub. Chưa thay đổi báo lỗi, nội dung học tập, AI hay dữ liệu cũ. P2 tiếp tục kiểm tra báo lỗi và log hạ tầng.
+
 1. P0 · Kiểm kê và duyệt đặc tả. Lập danh sách trường được giữ cho tài khoản, thanh toán, hạn mức và tiến độ trước khi đổi từng đường ghi.
 2. P1 · Thay sự kiện sử dụng bằng nhật ký chất lượng trên thiết bị, không tự hết hạn. Chặn ghi ở API cũ. Xác minh không có yêu cầu nền hoặc dòng mới. Kiểm tra cả Hub.
 3. P2 · Chặn báo lỗi ngoài phạm vi và lọc log máy chủ, hàng đợi, nhà cung cấp. Kiểm tra bằng dữ liệu giả có dấu nhận biết.

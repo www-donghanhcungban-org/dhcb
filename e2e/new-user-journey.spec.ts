@@ -170,7 +170,7 @@ test('người mới: đăng ký → onboarding "Tiếng Anh · Cơ bản · Gia
   )
 })
 
-test('"Bỏ qua" ở bước chọn môn: lưu mặc định, ghi sự kiện bỏ qua, về Trang chủ mời chọn môn', async ({
+test('"Bỏ qua" ở bước chọn môn: lưu mặc định, không gửi sự kiện, về Trang chủ mời chọn môn', async ({
   page,
 }) => {
   const { events } = await mockBackend(page)
@@ -190,5 +190,5 @@ test('"Bỏ qua" ở bước chọn môn: lưu mặc định, ghi sự kiện b�
   await expect(page.getByRole('link', { name: 'Bắt đầu: Chọn môn' })).toBeVisible({
     timeout: 30_000,
   })
-  expect(events).toContain('onboarding_skip:onboarding:subject')
+  expect(events).toEqual([])
 })

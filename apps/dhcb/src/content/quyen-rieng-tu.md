@@ -7,7 +7,9 @@
 - **Tính năng xã hội:** tin nhắn với người dùng khác, bạn bè, người theo dõi.
 - **Vị trí:** chỉ khi bạn bật chia sẻ vị trí (toạ độ, hướng, tốc độ, mức pin).
 - **Đóng góp, thanh toán:** số tiền, mã giao dịch, tên chuyển khoản.
-- **Kỹ thuật:** địa chỉ IP (chống lạm dụng), mã thiết bị, sự kiện sử dụng do chúng tôi tự đo, báo lỗi.
+- **Kỹ thuật:** địa chỉ IP (chống lạm dụng), mã thiết bị, báo lỗi. Các sự kiện sử dụng đã thu trước đây có thể vẫn còn trên máy chủ.
+
+**Nhật ký tải tiến độ** chỉ lưu trên trình duyệt này theo từng tài khoản. Nhật ký tổng hợp số lượt thành công, lỗi, kết quả trống và khoảng thời gian tải theo ngày và phiên bản ứng dụng. Nhật ký không chứa bài học hay nội dung bạn nhập, không tự hết hạn và không đồng bộ lên máy chủ. Trong Trang cá nhân, mở **Nhật ký chất lượng trên máy này** để xem, tắt ghi, tải về hoặc xóa. Xóa dữ liệu trình duyệt có thể làm mất nhật ký. Tiến độ học tập vẫn được đồng bộ khi bạn đăng nhập.
 
 ## 2. Dùng để làm gì
 

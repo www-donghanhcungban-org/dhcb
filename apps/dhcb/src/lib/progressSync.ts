@@ -19,6 +19,7 @@
 
 import { getAuthHeader } from '@core/authHeader'
 import { isGuestId } from '@core/guestId'
+import { measureProgressDownload } from './localQuality'
 import { getPendingOfflineReviews, clearPendingOfflineReviews } from './offlineSrsStore'
 import {
   enqueue as enqueueSync,
@@ -372,13 +373,19 @@ export function pullProgress(userId: string): Promise<void> {
 
 async function doPull(userId: string): Promise<void> {
   let data: unknown
+  const finish = measureProgressDownload(userId)
   try {
     const resp = await fetch('/api/progress', { headers: getAuthHeader() })
-    if (!resp.ok) return
+    if (!resp.ok) {
+      void finish?.('error')
+      return
+    }
     data = await resp.json()
   } catch {
+    void finish?.('error')
     return
   }
+  void finish?.(data ? 'success' : 'empty')
   if (!data) return
 
   const cloud = data as CloudProgressDoc
