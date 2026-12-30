@@ -27,6 +27,7 @@ import EmailVerifySection from '../../components/EmailVerifySection'
 import TwoFactorSection from '../../components/TwoFactorSection'
 import PasswordChangeSection from '../../components/PasswordChangeSection'
 import AccountDataSection from '../../components/AccountDataSection'
+import LocalQuality from '../../components/LocalQuality'
 import { clearStoredToken } from '@core/authHeader'
 import FeedbackModal from '../../components/FeedbackModal'
 import { usePageTitle } from '../../lib/usePageTitle'
@@ -468,6 +469,7 @@ export default function Profile() {
               <PasswordChangeSection key={user.id} isA={isA} onChanged={passwordChanged} />
             </div>
             <TwoFactorSection isA={isA} />
+            <LocalQuality key={user.id} uid={user.id} isA={isA} />
             {/* Tải dữ liệu của tôi + Xoá tài khoản (changelog 0533) */}
             <AccountDataSection isA={isA} onDeleted={() => void accountDeleted()} />
 

@@ -3,6 +3,7 @@
 // Không có backend thật khi chạy E2E (Vite dev) ⇒ mock /api/account; nghiệp vụ thật đã có test
 // tích hợp Postgres ở packages/core-personal/accountErasureService.integration.test.ts.
 import { test, expect, type Page } from '@playwright/test'
+import { readFile } from 'node:fs/promises'
 import AxeBuilder from '@axe-core/playwright'
 import { mockLogin } from './helpers/auth'
 import { freezeAnimations } from './helpers/axe'
@@ -43,6 +44,42 @@ async function openSection(page: Page): Promise<void> {
   await expect(toggle).toHaveAttribute('aria-expanded', 'true')
   await expect(page.getByRole('heading', { name: 'Xoá tài khoản', exact: true })).toBeVisible()
 }
+
+test('nhật ký tải tiến độ chỉ ở trên máy, tắt, xuất và xóa được', async ({ page }) => {
+  await mockLogin(page, 'vi', 'blue-sky')
+  const sent: string[] = []
+  page.on('request', (request) => {
+    if (
+      new URL(request.url()).pathname === '/api/analytics' ||
+      request.postData()?.includes('progressDownload')
+    )
+      sent.push(request.url())
+  })
+  await page.goto('/trang-ca-nhan')
+  const title = page.getByText('Nhật ký chất lượng trên máy này', { exact: true })
+  await title.click()
+  const toggle = page.getByRole('checkbox', { name: 'Ghi nhật ký trên máy này' })
+  await expect(toggle).toBeChecked()
+  await expect(page.getByRole('button', { name: 'Xem trước JSON' })).toBeVisible()
+  await toggle.uncheck()
+  await page.getByRole('button', { name: 'Xem trước JSON' }).click()
+  const preview = page.locator('pre').filter({ hasText: 'progressDownload' })
+  await expect(preview).toBeVisible()
+  await expect(preview).not.toContainText('e2e-user')
+  const pending = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Tải nhật ký JSON' }).click()
+  const file = await pending
+  expect(file.suggestedFilename()).toBe('dhcb-quality.json')
+  expect(await readFile(await file.path(), 'utf8')).toBe(await preview.textContent())
+  await page.getByRole('button', { name: 'Xóa nhật ký', exact: true }).click()
+  await page.getByRole('button', { name: 'Xác nhận xóa nhật ký' }).click()
+  await expect(page.getByText('Chưa có số liệu.', { exact: true })).toBeVisible()
+  await page.reload()
+  await title.click()
+  await expect(toggle).not.toBeChecked()
+  await expect(page.getByText('Chưa có số liệu.', { exact: true })).toBeVisible()
+  expect(sent).toEqual([])
+})
 
 test('tải dữ liệu: xác minh mật khẩu rồi trình duyệt nhận đúng tệp JSON', async ({ page }) => {
   await mockLogin(page, 'vi', 'blue-sky')
