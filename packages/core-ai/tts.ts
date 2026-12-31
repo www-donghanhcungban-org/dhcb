@@ -41,11 +41,11 @@ import { generateAudioFromElevenLabs, isValidElevenVoice } from './elevenLabsTts
 import { generateAudioFromGemini, isValidGeminiVoice } from './geminiTts.js'
 import { visemeTimelineFromAlignment, type VisemeFrame } from './visemeTimeline.js'
 import { ensureProfileRow } from '@dhcb/core-auth/authService'
-import { clampVoiceToPlan, type AnyVoiceId } from './voiceAccess.js'
+import { clampVoiceToPlan, voiceGender, type AnyVoiceId } from './voiceAccess.js'
 import { saveAudio, isServableUrl } from './fileStorage.js'
 import { recordTtsCacheEvent } from './ttsStats.js'
 import { encryptAudio, getClientKeyMaterial } from './ttsCrypto.js'
-import { synthesizeLocal } from './voiceLocal.js'
+import { synthesizeX } from './xSpeech.js'
 import {
   getCorsHeaders,
   SECURITY_HEADERS,
@@ -462,9 +462,9 @@ export default async function handler(req: Request): Promise<Response> {
       // không phải bug code → log GỌN 1 dòng (tránh spam stack trace), trả 503 + Retry-After
       // để client biết tạm thời và tự fallback sang Web Speech. Lỗi khác mới log full + 500.
       const isQuota = /\(429\)|RESOURCE_EXHAUSTED|quota/i.test(msg)
-      // Dự phòng đọc tại máy (mặc định tắt). KHÔNG ghi kho cache: giọng khác giọng chính, lần sau
+      // Dự phòng bằng X-STT-TTS, cùng giới tính với giọng đã chọn (mặc định tắt). KHÔNG ghi kho cache: giọng khác giọng chính, lần sau
       // phải được nhà cung cấp đọc lại. Iv ngẫu nhiên theo hash riêng để không tái sử dụng nonce.
-      const local = await synthesizeLocal(text, lang === 'vi-VN' ? 'vi' : 'en')
+      const local = await synthesizeX(text, lang === 'vi-VN' ? 'vi' : 'en', voiceGender(voice))
       if (local) {
         const localHash = await hashText(crypto.randomUUID())
         const { cipher, iv_b64 } = await encryptAudio(local, localHash)

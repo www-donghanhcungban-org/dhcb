@@ -14,7 +14,7 @@
 import { hasGroqKey } from './groqKeyPool.js'
 import { z } from 'zod'
 import { transcribeAudio, type SttLang } from './openaiStt.js'
-import { transcribeLocal } from './voiceLocal.js'
+import { transcribeX } from './xSpeech.js'
 import { observeStt, runSttProvider } from './sttPerf.js'
 import {
   getCorsHeaders,
@@ -134,9 +134,9 @@ async function handleRequest(req: Request, parsedBody?: { raw: unknown }): Promi
   }
 
   try {
-    // Thử nhận dạng tại máy trước (mặc định tắt); không được thì dùng nhà cung cấp.
+    // Thử X-STT-TTS tự vận hành trước (mặc định tắt); không được thì dùng nhà cung cấp.
     const text =
-      (await transcribeLocal(audio, lang)) ??
+      (await transcribeX(audio, mime, lang)) ??
       (await runSttProvider(() => transcribeAudio(audio, mime, lang)))
     return jsonResponse({ text }, 200, allHeaders)
   } catch {

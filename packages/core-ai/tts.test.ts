@@ -7,8 +7,8 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 
 vi.mock('@dhcb/core-db/pgPool', () => ({ getPgPool: vi.fn() }))
-const local = vi.hoisted(() => vi.fn(async (): Promise<ArrayBuffer | null> => null))
-vi.mock('./voiceLocal.js', () => ({ synthesizeLocal: local }))
+const local = vi.hoisted(() => vi.fn<typeof import('./xSpeech').synthesizeX>(async () => null))
+vi.mock('./xSpeech.js', () => ({ synthesizeX: local }))
 vi.mock('@dhcb/core-billing/usage', () => ({
   checkAndConsumeUsage: vi.fn(async () => ({ ok: true, day: '2026-09-27' })),
   refundUsage: vi.fn(async () => {}),
@@ -38,6 +38,7 @@ vi.mock('@dhcb/core-auth/authService', () => ({
 }))
 vi.mock('./voiceAccess.js', () => ({
   clampVoiceToPlan: vi.fn(async (voice: string) => voice),
+  voiceGender: vi.fn(() => 'male'),
 }))
 // isServableUrl dùng bản THẬT (không mock): test không đặt STORAGE_DRIVER=r2 nên nó ở chế độ
 // local và trả true cho mọi URL — giữ nguyên hành vi các test có sẵn. Ca r2 được phủ riêng
@@ -607,7 +608,7 @@ describe('TTS — ngân sách AI chung cho cache MISS', () => {
   })
 })
 
-describe('đọc dự phòng tại máy', () => {
+describe('đọc dự phòng bằng X-STT-TTS', () => {
   it('nhà cung cấp lỗi thì trả WAV tại chỗ, không ghi kho cache, không hoàn lượt', async () => {
     const pool = makePool(async (sql) => ({
       rows: sql.includes('insert into public.tts_cache_pending') ? [{ stamp: 's' }] : [],
@@ -618,6 +619,7 @@ describe('đọc dự phòng tại máy', () => {
     const res = await handler(makeRequest())
     expect(res.status).toBe(200)
     expect(await res.json()).toMatchObject({ mime: 'audio/wav', cipher_b64: 'AAAAAA==' })
+    expect(local).toHaveBeenLastCalledWith(expect.any(String), expect.any(String), 'male')
     expect(mockedSaveAudio).not.toHaveBeenCalled()
     expect(pool.query.mock.calls.map(([sql]) => sql).join()).not.toMatch(
       /insert into public\.tts_cache \(/,
