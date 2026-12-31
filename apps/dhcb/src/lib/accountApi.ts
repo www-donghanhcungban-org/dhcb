@@ -5,6 +5,7 @@
 import { z } from 'zod'
 import {
   ACCOUNT_ERROR_CODES,
+  accountExportFilename,
   AccountDeleteResultSchema,
   AccountOptionsSchema,
   type AccountErrorCode,
@@ -70,7 +71,7 @@ interface ReauthInput {
 /** Tên tệp lấy từ Content-Disposition; thiếu thì tự đặt. */
 export function filenameFromDisposition(header: string | null, now = new Date()): string {
   const match = header?.match(/filename="([^"]+)"/)
-  return match?.[1] ?? `dhcb-du-lieu-cua-toi-${now.toISOString().slice(0, 10)}.json`
+  return match?.[1] ?? accountExportFilename(now)
 }
 
 /**

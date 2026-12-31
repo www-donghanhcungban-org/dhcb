@@ -5,9 +5,8 @@
 // không khớp thì thôi. Hai chỗ có chữ tự do (từ mục tiêu, bản ghi thử thách) được tách ra thành dữ
 // liệu trước khi so. Chữ client gửi trong `system` không bao giờ được chuyển tiếp tới AI.
 //
-// DEBT: nhận dạng chỉ dẫn của client cũ | trần: đúng bản chỉ dẫn hiện hành; sửa chữ trong prompt là
-// client cũ được mời tải lại trang | xem lại khi: nhật ký máy chủ còn giữ (pm2-logrotate, 7 bản)
-// không còn dòng `agent_prompt_legacy` thì xoá cả file này; ai còn mở bản cũ sẽ được mời tải lại.
+// DEBT: nhận chỉ dẫn cũ | trần: bản hiện hành | xem lại khi: 7 bản log PM2 hết agent_prompt_legacy
+// Khi đó xoá file này. Nếu chỉ dẫn thay đổi, người còn mở bản cũ được mời tải lại trang.
 import { createHash } from 'node:crypto'
 import {
   TUTOR_SITUATIONS,

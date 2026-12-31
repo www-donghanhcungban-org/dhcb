@@ -18,14 +18,16 @@ gateway → 10 PWA/WebSocket/telemetry.
 
 ### TẦNG 1: Cổng Tự Động & Static Analysis Khắt Khe Nhất
 
-| Chỉ tiêu           | Lệnh                   | Đạt chuẩn                                                  | Lỗi cần bắt                              |
-| :----------------- | :--------------------- | :--------------------------------------------------------- | :--------------------------------------- |
-| TypeScript Strict  | `npm run typecheck`    | 0 lỗi trên 4 tsconfigs (`root`, `api`, `e2e`, `hub`)       | implicit `any`, `as unknown as T`        |
-| ESLint             | `npm run lint`         | 0 errors, 0 warnings                                       | biến thừa, thiếu dep hook, `console.log` |
-| Prettier           | `npm run format:check` | 100%                                                       | khoảng trắng, ký tự điều khiển ẩn        |
-| Unit & Integration | `npm test`             | **100% passed** (≥ 12.152 test, đo 2026-09-05)             | unhandled rejection, flaky, stderr lạ    |
-| Bundle Budget      | `npm run size`         | JS ≤ 140 kB, CSS ≤ 20 kB Brotli (nguồn `.size-limit.json`) | code-splitting hỏng                      |
-| Build              | `npm run build`        | Client, Server, Hub OK                                     | lỗi Vite, circular chunking              |
+| Chỉ tiêu           | Lệnh                   | Đạt chuẩn                                            | Lỗi cần bắt                              |
+| :----------------- | :--------------------- | :--------------------------------------------------- | :--------------------------------------- |
+| TypeScript Strict  | `npm run typecheck`    | 0 lỗi trên 4 tsconfigs (`root`, `api`, `e2e`, `hub`) | implicit `any`, `as unknown as T`        |
+| ESLint             | `npm run lint`         | 0 errors, 0 warnings                                 | biến thừa, thiếu dep hook, `console.log` |
+| Prettier           | `npm run format:check` | 100%                                                 | khoảng trắng, ký tự điều khiển ẩn        |
+| Unit & Integration | `npm test`             | **100% passed** (≥ 12.152 test, đo 2026-09-05)       | unhandled rejection, flaky, stderr lạ    |
+| Bundle Budget      | `npm run size`         | Mục tiêu Brotli JS ≤ 140 kB, CSS ≤ 20 kB             | code-splitting hỏng                      |
+| Build              | `npm run build`        | Client, Server, Hub OK                               | lỗi Vite, circular chunking              |
+
+Ngưỡng CI của gói tải ban đầu trong `.size-limit.json` là 160 kB JS và 26 kB CSS sau Brotli. Ghi rõ khi đạt CI nhưng vượt mục tiêu ở bảng trên.
 
 ### TẦNG 2: An Ninh Ứng Dụng & Kiểm Soát Quyền (OWASP ASVS Level 3)
 
@@ -56,7 +58,7 @@ gateway → 10 PWA/WebSocket/telemetry.
 
 ### TẦNG 5: Độ Phủ Kiểm Thử & Kiểm Thử Ca Biên (Edge Cases)
 
-1. **Ngưỡng coverage cứng:** Statements ≥ 97% · Branches ≥ 93% · Functions ≥ 96% · Lines ≥ 97% (nguồn `vitest.config.ts`).
+1. **Mục tiêu audit** tính theo thứ tự Statements, Branches, Functions, Lines là 97/93/96/97%. Cổng CI trong `vitest.config.ts` yêu cầu tối thiểu 94/90/94/94%. Báo riêng kết quả theo từng mức.
 2. **Ma trận biên:** `null` vs `0` vs `undefined` ("chưa có dữ liệu" khác "bằng 0"); `[]`, `""`, chuỗi > 2.000 ký tự, Unicode,
    payload SQLi; mất mạng giữa chừng khi gửi chat, tải audio, đồng bộ bài.
 
@@ -104,9 +106,11 @@ npm run lint                   # 0 errors, 0 warnings
 npm run format:check
 # 3. Test & coverage
 npm test                       # 100% (≥ 12.152 test)
-npm run test:coverage          # vượt sàn 97/93/96/97%
+npm run test:coverage          # đối chiếu cả hai mức ở tầng 5
 # 4. An ninh
 npm audit --omit=dev           # 0 vulnerabilities
+# PostgreSQL tạm, đã áp migration và đặt DATABASE_URL riêng cho kiểm thử
+npm run check:sql
 # 5. Build
 npm run build
 npm run size
@@ -120,7 +124,7 @@ Sau khi cổng tự động đạt, bắt buộc chạy:
 
 ```bash
 # 1. Nối chuỗi SQL
-grep -rn "query(" apps/server/src/ packages/core-db/ --include=*.ts | grep -v "\.test\." | grep -E "\+|`.*\\$"
+grep -rnF 'query(' apps/server/src/ packages/core-db/ --include='*.ts' | grep -v '\.test\.' | grep -E '\+|`.*\$'
 # 2. Shell / file path ghép chuỗi
 grep -rn -E "exec\(|execSync\(|path\.join\(.*req\." apps/server/src/
 # 3. XSS thô
@@ -132,7 +136,7 @@ grep -rn -E ":\s*any|as\s+any" apps/dhcb/src/ apps/server/src/ packages/ --inclu
 # 6. catch rỗng
 grep -rn -A 2 "catch\s*(" apps/server/src/ packages/ apps/dhcb/src/ --include=*.ts --include=*.tsx | grep -B 1 "{\s*}"
 # 7. toISOString sai múi giờ VN
-grep -rn "\.toISOString\(\)\.slice\(0,\s*10\)" apps/dhcb/src/ apps/server/src/ packages/ --include=*.ts --include=*.tsx | grep -v "\.test\."
+grep -rnE "\.toISOString\(\)\.slice\(0,\s*10\)" apps/dhcb/src/ apps/server/src/ packages/ --include=*.ts --include=*.tsx | grep -v "\.test\."
 ```
 
 ## 4. Mẫu Báo Cáo Kiểm Toán Nghiêm Ngặt (Audit Report Template)
@@ -145,7 +149,7 @@ Thời gian: <YYYY-MM-DD HH:mm:ss UTC+7> | Nhánh: <branch_name> | Commit: <comm
 
 - Typecheck ✅ 0 errors (4 tsconfigs) | Lint ✅ 0/0 | Prettier ✅
 - Test ✅ X / X | Coverage: Statements X% | Branches X% | Functions X% | Lines X%
-- Bundle: JS X kB / 140 kB | CSS X kB / 20 kB
+- Bundle Brotli: JS X kB, CSS X kB | Mục tiêu 140/20 kB | CI 160/26 kB
 - Build ✅ Client, Server, Hub | npm audit ✅ 0 vulnerabilities
 
 2. AN NINH

@@ -60,6 +60,36 @@ function ordered(servers: Server[]): Server[] {
   return [...servers].sort((a, b) => rank(a) - rank(b))
 }
 
+// Giới hạn cả khi máy trả theo từng phần hoặc không khai báo kích thước.
+// 8 MiB đủ hơn 170 giây PCM mono 24 kHz, 16 bit cho tối đa 200 ký tự.
+async function readBytes(res: Response, limit: number): Promise<ArrayBuffer> {
+  if (!res.body) throw new Error('empty response')
+  const reader = res.body.getReader()
+  const chunks: Uint8Array[] = []
+  let size = 0
+  try {
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) break
+      size += value.byteLength
+      if (size > limit) {
+        void reader.cancel().catch(() => {})
+        throw new Error('speech response too large')
+      }
+      chunks.push(value)
+    }
+  } finally {
+    reader.releaseLock()
+  }
+  const out = new Uint8Array(size)
+  let offset = 0
+  for (const chunk of chunks) {
+    out.set(chunk, offset)
+    offset += chunk.byteLength
+  }
+  return out.buffer
+}
+
 async function ask<T>(
   kind: 'STT' | 'TTS',
   path: string,
@@ -84,7 +114,10 @@ async function ask<T>(
         redirect: 'error',
         signal,
       })
-      if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      if (!res.ok) {
+        void res.body?.cancel().catch(() => {})
+        throw new Error(`HTTP ${res.status}`)
+      }
       const result = await read(res)
       restUntil.delete(origin)
       return result
@@ -105,11 +138,14 @@ export async function transcribeX(
   mime: string,
   lang: XSpeechLang,
 ): Promise<string | null> {
+  if (process.env.X_SPEECH_STT !== '1') return null
   const form = new FormData()
   form.set('file', new Blob([audio], { type: mime }), 'audio')
   form.set('language', lang)
   const text = await ask('STT', 'transcriptions', form, STT_TIMEOUT_MS, async (res) =>
-    TranscriptSchema.parse(await res.json()).text.trim(),
+    TranscriptSchema.parse(
+      JSON.parse(new TextDecoder().decode(await readBytes(res, 64 * 1024))),
+    ).text.trim(),
   )
   return text || null
 }
@@ -129,8 +165,15 @@ export async function synthesizeX(
     response_format: 'wav',
   })
   return ask('TTS', 'speech', body, TTS_TIMEOUT_MS, async (res) => {
-    const audio = await res.arrayBuffer()
-    if (Buffer.from(audio).toString('latin1', 0, 4) !== 'RIFF') throw new Error('not WAV')
+    const audio = await readBytes(res, 8 * 1024 * 1024)
+    const bytes = Buffer.from(audio)
+    if (
+      bytes.length <= 44 ||
+      bytes.toString('latin1', 0, 4) !== 'RIFF' ||
+      bytes.toString('latin1', 8, 12) !== 'WAVE' ||
+      bytes.readUInt32LE(4) + 8 !== bytes.length
+    )
+      throw new Error('invalid WAV')
     return audio
   })
 }
