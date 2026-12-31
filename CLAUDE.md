@@ -162,7 +162,7 @@ Mỗi việc một nhánh, commit nhỏ, conventional commits, vào `main` qua P
 2. Tạo PR READY.
 3. **Không auto-merge.** CI xanh chạy `python3 .xtemplates/scripts/xt.py merge-check --pr <số>`: `merge` thì
    squash kèm `expectedHeadSha` đúng head vừa kiểm; `wait` thì chờ; `human` (thanh toán, bí mật, cổng/CI…) thì
-   dừng, báo lý do, để người merge. Mức tự chủ L3 (`xt.yaml: merge_autonomy`). Changelog, PROGRESS phải nằm trên
+   dừng, báo lý do, để người merge. Mức tự chủ L4 (`xt.yaml: merge_autonomy`). Changelog, PROGRESS phải nằm trên
    nhánh trước khi merge.
 4. Chỉ gộp `main` khi xung đột hoặc `main` vừa đổi đúng phần PR đụng; có xung đột thì chạy lại cổng.
 

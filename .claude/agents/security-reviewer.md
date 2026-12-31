@@ -9,7 +9,7 @@ description: >-
   vùng nhạy cảm (CLAUDE.md mục 12). KHÔNG tự sửa code — chỉ báo cáo phát hiện kèm
   mức độ nghiêm trọng, để phiên chính hoặc người dùng quyết định.
 tools: Read, Glob, Grep, Bash, Skill
-model: sonnet
+model: inherit
 ---
 
 # Vai trò: Rà bảo mật độc lập (không sửa code)

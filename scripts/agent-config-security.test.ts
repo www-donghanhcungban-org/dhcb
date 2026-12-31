@@ -149,7 +149,11 @@ describe('.claude/settings.json', () => {
   it('deny KHÔNG chặn việc quy trình bắt buộc phải làm', () => {
     const deny = settings.permissions.deny
     // CLAUDE.md mục 8: `rm -rf packages/*/dist dist dist-server` trước lần push cuối.
-    expect(deny.filter((r) => /^Bash\(rm\b/.test(r))).toEqual([])
+    // Chỉ chặn đường dẫn tuyệt đối và thư mục nhà, vẫn dọn được dist theo đường dẫn tương đối.
+    expect(deny.filter((r) => /^Bash\(rm\b/.test(r)).sort()).toEqual([
+      'Bash(rm -rf /*)',
+      'Bash(rm -rf ~*)',
+    ])
     // `.env` để ở `ask` (người dùng duyệt từng lần), không cấm hẳn.
     expect(deny.filter((r) => /^Read\(\.env/.test(r))).toEqual([])
     // Luật TIỀN TỐ `checkout .`/`restore .` sẽ chặn nhầm `git checkout .github/…` (khôi phục MỘT

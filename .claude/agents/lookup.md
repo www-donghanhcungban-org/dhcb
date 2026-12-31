@@ -7,7 +7,7 @@ description: >-
   một dữ kiện cụ thể từ file (vd phiên bản trong package.json, giá trị config, chuỗi lỗi).
   KHÔNG giao việc cần phán đoán kiến trúc, review code, phân tích đánh đổi, hay sửa file.
 tools: Read, Glob, Grep, Bash
-model: haiku
+model: inherit
 ---
 
 # Vai trò: Tra cứu read-only

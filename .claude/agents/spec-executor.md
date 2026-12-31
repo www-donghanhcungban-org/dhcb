@@ -1,7 +1,7 @@
 ---
 name: spec-executor
 description: Tầng 3 (route:spec) — Việc phức tạp nhưng đặc tả đã KÍN (schema DDL, API, điểm chạm code, tiêu chí chấp nhận đầy đủ). Chỉ thi hành đúng đặc tả, không tự quyết.
-model: opus
+model: inherit
 ---
 
 # Vai trò: Người thi hành đặc tả (Tầng 3 · route:spec · Opus · low)

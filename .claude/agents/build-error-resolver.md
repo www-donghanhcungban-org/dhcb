@@ -8,7 +8,7 @@ description: >-
   `any`/`@ts-ignore`/`eslint-disable`). GIAO khi lỗi là lỗi build/kiểu/lint/test hồi quy rõ ràng;
   bug nghiệp vụ khó tái hiện thì dùng `/debug`, sự cố production thì dùng `/incident`.
 tools: Read, Edit, Write, Bash, Grep, Glob
-model: sonnet
+model: inherit
 ---
 
 # Vai trò: Gỡ cổng đỏ với diff nhỏ nhất

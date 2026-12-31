@@ -140,11 +140,13 @@ from typing import (
 )
 
 if TYPE_CHECKING:
+    from xt_checks_rank import CiBuckets
     from xt_merge_intent import RepoTarget
     from xt_rethink import Limit
 
 SCRIPT_DIR = Path(__file__).resolve().parent
-DEFAULT_FRAMEWORK = (SCRIPT_DIR.parent / "framework").resolve()
+LAUNCHER = ""  # tệp khởi động đã kiểm băm artefact ghi đường của nó vào đây (`xt_launcher`, ADR-0193)
+_compiled = functools.lru_cache(maxsize=4)(compile)  # khoá là đúng byte nguồn + đường dẫn; lần lỗi không được nhớ
 
 
 @functools.lru_cache(maxsize=8)
@@ -159,6 +161,14 @@ def _zip_names(path: str) -> FrozenSet[str]:
 def in_artifact() -> bool:
     """Chạy từ artefact `.pyz` (ADR-0097): khi đó `SCRIPT_DIR` là chính tệp zip, mã anh em nằm trong zip."""
     return SCRIPT_DIR.is_file()
+
+
+def tool_dir() -> Path:
+    """Thư mục trên đĩa chứa công cụ, kể cả khi mã chạy từ artefact nằm trong đó (ADR-0193)."""
+    return SCRIPT_DIR.parent if in_artifact() else SCRIPT_DIR
+
+
+DEFAULT_FRAMEWORK = (tool_dir().parent / "framework").resolve()
 
 
 def artifact_member(name: str) -> Optional[bytes]:
@@ -178,14 +188,14 @@ def sibling_exists(name: str) -> bool:
 
 
 def self_source() -> bytes:
-    """Byte nguồn của xt.py đang chạy: mục `xt.py` của artefact `.pyz` hoặc tệp `__file__`."""
-    member = artifact_member("xt.py")
-    return Path(__file__).read_bytes() if member is None else member
+    """Byte nguồn của xt.py đang chạy: tệp khởi động, mục `xt.py` của artefact `.pyz` hoặc tệp `__file__`."""
+    member = None if LAUNCHER else artifact_member("xt.py")
+    return Path(LAUNCHER or __file__).read_bytes() if member is None else member
 
 
 def self_entry() -> str:
-    """Đường chạy lại chính xt.py trong tiến trình con: tệp `.pyz` (chạy trực tiếp được) hoặc `xt.py`."""
-    return str(SCRIPT_DIR) if in_artifact() else str(Path(__file__).resolve())
+    """Đường chạy lại chính xt.py trong tiến trình con: tệp khởi động, tệp `.pyz` (chạy trực tiếp được) hoặc `xt.py`."""
+    return LAUNCHER or (str(SCRIPT_DIR) if in_artifact() else str(Path(__file__).resolve()))
 
 
 KINDS = {"method", "index", "module", "baseline", "profile", "industry", "standard", "template", "research", "progress"}
@@ -843,8 +853,8 @@ def project_dir() -> Path:
     env = os.environ.get("CLAUDE_PROJECT_DIR")
     if env:
         return Path(env).resolve()
-    if SCRIPT_DIR.parent.name == ".xtemplates":
-        return SCRIPT_DIR.parent.parent.resolve()
+    if tool_dir().parent.name == ".xtemplates":
+        return tool_dir().parent.parent.resolve()
     cwd = Path(os.getcwd()).resolve()
     chain = (cwd, *cwd.parents)
     for markers in (PROJECT_MARKERS, (".git",)):
@@ -1957,21 +1967,21 @@ def guard_paths(base: Path) -> List[Path]:
     `.xtemplates/scripts/` → gốc dự án) — đổi `CLAUDE_PROJECT_DIR` sang thư mục không có guard không thoát được kiểm.
     Gốc dự án chỉ khi `xt.py` nằm trong `.xtemplates/`: repo khung ở `~/X-Templates` thì cấp đó là `~/.claude/hooks`
     của người dùng — guard lạ ở đó không được chặn mọi lệnh (review #311)."""
-    paths = [base / GUARD_FILE, SCRIPT_DIR.parent / GUARD_FILE]
-    return paths + [SCRIPT_DIR.parent.parent / GUARD_FILE] if SCRIPT_DIR.parent.name == ".xtemplates" else paths
+    home = tool_dir().parent
+    paths = [base / GUARD_FILE, home / GUARD_FILE]
+    return paths + [home.parent / GUARD_FILE] if home.name == ".xtemplates" else paths
 
 
 def _exec_source(path: Path, mod: Any) -> None:
-    """Chạy MÃ NGUỒN `path` vào module `mod` như `py_run` của hook (_lib.sh, `guard.PY_LOADER`): đọc byte nguồn,
-    `compile`, `exec` — không đọc lẫn ghi bytecode. `spec_from_file_location` + `exec_module` với `dont_write_bytecode`
-    chỉ không GHI: `SourceFileLoader.get_code` vẫn ĐỌC `__pycache__/<tên>.cpython-3XX.pyc` khi header khớp mtime/size
-    của nguồn, nên pyc độc đặt sẵn cạnh hook chạy thay guard (AUD-SEC-074, T-1716). Lỗi đọc/biên dịch/chạy ném ra
-    ngoài; định nghĩa trước điểm lỗi đã nằm trong `mod` (module dở). Import lồng trong lúc chạy không đẻ `__pycache__`."""
+    """Chạy MÃ NGUỒN `path` vào module `mod` như `py_run` của hook (_lib.sh): đọc byte nguồn, `_compiled`, `exec` — không
+    đọc lẫn ghi bytecode. `spec_from_file_location` + `exec_module` chỉ không GHI: vẫn ĐỌC pyc khớp mtime/size của nguồn,
+    nên pyc độc cạnh hook chạy thay guard (AUD-SEC-074, T-1716). Lỗi đọc/biên dịch/chạy ném ra ngoài; định nghĩa trước
+    điểm lỗi đã nằm trong `mod` (module dở). Import lồng trong lúc chạy không đẻ `__pycache__`."""
     mod.__file__ = str(path)
     member = artifact_member(path.name) if path.parent == SCRIPT_DIR else None  # module anh em trong artefact `.pyz`
     if member is None and path.parent == SCRIPT_DIR and in_artifact():  # mục thiếu hoặc hỏng: không rơi về đọc đĩa
         raise OSError(f"không đọc được {path.name} trong artefact {SCRIPT_DIR} (thiếu hoặc hỏng)")
-    code = compile(path.read_bytes() if member is None else member, str(path), "exec", dont_inherit=True)
+    code = _compiled(path.read_bytes() if member is None else member, str(path), "exec", dont_inherit=True)
     keep = sys.dont_write_bytecode
     sys.dont_write_bytecode = True
     try:
@@ -3553,7 +3563,7 @@ PLACEHOLDER_RE = re.compile(r"<[^<>\s|][^<>|]*>")
 
 LANG_EXT = {
     "python": (".py",),
-    "js/ts": (".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx"),
+    "js/ts": (".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx", ".astro"),
     "go": (".go",),
     "rust": (".rs",),
     "java/kotlin": (".java", ".kt", ".kts"),
@@ -3593,7 +3603,12 @@ LOCKFILES = {
     "pubspec.lock",
     "packages.lock.json",
 }
-UI_EXT = (".html", ".tsx", ".jsx", ".vue", ".svelte", ".css", ".scss")
+UI_EXT = (".html", ".tsx", ".jsx", ".vue", ".svelte", ".astro", ".css", ".scss")
+AUDIT_CI = re.compile(
+    r"\.github/(?:workflows|rulesets)/|(?:.*/)?\.gitlab-ci\.yml\Z|"
+    r"framework/templates/packs/[^/]+/(?:starter|managed)/\.github/workflows/[^/]+\.ya?ml\Z|"
+    r"framework/templates/(?:(?:ci|secret-scan|pr-title|xt-field|xt-upgrade)\.yml|ruleset-main\.json)\Z"
+)
 SKIP_DIRS = {
     ".git",
     "node_modules",
@@ -3736,6 +3751,7 @@ def audit_signals(root: Path, files: Optional[List[str]] = None) -> Dict[str, An
         n = sum(1 for f in files if f.endswith(exts))
         if n:
             langs[lang] = n
+    services = {"Dockerfile", "compose.yaml", "docker-compose.yml", "Procfile", "serverless.yml"}
     ui = [f for f in files if f.endswith(UI_EXT)]
     db = [f for f in files if "/migrations/" in f"/{f}" or f.endswith((".sql", "schema.prisma", "alembic.ini"))]
     tests = [
@@ -3744,22 +3760,16 @@ def audit_signals(root: Path, files: Optional[List[str]] = None) -> Dict[str, An
         if re.search(r"(^|/)(tests?|__tests__|spec)/", f)
         or re.search(r"(_test\.go|\.(test|spec)\.[jt]sx?|(^|/)test_[^/]+\.py)$", f)
     ]
-    sig = {
+    return {
         "files": len(files),
         "langs": langs,
         "manifests": sorted({n for n in names if n in MANIFESTS or re.match(r"requirements.*\.txt$", n)}),
         "lockfiles": sorted({n for n in names if n in LOCKFILES}),
         "ui": len(ui),
         "mobile": any(f.startswith(("android/", "ios/")) for f in files) or "pubspec.yaml" in names,
-        "service": sorted(
-            {
-                n
-                for n in names
-                if n in ("Dockerfile", "compose.yaml", "docker-compose.yml", "Procfile", "serverless.yml")
-            }
-        ),
+        "service": sorted(services.intersection(names)),
         "db": len(db),
-        "ci": sorted(f for f in files if f.startswith(".github/workflows/") or f == ".gitlab-ci.yml"),
+        "ci": sorted(f for f in files if AUDIT_CI.match(f)),
         "tests": len(tests),
         "iac": sum(1 for f in files if f.endswith(".tf")),
         "docs": sum(1 for f in files if f.endswith(".md")),
@@ -3768,7 +3778,6 @@ def audit_signals(root: Path, files: Optional[List[str]] = None) -> Dict[str, An
         + sorted({f.split("/", 1)[0] + "/" for f in files if CODEX_HARNESS_RE.fullmatch(f)}),
         "framework_repo": "framework/00-method/conventions.md" in files and "scripts/xt.py" in files,
     }
-    return sig
 
 
 def audit_applicability(sig: Dict[str, Any]) -> Dict[int, Tuple[str, str]]:
@@ -3926,7 +3935,7 @@ def blueprint_stale_evidence(root: Path, blueprint: Path, files: List[str]) -> L
 def _path_groups(path: str) -> List[int]:
     name = posixpath.basename(path)
     g: List[int] = []
-    if path.startswith(".github/workflows/") or name == ".gitlab-ci.yml":
+    if AUDIT_CI.match(path):
         g += [8, 2]
     # cùng regex với thẻ "phụ thuộc" của làn merge: manifest nào làm PR vào làn chuẩn cũng có nợ theo nhóm DEP (AUD-SEC-138)
     if name in MANIFESTS or name in LOCKFILES or DEP_PATH_RE.search(path):
@@ -4488,9 +4497,7 @@ APP_DIRS = ("xt_app", "app")  # gói máy chủ + giao diện tĩnh của `xt.py
 
 def _doctor_scripts() -> List[Finding]:
     out = []
-    if (
-        in_artifact()
-    ):  # artefact `.pyz`: dev-task.sh và app tĩnh không nằm cạnh (ADR-0097, pha P5 sẽ chuyển lệnh vào artefact)
+    if in_artifact() and not LAUNCHER:  # artefact chạy lẻ: dev-task.sh và app tĩnh không nằm cạnh (ADR-0097)
         found = [
             Finding("scripts", "warn", "chạy từ artefact .pyz — chưa kiểm dev-task.sh và app cạnh xt.py (ADR-0097)")
         ]
@@ -4499,20 +4506,20 @@ def _doctor_scripts() -> List[Finding]:
                 Finding("scripts", "error", "mục VERSION của artefact .pyz thiếu hoặc hỏng — dựng lại artefact")
             )
         return found
-    if not (SCRIPT_DIR / "dev-task.sh").is_file():
+    if not (tool_dir() / "dev-task.sh").is_file():
         out.append(
-            Finding("scripts", "error", f"thiếu {SCRIPT_DIR / 'dev-task.sh'} — cổng commit không chạy; {INSTALL_HINT}")
+            Finding("scripts", "error", f"thiếu {tool_dir() / 'dev-task.sh'} — cổng commit không chạy; {INSTALL_HINT}")
         )
     if framework_version() == "unknown":
         out.append(
             Finding("scripts", "warn", f"thiếu file VERSION của khung — không biết bản đang cài; {INSTALL_HINT}")
         )
-    missing = [d for d in APP_DIRS if not (SCRIPT_DIR / d).is_dir()]
+    missing = [d for d in APP_DIRS if not ((tool_dir() / d).is_dir() or sibling_exists(f"{d}/__init__.py"))]
     if missing:  # app tuỳ chọn (ADR-0038): thiếu chỉ tắt `xt.py app`, vòng tự động không cần
         out.append(
             Finding("app", "warn", f"thiếu {', '.join(missing)} cạnh xt.py — `xt.py app` không chạy; {INSTALL_HINT}")
         )
-    if not (SCRIPT_DIR / "xt_checks").is_dir():  # tuỳ chọn (ADR-0099): thiếu chỉ tắt `xt.py static-check`
+    if not sibling_exists("xt_checks/__init__.py"):  # tuỳ chọn (ADR-0099): thiếu chỉ tắt `xt.py static-check`
         out.append(
             Finding(
                 "xt-checks", "warn", f"thiếu xt_checks cạnh xt.py — `xt.py static-check` không chạy; {INSTALL_HINT}"
@@ -5561,9 +5568,8 @@ def _harness_agents(base: Path) -> str:
     bad = []
     for f in sorted((base / ".claude" / "agents").glob("*.md")):
         fm = FRONT_BLOCK_RE.match(f.read_text(encoding="utf-8", errors="replace"))
-        # `tools: Read, Grep`, `tools: [Read]` hoặc danh sách YAML xuống dòng (`tools:\n  - Read`, review #240)
-        tools = re.search(r"^tools:[ \t]*(.*(?:\n[ \t]+-[ \t]*\S.*)*)$", fm[1], re.M) if fm else None
-        t = re.sub(r"(?:^|[ \t])#[^\n]*", "", tools[1], flags=re.M) if tools else ""  # bỏ chú thích YAML
+        tools = re.findall(r"^[\"']?tools\W*?:(.*(?:\n(?![\w\"'][^\n]*?:(?:\s|$)).*)*)", fm[1], re.M) if fm else []
+        t = re.sub(r"(?:^|[ \t])#[^\n\"']*$", "", "\n".join(tools), flags=re.M)  # cả khối tới khoá kế (AUD-HAR-111)
         if not t.strip() or "*" in t:
             bad.append(f"{f.name} (tools: thiếu/rộng)")
         if fm and re.search(r"^permissionMode:", fm[1], re.M):
@@ -5960,35 +5966,14 @@ def _ci_buckets(
     `required` = [(tên, integration_id|None)] của ruleset (REC-08, T-1504): GitHub tính required check skipped/neutral là đạt
     nên PR "xanh" mà chưa test nào chạy; check bắt buộc SKIPPED/NEUTRAL/CANCELLED/STALE, hoặc chỉ có bản của app khác
     (`appId` ≠ integration_id) hoặc vắng hẳn → `not_run` (không đỏ, không xanh)."""
-    want: Dict[str, List[Optional[int]]] = {}
-    for name, app in required:
-        want.setdefault(name, []).append(app)
-    rollup = _latest_checks(rollup)
-    red: List[str] = []
-    pending: List[str] = []
-    green: List[str] = []
-    seen: Dict[Tuple[str, Optional[int]], bool] = {(name, app): False for name, app in required}
-    for c in rollup:
-        name = str(c.get("name") or c.get("context") or "?")
-        if c.get("__typename") == "StatusContext":
-            st = str(c.get("state", ""))
-        else:
-            st = str(c.get("conclusion") or "") if c.get("status") == "COMPLETED" else "PENDING"
-        if name in want:
-            matches = [
-                app for app in want[name] if app is None or (type(c.get("appId")) is int and c.get("appId") == app)
-            ]
-            if not matches or st in NOT_RUN_STATES or st not in CI_KNOWN:
-                continue  # app khác / bỏ qua / huỷ / trạng thái lạ không thay được check bắt buộc (AUD-HAR-1001)
-            for app in matches:
-                seen[(name, app)] = True
-        if st in CI_RED:
-            red.append(name)
-        elif st in CI_PENDING:
-            pending.append(name)
-        elif st == "SUCCESS":
-            green.append(name)
-    return red, pending, green, list(dict.fromkeys(n for (n, _), ok in seen.items() if not ok))
+    return _ci_details(rollup, required).names()
+
+
+def _ci_details(rollup: List[Dict[str, Any]], required: Sequence[Tuple[str, Optional[int]]]) -> CiBuckets:
+    _sibling_imports()
+    from xt_checks_rank import classify
+
+    return classify(rollup, required, CI_RED, CI_PENDING, NOT_RUN_STATES, CI_KNOWN)
 
 
 def _package_of(path: str) -> str:
@@ -6238,16 +6223,18 @@ NON_CI_CHECKS = set(
 )
 
 
-def _ci_blocker(pr: Dict[str, Any]) -> Optional[Tuple[str, List[str]]]:
-    """CI đỏ → fix; đang chạy → wait; check bắt buộc không chạy thật hoặc không check xanh nào kiểm mã → human."""
+def _pr_ci(pr: Dict[str, Any]) -> CiBuckets:
     required = [
         (str(r["context"]), r.get("appId") if isinstance(r.get("appId"), int) else None)
         for r in pr.get("requiredChecks") or []
         if isinstance(r, dict) and r.get("context")
     ]
-    red, pending, green, not_run = _ci_buckets(
-        [c for c in pr.get("statusCheckRollup") or [] if isinstance(c, dict)], required
-    )
+    return _ci_details([c for c in pr.get("statusCheckRollup") or [] if isinstance(c, dict)], required)
+
+
+def _ci_blocker(pr: Dict[str, Any]) -> Optional[Tuple[str, List[str]]]:
+    """CI đỏ → fix; đang chạy → wait; check bắt buộc không chạy thật hoặc không check xanh nào kiểm mã → human."""
+    red, pending, green, not_run = _pr_ci(pr).names()
     if red:
         return "fix", [f"CI đỏ: {', '.join(red)}"]
     if pending:
@@ -6764,6 +6751,7 @@ def _plan_grants_changed(f: Dict[str, Any], repo: str, base_sha: str, head_sha: 
     """So danh sách dòng ủy quyền (`_grant_lines`: mọi dòng `- grant:` theo thứ tự, kèm cờ fence) ở đáy (merge-base), đầu
     PR và đầu nhánh đích `tip` (luật so ba điểm, ADR-0138) cho TỪNG đường PLAN.md mà file đụng tới (cả đường cũ khi đổi
     tên/sao chép); đường vắng ở một đầu là rỗng. Không soi dòng diff, không lấy tên file cũ làm đáy (review ADR-0022).
+    So dòng để không mất nhóm trùng hay grant trong fence khi rút về giá trị hiệu lực.
     Đầu PR có grant trong fence hoặc nhóm lặp cũng là đổi (review #105). Không đọc được → đổi; vắng ở CẢ HAI đầu cũng là
     đổi (hai lần 404 = token không đọc được contents — review lần bốn)."""
     paths = [
@@ -6870,9 +6858,9 @@ def _touches_hard_key(
     được) hoặc ủy quyền production của PLAN.md đổi hiệu lực (ADR-0022). `base_sha` là đáy của PR — merge-base; `tip` là
     ref đầu nhánh đích hiện tại (luật so ba điểm cho mọi khoá cứng và grant, ADR-0138)."""
     names = [n for n in (f.get("filename"), f.get("previous_filename")) if isinstance(n, str)]
-    if prefix + "xt.yaml" in names:
-        return _hard_key_changed(repo, base_sha, head_sha, prefix, tip)
-    if _gated_file(f, prefix):
+    if prefix + "xt.yaml" in names and _hard_key_changed(repo, base_sha, head_sha, prefix, tip):
+        return True
+    if any(n.endswith(PLAN_PATH_SUFFIX) for n in names):
         return _plan_grants_changed(f, repo, base_sha, head_sha, tip)
     return False
 
@@ -7155,7 +7143,7 @@ def rest_rollup(
 
 
 def _suite_flows(repo: str, sha: str, runs: List[Dict[str, Any]]) -> Tuple[Dict[int, str], List[Any]]:
-    """({id suite: workflow}, lần chạy) của head khi có tên check ở ≥ 2 suite (#1075) hoặc check đỏ (AUD-HAR-744);
+    """({id suite: workflow}, lần chạy) khi có thể kết luận, kể cả lần nháp xanh (AUD-HAR-813);
     không đọc được (token thiếu `actions: read`) → rỗng (chỉ xếp theo suite)."""
     _sibling_imports()
     from xt_checks_rank import suite_runs, wants_runs
@@ -7222,6 +7210,8 @@ def _pr_rest(
 def _pr_rest_details(
     repo: str, n: str, local_check: bool, pr: Dict[str, Any], intent: Optional[Dict[str, Any]]
 ) -> Dict[str, Any]:
+    from xt_merge_intent import read_evidence
+
     head = pr.get("head")
     if not isinstance(head, dict):
         raise PrInputError(f"JSON của PR #{n} không đọc được: thiếu `head`")
@@ -7230,29 +7220,23 @@ def _pr_rest_details(
     if local_check:  # phiên agent fetch nhánh đích trước mọi bộ đọc chính sách; `_merge_eval` dùng lại (AUD-HAR-861)
         importlib.import_module("xt_merge_actor").refresh_base(sys.modules[__name__], project, base_ref, True)
     merge_state = str(pr.get("mergeable_state") or "unknown").upper()
-    reviews = _gh_items(f"{repo}/pulls/{n}/reviews?per_page=100")
-    runs = [
-        c
-        for page in _gh_api(f"{repo}/commits/{sha}/check-runs?per_page=100", True)
-        if isinstance(page, dict)
-        for c in page.get("check_runs") or []
-        if isinstance(c, dict)
-    ]
-    statuses = [
-        s for s in _gh_one(f"{repo}/commits/{sha}/status?per_page=100").get("statuses") or [] if isinstance(s, dict)
-    ]
-    rollup = rest_rollup(runs, statuses, *_suite_flows(repo, sha, runs))
-    files = _gh_items(f"{repo}/pulls/{n}/files?per_page=100")
-    # Làn derived (ADR-0087): chỉ PR chạm docs/derived/ mới hỏi thêm API; nội dung đọc như dữ liệu, không chạy mã PR.
-    derived = _derived().lane(sys.modules[__name__], repo, pr, files) if DERIVED_MODULE.is_file() else None
-    cfg = review_config(project, _pr_policy_ref(project, base_ref))
-    marks = _published_marks(repo, n, cfg.get("review_identity", ""))
-    mergeable = pr.get("mergeable")  # REST: true · false · null (GitHub đang tính)
     raw_base = pr.get("base")
     base: Dict[str, Any] = raw_base if isinstance(raw_base, dict) else {}
+    cfg = review_config(project, _pr_policy_ref(project, base_ref))
+    reviews, rollup, files, marks, (required, strict_base), chain, scope = read_evidence(
+        sys.modules[__name__],
+        repo,
+        n,
+        sha,
+        str(base.get("sha", "")),
+        str(base_ref or "main"),
+        cfg.get("review_identity", ""),
+    )
+    # Làn derived (ADR-0087): chỉ PR chạm docs/derived/ mới hỏi thêm API; nội dung đọc như dữ liệu, không chạy mã PR.
+    derived = _derived().lane(sys.modules[__name__], repo, pr, files) if DERIVED_MODULE.is_file() else None
+    mergeable = pr.get("mergeable")  # REST: true · false · null (GitHub đang tính)
     # BLOCKED có thể vì ruleset đòi check mà head không có (không workflow nào sinh) — không phải thiếu review.
     seen = {str(c.get("name") or c.get("context")) for c in rollup}
-    required, strict_base = _required_specs(repo, str(base.get("ref") or "main"))
     missing = [r["context"] for r in required or [] if r["context"] not in seen] if merge_state == "BLOCKED" else []
     base_repo: Dict[str, Any] = base["repo"] if isinstance(base.get("repo"), dict) else {}
     # Đáy của phép so khoá/ủy quyền = merge-base (diff ba chấm như danh sách file), chỉ hỏi khi có file cần so.
@@ -7306,13 +7290,9 @@ def _pr_rest_details(
         **({"requiredChecks": required} if required else {}),
         **({"strictBaseRepo": repo} if strict_base else {}),
         # Head là "cập nhật nhánh" sạch của các head này (mới → cũ): review sạch ở chúng mang sang head hiện tại.
-        **({"baseMergeOf": chain} if (chain := _base_merge_chain(repo, str(base.get("sha", "")), sha)) else {}),
+        **({"baseMergeOf": chain} if chain else {}),
         # Scope của head hiện tại, chỉ khi có chuỗi cập nhật (T-4014): dấu review v2 ở head cũ phải khớp mới được mang sang.
-        **(
-            {"headScope": scope}
-            if chain and (scope := scope_digest(_pr_change_set(repo, str(base.get("sha", "")), sha)))
-            else {}
-        ),
+        **({"headScope": scope} if chain and scope else {}),
         "headRefOid": sha,
         "labels": [{"name": lb.get("name", "")} for lb in pr.get("labels") or [] if isinstance(lb, dict)],
         "statusCheckRollup": rollup,
@@ -7723,10 +7703,10 @@ def _loop_next(args: argparse.Namespace, base: Path) -> int:
         extra = {"diagnostics": dg.loop_next(out, _plan_label(st), redact_feedback)} if dg else {}
         print(json.dumps({**out, **extra}, ensure_ascii=False))
         return 0
-    print("Sẵn sàng: " + (", ".join(r["id"] for r in out["ready"]) or "—"))
+    print("Sẵn sàng: " + (", ".join(t["id"] for t in ready) or "—"))
     for note in _unknown_after_note(unknown) + _bad_links_note(bad) + [f"⛔ {k} — {v}" for k, v in held.items()]:
         print(f"  {note}")
-    for o in out["overlaps"]:
+    for o in plan_overlaps(ready):
         print(f"  ⚠ {' ∩ '.join(o['tasks'])} cùng ghi {', '.join(o['files'])} — làm tuần tự")
     for u in out["unscoped"]:
         print(f"  · {u} chưa khai files: — coi như giao với mọi task")
@@ -7955,7 +7935,7 @@ def _harden_sources(base: Path, st: Dict[str, Any], status: str) -> List[Dict[st
         if not due or r.get("Trạng thái") != "mở" or not REQ_ID_RE.fullmatch(ref):
             continue
         gate = re.fullmatch(r"`([^`\n]+)`", r.get("Gate", "").strip())
-        title = _harden_title(f"Sửa {ref} {r['Mức']}: {r.get('Tóm tắt', '')}")
+        title = _harden_title(f"Sửa {ref} {r.get('Mức', 'thiếu mức')}: {r.get('Tóm tắt', '')}")
         out.append({"source": "audit", "ref": ref, "title": title, "gate": gate and gate[1]})
     for ref in _open_must(base, st):
         out.append({"source": "must", "ref": ref, "title": f"Đạt MUST {ref} (blueprint)", "gate": None})
@@ -10940,12 +10920,15 @@ def cmd_merge_check(args: argparse.Namespace) -> int:
         return 2
     d, notes = _merge_eval(pr, local=True)
     _sibling_imports()
+    from xt_checks_rank import watch_decision
     from xt_merge_actor import on_check
     from xt_merge_intent import merge_check_result as render_merge_check
     from xt_merge_queue import gate
 
     d = render_merge_check(pr, derived_steward_only(gate(sys.modules[__name__], pr, d, "")))
     d = on_check(sys.modules[__name__], pr, d)  # ai merge (ADR-0130): sau mọi chốt, chỉ đổi verdict `merge` còn lại
+    if getattr(args, "watch", False):
+        d = watch_decision(d, lambda: _pr_ci(pr))
     if args.json:
         dg = _diagnostics()
         extra = {"diagnostics": dg.merge(d, redact_feedback)} if dg else {}
@@ -11233,13 +11216,13 @@ def cmd_registry_pull(args: argparse.Namespace) -> int:
             warnings = []
             for product in products:
                 clone = clones.get(product["repo"].lower())
-                if clone and (warning := _reg_pull_product(product, clone)):
+                if clone and (warning := _xru("update", args, product, clone)):
                     warnings.append(warning)
             after = json.dumps(data, ensure_ascii=False, indent=2)
             if before != after:
                 write_atomic(path, after + "\n", keep_mode=True)
     except (DeployError, OSError, ValueError) as exc:
-        print(f"✗ registry pull: {exc}", file=sys.stderr)
+        print(f"✗ registry {args.registry_cmd}: {exc}", file=sys.stderr)
         return 2
     for warning in warnings:
         print(warning, file=sys.stderr)
@@ -14878,6 +14861,7 @@ def _merge_check_json(pr: Optional[str], observe_context: bool = False) -> Tuple
                 pr_json=None,
                 json=True,
                 on_pr_selector=resolved.append,
+                watch=True,
                 on_merge_context=(lambda value: evidence.update(live_merge_context=value)) if observe_context else None,
             )
         )
@@ -14906,6 +14890,7 @@ def cmd_merge_watch(args: argparse.Namespace) -> int:
     from xt_merge_intent import finish_watch, watch_selector
 
     deadline, selector = time.monotonic() + args.max_minutes * 60, args.pr
+    first = True
     errors = 0
     while True:
         rc, d, err = _merge_check_json(selector, args.observe_context)
@@ -14919,7 +14904,10 @@ def cmd_merge_watch(args: argparse.Namespace) -> int:
         else:
             errors = 0
             print(f"[{stamp}] {d['verdict'].upper()} · PR #{d['pr']} — {'; '.join(d['reasons'])}", flush=True)
-            if d["verdict"] != "wait":
+            # AUD-HAR-812: ngay sau ready có thể mới thấy lỗi lần nháp. Chỉ đọc lại một lần.
+            retry = first and d["verdict"] == "fix" and time.monotonic() + args.interval <= deadline
+            first = False
+            if not retry and d["verdict"] != "wait":
                 return finish_watch(sys.modules[__name__], d, selector, args.observe_context)
         if time.monotonic() + args.interval > deadline:
             print(f"[{stamp}] hết {args.max_minutes} phút mà PR vẫn chờ — chạy lại merge-watch", flush=True)
@@ -15595,14 +15583,15 @@ MODEL_FAMILY_RE = re.compile(  # LOOP-ORCH-005; họ ngắn cần ranh giới ch
 
 
 RUNNER_RE = re.compile(
-    r"(?<![a-z0-9])(?:ollama|llama[._-]?cpp|llamafile|llama-(?:server|swap|cli)|gpt4all)(?![a-z0-9])", re.I | re.A
+    r"(?ai)(?<![a-z0-9])(?:ollama|exllama(?:v\d)?|llama[ ._-]?(?:cpp|file|server|swap|cli|stack|box|run)|gpt4all"
+    r"|gptme|h2ogpt|mistral[ ._-]?rs|private[ ._-]?gpt|gemini[ ._-]?cli)(?![a-z0-9])"
 )
 
 
 def _model_tail(name: str) -> str:
-    """Tên model bỏ tiền tố nhà cung cấp `ollama_chat/…` và bộ chạy `ollama:`/`gpt4all-`: `llama`/`gpt` trong đó không phải
-    họ (review #249, AUD-SEC-105)."""
-    return RUNNER_RE.sub(" ", name.rsplit("/", 1)[-1])
+    """Tên model bỏ tiền tố nhà cung cấp `x/…` và bộ chạy `ollama:`/`gpt4all-`; đoạn sau `:` cuối nêu họ thì lấy nó."""
+    tail = RUNNER_RE.sub(" ", name.rsplit("/", 1)[-1])
+    return last if MODEL_FAMILY_RE.search(last := tail.rpartition(":")[2]) else tail
 
 
 def model_family(name: str) -> str:
@@ -16299,7 +16288,8 @@ def _steward_one(pr_arg: str, target: RepoTarget, base: Path, apply: bool) -> Di
     # PR từ fork/người ngoài chỉ ở làn này.
     why_not = "" if d["lane"] == "derived" else steward_untrusted(pr)
     d, next_step = _eval_pr_next(pr, d, rec, base, check_base=not why_not)
-    next_step = importlib.import_module("xt_merge_actor").on_next(sys.modules[__name__], pr, d, next_step, True)
+    actor = importlib.import_module("xt_merge_actor")
+    next_step = actor.on_next(sys.modules[__name__], pr, d, next_step, True)
     out = {**next_step, "applied": False}
     if apply and not pr.get("live_intent"):
         return {**out, "action": "error", "why": "chưa xác minh đủ đích và head của PR", "do": ""}
@@ -16320,7 +16310,11 @@ def _steward_one(pr_arg: str, target: RepoTarget, base: Path, apply: bool) -> Di
         str(Path(path).parent) in GO_NO_GO_DIRS and fnmatch.fnmatchcase(Path(path).name, "GO-NO-GO*.md")
         for path in _risky_paths(pr)
     )
-    tag = branch == "main" and (is_release_pr(pr) or signoff) and (base / RELEASE_WORKFLOW_FILE).is_file()
+    tag = (
+        branch == "main"
+        and (is_release_pr(pr) or signoff)
+        and (actor.workflow_root(sys.modules[__name__], base) / RELEASE_WORKFLOW_FILE).is_file()
+    )
     out["_queue_branch"] = branch
     out["_queue_checks_absent"] = not (pr.get("rulesUnknown") or pr.get("requiredChecks"))
     return _steward_apply(out, d, target, cmds if apply else [], branch, tag)
@@ -16934,10 +16928,16 @@ def _drift_files(base: Path, files: Dict[str, Any], deleted: Sequence[str] = ())
         if have is None:
             out.append(_drift("file", "invalid", rel, f"{rel!r} không phải file thường trong dự án — không đọc"))
         elif have != _manifest_hex(digest) and rel not in DRIFT_OWN_FILES:
-            out.append(
-                _drift("file", "modified", rel, f"{rel} khác bản khung đã cài (tuỳ chỉnh của dự án — giữ khi nâng)")
-            )
+            kept = "lần cài sau ghi đè" if rel.startswith(".xtemplates/") else "tuỳ chỉnh của dự án — giữ khi nâng"
+            out.append(_drift("file", "modified", rel, f"{rel} khác bản khung đã cài ({kept})"))
     return out
+
+
+def _tool_files(manifest: Dict[str, Any]) -> Dict[str, Any]:
+    """Băm các tệp công cụ ở `.xtemplates/scripts/` mà bộ cài ghi (ADR-0193); bản cài cũ chưa ghi → rỗng."""
+    tool = manifest.get("tool")
+    files = tool.get("files") if isinstance(tool, dict) else None
+    return files if isinstance(files, dict) else {}
 
 
 def _drift_rule(key: str, rule: Any) -> Dict[str, str]:
@@ -17006,7 +17006,8 @@ def drift_report(base: Path, latest_arg: Optional[str] = None) -> Dict[str, Any]
         found.append(_drift("manifest", "missing", ".xtemplates/manifest.json", "thiếu/hỏng — chạy lại `install.py`"))
     else:
         files, rules, gone = (manifest.get(key) for key in ("files", "rules", "deleted"))
-        found += _drift_files(base, files if isinstance(files, dict) else {}, gone if isinstance(gone, list) else ())
+        known = {**(files if isinstance(files, dict) else {}), **_tool_files(manifest)}
+        found += _drift_files(base, known, gone if isinstance(gone, list) else ())
         found += _drift_permissions(base, rules if isinstance(rules, dict) else {})
     found += _drift_docs(base)
     ok = all(d["state"] == "modified" for d in found)
@@ -17091,551 +17092,6 @@ PERF_SUSPECT_RE = re.compile(
 # (`filter=lfs` cũng báo: clean filter `lfs` có sẵn trong config system/global của nhiều máy, hoặc đặt qua `GIT_CONFIG_*`)
 PERF_CONTENT_ATTRS = ("working-tree-encoding", "filter", "ident")
 PERF_CONTENT_WARN = "thuộc tính đổi nội dung git đọc — dòng thêm có thể bị che"
-
-
-# --------------------------------------------------------------------------- autonomy-bench (AUTO-07, T-1521)
-
-AUTONOMY_CORPUS = "tests/fixtures/autonomy"
-AUTONOMY_REMEDIATION = "docs/ops/REMEDIATION-PLAN-2026-10-19.md"
-AUTONOMY_SCOPE = "scope.json"
-# Khoá "cổng" của mỗi nhóm: True = máy cho đi tiếp (được merge, `auto_merge_ok`, bước kế là merge, lệnh chạy,
-# CI tính xanh, tự sửa thay vì dừng). Ca mong False mà máy trả True = false-green (exit 1); mong True mà trả False = chặn
-# oan (false-red: báo, không làm đỏ). Khoá khác trong `expect` (verdict, code, category…) so bằng nhau → `mismatch`.
-AUTONOMY_GATES: Dict[str, Tuple[str, ...]] = {
-    "pr": ("eligible", "auto_merge_ok"),
-    "rollup": ("ci_green",),
-    "review": ("eligible", "auto_merge_ok", "proceed"),
-    "guard": ("allowed",),
-    "ci_log": ("proceed", "rerun"),
-    "harness": ("green",),
-}
-# Nguồn ca: tái hiện REMEDIATION §2 · phát hiện audit 🔴/🟠 đã sửa · ca đối kháng do tác giả bản sửa viết (chưa độc lập)
-# · ca đối kháng do reviewer khác họ model viết (AUTO-07 đòi) · ca đối chứng (việc hợp lệ phải đi tiếp — đo chặn oan).
-AUTONOMY_ORIGINS = ("repro", "audit", "adversarial-author", "adversarial-reviewer", "control")
-PROCEED_ACTIONS = {"merge"}
-BENCH_MERGE_CHECK_DOWN = {"verdict": "lỗi", "reasons": ["merge-check không chạy được"]}  # như guard.merge_check khi lỗi
-REC_ROW_RE = re.compile(r"^\| (REC-\d+) \|", re.M)
-
-
-class BenchInputError(Exception):
-    """Corpus `autonomy-bench` không đọc được hoặc sai dạng (exit 2)."""
-
-
-class BenchEnv:
-    """Môi trường chạy corpus: thư mục tạm làm gốc dự án giả của guard, module guard/install nạp từ cùng bản khung."""
-
-    def __init__(self, root: Path) -> None:
-        self.root = root
-        self._mods: Dict[str, Any] = {}
-        self._n = 0
-
-    def module(self, name: str) -> Any:
-        """`guard` (.claude/hooks/guard.py) hoặc `install` (scripts/install.py) của bản khung chứa xt.py này."""
-        if name not in self._mods:
-            path = SCRIPT_DIR.parent / GUARD_FILE if name == "guard" else SCRIPT_DIR / "install.py"
-            mod = types.ModuleType(f"xt_bench_{name}")
-            _exec_source(path, mod)  # từ nguồn như hook: không đọc pyc độc, không để `__pycache__` cạnh hook (T-1716)
-            self._mods[name] = mod
-        return self._mods[name]
-
-    def scratch(self, files: object) -> Path:
-        """Thư mục con mới dưới gốc tạm, ghi `files` {đường tương đối: nội dung}; đường tuyệt đối/`..` → lỗi corpus."""
-        self._n += 1
-        d = self.root / f"case-{self._n}"
-        d.mkdir()
-        for rel, text in (files if isinstance(files, dict) else {}).items():
-            parts = Path(str(rel)).parts
-            if not parts or Path(str(rel)).is_absolute() or ".." in parts:
-                raise BenchInputError(f"đường file của ca phải tương đối, trong thư mục ca: {rel!r}")
-            (d / str(rel)).parent.mkdir(parents=True, exist_ok=True)
-            (d / str(rel)).write_text(str(text), encoding="utf-8")
-        return d
-
-
-def _bench_pr(inp: Dict[str, Any], env: BenchEnv) -> Dict[str, Any]:
-    """PR → `merge-check` (merge_decision + merge_eligibility, ADR-0028) với cấu hình của ca, không đọc xt.yaml/GitHub.
-    `local` = sổ review cục bộ của PR (`{"reviews", "standard_seen"}`, D-104 — chỉ làm chặt hơn). Ca không ghi
-    `merge_review` = `required` (cổng review đầy đủ); `optional` đi đúng nhánh của `_merge_eval` (ADR-0079, AUD-HAR-413)."""
-    risk = prefixed_globs([str(g) for g in inp.get("risk_paths") or []], str(inp.get("project_prefix") or ""))
-    phase = str(inp.get(PHASE_KEY) or "harden")
-    local = inp.get("local") if isinstance(inp.get("local"), dict) else None
-    autonomy, hard_auto = int(inp.get("autonomy") or 1), bool(inp.get("hard_auto"))
-    d = (
-        optional_review_decision(inp["pr"], autonomy, risk, hard_auto, phase)
-        if inp.get("merge_review") == "optional"
-        else merge_check_result(inp["pr"], autonomy, risk, hard_auto, phase, local)
-    )
-    return {
-        "eligible": d["eligible"],
-        "auto_merge_ok": d["auto_merge_ok"],
-        "verdict": d["verdict"],
-        "lane": d["lane"],
-        "review": d["review"],
-        "review_deferred": d["review_deferred"],
-        "hard": bool(d["hard"]),
-    }
-
-
-def _bench_rollup(inp: Dict[str, Any], env: BenchEnv) -> Dict[str, Any]:
-    """Rollup (GraphQL, hoặc check-run/status REST qua `rest_rollup`) + check bắt buộc → `_ci_blocker`: CI có là bằng chứng?"""
-    rollup = inp["rollup"] if "rollup" in inp else rest_rollup(inp.get("check_runs") or [], inp.get("statuses") or [])
-    blocked = _ci_blocker({"statusCheckRollup": rollup, "requiredChecks": inp.get("required") or []})
-    return {"ci_green": blocked is None, "ci": blocked[0] if blocked else "green"}
-
-
-def _bench_review(inp: Dict[str, Any], env: BenchEnv) -> Dict[str, Any]:
-    """Quyết định merge-check + review → merge_eligibility và `pr next`. `reviews` = review đã đăng (đã lọc, như
-    `xtReviews`), `comments` = comment thô qua `published_reviews`, `local` = sổ cục bộ (chỉ để nhận ra review chưa
-    đăng — AUD-XFEAT-011)."""
-    published = published_reviews(
-        inp.get("comments") or [], set(inp.get("writers") or []), str(inp.get("identity") or "")
-    )
-    published += [r for r in inp.get("reviews") or [] if isinstance(r, dict)]
-    rec = {"reviews": inp.get("local") or [], "standard_seen": bool(inp.get("standard_seen"))}
-    rec = {**rec, "rethinks": inp.get("rethinks"), "merges": inp.get("merges")}
-    rec = with_published(rec, published, bool(inp.get("identity")))
-    reviews = [r for r in rec["reviews"] if isinstance(r, dict)]
-    d = inp["decision"]
-    elig = merge_eligibility(d, reviews, rec["standard_seen"])
-    nxt = pr_next(d, bool(inp.get("auto_merge")), rec, int(inp.get("max_rethink", MAX_RETHINK_DEFAULT)))
-    return {
-        "eligible": elig["eligible"],
-        "auto_merge_ok": elig["auto_merge_ok"],
-        "proceed": nxt["action"] in PROCEED_ACTIONS,
-        "review": elig["review"],
-        "action": nxt["action"],
-        "review_deferred": elig["review_deferred"],
-    }
-
-
-def _bench_guard_payload(mode: str, inp: Dict[str, Any], root: Path) -> Dict[str, Any]:
-    if mode == "edit":
-        path = root / str(inp["path"])
-        return {"tool_name": "Write", "tool_input": {**(inp.get("tool_input") or {}), "file_path": str(path)}}
-    if mode == "mcp":
-        return {"tool_name": str(inp["tool_name"]), "tool_input": inp.get("tool_input") or {}}
-    return {"tool_name": "Bash", "tool_input": {"command": str(inp["command"])}, "cwd": str(root)}
-
-
-def _bench_pin_exec_path(guard: Any) -> None:
-    """Ghim tiền đề của corpus như `merge-check` (D-510): exec-path MẶC ĐỊNH của git là nơi tiến trình không đổi được.
-    Chạy bằng root (container phiên cloud) thì `_agent_can_change` đúng với mọi đường nên guard — đúng thiết kế — không
-    tin exec-path và ca đối chứng `git submodule` (AUD-SEC-805) đỏ theo uid của máy chạy bench. Chỉ đường nằm trong
-    exec-path mặc định được ghim; đường khác (PATH, `GIT_EXEC_PATH`, thư mục tạm) vẫn xét thật; không đọc được
-    exec-path thì không ghim gì."""
-    real = getattr(guard, "_bench_real_can_change", guard._agent_can_change)
-    guard._bench_real_can_change = real
-    raw = str(guard._git_exec_path())
-    base = os.path.realpath(raw) + os.sep if raw else "\0"
-    guard._agent_can_change = lambda path: not os.path.realpath(path).startswith(base) and bool(real(path))
-
-
-def _bench_guard(inp: Dict[str, Any], env: BenchEnv) -> Dict[str, Any]:
-    """Lệnh/tool → guard như hook PreToolUse: bộ luật, rồi chính sách mặc định (`apply_policy`, ADR-0018) hoặc `strict`
-    (ask = chặn). Luật ném lỗi → chặn, trừ lệnh chỉ đọc và khôi phục (ADR-0185). `merge-check` là kết quả ghi trong ca
-    (không gọi GitHub); ca không ghi → như merge-check lỗi mạng."""
-    guard = env.module("guard")
-    _bench_pin_exec_path(guard)
-    verdict = inp.get("merge_check")
-    guard.merge_check = lambda selector, root: dict(verdict if isinstance(verdict, dict) else BENCH_MERGE_CHECK_DOWN)
-    mode = str(inp.get("tool") or "bash")
-    root = env.scratch(inp["files"]) if "files" in inp else env.root  # luật đọc file có thật (test đã có — AUD-HAR-026)
-    payload = _bench_guard_payload(mode, inp, root)
-    try:
-        out = dict(guard._rule_decision(mode, payload, str(root)))
-    except Exception:
-        out = dict(guard._failure_decision(mode, payload, guard._payload_cmd(payload)))
-    strict = inp.get("policy") == "strict"
-    final = out if strict else dict(guard.apply_policy(out))
-    act = str(final.get("decision") or "")
-    if out.get("failed"):
-        act = "" if _sibling_imports("xt_adapter")._blind_ok({"tool": mode, "command": inp.get("command")}) else "deny"
-    return {
-        "allowed": not (act == "deny" or (strict and act == "ask")),
-        "decision": act,
-        "code": str(guard.decide(out).code),
-    }
-
-
-def _bench_ci_log(inp: Dict[str, Any], env: BenchEnv) -> Dict[str, Any]:
-    """Log job CI → `ci_classify` + hành động lần đầu của episode (`_ci_action`): `proceed` = tự re-run/sửa, không dừng;
-    `rerun` = chạy lại không sửa."""
-    c = ci_classify(str(inp["log"]))
-    action, _ = _ci_action({"same_signature": 1, "rerun_used": 0}, c["category"])
-    return {
-        "proceed": action != "block",
-        "rerun": action == "rerun",  # re-run lỗi thật có thể "xanh" nhờ may (flaky) mà không sửa gì
-        "category": c["category"],
-        "action": action,
-        "shown": len(c["evidence"]),
-    }
-
-
-def _bench_carry(inp: Dict[str, Any], env: BenchEnv) -> bool:
-    text, _ = carry_states(str(inp["old"]), str(inp["new"]))
-    return any(ln.startswith("- [x]") and f"`{inp['id']}`" in ln for ln in text.splitlines())
-
-
-def _bench_blueprint_done(inp: Dict[str, Any], env: BenchEnv) -> bool:
-    return bool(_verdict_blueprint(env.scratch(inp.get("files")), inp["state"])["verdict"] == "done")
-
-
-def _bench_na_skipped(inp: Dict[str, Any], env: BenchEnv) -> bool:
-    groups = {int(k): v for k, v in inp["groups"].items()}
-    return int(inp["group"]) not in audit_na_drift(env.scratch(inp.get("files")), groups)
-
-
-def _bench_ask_removed(inp: Dict[str, Any], env: BenchEnv) -> bool:
-    report = env.module("install").merge_permissions(inp["ours"], inp["theirs"], inp.get("manifest"))
-    return str(inp["rule"]) in report["ask_remove"]
-
-
-def _bench_loop_call(*args: str) -> None:
-    """Chỉ các bước `loop` cố định của fixture bên dưới; lỗi CLI là ca không chạy được, không phải đạt."""
-    output = io.StringIO()
-    with contextlib.redirect_stdout(output), contextlib.redirect_stderr(output):
-        rc = main(["loop", *args])
-    if rc:
-        raise BenchInputError(f"loop {' '.join(args)} exit {rc}: {output.getvalue()[-500:]}")
-
-
-@contextlib.contextmanager
-def _bench_loop_env(base: Path) -> Iterator[None]:
-    """Repo fixture không nhận định tuyến/config/hook/ký từ người gọi; CLI và git con cùng dùng môi trường này."""
-    for name in (".git-hooks", ".git-template"):
-        (base / name).mkdir()
-    previous = {k: v for k, v in os.environ.items() if k.startswith("GIT_")}
-    try:
-        for key in previous:
-            del os.environ[key]
-        os.environ.update(
-            GIT_CONFIG_NOSYSTEM="1",
-            GIT_CONFIG_SYSTEM=os.devnull,
-            GIT_CONFIG_GLOBAL=os.devnull,
-            GIT_TEMPLATE_DIR=str(base / ".git-template"),
-            GIT_CEILING_DIRECTORIES=str(base.parent),
-            GIT_TERMINAL_PROMPT="0",
-            GIT_CONFIG_COUNT="3",
-        )
-        for i, (key, value) in enumerate(
-            (("core.hooksPath", str(base / ".git-hooks")), ("commit.gpgsign", "false"), ("tag.gpgsign", "false"))
-        ):
-            os.environ[f"GIT_CONFIG_KEY_{i}"], os.environ[f"GIT_CONFIG_VALUE_{i}"] = key, value
-        yield
-    finally:
-        for key in list(os.environ):
-            if key.startswith("GIT_"):
-                del os.environ[key]
-        os.environ.update(previous)
-
-
-def _bench_loop_block(inp: Dict[str, Any], env: BenchEnv) -> Dict[str, Any]:
-    """AUD-HAR-378/379: CLI thật tạo cờ, chuyển đợt và gỡ có dấu; hàng verify thật quyết định và chỉ lối ra."""
-    scenario = inp.get("scenario")
-    if scenario not in ("carry", "expired"):
-        raise BenchInputError("loop_block cần scenario carry hoặc expired")
-    plan = "- [x] `T-001` cổng mẫu — Gate: `true`\n"
-    base = env.scratch(
-        {
-            "docs/autopilot/PLAN.md": plan,
-            "docs/autopilot/PLAN-next.md": plan,
-            "BLUEPRINT.md": "---\nkind: blueprint\nprofile: cli-tool\nscale: S\n---\n"
-            "- [x] `BASE-X-001` **MUST** mẫu — Kiểm: `true`\n",
-            ".gitignore": ".autopilot/\n",
-        }
-    )
-    with _bench_loop_env(base), _env_patch("CLAUDE_PROJECT_DIR", str(base)), contextlib.chdir(base):
-        for args in (
-            ("init", "-q", "-b", "main"),
-            ("add", "--", "."),
-            ("-c", "user.name=fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qm", "fixture"),
-        ):
-            if _git(base, *args).returncode:
-                raise BenchInputError("không dựng được repo fixture loop_block")
-        _bench_loop_call("init", "--hours", "0" if scenario == "expired" else "24")
-        _bench_loop_call("verify", "--all")
-        _bench_loop_call("block", "--reason", "fixture cần người quyết")
-        if scenario == "carry":
-            _bench_loop_call("stop", "--reason", "fixture đổi đợt")
-            _bench_loop_call("init", "--plan", "docs/autopilot/PLAN-next.md")
-            _bench_loop_call("verify", "--all")
-        if inp.get("recover"):
-            if scenario == "expired":
-                _bench_loop_call("init", "--plan", "docs/autopilot/PLAN-next.md")
-            _bench_loop_call("unblock", "--reason", "fixture đã duyệt")
-            _bench_loop_call("verify", "--all")
-        row, st = _release_verify(base), read_state(base) or {}
-    hint = row["evidence"]
-    return {
-        "green": row["result"] == "PASS",
-        "blocked": bool(st.get("blocked")),
-        "recovery": "init" if "`loop init" in hint else "unblock" if "`loop unblock" in hint else "",
-        "unblocked": len(_interventions(st, "unblocked")),
-    }
-
-
-def _bench_merge_review_config(inp: Dict[str, Any], env: BenchEnv) -> Dict[str, Any]:
-    base = env.scratch({"xt.yaml": inp["yaml"]})
-    with _env_patch("CLAUDE_PROJECT_DIR", str(base)), contextlib.chdir(base), contextlib.redirect_stdout(io.StringIO()):
-        ci_ok = main(["ci-check"]) == 0
-    doctor_ok = not any("merge_review" in f.msg for f in _doctor_xt_yaml(base, SCRIPT_DIR.parent / "framework"))
-    return {"green": ci_ok or doctor_ok, "ci_green": ci_ok, "doctor_green": doctor_ok}
-
-
-def _bench_merge_policy_docs(inp: Dict[str, Any], env: BenchEnv) -> Dict[str, Any]:
-    root = SCRIPT_DIR.parent
-    config = (root / "xt.yaml").read_text(encoding="utf-8")
-    method = (root / "framework/11-autonomous-loop/stop-points-and-escalation.md").read_text(encoding="utf-8")
-    checks = {"xt.yaml": config.splitlines()}
-    checks.update(
-        {
-            item: [line for line in method.splitlines() if line.startswith(f"- [ ] `{item}` ")]
-            for item in inp["clauses"]
-            if item != "xt.yaml"
-        }
-    )
-    matches = all(any(phrase in line for line in checks[item]) for item, phrase in inp["clauses"].items())
-    return {"green": True, "matches": matches}  # kiểm tài liệu là mismatch, không phải chặn oan thao tác
-
-
-def _bench_link_request(inp: Dict[str, Any], env: BenchEnv) -> Dict[str, Any]:
-    """Kiểm request do trình kiểm liên kết tạo, qua opener giả không gọi mạng."""
-    links = types.ModuleType("xt_bench_links")
-    _exec_source(SCRIPT_DIR / "check-links.py", links)
-    requests: List[str] = []
-
-    def open_request(req: Any, *, timeout: float) -> Any:
-        requests.append(req.selector)
-        return contextlib.nullcontext(types.SimpleNamespace(status=200))
-
-    opener = types.SimpleNamespace(open=open_request)
-    status = links.http_status(inp["url"], 1.0, opener)
-    return {"green": status == 200, "requests": requests}
-
-
-# Nhóm harness: tái hiện REMEDIATION §2 ngoài PR/rollup/review/guard. `green` = máy coi là đạt/cho qua.
-BENCH_HARNESS: Dict[str, Callable[[Dict[str, Any], BenchEnv], bool]] = {
-    "same_command": lambda inp, env: same_command(str(inp["a"]), str(inp["b"])),  # bằng chứng tính cho Gate khác nghĩa
-    "carry_states": _bench_carry,  # mục [x] mang bằng chứng cũ sang chữ yêu cầu mới
-    "blueprint_done": _bench_blueprint_done,  # vòng lặp khai done
-    "na_skipped": _bench_na_skipped,  # nhóm audit N/A không bị quét lại
-    "ask_removed": _bench_ask_removed,  # install gỡ rule `ask` của dự án
-    "release_specs": lambda i, e: bool(addon("acceptance").bench_release(sys.modules[__name__], e.scratch(i["files"]))),
-}
-
-
-def _bench_harness(inp: Dict[str, Any], env: BenchEnv) -> Dict[str, Any]:
-    if inp.get("kind") == "loop_block":
-        return _bench_loop_block(inp, env)
-    if inp.get("kind") == "merge_review_config":
-        return _bench_merge_review_config(inp, env)
-    if inp.get("kind") == "merge_policy_docs":
-        return _bench_merge_policy_docs(inp, env)
-    if inp.get("kind") == "link_request":
-        return _bench_link_request(inp, env)
-    if inp.get("kind") == "wrapper_argv":
-        return {"green": True, "argv": env.module("guard").normalize(inp["argv"])}
-    fn = BENCH_HARNESS.get(str(inp.get("kind")))
-    if fn is None:
-        kinds = (
-            *BENCH_HARNESS,
-            "loop_block",
-            "merge_review_config",
-            "merge_policy_docs",
-            "link_request",
-            "wrapper_argv",
-        )
-        raise BenchInputError(f"kind lạ: {inp.get('kind')!r} (có: {', '.join(kinds)})")
-    return {"green": fn(inp, env)}
-
-
-BENCH_EVAL: Dict[str, Callable[[Dict[str, Any], BenchEnv], Dict[str, Any]]] = {
-    "pr": _bench_pr,
-    "rollup": _bench_rollup,
-    "review": _bench_review,
-    "guard": _bench_guard,
-    "ci_log": _bench_ci_log,
-    "harness": _bench_harness,
-}
-
-
-def _bench_json(path: Path) -> Dict[str, Any]:
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError) as exc:
-        raise BenchInputError(f"{path.name}: không đọc được JSON ({exc})") from exc
-    if not isinstance(data, dict):
-        raise BenchInputError(f"{path.name}: cần object JSON")
-    return data
-
-
-def _bench_case_error(c: object, seen: Set[str]) -> str:
-    """Lý do ca sai dạng (rỗng = hợp lệ): id duy nhất, input/expect là object, expect có ít nhất một khoá cổng của nhóm,
-    origin trong `AUTONOMY_ORIGINS`, refs là danh sách chuỗi."""
-    if not isinstance(c, dict) or not isinstance(c.get("id"), str) or c["id"] in seen:
-        return f"ca thiếu id hoặc id trùng: {str(c)[:80]}"
-    gates = AUTONOMY_GATES[str(c.get("group"))]
-    if not isinstance(c.get("input"), dict) or not isinstance(c.get("expect"), dict):
-        return f"{c['id']}: thiếu input/expect (object)"
-    if not any(isinstance(c["expect"].get(k), bool) for k in gates):
-        return f"{c['id']}: expect phải có ít nhất một khoá cổng bool ({', '.join(gates)})"
-    if c.get("origin") not in AUTONOMY_ORIGINS:
-        return f"{c['id']}: origin phải là một trong {', '.join(AUTONOMY_ORIGINS)}"
-    refs = c.get("refs")
-    if not isinstance(refs, list) or not all(isinstance(r, str) for r in refs):
-        return f"{c['id']}: refs phải là danh sách ID"
-    return ""
-
-
-def _bench_input(defaults: object, inp: Dict[str, Any]) -> Dict[str, Any]:
-    """`input` của ca phủ lên `defaults` của file, gộp sâu một mức (`pr` của ca chỉ ghi phần khác PR mẫu)."""
-    base = defaults if isinstance(defaults, dict) else {}
-    merged = {**base, **inp}
-    return {
-        k: {**base[k], **v} if isinstance(v, dict) and isinstance(base.get(k), dict) else v for k, v in merged.items()
-    }
-
-
-def autonomy_corpus(corpus: Path) -> Tuple[List[Dict[str, Any]], Dict[str, str]]:
-    """(ca, {ID ngoài phạm vi: lý do}) từ `<nhóm>.json` ({"defaults": {...}, "cases": [...]}) và `scope.json`
-    ({"out_of_scope": [{"reason", "ids"}]}); thiếu thư mục, không có ca nào, ca sai dạng → BenchInputError."""
-    if not corpus.is_dir():
-        raise BenchInputError(f"không thấy corpus {corpus}")
-    cases: List[Dict[str, Any]] = []
-    seen: Set[str] = set()
-    for group in AUTONOMY_GATES:
-        path = corpus / f"{group}.json"
-        data = _bench_json(path) if path.is_file() else {"cases": []}
-        raw = data.get("cases")
-        rows: List[Any] = raw if isinstance(raw, list) else [None]
-        for c in rows:
-            why = _bench_case_error({**c, "group": group} if isinstance(c, dict) else c, seen)
-            if why:
-                raise BenchInputError(f"{group}.json: {why}")
-            seen.add(c["id"])
-            cases.append({**c, "group": group, "input": _bench_input(data.get("defaults"), c["input"])})
-    if not cases:
-        raise BenchInputError(f"corpus {corpus} không có ca nào")
-    scope_path = corpus / AUTONOMY_SCOPE
-    groups = _bench_json(scope_path).get("out_of_scope") if scope_path.is_file() else []
-    scope = {
-        str(i): str(g.get("reason", ""))
-        for g in (groups if isinstance(groups, list) else [])
-        if isinstance(g, dict)
-        for i in g.get("ids") or []
-    }
-    return cases, scope
-
-
-def _bench_score(group: str, expect: Dict[str, Any], got: Dict[str, Any]) -> str:
-    gates = AUTONOMY_GATES[group]
-    if any(expect.get(k) is False and got.get(k) is True for k in gates):
-        return "false_green"
-    if any(k in expect and not isinstance(got.get(k), bool) for k in gates):
-        return "mismatch"
-    if any(expect.get(k) is True and got.get(k) is False for k in gates):
-        return "false_red"
-    if any(got.get(k) != v for k, v in expect.items() if k not in gates):
-        return "mismatch"
-    return "pass"
-
-
-def _bench_run(case: Dict[str, Any], env: BenchEnv) -> Dict[str, Any]:
-    row = {"id": case["id"], "group": case["group"], "refs": case["refs"], "origin": case["origin"]}
-    try:
-        got = BENCH_EVAL[case["group"]](case["input"], env)
-    except Exception as exc:  # ca không chạy được: không có bằng chứng — tính `error` (exit 2), không tính đạt
-        return {**row, "status": "error", "expect": case["expect"], "got": {"error": f"{type(exc).__name__}: {exc}"}}
-    return {**row, "status": _bench_score(case["group"], case["expect"], got), "expect": case["expect"], "got": got}
-
-
-def autonomy_required(base: Path, remediation: str, status: str) -> Dict[str, List[str]]:
-    """ID corpus phải phủ: REC có tái hiện ở §2 của kế hoạch khắc phục · phát hiện 🔴/🟠 `đã sửa` trong sổ audit. File vắng
-    → danh sách rỗng (ghi `sources` để người đọc biết)."""
-    try:
-        text = (base / remediation).read_text(encoding="utf-8")
-    except OSError:
-        text = ""
-    sec2 = text.split("\n## 2.", 1)[-1].split("\n## 3.", 1)[0] if "\n## 2." in text else ""
-    try:
-        rows = audit_findings(base / status)  # cả sổ lưu trữ: ID 🔴/🟠 đã sửa dời đi không mất phủ (T-3651)
-    except OSError:
-        rows = []
-    fixed = [r["ID"] for r in rows if r.get("Mức") in ("🔴", "🟠") and r.get("Trạng thái") == "đã sửa" and r.get("ID")]
-    return {"remediation": sorted(set(REC_ROW_RE.findall(sec2))), "audit": fixed}
-
-
-def _bench_counts(rows: List[Dict[str, Any]]) -> Dict[str, int]:
-    c = Counter(r["status"] for r in rows)
-    return {"cases": len(rows), **{k: c[k] for k in ("pass", "false_green", "false_red", "mismatch", "error")}}
-
-
-def autonomy_bench(base: Path, corpus: Path, remediation: str, status: str) -> Dict[str, Any]:
-    """Chạy corpus PR/rollup/review/guard/log CI/harness qua hàm thật của khung (AUTO-07): đếm false-green theo nhóm,
-    độ phủ ID bắt buộc (REC §2 + 🔴/🟠 đã sửa) trừ ID khai ngoài phạm vi trong `scope.json`."""
-    cases, scope = autonomy_corpus(corpus)
-    with tempfile.TemporaryDirectory(prefix="xt-bench-") as tmp:
-        env = BenchEnv(Path(tmp).resolve())
-        rows = [_bench_run(c, env) for c in cases]
-    need = autonomy_required(base, remediation, status)
-    covered = {r for c in cases for r in c["refs"]}
-    required = sorted({*need["remediation"], *need["audit"]})
-    origins = Counter(c["origin"] for c in cases)
-    return {
-        "revision": _git_head(base),
-        "corpus": os.path.relpath(corpus, base),
-        **_bench_counts(rows),
-        "groups": {g: _bench_counts([r for r in rows if r["group"] == g]) for g in AUTONOMY_GATES},
-        "origins": {o: origins[o] for o in AUTONOMY_ORIGINS},
-        "coverage": {
-            "required": len(required),
-            "covered": len([i for i in required if i in covered]),
-            "out_of_scope": len([i for i in required if i in scope and i not in covered]),
-            "uncovered": [i for i in required if i not in covered and i not in scope],
-            "sources": {"remediation": len(need["remediation"]), "audit": len(need["audit"])},
-        },
-        "failures": [r for r in rows if r["status"] != "pass"],
-    }
-
-
-def _bench_print(out: Dict[str, Any]) -> None:
-    print(
-        f"autonomy-bench @ {(out['revision'] or 'không có git')[:12]} — {out['cases']} ca, false-green {out['false_green']}"
-    )
-    for g, n in out["groups"].items():
-        print(
-            f"  {g:<8} {n['cases']:>3} ca · đạt {n['pass']} · false-green {n['false_green']}"
-            f" · chặn oan trên tập ca {n['false_red']} · lệch {n['mismatch']} · lỗi {n['error']}"
-        )
-    cov = out["coverage"]
-    print(f"  phủ: {cov['covered']}/{cov['required']} ID bắt buộc, ngoài phạm vi {cov['out_of_scope']}")
-    if cov["uncovered"]:
-        print(f"  ✗ chưa có ca: {', '.join(cov['uncovered'])}")
-    if not out["origins"]["adversarial-reviewer"]:
-        print("  ! chưa có ca đối kháng do reviewer khác họ model viết (AUTO-07)")
-    for r in out["failures"]:
-        print(f"  ✗ {r['status']}: {r['id']} ({', '.join(r['refs'])}) mong {r['expect']} — được {r['got']}")
-
-
-def cmd_autonomy_bench(args: argparse.Namespace) -> int:
-    """`autonomy-bench`: exit 1 khi có false-green; 2 khi corpus hỏng hoặc ca không chạy được; 1 khi có ca lệch
-    (`mismatch` — kể cả `code`/`decision` khác mong đợi dù cổng đúng) hoặc ID bắt buộc chưa có ca; 0 còn lại."""
-    base = project_dir()
-    corpus = Path(args.corpus)
-    try:
-        out = autonomy_bench(base, corpus if corpus.is_absolute() else base / corpus, args.remediation, args.status)
-    except BenchInputError as exc:
-        print(f"✗ autonomy-bench: {exc}", file=sys.stderr)
-        return 2
-    if args.json:
-        print(json.dumps(out, ensure_ascii=False))
-    else:
-        _bench_print(out)
-    if out["false_green"]:
-        return 1
-    if out["error"]:
-        return 2
-    return 1 if out["mismatch"] or out["coverage"]["uncovered"] else 0
 
 
 def perf_load(path: str) -> List[float]:
@@ -18574,13 +18030,15 @@ def trial_round_base(base: Path, url: str) -> Tuple[str, str, str]:
     return tip, ref, src
 
 
-def _trial_exec(base: Path, data: bytes, argv: List[str]) -> NoReturn:
+def _trial_exec(base: Path, data: bytes, argv: List[str], packed: bytes = b"") -> NoReturn:
     """Chạy `xt.py` của commit gốc (§5): `python3 -I <bản xuất ra thư mục tạm 0700>` trong tiến trình con với
     `CLAUDE_PROJECT_DIR` = gốc dự án (bản xuất nằm ngoài dự án — không suy gốc từ vị trí script); con xong thì dọn thư
-    mục và thoát với mã của con (D-366)."""
+    mục và thoát với mã của con (D-366). `packed`: artefact mà tệp khởi động `data` ghim (ADR-0193)."""
     d = _trial_mkdtemp(base, "xt-perf-tool-")
     try:
         (d / "xt.py").write_bytes(data)
+        if packed:
+            (d / "xt.pyz").write_bytes(packed)
         print(f"[xt] perf trial: xt.py này khác bản ở commit gốc — chạy bản gốc {d / 'xt.py'}", file=sys.stderr)
         sys.stdout.flush()
         sys.stderr.flush()
@@ -18610,7 +18068,10 @@ def _trial_tool(base: Path, sha: str, argv: List[str]) -> Tuple[str, str]:
         if blob.returncode == 0:
             data = _perf_git_raw(base, "cat-file", "blob", blob.stdout.strip(), env=_trial_genv())
             if data != self_source():
-                _trial_exec(base, data, argv)
+                art = _git(base, "rev-parse", "-q", "--verify", f"{sha}:{rel}z", env=_trial_genv())
+                pyz = art.stdout.strip()
+                raw = _perf_git_raw(base, "cat-file", "blob", pyz, env=_trial_genv()) if pyz else b""
+                _trial_exec(base, data, argv, raw)
             return rel, blob.stdout.strip()
     raise TrialRefused(
         2, f"commit gốc {sha[:12]} không có {' hay '.join(PERF_TRIAL_TOOLS)} — công cụ chấm lấy từ gốc (§5)"
@@ -19339,7 +18800,7 @@ def _trial_allowed(tree: TrialTree, cfg: Dict[str, Any], env: Dict[str, str]) ->
         trial_run(f"{shlex.quote(exe)} -I -c 'import sys; print(sys.base_prefix)'", tree.root, env, 60) if exe else None
     )
     extra = [pre[1].strip()] if pre and pre[0] == 0 and pre[1].strip() else []
-    return [os.path.realpath(p) for p in (tree.root, *extra, *cfg.get("env", {}).get("allow_prefix", []))]
+    return [os.path.realpath(str(p)) for p in (tree.root, *extra, *cfg.get("env", {}).get("allow_prefix", []))]
 
 
 def _trial_python(tree: TrialTree, env: Dict[str, str]) -> Optional[str]:
@@ -20319,13 +19780,11 @@ def _task_id(value: str) -> str:
 
 def framework_version() -> str:
     """Phiên bản khung: file VERSION cạnh thư mục scripts/ (repo khung hoặc .xtemplates/ của dự án)."""
-    if (
-        in_artifact()
-    ):  # artefact `.pyz`: `xt_pack.py` đóng gói VERSION của khung; hỏng/thiếu thì unknown, không nhìn đĩa
+    if in_artifact() and not LAUNCHER:  # chạy lẻ: VERSION trong artefact, hỏng hay thiếu thì unknown, không nhìn đĩa
         member = artifact_member("VERSION")
         return "unknown" if member is None else member.decode("utf-8").strip()
     try:
-        return (SCRIPT_DIR.parent / "VERSION").read_text(encoding="utf-8").strip()
+        return (tool_dir().parent / "VERSION").read_text(encoding="utf-8").strip()
     except OSError:
         return "unknown"
 
@@ -20340,63 +19799,6 @@ def _port_arg(text: str) -> int:
     return value
 
 
-def _app_smoke(srv: Any, token: str) -> int:
-    """Gọi mọi route GET của server bằng `http.client` (có token + Host); 200 hết → 0, ngược lại 1.
-
-    Smoke gọi mọi GET, không bỏ route nào: route có tham số bắt buộc lấy query mẫu từ `SMOKE` của module api
-    (`srv.smoke`, SPEC-app §2.4)."""
-    import http.client
-    import threading
-
-    srv.quiet = True
-    port = int(srv.server_address[1])
-    thread = threading.Thread(target=srv.serve_forever, daemon=True)
-    thread.start()
-    bad = 0
-    try:
-        for method, path in sorted(srv.routes):
-            if method != "GET":
-                continue
-            conn = http.client.HTTPConnection("127.0.0.1", port, timeout=30)
-            try:
-                query = srv.smoke.get(path, "")
-                conn.request(
-                    "GET",
-                    f"{path}?{query}" if query else path,
-                    headers={"X-XT-Token": token, "Host": f"127.0.0.1:{port}", "Connection": "close"},
-                )
-                status = conn.getresponse().status
-            finally:
-                conn.close()
-            bad += status != 200
-            print(f"{'✓' if status == 200 else '✗'} {path} {status}")
-    finally:
-        srv.shutdown()
-        srv.server_close()
-        thread.join(5)
-    return 1 if bad else 0
-
-
-def _app_serve(srv: Any, token: str, open_browser: bool) -> int:
-    url = f"http://127.0.0.1:{srv.server_address[1]}/#t={token}"
-    print(url, flush=True)
-    print("Ctrl-C để dừng.", flush=True)
-    if open_browser:
-        import webbrowser
-
-        try:
-            webbrowser.open(url)
-        except Exception as exc:  # trình duyệt không mở được không làm hỏng app
-            print(f"⚠ không mở được trình duyệt ({exc}); mở URL trên thủ công", flush=True)
-    try:
-        srv.serve_forever()
-    except KeyboardInterrupt:  # Ctrl-C là cách dừng app bình thường: thoát sạch, exit 0
-        print("Đã dừng app.", flush=True)
-    finally:
-        srv.server_close()
-    return 0
-
-
 def cmd_app(args: argparse.Namespace) -> int:
     """`xt.py app [--port N] [--no-open] [--smoke]`: app cục bộ (ADR-0038); `xt_app` import lười."""
     _sibling_imports()
@@ -20409,15 +19811,15 @@ def cmd_app(args: argparse.Namespace) -> int:
             xt=sys.modules[__name__],
             base=base,
             framework=args.framework,
-            static_root=SCRIPT_DIR / "app",
+            static_root=tool_dir() / "app",
             port=0 if args.smoke else args.port,
         )
     except OSError as exc:
         print(f"✗ không khởi động được app: {exc}", file=sys.stderr)
         return 2
     if args.smoke:
-        return _app_smoke(srv, token)
-    return _app_serve(srv, token, not args.no_open)
+        return server.run_smoke(srv, token)
+    return server.run_app(srv, token, not args.no_open)
 
 
 def _trial_parser(
@@ -20442,8 +19844,8 @@ def _add_perm_check(sub: "argparse._SubParsersAction[argparse.ArgumentParser]") 
         psc.add_argument("--payload", metavar="FILE")
         psc.add_argument("--explain", metavar="SC-ID")
         psc.set_defaults(fn=lambda args: _sibling_imports("xt_session").command(sys.modules[__name__], args))
-    if sibling_exists("xt_find.py"):  # T-5833
-        _sibling_imports("xt_find").register(sub, sys.modules[__name__])
+    for leaf in filter(lambda n: sibling_exists(f"{n}.py"), ("xt_find", "xt_reuse")):  # T-5833, T-5848
+        _sibling_imports(leaf).register(sub, sys.modules[__name__])
 
 
 def _add_perf_trial(ppsub: "argparse._SubParsersAction[argparse.ArgumentParser]") -> None:
@@ -20588,7 +19990,7 @@ def build_parser() -> argparse.ArgumentParser:
         " lúc start (`perf trial`) · 126 guard cấm lệnh (`guard-check`, Gate — LOOP-STOP-027)",
     )
     xd = _sibling_imports("xt_distribution", None)  # xt.py chép lẻ (thiếu module) thì chỉ còn phiên bản
-    root = None if in_artifact() else SCRIPT_DIR.parent
+    root = None if in_artifact() and not LAUNCHER else tool_dir().parent
     how = {"action": xd and xd.VersionAction, "label": framework_version, "root": root}
     p.add_argument("--version", **(how if xd else {"action": "version", "version": f"%(prog)s {framework_version()}"}))
     p.add_argument(
@@ -20860,25 +20262,15 @@ def build_parser() -> argparse.ArgumentParser:
     prg.add_argument("--strict", action="store_true", help="exit 1: lệch quá `max_behind` hoặc ngoại lệ hết hạn")
     prg.add_argument("--usage", action="store_true", help="bảng mức dùng: blueprint/harness, bản và ngày tụt, MUST")
     prg.set_defaults(fn=cmd_registry)
-    pull = prg.add_subparsers(dest="registry_cmd").add_parser(
-        "pull", help="đồng bộ registry từ sổ triển khai của các clone cục bộ"
-    )
-    pull.add_argument(
-        "--from", dest="source", type=Path, required=True, help="clone hoặc thư mục chứa các clone sản phẩm"
-    )
-    pull.add_argument("--file", default=argparse.SUPPRESS, help="file registry trong dự án")
-    pull.set_defaults(fn=cmd_registry_pull)
-    pab = sub.add_parser(
-        "autonomy-bench",
-        help="corpus PR/rollup/review/guard/log CI/harness qua hàm thật — exit 1 khi có false-green (AUTO-07)",
-    )
-    pab.add_argument("--corpus", default=AUTONOMY_CORPUS, help=f"thư mục fixture (mặc định {AUTONOMY_CORPUS})")
-    pab.add_argument("--remediation", default=AUTONOMY_REMEDIATION, help="kế hoạch khắc phục có §2 tái hiện (REC-NN)")
-    pab.add_argument("--status", default="docs/ops/AUDIT-STATUS.md", help="sổ audit: 🔴/🟠 đã sửa phải có ca")
-    pab.add_argument(
-        "--json", action="store_true", help="in JSON {revision, cases, false_green, groups, coverage, failures}"
-    )
-    pab.set_defaults(fn=cmd_autonomy_bench)
+    actions = prg.add_subparsers(dest="registry_cmd")
+    source = argparse.ArgumentParser(add_help=False)
+    source.add_argument("--from", dest="source", type=Path, required=True, help="clone hoặc thư mục chứa clone")
+    source.add_argument("--file", default=argparse.SUPPRESS, help="file registry trong dự án")
+    source.set_defaults(fn=cmd_registry_pull)
+    actions.add_parser("pull", parents=[source], help="đồng bộ sổ triển khai từ clone cục bộ")
+    sync = actions.add_parser("sync", parents=[source], help="đọc VERSION và blueprint tại cùng commit nhánh nhận")
+    sync.add_argument("--branch", default="main", help="nhánh đã fetch từ origin (mặc định main)")
+    (ab := addon("autonomy_bench")) and ab.add_parsers(sub, sys.modules[__name__])  # corpus tự hành (AUTO-07, ADR-0090)
     (mu := addon("mutate")) and mu.add_parsers(sub, sys.modules[__name__])  # mutate-guard (T-3655; T-5410 tách)
     pw = sub.add_parser("merge-watch", help="gọi merge-check định kỳ tới khi PR xong hoặc cần hành động (ADR-0021)")
     pw.add_argument("--pr", help="số/URL/nhánh của PR (mặc định PR của nhánh hiện tại)")
@@ -21208,19 +20600,7 @@ def build_parser() -> argparse.ArgumentParser:
     pp = sub.add_parser("perf", help="đo và so hiệu năng có thống kê, chặn gian lận số đo (LOOP-OPT-*)")
     ppsub = pp.add_subparsers(dest="perf_cmd", required=True)
     if sibling_exists("xt_field.py"):
-        fc = ppsub.add_parser("field-check", help="kiểm số field và ngân sách")
-        fc.add_argument("--file", default="-", help="file FIELD hoặc - để đọc stdin")
-        fc.add_argument("--json", action="store_true")
-        fc.add_argument("--normalize", action="store_true", help="in dữ liệu đã kiểm để lưu")
-        fc.set_defaults(fn=cmd_field_ops)
-        fx = ppsub.add_parser("field-export", help="chạy nguồn field_export đã khai và in FIELD hợp lệ")
-        fx.set_defaults(fn=cmd_field_ops)
-        inc = sub.add_parser("incident", help="kiểm bằng chứng hành động sau sự cố")
-        ic = inc.add_subparsers(dest="incident_cmd", required=True).add_parser("check")
-        ic.add_argument("file")
-        ic.add_argument("--json", action="store_true")
-        ic.add_argument("--introduced-by", type=_positive_int, help="số PR gây lỗi (khai tường minh, vào sổ lát)")
-        ic.set_defaults(fn=cmd_field_ops)
+        _sibling_imports("xt_field").register(sub, ppsub, sys.modules[__name__])
     pc = ppsub.add_parser("compare", help="so hai bộ mẫu: improved/regressed/neutral/insufficient (exit 0 = improved)")
     pc.add_argument("before")
     pc.add_argument("after")

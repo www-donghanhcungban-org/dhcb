@@ -1,10 +1,14 @@
 ---
 title: Chọn skill chuyên môn theo nhiệm vụ toàn khung
 kind: index
-updated: 2026-12-23
+updated: 2026-12-27
 ---
 
 # Catalog skill toàn khung
+
+Nếu chỉ biết triệu chứng, dùng `find --guide --limit 3 "mô tả đã bỏ dữ liệu riêng"` và đọc [hướng dẫn khớp](workflows/guides.md). Đây là 28 cách bắt đầu trong 58 skill hiện có. Khi đã chọn được việc, dùng `--workflow --guide` để biết lúc nào cần dừng và bàn giao những gì.
+
+Biết việc cần làm nhưng chưa rõ skill thì tra [quy trình theo nhiệm vụ](workflows/README.md) bằng `find --workflow --limit 3 "nhận webhook trùng"`. Chọn hàng có ca biên sát nhất với tình huống, kiểm lại phạm vi skill dưới đây rồi dùng bằng chứng và chỉ số của hàng đó để lập kế hoạch.
 
 Tổng 58 entrypoint, gồm 24 thiết kế/frontend/UX (xem [catalog UI/UX](06-design-ux/skill-catalog.md)), 16 skill nền và 18 chuyên môn bổ sung. Các skill nền giữ nguyên vai trò: /factory, /autopilot, /blueprint, /complete, /research, /adr, /debug, /tdd, /gate, /review, /audit, /upgrade, /migrate-db, /optimize, /incident, /handover.
 
@@ -39,6 +43,7 @@ Claude Code cắt bớt mô tả khi bảng skill vượt ngân sách (1 % cửa
 - Dự án cài trước bản này không đổi gì khi nâng: trình cài in một dòng kèm lệnh. Muốn bật: `python3 <bản khung>/scripts/xt_skill_listing.py <dự-án>`; `--measure` đo cỡ bảng, `--help` có cách đo skill có tự kích hoạt.
 - Ghép blueprint hay đổi hồ sơ sau khi cài không tự mở lại mô tả (lệnh trên chỉ thêm, không gỡ mục đã có): bỏ mục của skill cần dùng khỏi `skillOverrides`.
 - Công cụ khác: khung không đặt gì; khoá này chỉ Claude Code đọc.
+- Repo khung tự thu gọn (hàng "mọi dự án" thêm `ui-design`, `ui-verify`); trình cài bỏ khoá đó khi chép settings sang dự án đích.
 
 ## Sản phẩm và kiến trúc
 

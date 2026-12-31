@@ -8,12 +8,17 @@ import os
 import re
 import shlex
 import stat
+import threading
 import urllib.parse
+from concurrent.futures import Future
 from contextlib import contextmanager
-from contextvars import ContextVar
+from contextvars import ContextVar, copy_context
 from pathlib import Path
 from types import ModuleType
-from typing import Any, Callable, Iterator, NamedTuple
+from typing import Any, Callable, Iterator, NamedTuple, ParamSpec, TypeVar
+
+P = ParamSpec("P")
+R = TypeVar("R")
 
 HOST_LABEL = r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?"
 HOST = rf"{HOST_LABEL}(?:\.{HOST_LABEL})*"
@@ -229,6 +234,67 @@ def pr_number(
     if type(number) is not int or number <= 0:
         raise error("số PR của nhánh không hợp lệ")
     return str(number)
+
+
+class PrEvidence(NamedTuple):
+    reviews: list[dict[str, Any]]
+    rollup: list[dict[str, Any]]
+    files: list[dict[str, Any]]
+    marks: list[dict[str, Any]]
+    rules: tuple[list[dict[str, Any]] | None, bool]
+    chain: list[str]
+    scope: str
+
+
+def read_evidence(
+    runtime: ModuleType, repo: str, number: str, head: str, base: str, branch: str, identity: str
+) -> PrEvidence:
+    """FB-018: mỗi luồng kế thừa host của cùng lần đọc. Giữ phân trang và phụ thuộc trong từng truy vấn."""
+    from xt_verify_pool import interruptible_pool
+
+    stop = threading.Event()
+
+    def ancestry() -> tuple[list[str], str]:
+        chain = runtime._base_merge_chain(repo, base, head)
+        scope = runtime.scope_digest(runtime._pr_change_set(repo, base, head)) if chain else ""
+        return chain, scope
+
+    def checks() -> tuple[list[dict[str, Any]], dict[int, str], list[Any]]:
+        runs = [
+            c
+            for page in runtime._gh_api(f"{repo}/commits/{head}/check-runs?per_page=100", True)
+            if isinstance(page, dict)
+            for c in page.get("check_runs") or []
+            if isinstance(c, dict)
+        ]
+        flows, suites = runtime._suite_flows(repo, head, runs)
+        return runs, flows, suites
+
+    # Bắt đầu chuỗi so sánh dài trước. Không dùng chung Context giữa hai luồng, không thay lỗi bằng dữ liệu rỗng.
+    with interruptible_pool(4, "xt-pr", stop) as pool:
+
+        def enqueue(fn: Callable[P, R], *args: P.args, **kwargs: P.kwargs) -> Future[R]:
+            context = copy_context()
+
+            def read() -> R:
+                if stop.is_set():
+                    raise KeyboardInterrupt
+                return context.run(fn, *args, **kwargs)
+
+            return pool.submit(read)
+
+        history = enqueue(ancestry)
+        reviews = enqueue(runtime._gh_items, f"{repo}/pulls/{number}/reviews?per_page=100")
+        ci = enqueue(checks)
+        status = enqueue(runtime._gh_one, f"{repo}/commits/{head}/status?per_page=100")
+        files = enqueue(runtime._gh_items, f"{repo}/pulls/{number}/files?per_page=100")
+        marks = enqueue(runtime._published_marks, repo, number, identity)
+        rules = enqueue(runtime._required_specs, repo, branch)
+        reviewed = reviews.result()
+        runs, flows, suites = ci.result()
+        statuses = [s for s in status.result().get("statuses") or [] if isinstance(s, dict)]
+        rollup = runtime.rest_rollup(runs, statuses, flows, suites)
+        return PrEvidence(reviewed, rollup, files.result(), marks.result(), rules.result(), *history.result())
 
 
 def read_pr(
@@ -501,6 +567,15 @@ def observe_merge(runtime: ModuleType, decision: dict[str, Any]) -> None:
         return
 
 
+def _cleanup_merged(runtime: ModuleType) -> None:
+    """Dọn nhánh, worktree, tệp tạm đã merge (ADR-0196); bản cài thiếu mô-đun thì bỏ qua."""
+    try:
+        import xt_postmerge
+    except ImportError:
+        return
+    xt_postmerge.auto(runtime)
+
+
 def finish_watch(runtime: ModuleType, decision: dict[str, Any], selector: str, observe_context: bool) -> int:
     """In bước kế và trả exit khi verdict khác `wait`."""
     if decision["next"]:
@@ -508,6 +583,11 @@ def finish_watch(runtime: ModuleType, decision: dict[str, Any], selector: str, o
     merged = decision["verdict"] == "closed" and "PR đã MERGED" in decision["reasons"][0]
     if merged and observe_context:
         observe_merge(runtime, decision)
+    if merged:
+        # Nhắc riêng để người gọi ghi sự kiện merged. Watch không tự gọi thêm API (AUD-HAR-627).
+        target = selector if PR_URL.fullmatch(selector) else str(decision["pr"])
+        print(f"Ghi sổ lát sau merge bằng `xt.py pr next --pr {target}`.", flush=True)
+        _cleanup_merged(runtime)
     if decision["verdict"] != "closed":
         runtime._watch_pr_next(selector)
     return 0 if merged or decision["verdict"] == "merge" else 1

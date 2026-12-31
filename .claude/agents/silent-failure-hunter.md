@@ -8,7 +8,7 @@ description: >-
   merge thay đổi chạm `apps/server/src/api/`, `packages/core-*`, luồng gọi AI/thanh toán, hoặc
   khi bug "không ai báo lỗi nhưng dữ liệu sai". KHÔNG sửa code — chỉ báo cáo kèm mức độ.
 tools: Read, Grep, Glob, Bash
-model: sonnet
+model: inherit
 ---
 
 # Vai trò: Săn lỗi im lặng (không sửa code)

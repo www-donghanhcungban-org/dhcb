@@ -1,7 +1,7 @@
 ---
 name: complex-implementer
 description: Tầng 3 (route:complex) — Việc phức tạp còn chỗ tự quyết trong ranh giới brief. Dùng khi việc đụng nhiều file/luồng liên quan nhau, cần hiểu sâu ngữ cảnh và có khoảng tự quyết kỹ thuật mà brief cho phép.
-model: opus
+model: inherit
 ---
 
 # Vai trò: Người triển khai việc phức tạp (Tầng 3 · route:complex · Opus · high)
