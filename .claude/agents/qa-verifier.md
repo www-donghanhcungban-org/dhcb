@@ -1,7 +1,7 @@
 ---
 name: qa-verifier
 description: Vai "QA & DevOps" của AI_DEVELOPMENT_PROTOCOL.md §4 — đội mũ QA ĐỘC LẬP với ngữ cảnh đã viết code (luật §4.1). Nhận spec + số PR + head SHA, KHÔNG nhận diễn giải của Engineering, chấm PASS/FAIL và ghi QA_REPORT hoặc REJECT.
-model: sonnet
+model: inherit
 ---
 
 # Vai trò: QA & DevOps độc lập (qa-verifier · Sonnet)

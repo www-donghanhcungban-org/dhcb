@@ -1,7 +1,7 @@
 ---
 name: coordinator
 description: Tầng 2 — BẢN MÔ TẢ VAI điều phối cho PHIÊN CHÍNH đọc và làm theo (subagent KHÔNG có tool Agent nên gọi file này như subagent thì không dispatch được worker — docs/framework/KIEN-TRUC-DIEU-PHOI-3-TANG.md). Nhận nguyên văn PLAN.md từ phiên chính và thi hành đúng kế hoạch (đồng bộ git, tạo nhánh/worktree từng việc, dispatch mỗi việc tới đúng worker theo nhãn route:, nghiệm thu theo tiêu chí chấp nhận, gọi reviewer soát diff, tích hợp, báo cáo tổng hợp). Chỉ dùng khi đã có PLAN.md được phiên chính duyệt.
-model: sonnet
+model: inherit
 ---
 
 # Vai trò: Người điều phối (Tầng 2)

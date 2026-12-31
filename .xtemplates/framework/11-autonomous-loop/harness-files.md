@@ -3,7 +3,7 @@ title: File harness: PLAN · PROGRESS · BLUEPRINT · evidence · state
 kind: module
 prefix: LOOP-HARNESS
 applies_to: [all]
-updated: 2026-12-24
+updated: 2026-12-25
 ---
 
 # File harness: PLAN · PROGRESS · BLUEPRINT · evidence · state
@@ -35,7 +35,7 @@ updated: 2026-12-24
 | `.autopilot/state.json` | `active, plan, blueprint, scope, max_iterations, iterations, deadline, same_failure_count, last_failure_signature, blocked, rev, task_runs, max_task_runs, objective, deferred, attached, resolved, unblocked, wait, waits_granted` (`wait`/`waits_granted` = khoá chờ việc nền của `loop wait` và số lần Stop hook đã cho dừng chờ — ADR-0120; `attached[]`/`resolved[]`/`unblocked[]` = dấu vết `loop attach`/`resolve`/`unblock`, mang sang đợt kế — ADR-0051; `scope` = blueprint/profile/scale/rev/gate_floor khoá lúc `loop init`: blueprint mất/hỏng/đổi quy mô → `verify`, sàn Gate đọc từ đây; `rev` tăng mỗi lần ghi, `task_runs` đếm lần đỏ theo task, `objective.batches` = mốc đầu đợt cho `loop next-step` (dấu đợt xong do `loop verify --all` xanh/Stop hook ghi) — ADR-0052, D-228) | `xt.py loop` qua `update_state` (khoá `state.lock`, kiểm `rev`, ghi atomic qua `.tmp`; hook lỗi khoá → fail-open, ghi `hook-stop.log`/`hook-checkpoint.log`) | **Không** (gitignore, theo máy) | `loop status` |
 | `.autopilot/compactions.jsonl` | Một bản ghi mỗi lần nén: `schema, at, loop, trigger, head, seq, gap_s, ctx_before, hit_since_prev, reasons, inferred, label` (không lưu nội dung hội thoại hay đường dẫn transcript) | PreCompact qua `xt.py loop checkpoint` (T-5230, SPEC-uacm) | Không (Git bỏ qua) | `loop status` đếm lần nén của vòng |
 | `.autopilot/evidence/T-NNN.json` | `task, cmd, cmd_sha256, exit_code, started, finished, head, output_tail` (40 dòng; `zero_tests_red: true` khi Gate exit 0 mà `Ran 0 tests`) | `xt.py loop record`; guard chặn ghi tay `.autopilot/` của dự án và của gốc mọi worktree cùng `git-common-dir` (ADR-0124 P-3): đường chữ trước rồi glob, `~`/`$HOME` đầu đường xét cả dạng chữ lẫn dạng đã mở (lấy kết quả chặt hơn), gốc chưa là repo cũng tính khi cùng lệnh có lệnh dựng được worktree mới theo danh sách đóng (T-5250, T-5295, ADR-0139): git (cả dạng gạch nối `git-worktree`) có lệnh con ngoài lệnh dựng sẵn hay `worktree` với việc khác `list`/`prune`/`lock`/`unlock`/`remove`, chữ `alias.`, `mv`/`cp`/`rsync`/`ln` chép/dời cây cùng repo hay đối số chưa giải; chữ `worktree add|move` ở bất kỳ tầng nào cũng tính, kể cả trong lệnh in (`echo 'git worktree add' && …` bị chặn). Giới hạn còn lại: thư mục đổi bằng `command cd`/cwd guard không theo được, cây dựng bằng `tar`/`shutil`/`rename` hay ghi tay gitfile (`.git`, `commondir`) chưa có lúc guard xét nên không thấy | Không (bằng chứng cục bộ); bằng chứng chia sẻ = link CI/PR | `loop_verdict` so `cmd_sha256` rồi dạng chuẩn của `cmd` với Gate (nháy có nghĩa, chỉ khoảng trắng ngoài nháy tự do) |
-| `<thư mục git chung>/xt-ledger-backup/` | bản sao sổ `.autopilot/` của từng worktree, có băm | `xt_ledger_backup.py backup --all`; gỡ worktree xoá luôn sổ của nó nên chạy `check --root <worktree>` trước |
+| `<thư mục git chung>/xt-ledger-backup/` | bản sao sổ `.autopilot/` của từng worktree, có băm | `python3 .xtemplates/scripts/xt_ledger_backup.py backup --all` (repo khung: `scripts/`); gỡ worktree xoá luôn sổ của nó nên chạy cùng lệnh với `check --root <worktree>` trước |
 | `xt.yaml` | Khoá `format · lint · typecheck · test · build · format_file` (dev-task chạy; `gate-fast` thêm `format_check · test_fast`, chọn bằng `commit_gate`) + khoá khai báo khác (`install`, `dev`, `e2e`, `format_check`, `coverage`, `migrate`, `init`, `smoke`, `audit`…) cho agent đọc | Người/agent ở G5 | Có | `dev-task.sh gate` đọc được (xem `LOOP-HARNESS-008`) |
 | `AGENTS.md` (+ `CLAUDE.md` chứa `@AGENTS.md`) | Luật agent, lệnh, cấu trúc, điểm dừng | Người | Có | Script so bản gốc trong `docs/agents/` ([`XC-DOCAI-007`](../18-cross-cutting/docs-for-ai-agents.md)) |
 | `.claude/settings.json` + `.claude/hooks/*.sh` | Quyền allow/ask/deny, hook, `env` (độ sâu subagent 1), `autoCompactWindow` | Người; agent sửa được (ADR-0018 — `strict` thì `ask`), nêu lý do ở commit/PR, tắt/bỏ qua hook bị deny | Có | `bash -n`, test hook |
@@ -86,7 +86,7 @@ OS/devcontainer có egress allowlist (`LOOP-HARNESS-022`) và việc phiên chí
   có muối: lệnh ngắn đoán được thì dò lại được, nên tệp vẫn chỉ để ở máy. Băm cùng dạng với sổ từ chối của Auto
   (`LOOP-HARNESS-033`). `xt.py loop stats` báo số chặn của từng mã trên mọi quyết định, tỷ lệ chặn theo họ lệnh, cùng số lần
   thử lại y nguyên lời gọi vừa bị chặn. Ở `XT_GUARD_POLICY=strict`, lần hỏi người không tính là chặn. Đó là tỷ lệ chặn, không
-  phải tỷ lệ chặn oan: nhật ký không biết lần nào oan. Số chặn oan của `autonomy-bench` chỉ đúng trên tập ca. `guard_log.py` vắng hay hỏng thì dòng thiếu họ lệnh và băm, kết luận của guard không đổi.
+  phải tỷ lệ chặn oan: nhật ký không biết lần nào oan. Số chặn oan của `autonomy-bench` chỉ đúng trên tập ca. Dòng do bộ test ghi khi chạy qua `dev-task.sh` mang dấu `gate` (biến `XT_GATE_RUN`) và không vào tỷ lệ nào. `guard_log.py` vắng hay hỏng thì dòng thiếu họ lệnh và băm, kết luận của guard không đổi.
 - **Tool PowerShell và tool MCP** (ADR-0184): hook guard khớp `Bash|PowerShell` và `mcp__.*`. Lời gọi MCP có hình dạng chạy
   lệnh, ghi, chuyển hay xoá tệp được đọc thành lệnh Bash hoặc lần sửa tệp tương đương rồi chịu đúng luật đó, gồm cổng commit;
   tool chỉ đọc thoát trước khi khởi động Python. Không khai shell mà lệnh có dấu hiệu PowerShell hoặc cmd thì xét cả hai cách
@@ -97,7 +97,8 @@ OS/devcontainer có egress allowlist (`LOOP-HARNESS-022`) và việc phiên chí
   tool gửi phím vào shell đang mở (`input`), chạy mã không phải shell (`code`, `function`) hay sửa theo ký hiệu (`body`). Tool từ xa
   có tham số `command` bị xét như lệnh cục bộ. Trên Windows, luật quyền `PowerShell(...)` bật lại tool PowerShell đang tắt vì
   luật `Bash(...)`: chỉ thêm khi matcher đã phủ PowerShell. Hook cần Git Bash: thiếu nó thì mọi lệnh PowerShell và mọi tool MCP bị chặn. Nguồn:
-  <https://code.claude.com/docs/en/hooks>, <https://code.claude.com/docs/en/tools-reference>, đọc 2026-12-23.
+  <https://code.claude.com/docs/en/hooks>, <https://code.claude.com/docs/en/tools-reference>, đọc 2026-12-23. Settings khung đặt
+  `env.CLAUDE_CODE_USE_POWERSHELL_TOOL` là `0`; `doctor` báo khi tool bị bật lại (ADR-0194).
 - **Hàng rào qua lịch sử git** (AUD-SEC-988): không bị chặn như ghi hàng rào — (a) lệnh dời HEAD cả cây (`checkout
   <rev>`, `switch`, `reset [--hard|--soft] <rev>`, `symbolic-ref HEAD`, `pull`, `merge`) rồi khôi phục từ HEAD mới,
   `git apply`/`am`/`cherry-pick`/`revert -n`, `stash apply` (cả `stash store <commit>`), `git archive <rev> | tar -x`

@@ -1,7 +1,7 @@
 ---
 name: standard-worker
 description: Tầng 3 (route:standard) — Việc vừa có đặc tả cụ thể (viết 1 tính năng/component/hàm rõ ràng, ít phụ thuộc ngữ cảnh phiên). Kế thừa vai trò "coder" cũ.
-model: sonnet
+model: inherit
 ---
 
 # Vai trò: Worker tiêu chuẩn (Tầng 3 · route:standard · Sonnet · medium)

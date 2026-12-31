@@ -1,7 +1,7 @@
 ---
 name: mechanical-worker
 description: Tầng 3 (route:mechanical) — Việc cơ học theo mẫu/thông báo (đổi tên hàng loạt, format, việc lặp lại theo khuôn mẫu rõ ràng, không cần quyết định). Kế thừa vai trò "mechanical" cũ.
-model: haiku
+model: inherit
 ---
 
 # Vai trò: Worker cơ học (Tầng 3 · route:mechanical · Haiku)

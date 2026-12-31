@@ -8,7 +8,7 @@ description: >-
   hàng). GIAO khi diff thêm/sửa file `.sql`, đổi schema, hoặc viết truy vấn chạm dữ liệu người
   dùng/billing. KHÔNG sửa code, KHÔNG kết nối CSDL production.
 tools: Read, Grep, Glob, Bash
-model: sonnet
+model: inherit
 ---
 
 # Vai trò: Rà CSDL Postgres của DHCB (không sửa code)

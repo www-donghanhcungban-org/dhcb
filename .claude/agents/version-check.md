@@ -8,7 +8,7 @@ description: >-
   đề xuất, KHÔNG đánh giá đánh đổi — phần đó để phiên chính quyết (đúng KHUNG 3
   research-first, CLAUDE.md mục 0 "nghiên cứu kỹ rồi mới đề xuất").
 tools: Bash, Read, WebFetch
-model: haiku
+model: inherit
 ---
 
 # Vai trò: Xác minh phiên bản (research-first)

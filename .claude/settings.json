@@ -13,7 +13,6 @@
     ],
     "ask": [
       "Bash(git merge:*)",
-      "Bash(gh pr merge:*)",
       "mcp__github__merge_pull_request",
       "Read(.env)",
       "Read(.env.*)",
@@ -22,6 +21,8 @@
       "Read(~/.aws/**)"
     ],
     "deny": [
+      "Bash(rm -rf /*)",
+      "Bash(rm -rf ~*)",
       "Bash(git push --force:*)",
       "Bash(git push -f:*)",
       "Bash(git push --force-with-lease:*)",
@@ -288,5 +289,9 @@
     "pr": "",
     "sessionUrl": false
   },
-  "autoCompactWindow": 500000
+  "autoCompactWindow": 500000,
+  "env": {
+    "CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH": "1",
+    "CLAUDE_CODE_USE_POWERSHELL_TOOL": "0"
+  }
 }
