@@ -35,7 +35,8 @@ Bảng đo khi đọc dùng 2 luồng. Bản hiện tại đọc 1 luồng: câu
 chen vào lúc đang đọc mất 1,01 s. Bộ nhớ thường trú khoảng 300 MB. Chữ nhận dạng giống hệt bản cũ trên bộ
 câu thử.
 
-**VPS chưa chạy bản thường trú**: máy đang chạy bản mở mỗi lượt (`dtts` và `recognize` cũ).
+**VPS đã chạy bản thường trú** từ ngày 31/12/2026. Sau khi cài, `check.py` đạt: nhận dạng 0,15 s (vi) và
+0,08 s (en), đọc 1,46 s và 0,84 s. Bản cũ còn ở `/home/opc/dhcb-voice.bak-20261231`.
 
 ## Vận hành
 
