@@ -1,6 +1,7 @@
 // ĐẦU TIÊN: tắt phép thử JIT của zod trước mọi lượt kiểm dữ liệu (xem lib/zodJitless.ts).
 import './lib/zodJitless'
 import { StrictMode } from 'react'
+import { VoiceProvider } from './components/VoiceProvider'
 import { createRoot } from 'react-dom/client'
 // Font Inter tự host (variable font, chỉ 1 file/subset) thay vì tải qua Google Fonts —
 // bỏ 2 vòng DNS/TLS/HTTP tới domain ngoài (fonts.googleapis.com + fonts.gstatic.com),
@@ -30,7 +31,9 @@ if (window.location.pathname === '/' && !getStoredToken()) {
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App />
+    <VoiceProvider>
+      <App />
+    </VoiceProvider>
   </StrictMode>,
 )
 

@@ -1,3 +1,4 @@
+import { VoiceField } from '@core/VoiceField'
 import { holdLessonAudio } from '../../../lib/lessonAudioOwnership'
 // Listening — trang "Thư viện Nghe" (/listening), gom mọi nội dung để NGHE-HIỂU (khác /phrases và
 // mục "Nghe" ở /practice vốn là bài tập CÓ CHẤM ĐIỂM). 2 tab: Mẫu câu · Hội thoại.
@@ -259,13 +260,14 @@ function PhrasesTab({ isA, T }: { isA: boolean; T: Lang }) {
           className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-400 pointer-events-none"
           aria-hidden="true"
         />
-        <input
+        <VoiceField
+          group="D3"
           id="listening-phrase-search"
           name="search"
           type="search"
           aria-label={T.tabPhrases}
           value={search}
-          onChange={(e) => setSearch(e.target.value)}
+          onText={setSearch}
           placeholder={T.phrasesSearchPlaceholder}
           className="tap-44-y w-full bg-zinc-900/80 border border-zinc-800 rounded-xl pl-9 pr-3 py-2.5 text-sm text-white placeholder:text-zinc-400 outline-none focus:border-accent-500/60 focus:bg-zinc-900 transition"
         />

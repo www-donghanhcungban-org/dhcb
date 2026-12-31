@@ -1,3 +1,4 @@
+import { VoiceField } from '@core/VoiceField'
 // CompanionMemorySections.tsx — Hai mục GĐ2b của trang "Bạn Đồng Hành nhớ gì về tôi"
 // (đặc tả `docs/specs/2026-10-12-ban-dong-hanh-gd2b-trich-ky-uc-khoi-loi.md`):
 //   · MemorySuggestions — gợi ý ký ức CHỜ DUYỆT (bộ phản tỉnh sau buổi chỉ đề xuất; không gì được
@@ -154,7 +155,10 @@ export function CoreBlockEditor({ block, disabled = false, onSaved }: CoreBlockE
       <label htmlFor={id} className="block text-sm font-semibold text-white">
         {text.title}
       </label>
-      <textarea
+      <VoiceField
+        group="D7"
+        area
+        scope={id}
         id={id}
         value={draft}
         maxLength={CORE_MEMORY_BLOCK_MAX_CHARS}
@@ -162,7 +166,7 @@ export function CoreBlockEditor({ block, disabled = false, onSaved }: CoreBlockE
         disabled={disabled || saving}
         placeholder={text.hint}
         aria-describedby={`${id}-count`}
-        onChange={(e) => setDraft(e.target.value)}
+        onText={setDraft}
         className="w-full rounded-xl bg-zinc-950 border border-zinc-700 p-2 text-sm text-zinc-100 placeholder:text-zinc-400 disabled:opacity-60"
       />
       <div className="flex items-center justify-between gap-2">

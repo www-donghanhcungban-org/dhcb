@@ -1,3 +1,4 @@
+import { VoiceField } from '@core/VoiceField'
 import type { CompanionSafetyNotice } from '@dhcb/core-contracts/companionSafety'
 import VerifyEmailLink from '../../../components/VerifyEmailLink'
 import CrisisSupportCard from '../../../components/CompanionStudios/CrisisSupportCard'
@@ -976,7 +977,10 @@ function ChatFor() {
                   </button>
                 )}
 
-                <input
+                <VoiceField
+                  group="D1"
+                  scope={session?.id}
+                  lang={isA ? 'en' : 'vi'}
                   id="message-input"
                   name="message"
                   // Đánh dấu ô nhập CHÍNH của trang — Layout dùng để đưa con trỏ về đây
@@ -984,7 +988,7 @@ function ChatFor() {
                   data-primary-input
                   ref={inputRef}
                   value={input}
-                  onChange={(e) => setInput(e.target.value)}
+                  onText={setInput}
                   onFocus={() => {
                     // GIỮ vá tạm này: `visualViewport.resize` chỉ bắn SAU khi bàn phím
                     // trượt lên xong (~300ms trên iOS), nên lần mở đầu tiên vẫn cần cuộn
@@ -993,7 +997,12 @@ function ChatFor() {
                   }}
                   onKeyDown={(e) => {
                     const isMobile = window.matchMedia('(pointer: coarse)').matches
-                    if (!isMobile && e.key === 'Enter' && !e.shiftKey) {
+                    if (
+                      !isMobile &&
+                      e.key === 'Enter' &&
+                      !e.shiftKey &&
+                      !e.nativeEvent.isComposing
+                    ) {
                       e.preventDefault()
                       sendMessage()
                     }

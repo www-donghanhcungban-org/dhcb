@@ -1,3 +1,4 @@
+import { VoiceField } from '@core/VoiceField'
 import { useState } from 'react'
 import { thongDiepLoiThanThien } from '../../lib/friendlyError'
 import {
@@ -463,10 +464,13 @@ export default function ScenarioHolodeckCard() {
           {/* Màn hẹp: ô nhập một hàng, nút xuống hàng dưới (ảnh Tầng 8b 0538: nút tràn khỏi thẻ ở 390px). */}
           {activeSession.status === 'active' && !sessionGone && (
             <form onSubmit={handleSendTurn} className="flex flex-wrap gap-2">
-              <input
+              <VoiceField
+                group="D6"
+                scope={activeSession?.sessionId ?? selectedScenarioId}
+                lang="en"
                 type="text"
                 value={userUtterance}
-                onChange={(e) => setUserUtterance(e.target.value)}
+                onText={setUserUtterance}
                 placeholder="Nhập câu trả lời hoặc phản biện bằng tiếng Anh..."
                 disabled={isLoading}
                 className="min-w-0 basis-full sm:basis-0 flex-1 px-4 py-2.5 rounded-xl bg-surface-raised border border-line-strong text-xs text-white placeholder:text-content-muted focus:outline-none focus:border-indigo-500 transition-colors"

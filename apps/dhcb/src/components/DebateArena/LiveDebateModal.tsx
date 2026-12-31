@@ -1,3 +1,4 @@
+import { VoiceField } from '@core/VoiceField'
 import { useState, useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { LifeBuoy } from 'lucide-react'
@@ -313,10 +314,12 @@ export default function LiveDebateModal({ onClose }: LiveDebateModalProps) {
             </button>
           )}
           <form onSubmit={handleSubmit} className="flex gap-2">
-            <input
+            <VoiceField
+              group="D6"
+              lang="en"
               type="text"
               value={inputTurn}
-              onChange={(e) => setInputTurn(e.target.value)}
+              onText={setInputTurn}
               placeholder="Nhập luận điểm của bạn bằng tiếng Anh (ví dụ: It is paramount that...)"
               disabled={isSubmitting || session?.status === 'completed'}
               className="min-w-0 flex-1 px-4 py-2.5 rounded-2xl bg-zinc-900 border border-white/10 focus:border-indigo-500 focus:outline-none text-xs sm:text-sm text-white placeholder-zinc-500 disabled:opacity-50"

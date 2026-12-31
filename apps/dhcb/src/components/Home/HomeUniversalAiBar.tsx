@@ -1,3 +1,4 @@
+import { VoiceField } from '@core/VoiceField'
 // apps/dhcb/src/components/Home/HomeUniversalAiBar.tsx — Ô hỏi nhanh ở Trang chủ.
 //
 // Đặc tả: docs/specs/2026-09-15-learning-ux-foundation.md §④ A (slice S02).
@@ -281,10 +282,12 @@ export default function HomeUniversalAiBar({ isDesktop }: HomeUniversalAiBarProp
           )}
         </div>
 
-        <input
+        <VoiceField
+          group="D2"
+          busy={isListening}
           type="text"
           value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          onText={setQuery}
           aria-label="Câu hỏi của bạn"
           aria-invalid={error !== null}
           placeholder={isListening ? 'Đang lắng nghe câu hỏi của bạn...' : 'Bạn muốn học gì?'}

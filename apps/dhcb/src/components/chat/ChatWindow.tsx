@@ -214,6 +214,7 @@ export default function ChatWindow({
 
       {/* Khung soạn thảo tin nhắn */}
       <MessageInput
+        roomId={room.roomId}
         onSendMessage={onSendMessage}
         onTyping={onTyping}
         placeholder={`Nhắn tin cho ${room.peer.name}…`}

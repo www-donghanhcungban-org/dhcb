@@ -1,3 +1,4 @@
+import { VoiceField } from '@core/VoiceField'
 // CompanionMemory.tsx — Trang "Bạn Đồng Hành nhớ gì về tôi" (`/ban-dong-hanh/ky-uc`, GĐ2a + GĐ2b).
 //
 // Người dùng thấy đúng những gì Companion đang nhớ, sửa hoặc "quên" từng mục, và ba công tắc
@@ -405,12 +406,15 @@ export default function CompanionMemory() {
                         <label htmlFor={`edit-${record.id}`} className="sr-only">
                           Sửa ký ức
                         </label>
-                        <textarea
+                        <VoiceField
+                          group="D7"
+                          area
+                          scope={record.id}
                           id={`edit-${record.id}`}
                           value={editing.content}
                           maxLength={MAX_CONTENT}
                           rows={3}
-                          onChange={(e) => setEditing({ id: record.id, content: e.target.value })}
+                          onText={(value) => setEditing({ id: record.id, content: value })}
                           className="w-full rounded-xl bg-zinc-950 border border-zinc-700 p-2 text-sm text-zinc-100"
                         />
                         <div className="flex gap-2">

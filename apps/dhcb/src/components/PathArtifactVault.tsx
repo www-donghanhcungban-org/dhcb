@@ -1,3 +1,4 @@
+import { VoiceField } from '@core/VoiceField'
 // PathArtifactVault — "Hồ sơ bằng chứng" của một lộ trình mục tiêu (đợt 3/4). Người học tự
 // khai artifact (link + ghi chú) cuối mỗi giai đoạn — KHÔNG chấm bằng AI (quyết định đặc tả).
 import { useEffect, useId, useState } from 'react'
@@ -102,11 +103,12 @@ export default function PathArtifactVault({ pathId, phases }: Props) {
         <label htmlFor={noteFieldId} className="block text-xs font-semibold text-zinc-200">
           Ghi chú
         </label>
-        <input
+        <VoiceField
+          group="D5"
           id={noteFieldId}
           type="text"
           value={note}
-          onChange={(e) => setNote(e.target.value)}
+          onText={setNote}
           placeholder="Ghi chú ngắn (tuỳ chọn)"
           className="tap-44 w-full rounded-xl bg-zinc-900 border border-zinc-800 px-3 py-2.5 text-sm text-zinc-100"
         />

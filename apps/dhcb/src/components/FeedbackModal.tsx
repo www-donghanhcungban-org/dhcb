@@ -1,3 +1,4 @@
+import { VoiceField } from '@core/VoiceField'
 // apps/dhcb/src/components/FeedbackModal.tsx — Hộp thoại Tiếp nhận Ý kiến Đóng góp & Phản hồi Người dùng
 import { useState } from 'react'
 import { X, Send, Loader2, Star, MessageSquareHeart, CheckCircle2, HelpCircle } from 'lucide-react'
@@ -224,10 +225,11 @@ export default function FeedbackModal({ isOpen, onClose, initialCategory = 'feat
 
             {/* Title (Optional) */}
             <div className="space-y-1">
-              <input
+              <VoiceField
+                group="D5"
                 type="text"
                 value={title}
-                onChange={(e) => setTitle(e.target.value)}
+                onText={setTitle}
                 placeholder={isA ? 'Tiêu đề ngắn gọn (tùy chọn)...' : 'Brief title (optional)...'}
                 className="w-full px-3.5 py-2.5 rounded-xl bg-zinc-950/70 border border-zinc-800 text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-accent-500/50"
               />
@@ -236,11 +238,13 @@ export default function FeedbackModal({ isOpen, onClose, initialCategory = 'feat
             {/* Message Area */}
             <div className="space-y-1">
               <div className="relative">
-                <textarea
+                <VoiceField
+                  group="D5"
+                  area
                   rows={4}
                   required
                   value={message}
-                  onChange={(e) => setMessage(e.target.value)}
+                  onText={setMessage}
                   placeholder={
                     category === 'bug'
                       ? isA

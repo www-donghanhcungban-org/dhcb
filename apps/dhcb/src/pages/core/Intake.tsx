@@ -1,3 +1,4 @@
+import { VoiceField } from '@core/VoiceField'
 // src/pages/core/Intake.tsx — Luồng NGƯỜI MỚI: 5 câu ~90 giây → một việc nên làm.
 // Đặc tả: docs/research/luong-nguoi-moi-ho-so-nang-luc-an-2026-08-23.md
 //
@@ -242,10 +243,11 @@ export default function Intake() {
             <label htmlFor="intake-extra" className="block text-lg font-semibold text-white">
               Nếu mỗi ngày có thêm một giờ, bạn dùng vào việc gì?
             </label>
-            <input
+            <VoiceField
+              group="D5"
               id="intake-extra"
               value={answers.extraHour ?? ''}
-              onChange={(e) => setAnswers((a) => ({ ...a, extraHour: e.target.value }))}
+              onText={(value) => setAnswers((a) => ({ ...a, extraHour: value }))}
               placeholder="Viết ngắn thôi cũng được"
               className="w-full tap-44 rounded-xl bg-zinc-900 border border-zinc-700 px-3 text-base text-white placeholder:text-zinc-500"
             />
@@ -258,10 +260,11 @@ export default function Intake() {
             <label htmlFor="intake-flow" className="block text-lg font-semibold text-white">
               Việc gì bạn làm mà quên mất thời gian?
             </label>
-            <input
+            <VoiceField
+              group="D5"
               id="intake-flow"
               value={answers.flowActivity ?? ''}
-              onChange={(e) => setAnswers((a) => ({ ...a, flowActivity: e.target.value }))}
+              onText={(value) => setAnswers((a) => ({ ...a, flowActivity: value }))}
               placeholder="Bất cứ thứ gì cũng được"
               className="w-full tap-44 rounded-xl bg-zinc-900 border border-zinc-700 px-3 text-base text-white placeholder:text-zinc-500"
             />

@@ -1,3 +1,4 @@
+import { VoiceField } from '@core/VoiceField'
 // Tab 3 — AI giải đáp bản chất đời sống. Tách từ AppliedKnowledge.tsx (2026-09-06).
 // LƯU Ý: vẫn là bản GIẢ LẬP (setTimeout 400 ms + câu trả lời cứng) — thay bằng AI thật là việc khác.
 import { useState } from 'react'
@@ -51,11 +52,12 @@ export function AiExplainer() {
       </div>
 
       <div className="flex gap-2">
-        <input
+        <VoiceField
+          group="D1"
           type="text"
           placeholder="Ví dụ: 'Tại sao bật điều hòa 27 độ lại tiết kiệm tiền?', 'Đạo hàm dùng ở đâu trong AI?'..."
           value={explainerQuery}
-          onChange={(e) => setExplainerQuery(e.target.value)}
+          onText={setExplainerQuery}
           onKeyDown={(e) => e.key === 'Enter' && handleAskExplainer(explainerQuery)}
           className="flex-1 px-4 py-3 rounded-xl bg-zinc-950 border border-zinc-800 text-sm focus:outline-none focus:border-accent-500"
         />

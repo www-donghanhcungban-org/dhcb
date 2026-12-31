@@ -9,7 +9,7 @@
 //  - Điều hướng trang (HTML) và API (/api/...): luôn ưu tiên mạng.
 const SHELL_CACHE = 'gia-su-shell-v2' // bump khi đổi chiến lược cache app-shell
 const DATA_CACHE = 'gia-su-data' // tên ỔN ĐỊNH — phải khớp src/lib/dataPrecache.ts
-const KEEP = [SHELL_CACHE, DATA_CACHE]
+const KEEP = [SHELL_CACHE, DATA_CACHE, 'dhcb-tinyasr']
 
 // Khi cài bản mới: kích hoạt ngay, không chờ tab cũ đóng.
 self.addEventListener('install', () => self.skipWaiting())
@@ -48,6 +48,8 @@ self.addEventListener('fetch', (event) => {
 
   // Chỉ xử lý GET cùng origin; còn lại để trình duyệt lo (POST, API bên thứ ba...).
   if (request.method !== 'GET' || url.origin !== self.location.origin) return
+  // Gói nhận dạng tự kiểm tra hash và quản lý cache. Không tải lại ngầm.
+  if (url.pathname.startsWith('/tinyasr/')) return
 
   // KHÔNG đụng vào API: cần dữ liệu mới + quyền đăng nhập.
   if (url.pathname.startsWith('/api/')) return

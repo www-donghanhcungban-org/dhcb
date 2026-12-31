@@ -1,3 +1,4 @@
+import { VoiceField } from '@core/VoiceField'
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { articulation } from './speechMotion'
 import { vietnameseCues } from './vietnameseCues'
@@ -38,6 +39,7 @@ function LocalPlayer({ onPreview }: Props) {
   const [time, setTime] = useState(0)
   const [duration, setDuration] = useState(0)
   const audio = useRef<HTMLAudioElement | null>(null)
+  const [spokenText, setSpokenText] = useState('')
   const changeText = useRef<((text: string) => void) | null>(null)
   const input = useRef<HTMLInputElement>(null)
   const id = useId()
@@ -47,6 +49,7 @@ function LocalPlayer({ onPreview }: Props) {
     audio.current = null
     onPreview(null)
     changeText.current = null
+    setSpokenText('')
     if (!player) return
     player.onerror = null
     player.onloadedmetadata = null
@@ -204,12 +207,20 @@ function LocalPlayer({ onPreview }: Props) {
             }}
           />
           <label htmlFor={id}>Lời đọc tiếng Việt (tùy chọn)</label>
-          <textarea
+          <VoiceField
+            group="D7"
+            area
+            lang="vi"
+            fixed
+            value={spokenText}
             id={id}
             rows={2}
             maxLength={1800}
             className="block w-full min-w-0 rounded-xl border border-line-subtle bg-surface p-2 text-base text-content"
-            onChange={(event) => changeText.current?.(event.target.value)}
+            onText={(value) => {
+              setSpokenText(value)
+              changeText.current?.(value)
+            }}
           />
         </>
       )}

@@ -1,3 +1,4 @@
+import { VoiceField } from '@core/VoiceField'
 import { useState, useEffect } from 'react'
 import { createPortal } from 'react-dom'
 import { thongDiepLoiThanThien } from '../../lib/friendlyError'
@@ -185,10 +186,11 @@ export default function MemoryPalaceExplorerModal({ onClose }: MemoryPalaceExplo
         {/* Create Room Modal Section */}
         {isCreatingRoom && (
           <div className="p-4 bg-zinc-900 border-b border-zinc-800 flex flex-wrap items-center gap-3 animate-fadeIn">
-            <input
+            <VoiceField
+              group="D5"
               type="text"
               value={newRoomName}
-              onChange={(e) => setNewRoomName(e.target.value)}
+              onText={setNewRoomName}
               placeholder="Tên phòng (ví dụ: Xưởng luyện tranh biện C2)..."
               className="px-3 py-1.5 rounded-xl bg-zinc-950 border border-zinc-800 text-xs text-zinc-100 flex-1 min-w-[200px]"
             />

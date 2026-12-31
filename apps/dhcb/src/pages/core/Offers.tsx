@@ -1,3 +1,4 @@
+import { VoiceField } from '@core/VoiceField'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowUpRight, BookOpenText, TicketPercent } from 'lucide-react'
@@ -94,11 +95,12 @@ export default function Offers() {
             : 'Find free plans, cloud credits and education tools. Checked daily by software with excerpts in the original language.'}
         </p>
         <div className="grid gap-3 sm:grid-cols-[2fr_1fr_1fr]">
-          <input
+          <VoiceField
+            group="D3"
             type="search"
             className={field}
             value={query}
-            onChange={(e) => search(e.target.value)}
+            onText={search}
             aria-label={vi ? 'Tìm ưu đãi' : 'Search offers'}
             placeholder={vi ? 'Tìm theo tên hoặc quyền lợi' : 'Search programs or benefits'}
           />

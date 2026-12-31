@@ -1,3 +1,4 @@
+import { VoiceField } from '@core/VoiceField'
 // apps/dhcb/src/pages/domains/notes/Notes.tsx — trang "Ghi chú" (trước đây là "Không Gian Công
 // Việc", V2-15).
 //
@@ -621,12 +622,13 @@ export default function Notes() {
             <div>
               <Field label="Tên dự án" required>
                 {(id) => (
-                  <input
+                  <VoiceField
+                    group="D4"
                     id={id}
                     type="text"
                     required
                     value={projectForm.name}
-                    onChange={(e) => setProjectForm({ ...projectForm, name: e.target.value })}
+                    onText={(value) => setProjectForm({ ...projectForm, name: value })}
                     placeholder="VD: Nâng cấp Platform V2"
                     className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-zinc-100 text-sm focus:border-accent-500"
                   />
@@ -636,13 +638,13 @@ export default function Notes() {
             <div>
               <Field label="Mô tả dự án">
                 {(id) => (
-                  <textarea
+                  <VoiceField
+                    group="D4"
+                    area
                     id={id}
                     rows={3}
                     value={projectForm.description}
-                    onChange={(e) =>
-                      setProjectForm({ ...projectForm, description: e.target.value })
-                    }
+                    onText={(value) => setProjectForm({ ...projectForm, description: value })}
                     placeholder="Chi tiết phạm vi và mục tiêu..."
                     className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-zinc-100 text-sm focus:border-accent-500"
                   />
@@ -690,12 +692,13 @@ export default function Notes() {
             <div>
               <Field label="Tiêu đề công việc" required>
                 {(id) => (
-                  <input
+                  <VoiceField
+                    group="D4"
                     id={id}
                     type="text"
                     required
                     value={taskForm.title}
-                    onChange={(e) => setTaskForm({ ...taskForm, title: e.target.value })}
+                    onText={(value) => setTaskForm({ ...taskForm, title: value })}
                     placeholder="VD: Viết Unit tests cho Career API"
                     className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-zinc-100 text-sm focus:border-accent-500"
                   />
@@ -790,12 +793,13 @@ export default function Notes() {
             <div>
               <Field label="Tiêu đề cuộc họp" required>
                 {(id) => (
-                  <input
+                  <VoiceField
+                    group="D4"
                     id={id}
                     type="text"
                     required
                     value={meetingForm.title}
-                    onChange={(e) => setMeetingForm({ ...meetingForm, title: e.target.value })}
+                    onText={(value) => setMeetingForm({ ...meetingForm, title: value })}
                     placeholder="VD: Weekly Sprint Planning"
                     className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-zinc-100 text-sm focus:border-accent-500"
                   />
@@ -839,11 +843,13 @@ export default function Notes() {
             <div>
               <Field label="Tóm tắt nội dung">
                 {(id) => (
-                  <textarea
+                  <VoiceField
+                    group="D4"
+                    area
                     id={id}
                     rows={3}
                     value={meetingForm.summary}
-                    onChange={(e) => setMeetingForm({ ...meetingForm, summary: e.target.value })}
+                    onText={(value) => setMeetingForm({ ...meetingForm, summary: value })}
                     placeholder="Các quyết định và thảo luận chính..."
                     className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-zinc-100 text-sm focus:border-accent-500"
                   />
@@ -853,13 +859,13 @@ export default function Notes() {
             <div>
               <Field label="Action items (Mỗi dòng 1 mục)">
                 {(id) => (
-                  <textarea
+                  <VoiceField
+                    group="D4"
+                    area
                     id={id}
                     rows={2}
                     value={meetingForm.actionItems}
-                    onChange={(e) =>
-                      setMeetingForm({ ...meetingForm, actionItems: e.target.value })
-                    }
+                    onText={(value) => setMeetingForm({ ...meetingForm, actionItems: value })}
                     placeholder="VD: Nam hoàn thiện tài liệu API&#10;Hoa deploy staging..."
                     className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-zinc-100 text-sm focus:border-accent-500"
                   />
@@ -894,12 +900,13 @@ export default function Notes() {
             <div>
               <Field label="Tiêu đề tài liệu" required>
                 {(id) => (
-                  <input
+                  <VoiceField
+                    group="D4"
                     id={id}
                     type="text"
                     required
                     value={docForm.title}
-                    onChange={(e) => setDocForm({ ...docForm, title: e.target.value })}
+                    onText={(value) => setDocForm({ ...docForm, title: value })}
                     placeholder="VD: Architecture Spec V2"
                     className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-zinc-100 text-sm focus:border-accent-500"
                   />
@@ -959,7 +966,9 @@ export default function Notes() {
               <Field label="Nội dung ghi chú" required>
                 {(id) => (
                   <>
-                    <textarea
+                    <VoiceField
+                      group="D4"
+                      area
                       id={id}
                       rows={6}
                       required
@@ -967,7 +976,7 @@ export default function Notes() {
                       // (`apps/server/src/api/domains/work.ts`) — không tin client (CLAUDE.md 4.2).
                       maxLength={NOTE_CONTENT_MAX_LENGTH}
                       value={docForm.summary}
-                      onChange={(e) => setDocForm({ ...docForm, summary: e.target.value })}
+                      onText={(value) => setDocForm({ ...docForm, summary: value })}
                       placeholder="Viết nội dung ghi chú..."
                       aria-describedby={`${id}-dem`}
                       className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-zinc-100 text-sm focus:border-accent-500"

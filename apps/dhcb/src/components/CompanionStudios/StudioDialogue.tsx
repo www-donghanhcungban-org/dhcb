@@ -1,3 +1,4 @@
+import { VoiceField } from '@core/VoiceField'
 import { suggestedPortrait, type Portrait } from '../Companion3D/portraitPreference'
 import { useRegisterMic } from '../companionMic'
 import MessageWindow from './MessageWindow'
@@ -700,10 +701,13 @@ export default function StudioDialogue({
               }}
               className="flex items-center gap-2 bg-zinc-900 border border-zinc-800 rounded-2xl p-2 focus-within:border-accent-500/80 transition shadow-lg shadow-black/20"
             >
-              <textarea
+              <VoiceField
+                group="D2"
+                area
+                busy={micState !== 'idle'}
                 ref={inputRef}
                 value={input}
-                onChange={(e) => setInput(e.target.value)}
+                onText={setInput}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
                     e.preventDefault()

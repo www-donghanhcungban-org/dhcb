@@ -1,3 +1,4 @@
+import { VoiceField } from '@core/VoiceField'
 import { Suspense, useMemo, useState, useRef, useEffect, useDeferredValue } from 'react'
 import { duongDanMonTiengAnh } from '../../../lib/subjectsHost'
 import {
@@ -351,14 +352,15 @@ export default function Dictionary() {
               {/* Ô tìm kiếm — desktop */}
               <div className="hidden sm:block relative mb-3 animate-fade-in">
                 <Search className="w-4 h-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                <input
+                <VoiceField
+                  group="D3"
                   id="dict-search-desktop"
                   name="search"
                   aria-label={isA ? 'Tìm kiếm từ điển' : 'Search dictionary'}
                   role="searchbox"
                   value={query}
-                  onChange={(e) => {
-                    setQuery(e.target.value)
+                  onText={(value) => {
+                    setQuery(value)
                     setPosFilter(null)
                   }}
                   placeholder={
@@ -769,12 +771,13 @@ export default function Dictionary() {
         >
           <div className="relative w-[97%]">
             <Search className="w-4 h-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
+            <VoiceField
+              group="D3"
               id="dict-search-mobile"
               name="search"
               value={query}
-              onChange={(e) => {
-                setQuery(e.target.value)
+              onText={(value) => {
+                setQuery(value)
                 setPosFilter(null)
               }}
               placeholder={isA ? 'Gõ tiếng Anh hoặc tiếng Việt…' : 'English or Vietnamese…'}

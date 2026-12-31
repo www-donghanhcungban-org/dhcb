@@ -1,3 +1,4 @@
+import { VoiceField } from '@core/VoiceField'
 import { useState, useEffect } from 'react'
 import { createPortal } from 'react-dom'
 import { thongDiepLoiThanThien } from '../../lib/friendlyError'
@@ -197,10 +198,12 @@ export default function MetacognitiveReflectionModal({
                 >
                   Dòng suy ngẫm chân thực của bạn
                 </label>
-                <textarea
+                <VoiceField
+                  group="D6"
+                  area
                   id="metacognitivereflectionmodal-dong-suy-ngam-chan-thuc-cua-ban"
                   value={userText}
-                  onChange={(e) => setUserText(e.target.value)}
+                  onText={setUserText}
                   placeholder="Hãy viết lại cảm nhận, suy nghĩ, sự ngập ngừng hoặc bài học của bạn một cách tự do không phán xét..."
                   rows={5}
                   className="w-full p-4 rounded-2xl bg-zinc-900 border border-zinc-800 text-zinc-100 text-sm focus:outline-none focus:border-teal-500 focus:ring-1 focus:ring-teal-500 transition placeholder:text-zinc-500"

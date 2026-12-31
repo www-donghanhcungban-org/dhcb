@@ -1,3 +1,4 @@
+import { VoiceField } from '@core/VoiceField'
 // apps/dhcb/src/components/location/TripSetup.tsx — Màn hình khi CHƯA ở trong chuyến nào.
 //
 // Đây là màn hình quyết định người dùng có dùng tính năng này không. Nó phải trả lời được ba
@@ -97,10 +98,11 @@ export default function TripSetup({ sessions, onOpen, onCreate, onJoin, busy = f
           <label className="mb-1.5 block text-sm text-zinc-200" htmlFor="trip-name">
             Tên chuyến
           </label>
-          <input
+          <VoiceField
+            group="D5"
             id="trip-name"
             value={name}
-            onChange={(e) => setName(e.target.value)}
+            onText={setName}
             maxLength={80}
             placeholder="VD: Đi cà phê Bờ Hồ"
             className="mb-4 w-full rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-2.5 text-[1rem] text-zinc-100 placeholder:text-zinc-500"

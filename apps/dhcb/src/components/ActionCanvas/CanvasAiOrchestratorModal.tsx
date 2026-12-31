@@ -1,3 +1,4 @@
+import { VoiceField } from '@core/VoiceField'
 // CanvasAiOrchestratorModal — "Tạo sơ đồ từ mục tiêu" của Action Canvas.
 //
 // [2026-10-09, changelog 0549 — đặc tả docs/specs/2026-10-09-action-canvas-phan-ra-muc-tieu-ai.md]
@@ -222,14 +223,16 @@ export default function CanvasAiOrchestratorModal({
               >
                 Mục tiêu của bạn
               </label>
-              <textarea
+              <VoiceField
+                group="D5"
+                area
                 id="canvas-goal-input"
                 rows={3}
                 value={goal}
                 maxLength={GOAL_MAX_CHARS}
                 disabled={phase.name === 'loading'}
                 aria-describedby="canvas-goal-count"
-                onChange={(e) => setGoal(e.target.value)}
+                onText={setGoal}
                 placeholder="VD: Đạt IELTS 6.5 trong 6 tháng để nộp hồ sơ học bổng"
                 className="w-full rounded-xl border border-zinc-700 bg-zinc-950 p-3 text-sm text-zinc-100 placeholder:text-zinc-400 focus:border-cyan-500 focus:outline-none disabled:opacity-70"
               />
@@ -403,13 +406,15 @@ function ProposalReview({
                 <label htmlFor={inputId} className="sr-only">
                   Tên bước {idx + 1}
                 </label>
-                <input
+                <VoiceField
+                  group="D5"
+                  scope={step.id}
                   id={inputId}
                   type="text"
                   value={titles[step.id] ?? step.title}
                   maxLength={200}
                   disabled={!kept}
-                  onChange={(e) => onRename(step.id, e.target.value)}
+                  onText={(value) => onRename(step.id, value)}
                   className="mt-2 w-full min-h-11 rounded-lg border border-zinc-700 bg-zinc-900 px-2 text-sm text-zinc-100 focus:border-cyan-500 focus:outline-none disabled:opacity-70"
                 />
                 {step.content && (

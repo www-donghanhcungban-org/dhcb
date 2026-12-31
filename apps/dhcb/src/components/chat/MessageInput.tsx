@@ -1,15 +1,18 @@
+import { VoiceField } from '@core/VoiceField'
 import { useState, useRef, useEffect } from 'react'
 import { Send } from 'lucide-react'
 import { buttonVariantClass } from '@core/buttonStyles'
 
 export interface MessageInputProps {
   onSendMessage: (text: string) => void
+  roomId?: string
   onTyping?: () => void
   disabled?: boolean
   placeholder?: string
 }
 
 export default function MessageInput({
+  roomId,
   onSendMessage,
   onTyping,
   disabled = false,
@@ -30,15 +33,10 @@ export default function MessageInput({
   }, [text])
 
   function handleKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
-    if (e.key === 'Enter' && !e.shiftKey) {
+    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault()
       submit()
     }
-  }
-
-  function handleChange(e: React.ChangeEvent<HTMLTextAreaElement>) {
-    setText(e.target.value)
-    onTyping?.()
   }
 
   function submit() {
@@ -61,11 +59,15 @@ export default function MessageInput({
       className="flex items-end gap-2 p-3 bg-zinc-900/90 border-t border-white/10"
     >
       <div className="relative flex-1 flex items-center rounded-2xl bg-zinc-800/80 border border-white/10 focus-within:border-blue-500/80 transition-colors px-3 py-1.5 min-h-[44px]">
-        <textarea
+        <VoiceField
+          group="D1"
+          area
+          scope={roomId}
           ref={textareaRef}
           rows={1}
           value={text}
-          onChange={handleChange}
+          onText={setText}
+          onTyped={onTyping}
           onKeyDown={handleKeyDown}
           placeholder={placeholder}
           disabled={disabled}

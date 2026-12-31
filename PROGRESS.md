@@ -12,7 +12,7 @@ dưới **chờ chủ dự án**. Nhật ký: `docs/changelog/` (`npm run change
 
 ## Tiếp theo
 
-- **Giọng nói** (`0825`) — VPS chạy `dhcb-voice`, cờ `VOICE_LOCAL_*` tắt; đo giọng thật rồi mới bật. [TinyASR](docs/goals/GOAL-2026-1230.md) chưa mở.
+- **Giọng nói** (`0825`) — VPS chạy `dhcb-voice`, cờ `VOICE_LOCAL_*` tắt; đo giọng thật rồi mới bật. [TinyASR](docs/goals/GOAL-2026-1230.md): bản thử, cờ tắt, chưa mở.
 - **Đăng ký (0804)** — Hub và app yêu cầu xác nhận trước khi đăng ký. Kiểm tra các xác nhận cũ với chủ dự án.
 - **Sau #1654** — thử trang chính sách, đăng ký, huỷ thư; nhờ người hiểu luật xem (`docs/legal/`).
 - **0806** — Phân biệt giới hạn phút, giới hạn ngày và lỗi dịch vụ. Giữ dữ liệu nhập và cho phép nhãn nút xuống dòng.
