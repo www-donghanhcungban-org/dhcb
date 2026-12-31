@@ -1,42 +1,70 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { synthesizeX, transcribeX } from './xSpeech'
+import { parseServers, synthesizeX, transcribeX } from './xSpeech'
 
 const audio = new Uint8Array([1, 2, 3]).buffer
 const fetchMock = vi.fn<typeof fetch>()
+const text = (value: string): Response => Response.json({ text: value })
+const hear = (): Promise<string | null> => transcribeX(audio, 'audio/webm', 'vi')
+/** Các máy đã được gọi, theo thứ tự. */
+const hosts = (): string[] => fetchMock.mock.calls.map(([url]) => new URL(String(url)).host)
+
+// Mỗi ca dùng tên máy riêng vì trạng thái nghỉ được giữ theo máy.
+let n = 0
+let a = ''
+let b = ''
 
 beforeEach(() => {
+  n += 1
+  a = `a${n}.example.org`
+  b = `b${n}.example.org`
   fetchMock.mockReset()
   vi.stubGlobal('fetch', fetchMock)
-  vi.stubEnv('X_SPEECH_URL', 'http://127.0.0.1:8766')
-  vi.stubEnv('X_SPEECH_API_KEY', 'khoa-thu')
+  vi.stubEnv('X_SPEECH_SERVERS', `https://${a}|khoa-a\n https://${b}|khoa-b`)
   vi.stubEnv('X_SPEECH_STT', '1')
   vi.stubEnv('X_SPEECH_TTS', '1')
   vi.spyOn(console, 'warn').mockImplementation(() => {})
 })
 afterEach(() => {
+  vi.useRealTimers()
   vi.unstubAllEnvs()
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })
 
-describe('X-STT-TTS', () => {
-  it('cờ tắt hoặc thiếu địa chỉ, khoá thì không gọi gì', async () => {
+describe('danh sách máy', () => {
+  it('chỉ nhận https, hoặc http của chính máy này, có kèm khoá', () => {
+    const good = 'https://x.example.org/|k1 http://127.0.0.1:8766|k2 http://localhost:1|k3'
+    expect(parseServers(good)).toEqual([
+      { origin: 'https://x.example.org', key: 'k1' },
+      { origin: 'http://127.0.0.1:8766', key: 'k2' },
+      { origin: 'http://localhost:1', key: 'k3' },
+    ])
+    expect(console.warn).not.toHaveBeenCalled()
+    expect(
+      parseServers(
+        'http://x.example.org|k https://x.example.org https://x.example.org| |k ftp://x|k',
+      ),
+    ).toEqual([])
+    expect(vi.mocked(console.warn).mock.calls.join()).not.toContain('example')
+    expect(parseServers(' ')).toEqual([])
+  })
+})
+
+describe('gọi một máy', () => {
+  it('cờ tắt hoặc chưa khai báo máy thì không gọi gì', async () => {
     vi.stubEnv('X_SPEECH_STT', '')
-    vi.stubEnv('X_SPEECH_API_KEY', '')
-    expect(await transcribeX(audio, 'audio/webm', 'vi')).toBeNull()
-    expect(await synthesizeX('chào', 'vi', 'female')).toBeNull()
-    vi.stubEnv('X_SPEECH_API_KEY', 'khoa-thu')
-    vi.stubEnv('X_SPEECH_URL', '')
+    expect(await hear()).toBeNull()
+    vi.stubEnv('X_SPEECH_SERVERS', '')
     expect(await synthesizeX('chào', 'vi', 'female')).toBeNull()
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
   it('gửi bản ghi kèm ngôn ngữ và khoá, trả văn bản đã cắt khoảng trắng', async () => {
-    fetchMock.mockResolvedValueOnce(Response.json({ text: ' xin chào ' }))
-    expect(await transcribeX(audio, 'audio/webm', 'vi')).toBe('xin chào')
+    fetchMock.mockResolvedValueOnce(text(' xin chào '))
+    expect(await hear()).toBe('xin chào')
     const [url, init] = fetchMock.mock.calls[0]!
-    expect(String(url)).toBe('http://127.0.0.1:8766/v1/audio/transcriptions')
-    expect(new Headers(init?.headers).get('authorization')).toBe('Bearer khoa-thu')
+    expect(url).toBe(`https://${a}/v1/audio/transcriptions`)
+    expect(new Headers(init?.headers).get('authorization')).toBe('Bearer khoa-a')
     const form = init?.body as FormData
     expect(form.get('language')).toBe('vi')
     expect((form.get('file') as Blob).type).toBe('audio/webm')
@@ -57,24 +85,57 @@ describe('X-STT-TTS', () => {
     })
   })
 
-  it('lỗi mạng, mã lỗi, rỗng hoặc sai định dạng đều về null', async () => {
-    fetchMock.mockRejectedValueOnce(new TypeError('fetch failed'))
-    expect(await transcribeX(audio, 'audio/webm', 'vi')).toBeNull()
-    fetchMock.mockResolvedValueOnce(new Response('', { status: 429 }))
-    expect(await transcribeX(audio, 'audio/webm', 'vi')).toBeNull()
-    fetchMock.mockResolvedValueOnce(Response.json({ text: '  ' }))
-    expect(await transcribeX(audio, 'audio/webm', 'vi')).toBeNull()
-    fetchMock.mockResolvedValueOnce(Response.json({ error: 'x' }))
-    expect(await transcribeX(audio, 'audio/webm', 'vi')).toBeNull()
-    fetchMock.mockResolvedValueOnce(new Response('khong phai wav'))
-    expect(await synthesizeX('chào', 'vi', 'female')).toBeNull()
-    fetchMock.mockResolvedValueOnce(new Response('', { status: 503 }))
-    expect(await synthesizeX('chào', 'vi', 'female')).toBeNull()
-  })
-
   it('văn bản rỗng hoặc quá 200 ký tự không được gửi đi', async () => {
     expect(await synthesizeX(' ', 'vi', 'female')).toBeNull()
     expect(await synthesizeX('a'.repeat(201), 'vi', 'female')).toBeNull()
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+})
+
+describe('chia việc cho nhiều máy', () => {
+  it('lượt đang chạy ở máy đầu thì lượt sau sang máy kế', async () => {
+    let release: (res: Response) => void = () => {}
+    fetchMock.mockReturnValueOnce(new Promise((done) => (release = done)))
+    fetchMock.mockResolvedValueOnce(text('hai'))
+    const first = hear()
+    expect(await hear()).toBe('hai')
+    release(text('một'))
+    expect(await first).toBe('một')
+    expect(hosts()).toEqual([a, b])
+  })
+
+  it.each([
+    { name: 'mất kết nối', broken: () => Promise.reject(new TypeError('fetch failed')) },
+    { name: 'bận', broken: () => Promise.resolve(new Response('', { status: 429 })) },
+    { name: 'trả sai dạng', broken: () => Promise.resolve(Response.json({ error: 'x' })) },
+  ])('máy đầu $name thì sang máy kế và cho máy đó nghỉ', async ({ broken }) => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    fetchMock.mockImplementationOnce(broken)
+    fetchMock.mockImplementation(() => Promise.resolve(text('nghe được')))
+    expect(await hear()).toBe('nghe được')
+    expect(await hear()).toBe('nghe được')
+    expect(hosts()).toEqual([a, b, b])
+    vi.advanceTimersByTime(30_001)
+    await hear()
+    expect(hosts().at(-1)).toBe(a)
+  })
+
+  it('nghe ra rỗng là kết quả, không hỏi máy khác', async () => {
+    fetchMock.mockResolvedValueOnce(text('  '))
+    expect(await hear()).toBeNull()
+    expect(fetchMock).toHaveBeenCalledOnce()
+  })
+
+  it('mọi máy hỏng thì về null, và vẫn thử lại ở lượt sau', async () => {
+    fetchMock.mockImplementation(() => Promise.resolve(new Response('khong phai wav')))
+    expect(await synthesizeX('chào', 'vi', 'female')).toBeNull()
+    expect(await synthesizeX('chào', 'vi', 'female')).toBeNull()
+    expect(fetchMock).toHaveBeenCalledTimes(4)
+  })
+
+  it('hết giờ thì dừng, không thử tiếp máy khác', async () => {
+    vi.spyOn(AbortSignal, 'timeout').mockReturnValue(AbortSignal.abort())
+    expect(await hear()).toBeNull()
     expect(fetchMock).not.toHaveBeenCalled()
   })
 })
