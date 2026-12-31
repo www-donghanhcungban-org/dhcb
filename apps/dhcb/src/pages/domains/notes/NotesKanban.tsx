@@ -1,3 +1,4 @@
+import { VoiceField } from '@core/VoiceField'
 // apps/dhcb/src/pages/domains/notes/NotesKanban.tsx — bảng Kanban việc cần làm, trang con của
 // "Ghi chú" (`/ghi-chu/kanban`). Đổi tên hiển thị từ "Công việc" 2026-09-20; bố cục và API
 // (`/api/work`) giữ NGUYÊN.
@@ -136,10 +137,11 @@ export default function NotesKanban() {
         <section className="bg-zinc-900/80 border border-zinc-800 rounded-2xl p-4 flex items-center justify-between gap-4 flex-wrap">
           <div className="flex items-center gap-2 flex-1 min-w-[200px]">
             <Search className="w-4 h-4 text-zinc-500 shrink-0" />
-            <input
+            <VoiceField
+              group="D3"
               type="text"
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
+              onText={setSearchQuery}
               placeholder="Tìm kiếm công việc..."
               className="tap-44-y bg-transparent text-sm text-white placeholder:text-zinc-500 focus:outline-none w-full"
             />
@@ -193,10 +195,11 @@ export default function NotesKanban() {
               {/* Form thêm nhanh */}
               {addingToStatus === 'todo' && (
                 <div className="bg-zinc-950 p-3 rounded-xl border border-accent-500/40 space-y-2 animate-fade-in">
-                  <input
+                  <VoiceField
+                    group="D4"
                     type="text"
                     value={quickTitle}
-                    onChange={(e) => setQuickTitle(e.target.value)}
+                    onText={setQuickTitle}
                     placeholder="Nhập tiêu đề công việc..."
                     // Ô nhập này chỉ xuất hiện SAU một hành động của người dùng (mở form / bấm "thêm"),
                     // nên đưa tiêu điểm vào đó là chuyển tiêu điểm đúng chỗ theo WAI-ARIA, không phải

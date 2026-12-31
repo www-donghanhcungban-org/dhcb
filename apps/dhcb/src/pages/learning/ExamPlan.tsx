@@ -1,3 +1,4 @@
+import { VoiceField } from '@core/VoiceField'
 // src/pages/learning/ExamPlan.tsx — Chế độ ôn thi có hạn chót ("Đếm ngược kỳ thi").
 //
 // Đặc tả: docs/research/companion-va-personal-policy.md §5 (gộp từ dac-ta-che-do-on-thi-2026-08-26.md).
@@ -118,10 +119,11 @@ function CreateForm({ uid, isA, onCreated }: { uid: string; isA: boolean; onCrea
         <label htmlFor="exam-target" className="block text-xs font-medium text-zinc-200 mb-1.5">
           {isA ? 'Mục tiêu của bạn (tuỳ chọn)' : 'Your target (optional)'}
         </label>
-        <input
+        <VoiceField
+          group="D5"
           id="exam-target"
           value={targetLabel}
-          onChange={(e) => setTargetLabel(e.target.value)}
+          onText={setTargetLabel}
           placeholder={isA ? 'ví dụ: 8 điểm' : 'e.g. level 3'}
           maxLength={60}
           className="w-full rounded-xl bg-zinc-800 border border-zinc-700 px-3 py-2.5 text-base text-zinc-100 placeholder:text-zinc-400"

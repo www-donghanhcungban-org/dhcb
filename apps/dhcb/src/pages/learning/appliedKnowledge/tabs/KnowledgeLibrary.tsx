@@ -1,3 +1,4 @@
+import { VoiceField } from '@core/VoiceField'
 // Tab 2 — Kho tri thức ứng dụng (K12): tìm kiếm + lọc theo cấp/môn. Tách từ AppliedKnowledge.tsx (2026-09-06).
 import { useState } from 'react'
 import { Search, ShieldCheck, Building2, Lightbulb } from 'lucide-react'
@@ -30,11 +31,12 @@ export function KnowledgeLibrary() {
       <div className="p-4 rounded-2xl bg-zinc-900 border border-zinc-800 space-y-4">
         <div className="relative">
           <Search className="w-5 h-5 absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500" />
-          <input
+          <VoiceField
+            group="D3"
             type="text"
             placeholder="Tìm theo chủ đề, từ khóa đời sống (tiền điện, lãi kép, GPS, cồn 70, AI, giảm cân)..."
             value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
+            onText={setSearchQuery}
             className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-zinc-950 border border-zinc-800 text-sm placeholder-zinc-500 focus:outline-none focus:border-accent-500"
           />
         </div>

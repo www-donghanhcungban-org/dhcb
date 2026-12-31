@@ -1,3 +1,4 @@
+import { VoiceField } from '@core/VoiceField'
 import { useState, useMemo } from 'react'
 import { Link } from 'react-router-dom'
 import { Search, MessageSquarePlus, Users, UserPlus } from 'lucide-react'
@@ -176,10 +177,11 @@ export default function ChatList({
       <div className="p-3 border-b border-white/5">
         <div className="relative flex items-center">
           <Search size={15} className="absolute left-3 text-zinc-400 pointer-events-none" />
-          <input
+          <VoiceField
+            group="D3"
             type="text"
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onText={setSearch}
             placeholder="Tìm theo tên bạn bè…"
             className="tap-44-y w-full pl-9 pr-3 py-1.5 text-xs bg-white/5 border border-white/10 rounded-xl text-white placeholder-zinc-500 focus:outline-none focus:border-blue-500/60 transition-colors"
           />

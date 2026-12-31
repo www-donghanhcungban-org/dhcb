@@ -1,3 +1,4 @@
+import { VoiceField } from '@core/VoiceField'
 // src/components/LeagueSection.tsx — Giải đấu tuần (② M5): bảng xếp hạng + opt-in nickname.
 // Dùng trong trang Challenge (nộp challenge = hoạt động ghi điểm cao nhất của giải, ② M5b).
 // Điểm/hạng luôn đọc từ /api/leaderboard (server) — component này KHÔNG tự tính gì.
@@ -163,9 +164,10 @@ export default function LeagueSection({ isA }: { isA: boolean }) {
             </div>
           ) : (
             <div className="space-y-2">
-              <input
+              <VoiceField
+                group="D5"
                 value={nickname}
-                onChange={(e) => setNickname(e.target.value)}
+                onText={setNickname}
                 maxLength={NICKNAME_MAX}
                 placeholder={isA ? 'Đặt biệt danh (3-20 ký tự)' : 'Choose a nickname (3-20 chars)'}
                 aria-label={isA ? 'Biệt danh trên bảng xếp hạng' : 'Leaderboard nickname'}

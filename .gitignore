@@ -87,3 +87,4 @@ PLAN.md
 system-restored.tar.gz
 /.dhcb-offers/
 .seed-story-models.json
+/apps/dhcb/public/tinyasr/

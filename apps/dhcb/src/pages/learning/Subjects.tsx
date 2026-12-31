@@ -1,3 +1,4 @@
+import { VoiceField } from '@core/VoiceField'
 // apps/dhcb/src/pages/Subjects.tsx — Multi-Subject Learning Hub & AI Diagnostic Studio
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -184,10 +185,11 @@ export default function Subjects() {
         <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between">
           <div className="relative flex-1">
             <Search className="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-            <input
+            <VoiceField
+              group="D3"
               type="text"
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
+              onText={setSearchQuery}
               placeholder="Tìm kiếm môn học, công thức hoặc chủ đề..."
               className="tap-44-y w-full pl-9 pr-4 py-2.5 rounded-2xl bg-zinc-900/80 border border-zinc-800 text-xs sm:text-sm text-zinc-100 placeholder-zinc-500 focus:outline-none focus:border-accent-500 transition"
             />

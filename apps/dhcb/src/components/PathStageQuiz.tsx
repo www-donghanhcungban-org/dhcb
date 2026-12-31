@@ -1,3 +1,4 @@
+import { VoiceField } from '@core/VoiceField'
 // PathStageQuiz — Quiz sau chặng của lộ trình mục tiêu (đợt 3/4, xem đặc tả
 // docs/specs/2026-08-31-khoa-hoc-ky-su-truong-ai.md). Chấm ở SERVER; component chỉ gửi câu trả
 // lời và hiện kết quả. Làm lại KHÔNG giới hạn, KHÔNG phạt, không lưu điểm hiển thị lâu dài —
@@ -301,9 +302,12 @@ function CompanionCheckIn({ stageId }: { stageId: string }) {
       {question && <p className="text-xs text-zinc-200 leading-relaxed">{question}</p>}
       {question && !reply && (
         <div className="space-y-1.5">
-          <textarea
+          <VoiceField
+            group="D6"
+            scope={stageId}
+            area
             value={answer}
-            onChange={(e) => setAnswer(e.target.value)}
+            onText={setAnswer}
             placeholder="Giải thích lại bằng lời của bạn…"
             className="w-full rounded-lg bg-zinc-950 border border-zinc-800 px-2.5 py-2 text-xs text-zinc-100"
             rows={3}

@@ -1,3 +1,4 @@
+import { VoiceField } from '@core/VoiceField'
 import { useState, useEffect } from 'react'
 import { Briefcase, Zap, CheckCircle2, Plus, BookOpen } from 'lucide-react'
 import type { HarvestedMistake, AutoSrsCard } from '@dhcb/core-contracts/workplaceErrorHarvester'
@@ -159,10 +160,11 @@ export default function WorkplaceHarvesterCard() {
 
       {/* Quick Ingest Form */}
       <form onSubmit={handleHarvestText} className="mt-4 flex flex-wrap gap-2">
-        <input
+        <VoiceField
+          group="D7"
           type="text"
           value={testText}
-          onChange={(e) => setTestText(e.target.value)}
+          onText={setTestText}
           placeholder="Dán đoạn thảo luận / email (ví dụ: 'I am agree with you to discuss about this project')..."
           disabled={isHarvesting}
           aria-label="Đoạn văn cần thu hoạch lỗi"

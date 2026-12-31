@@ -1,3 +1,4 @@
+import { VoiceField } from '@core/VoiceField'
 import { useState } from 'react'
 import {
   HelpCircle,
@@ -306,10 +307,12 @@ export default function SocraticDiagnosticsCard() {
           {/* Màn hẹp: ô nhập một hàng, nút xuống hàng dưới (ảnh Tầng 8b 0538: nút tràn khỏi thẻ ở 390px). */}
           {activeSession.status === 'in_progress' && !sessionGone && (
             <form onSubmit={handleSubmitAnswer} className="flex flex-wrap gap-2">
-              <input
+              <VoiceField
+                group="D6"
+                scope={activeSession?.id ?? selectedId}
                 type="text"
                 value={learnerAnswer}
-                onChange={(e) => setLearnerAnswer(e.target.value)}
+                onText={setLearnerAnswer}
                 placeholder="Nhập câu trả lời / suy ngẫm của bạn..."
                 disabled={isSubmitting}
                 className="min-w-0 basis-full sm:basis-0 flex-1 px-4 py-2.5 rounded-xl bg-surface-raised border border-line-strong text-xs text-white placeholder:text-content-muted focus:outline-none focus:border-violet-500 transition-colors"

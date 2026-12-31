@@ -1,3 +1,4 @@
+import { VoiceField } from './VoiceField'
 // packages/core-ui/OutlineTree.tsx — MỤC LỤC CÂY của một môn/khoá, vẽ từ hợp đồng `Outline`.
 //
 // Đặc tả: docs/specs/2026-09-15-goc-hoc-tap-07-muc-luc-mon-khoa.md (slice S07-2, AC-8…AC-16).
@@ -154,11 +155,12 @@ export function OutlineTree({
           <label className="sr-only" htmlFor={`${baseId}-tim`}>
             Tìm bài trong {title}
           </label>
-          <input
+          <VoiceField
+            group="D3"
             id={`${baseId}-tim`}
             type="search"
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onText={setQuery}
             placeholder="Tìm bài, chủ đề…"
             className="tap-44 min-h-[44px] w-full scroll-mt-20 rounded-xl border border-line-strong bg-surface-base px-3 text-content placeholder:text-content-muted"
           />

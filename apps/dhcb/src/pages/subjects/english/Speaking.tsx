@@ -1,3 +1,5 @@
+import { VoiceContext } from '@core/voiceContext'
+import { VoiceField } from '@core/VoiceField'
 import type { CompanionSafetyNotice } from '@dhcb/core-contracts/companionSafety'
 import VerifyEmailLink from '../../../components/VerifyEmailLink'
 import CrisisSupportCard from '../../../components/CompanionStudios/CrisisSupportCard'
@@ -11,7 +13,16 @@ import type { TurnHandle } from '../../../lib/voiceMetrics'
 import type { Reason, Status, TurnOptions } from '@dhcb/core-contracts/voiceMetrics'
 import { buttonClass } from '@core/buttonStyles'
 import { getStoredToken } from '@core/authHeader'
-import { Fragment, useState, useRef, useEffect, useMemo, useLayoutEffect, useCallback } from 'react'
+import {
+  Fragment,
+  useContext,
+  useState,
+  useRef,
+  useEffect,
+  useMemo,
+  useLayoutEffect,
+  useCallback,
+} from 'react'
 import { thongDiepLoiThanThien } from '../../../lib/friendlyError'
 import { duongDanMonTiengAnh } from '../../../lib/subjectsHost'
 import { useSearchParams } from 'react-router-dom'
@@ -697,6 +708,8 @@ export default function Speaking() {
   const PENDING_CONFIRM_S = 2 // số giây chờ xác nhận trước khi tự gửi câu vừa ghi âm
   // Ưu tiên ghi âm gửi server (chính xác, đa trình duyệt); Web Speech chỉ là dự phòng.
   const canRecord = isRecordingSupported()
+  const localInput = useContext(VoiceContext)?.enabled('D2')
+  const [typing, setTyping] = useState(false)
   const sttSupported = canRecord || isSTTSupported()
 
   // Rate limit chặn double-click/bão request — giới hạn lượt/ngày đã cap riêng
@@ -1513,7 +1526,27 @@ export default function Speaking() {
                     </button>
                   </div>
                 )}
-                {sttSupported ? (
+                {localInput && sttSupported && (
+                  <button
+                    type="button"
+                    className="tap-44 mb-2 w-full text-content font-semibold"
+                    disabled={loading || recording || processing || !!pendingConfirm}
+                    onClick={() => {
+                      // Quyền mic có thể chưa về dù recording vẫn false.
+                      if (turnRef.current || loadingOwnerRef.current) return
+                      setTyping((v) => !v)
+                    }}
+                  >
+                    {typing
+                      ? isA
+                        ? 'Trở lại luyện nói'
+                        : 'Return to speaking'
+                      : isA
+                        ? 'Gõ hoặc nhập giọng nói trên máy'
+                        : 'Type or dictate on device'}
+                  </button>
+                )}
+                {sttSupported && !(localInput && typing) ? (
                   <div className="flex flex-col items-center gap-3">
                     <div className="flex items-center justify-between w-full max-w-sm">
                       <button
@@ -1617,14 +1650,24 @@ export default function Speaking() {
                       >
                         <Plus className="w-4 h-4" />
                       </button>
-                      <input
+                      <VoiceField
+                        group="D2"
+                        lang={sttLang}
+                        fixed
+                        scope={session.id}
+                        busy={recording || processing || speaking || loading}
                         id="speaking-input"
                         name="input"
                         value={typedInput}
-                        onChange={(e) => setTypedInput(e.target.value)}
+                        onText={setTypedInput}
                         onKeyDown={(e) => {
                           const isMobile = window.matchMedia('(pointer: coarse)').matches
-                          if (!isMobile && e.key === 'Enter' && !e.shiftKey) {
+                          if (
+                            !isMobile &&
+                            e.key === 'Enter' &&
+                            !e.shiftKey &&
+                            !e.nativeEvent.isComposing
+                          ) {
                             e.preventDefault()
                             if (typedInput.trim()) {
                               sendUserSpeech(typedInput.trim())

@@ -4,6 +4,7 @@
 // chỉ dùng ở phía server (vite.config.ts khi dev, api/claude.ts khi deploy),
 // không bao giờ được đóng gói vào bundle gửi cho browser.
 interface ImportMetaEnv {
+  readonly VITE_TINYASR_GROUPS?: string
   // Google OAuth Client ID (auth tự viết — an toàn public vì Client ID không phải secret,
   // chỉ dùng để Google biết app nào đang xin đăng nhập)
   readonly VITE_GOOGLE_CLIENT_ID: string

@@ -1,3 +1,4 @@
+import { VoiceField } from '@core/VoiceField'
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { sendCompanionMessageStream, type CompanionResponse } from '../../lib/companionApi'
 import { learningHintMessage, type LearningActivity } from '../../lib/learningCompanion'
@@ -170,14 +171,17 @@ export default function LearningCompanionPanel({
         <label htmlFor="learning-companion-question" className="block font-semibold">
           Câu hỏi của bạn
         </label>
-        <textarea
+        <VoiceField
+          group="D1"
+          scope={JSON.stringify([userId, activity[0]])}
+          area
           id="learning-companion-question"
           value={question}
           maxLength={1200}
           disabled={pending}
           rows={2}
           autoComplete="off"
-          onChange={(event) => setQuestion(event.target.value)}
+          onText={setQuestion}
           className="w-full rounded-lg border border-line-subtle bg-surface-raised p-2 text-content"
         />
         <button
