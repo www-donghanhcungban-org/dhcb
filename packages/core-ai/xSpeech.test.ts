@@ -1,6 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { parseServers, synthesizeX, transcribeX } from './xSpeech'
 
+// WAV PCM mono 8 kHz, một mẫu 16 bit.
+const wav = Buffer.from(
+  '524946462600000057415645666d74201000000001000100401f0000803e00000200100064617461020000000000',
+  'hex',
+)
 const audio = new Uint8Array([1, 2, 3]).buffer
 const fetchMock = vi.fn<typeof fetch>()
 const text = (value: string): Response => Response.json({ text: value })
@@ -76,13 +81,36 @@ describe('gọi một máy', () => {
     ['en', 'female', 'anna'],
     ['en', 'male', 'joseph'],
   ] as const)('%s %s đọc bằng giọng %s', async (lang, gender, voice) => {
-    fetchMock.mockResolvedValueOnce(new Response('RIFF....'))
-    expect((await synthesizeX('một\n hai', lang, gender))?.byteLength).toBe(8)
+    fetchMock.mockResolvedValueOnce(new Response(wav))
+    expect((await synthesizeX('một\n hai', lang, gender))?.byteLength).toBe(wav.length)
     expect(JSON.parse(String(fetchMock.mock.calls[0]![1]?.body))).toMatchObject({
       voice,
       input: 'một hai',
       response_format: 'wav',
     })
+  })
+
+  it.each(['RIFF....', 'RIFF....WEBP', wav.subarray(0, -1)])(
+    'bỏ phản hồi sai hoặc cụt và thử máy kế (%#)',
+    async (bad) => {
+      fetchMock.mockResolvedValueOnce(new Response(bad)).mockResolvedValueOnce(new Response(wav))
+      expect(await synthesizeX('chào', 'vi', 'female')).toEqual(Uint8Array.from(wav).buffer)
+      expect(hosts()).toEqual([a, b])
+    },
+  )
+
+  it('huỷ luồng nhận dạng quá lớn kể cả khi không có Content-Length', async () => {
+    const cancel = vi.fn()
+    const body = new ReadableStream({
+      start(controller) {
+        controller.enqueue(new Uint8Array(65536))
+        controller.enqueue(new Uint8Array(1))
+      },
+      cancel,
+    })
+    fetchMock.mockResolvedValueOnce(new Response(body)).mockResolvedValueOnce(text('ok'))
+    expect(await hear()).toBe('ok')
+    expect(cancel).toHaveBeenCalledOnce()
   })
 
   it('văn bản rỗng hoặc quá 200 ký tự không được gửi đi', async () => {

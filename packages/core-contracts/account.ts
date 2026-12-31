@@ -7,6 +7,12 @@
 
 import { z } from 'zod'
 import { LivePendingPaymentSchema } from './paymentCancel.js'
+import { vnDateStr } from './vnDate.js'
+
+/** Cùng ngày Việt Nam cho tên tải về ở máy chủ và tên dự phòng trên trình duyệt. */
+export function accountExportFilename(now: Date): string {
+  return `dhcb-du-lieu-cua-toi-${vnDateStr(now)}.json`
+}
 
 // ── Xác minh lại danh tính (step-up) ────────────────────────────────────────────
 

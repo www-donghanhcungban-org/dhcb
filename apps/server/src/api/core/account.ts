@@ -27,6 +27,7 @@ import { listLivePendingPayments } from '@dhcb/core-billing/paymentCancel'
 import { NotFoundError } from '@dhcb/core-errors/appError'
 import {
   AccountBodySchema,
+  accountExportFilename,
   isDeleteConfirmationValid,
   type AccountErrorCode,
   type AccountOptions,
@@ -80,10 +81,6 @@ export function safeErrorTag(err: unknown): string {
 
 function pendingPaymentResponse(headers: Record<string, string>): Response {
   return jsonResponse(errorBody(PENDING_PAYMENT_MESSAGE, 'PAYMENT_PENDING'), 409, headers)
-}
-
-function exportFilename(now: Date): string {
-  return `dhcb-du-lieu-cua-toi-${now.toISOString().slice(0, 10)}.json`
 }
 
 export default async function handler(req: Request): Promise<Response> {
@@ -176,7 +173,7 @@ export default async function handler(req: Request): Promise<Response> {
       headers: {
         ...allHeaders,
         'content-type': 'application/json; charset=utf-8',
-        'Content-Disposition': `attachment; filename="${exportFilename(new Date())}"`,
+        'Content-Disposition': `attachment; filename="${accountExportFilename(new Date())}"`,
       },
     })
   }
