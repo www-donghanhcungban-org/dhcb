@@ -223,11 +223,15 @@ describe.skipIf(!DATABASE_URL)('cảnh báo sự cố (Postgres thật)', () => 
   })
 
   it('mọi AI hỏng: hai sự cố gộp trong một thư; thêm AI mới chưa ai dùng thì chưa phải là hết', async () => {
-    recordProviderOutcome('groq', 'ok')
+    // Thời gian ảo được dời ở CSDL; giữ cùng mốc wall-clock để tái hiện ca hai lượt cùng ms.
+    const recordedAt = Date.now()
+    recordProviderOutcome('groq', 'ok', '', recordedAt)
+    // Ghi lượt tốt trước khi passTime dời giờ; dữ liệu chờ trong RAM không được dời.
+    await flushProviderOutcomes(a)
     deps.probeKey.mockResolvedValue(401)
     for (let i = 0; i < 2; i++) {
       await passTime(11)
-      recordProviderOutcome('groq', 'credit')
+      recordProviderOutcome('groq', 'credit', '', recordedAt)
       await realCall('key')
     }
     expect((await runOpsAlertCheck(a, deps))?.open.sort()).toEqual(['all_ai', 'primary_ai'])
