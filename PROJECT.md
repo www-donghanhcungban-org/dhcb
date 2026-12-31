@@ -20,7 +20,7 @@ Giá trị cốt lõi:
 ## 2. Sản phẩm production hiện tại
 
 Domain đầu tiên là **Learning**, với ứng dụng gia sư AI song ngữ Việt ⇄ Anh tại
-<https://en-vi.donghanhcungban.org>.
+<https://www.donghanhcungban.org>.
 
 Khả năng đang có:
 

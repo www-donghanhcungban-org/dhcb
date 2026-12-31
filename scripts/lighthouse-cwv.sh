@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Đo Core Web Vitals THẬT trên production (spec S13 §③.4, AC-13).
 #
-#   npm run cwv:prod                                  # mặc định en-vi.donghanhcungban.org, 3 lượt
+#   npm run cwv:prod                                  # mặc định www.donghanhcungban.org, 3 lượt
 #   BASE_URL=https://... RUNS=5 npm run cwv:prod
 #
 # CỐ Ý KHÔNG là cổng CI (§7 Q2): Lighthouse không đo được số production từ runner
@@ -13,7 +13,7 @@
 set -uo pipefail
 
 LH_VERSION="12.2.1" # ghim: đổi số này là đổi thước đo, phải ghi vào báo cáo
-BASE_URL="${BASE_URL:-https://en-vi.donghanhcungban.org}"
+BASE_URL="${BASE_URL:-https://www.donghanhcungban.org}"
 RUNS="${RUNS:-3}"
 
 # Ba trang theo §③.1: Hôm nay · một màn học · tiến độ.

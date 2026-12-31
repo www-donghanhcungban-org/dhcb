@@ -4,7 +4,7 @@
 
 ## Sản phẩm
 
-- **DHCB — Đồng Hành Cùng Bạn** (donghanhcungban.org; môn Anh en-vi.donghanhcungban.org): **nền tảng đồng hành cá
+- **DHCB — Đồng Hành Cùng Bạn** (donghanhcungban.org): **nền tảng đồng hành cá
   nhân**, không chỉ app tiếng Anh. Trụ **Học tập** (nhiều môn) + **Ghi chú** (việc, dự án, biên bản họp), xuyên
   suốt là AI "Bạn Đồng Hành" đi cùng dài hạn.
 - **Đã gỡ, KHÔNG nhắc:** Sự nghiệp · Khởi nghiệp · Đời sống; Toán/Lý/Hoá/Sinh.

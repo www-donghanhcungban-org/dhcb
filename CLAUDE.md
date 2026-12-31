@@ -80,7 +80,7 @@ Tự nạp (ADR-0013). Skill lệch mã thì **mã thắng**, sửa skill; sửa
 ## 6. Stack và lệnh
 
 - React 19 + Vite 8 + TypeScript 6.0 + Tailwind 4 · Express + PostgreSQL tự host (`pg`) · auth tự viết
-  (`packages/core-auth/`). VPS (PM2 + Nginx): https://en-vi.donghanhcungban.org.
+  (`packages/core-auth/`). VPS (PM2 + Nginx): https://www.donghanhcungban.org.
 - **AI:** Claude là chính, model theo nhiệm vụ (`packages/core-ai/aiConfig.ts#getAnthropicRoute`; Groq →
   Gemini dự phòng). STT `/api/stt`, TTS `/api/tts`. **Cache TTS giữ vĩnh viễn**, chỉ xoá orphan bằng
   `npm run seed:all -- --verify --clean-orphans --yes`.
