@@ -1,0 +1,22 @@
+[Unit]
+Description=DHCB offline speech runtime
+Requires=dhcb-voice.socket
+After=dhcb-voice.socket
+[Service]
+WorkingDirectory=/home/opc/dhcb-voice
+ExecStart=/usr/bin/python3 -I -B /home/opc/dhcb-voice/worker.py
+NoNewPrivileges=yes
+RestrictAddressFamilies=AF_UNIX
+RestrictSUIDSGID=yes
+LockPersonality=yes
+UMask=0077
+LimitCORE=0
+CPUAffinity=2 3
+Nice=10
+MemoryMax=4G
+TasksMax=24
+Environment=RAYON_NUM_THREADS=2
+Restart=on-failure
+RestartSec=3
+SystemCallFilter=~sched_setaffinity
+SystemCallErrorNumber=EPERM

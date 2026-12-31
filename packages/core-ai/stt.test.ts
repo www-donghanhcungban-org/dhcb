@@ -17,6 +17,8 @@ vi.mock('@dhcb/core-billing/usage', () => ({
   refundUsage: vi.fn(async () => {}),
 }))
 vi.mock('./openaiStt.js', () => ({ transcribeAudio: vi.fn() }))
+const local = vi.hoisted(() => vi.fn(async (): Promise<string | null> => null))
+vi.mock('./voiceLocal.js', () => ({ transcribeLocal: local }))
 const query = vi.hoisted(() => vi.fn())
 vi.mock('@dhcb/core-db/pgPool', () => ({ getPgPool: () => ({ query }) }))
 
@@ -145,6 +147,7 @@ describe('handler /api/stt — luồng nhận diện', () => {
   })
 
   it('transcribeAudio ném lỗi → 500 + HOÀN lượt', async () => {
+    const errorLog = vi.spyOn(console, 'error').mockImplementation(() => {})
     mockedTranscribe.mockRejectedValueOnce(new Error('Groq STT lỗi (500): boom'))
     const res = await handler(makeRequest())
     expect(query).not.toHaveBeenCalled()
@@ -157,6 +160,8 @@ describe('handler /api/stt — luồng nhận diện', () => {
     expect(data.error).toMatch(/Không nhận diện được giọng nói/)
     // Thông điệp nội bộ của provider không lọt ra client (audit 2026-10-10, E1.8).
     expect(data.error).not.toContain('boom')
+    expect(errorLog).toHaveBeenCalledWith('[500] stt STT_PROVIDER_FAILED')
+    expect(JSON.stringify(errorLog.mock.calls)).not.toContain('boom')
   })
 
   it('lang mặc định "en" khi không truyền', async () => {
@@ -190,4 +195,19 @@ it('đàm thoại thiếu Groq thì dừng trước khi tính lượt, không ch
   } finally {
     vi.unstubAllEnvs()
   }
+})
+
+describe('nhận dạng tại máy', () => {
+  it('có kết quả thì không gọi nhà cung cấp, vẫn tính lượt', async () => {
+    local.mockResolvedValueOnce('nghe tại máy')
+    expect(await (await handler(makeRequest())).json()).toEqual({ text: 'nghe tại máy' })
+    expect(mockedTranscribe).not.toHaveBeenCalled()
+    expect(mockedConsume).toHaveBeenCalledOnce()
+    expect(mockedRefund).not.toHaveBeenCalled()
+  })
+
+  it('không dùng được thì chuyển sang nhà cung cấp', async () => {
+    expect(await (await handler(makeRequest())).json()).toEqual({ text: 'xin chào' })
+    expect(mockedTranscribe).toHaveBeenCalledOnce()
+  })
 })

@@ -14,7 +14,8 @@
 import { hasGroqKey } from './groqKeyPool.js'
 import { z } from 'zod'
 import { transcribeAudio, type SttLang } from './openaiStt.js'
-import { withConcurrencyLimit } from '@dhcb/core-db/concurrencyLimiter'
+import { transcribeLocal } from './voiceLocal.js'
+import { observeStt, runSttProvider } from './sttPerf.js'
 import {
   getCorsHeaders,
   SECURITY_HEADERS,
@@ -24,7 +25,7 @@ import {
 } from '@dhcb/core-auth/security'
 import { resolveActor } from '@dhcb/core-auth/guest'
 import { checkAndConsumeActorUsage, refundActorUsage } from '@dhcb/core-auth/actorUsage'
-import { readJsonBody, validateBody } from '@dhcb/core-http/validation'
+import { checkJsonBody, readJsonBody, validateBody } from '@dhcb/core-http/validation'
 import { jsonResponse, getClientIp, logInternalError } from '@dhcb/core-http/http'
 import { base64ToBytes } from '@dhcb/core-db/base64'
 
@@ -57,7 +58,15 @@ const SttBodySchema = z.object({
     }),
 })
 
-export default async function handler(req: Request): Promise<Response> {
+export default async function handler(
+  req: Request,
+  parsedBody?: { raw: unknown },
+): Promise<Response> {
+  if (req.method !== 'POST') return handleRequest(req, parsedBody)
+  return observeStt(() => handleRequest(req, parsedBody))
+}
+
+async function handleRequest(req: Request, parsedBody?: { raw: unknown }): Promise<Response> {
   const corsHeaders = getCorsHeaders(req)
   const allHeaders = { ...corsHeaders, ...SECURITY_HEADERS }
 
@@ -90,7 +99,7 @@ export default async function handler(req: Request): Promise<Response> {
     return jsonResponse({ error: 'Chưa đăng nhập hoặc phiên hết hạn' }, 401, allHeaders)
   }
 
-  const bodyResult = await readJsonBody(req)
+  const bodyResult = parsedBody ? checkJsonBody(parsedBody.raw) : await readJsonBody(req)
   if (!bodyResult.ok) {
     return jsonResponse({ error: bodyResult.error.message }, bodyResult.error.status, allHeaders)
   }
@@ -125,14 +134,15 @@ export default async function handler(req: Request): Promise<Response> {
   }
 
   try {
-    const text = await withConcurrencyLimit('stt', () => transcribeAudio(audio, mime, lang))
+    // Thử nhận dạng tại máy trước (mặc định tắt); không được thì dùng nhà cung cấp.
+    const text =
+      (await transcribeLocal(audio, lang)) ??
+      (await runSttProvider(() => transcribeAudio(audio, mime, lang)))
     return jsonResponse({ text }, 200, allHeaders)
-  } catch (err) {
+  } catch {
     // Provider STT lỗi → người dùng không nhận được kết quả: hoàn lại lượt vừa trừ.
     await refundActorUsage(actor, 'stt', gate.day, clientIp)
-    // Thông điệp của provider (Groq/OpenAI) có thể kèm id tài khoản, hạn mức, URL nội bộ — chỉ
-    // ghi ở server, client nhận câu chung (audit 2026-10-10, E1.8).
-    logInternalError(err, 'stt')
+    logInternalError('STT_PROVIDER_FAILED', 'stt')
     return jsonResponse(
       { error: 'Không nhận diện được giọng nói — bạn thử lại sau ít giây nhé.' },
       500,

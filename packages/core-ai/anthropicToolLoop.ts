@@ -240,7 +240,12 @@ async function runToolLoop(params: RunToolLoopParams): Promise<ToolLoopResult> {
 
     // Bước bị cắt/từ chối: KHÔNG chạy công cụ của bước đó (input có thể dở dang).
     if (response.stop_reason === 'refusal') {
-      return unusable('refusal', response.stop_details?.category ?? 'không rõ')
+      return unusable(
+        'refusal',
+        response.stop_details?.type === 'refusal'
+          ? (response.stop_details.category ?? 'không rõ')
+          : 'không rõ',
+      )
     }
     if (response.stop_reason === 'max_tokens') {
       return unusable('max_tokens', `chạm trần ${route.maxTokens} token`)

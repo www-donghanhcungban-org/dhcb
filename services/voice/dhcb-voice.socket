@@ -1,0 +1,9 @@
+[Unit]
+Description=DHCB local voice private socket
+[Socket]
+ListenStream=/run/user/1000/dhcb-voice.sock
+SocketMode=0600
+RemoveOnStop=yes
+Backlog=4
+[Install]
+WantedBy=sockets.target

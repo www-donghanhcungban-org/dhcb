@@ -12,7 +12,7 @@ dưới **chờ chủ dự án**. Nhật ký: `docs/changelog/` (`npm run change
 
 ## Tiếp theo
 
-- **[TinyASR](docs/goals/GOAL-2026-1230.md)** — S0 duyệt nhập giọng nói nội bộ, sau hợp nhất kiểm tra tập đo và khả năng chạy trên máy. Chưa mở cho người học.
+- **Giọng nói** (`0825`) — VPS chạy `dhcb-voice`, cờ `VOICE_LOCAL_*` tắt; đo giọng thật rồi mới bật. [TinyASR](docs/goals/GOAL-2026-1230.md) chưa mở.
 - **Đăng ký (0804)** — Hub và app yêu cầu xác nhận trước khi đăng ký. Kiểm tra các xác nhận cũ với chủ dự án.
 - **Sau #1654** — thử trang chính sách, đăng ký, huỷ thư; nhờ người hiểu luật xem (`docs/legal/`).
 - **0806** — Phân biệt giới hạn phút, giới hạn ngày và lỗi dịch vụ. Giữ dữ liệu nhập và cho phép nhãn nút xuống dòng.
@@ -100,6 +100,6 @@ dưới **chờ chủ dự án**. Nhật ký: `docs/changelog/` (`npm run change
 
 ## Bàn giao phiên
 
-- **2026-12-27** · `main` = `940dbdf0` (#1650, đã triển khai) · autopilot không bật.
+- **2026-12-31** · `main` = `d7ba497` (#1684) · #1685 chờ merge · chưa deploy app · autopilot không bật.
 - **Người quyết:** xác định phạm vi đăng ký cũ trên Hub.
-- **Số đo 7 ngày** (`pr stats`): 44 PR merge · lead time trung vị 1,36 giờ, P95 91,12 giờ · xanh lần đầu 31/44 (70%) · revert 0.
+- **Số đo 30 ngày** (`pr stats`): 151 PR merge · lead time trung vị 1,06 giờ, P95 153,21 giờ · xanh lần đầu 97/151 (64%) · revert 0.

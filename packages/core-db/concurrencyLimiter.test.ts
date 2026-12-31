@@ -3,6 +3,30 @@ import { withConcurrencyLimit } from './concurrencyLimiter.js'
 
 const ENV_KEY = 'AI_CONCURRENCY_TESTKEY'
 
+describe('giới hạn STT theo tiến trình', () => {
+  afterEach(() => vi.unstubAllEnvs())
+
+  it.each([
+    ['production', undefined, 8],
+    ['production', '2', 2],
+    ['production', '0', 9],
+    ['production', '', 9],
+    ['development', undefined, 9],
+  ] as const)('%s, AI_CONCURRENCY_STT=%s: bắt đầu %i lượt', async (mode, value, count) => {
+    vi.stubEnv('NODE_ENV', mode)
+    vi.stubEnv('AI_CONCURRENCY_STT', value)
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => (release = resolve))
+    const run = vi.fn(() => gate)
+    const pending = Array.from({ length: 9 }, () => withConcurrencyLimit('stt', run))
+    const started = run.mock.calls.length
+    release()
+    await Promise.all(pending)
+    expect(started).toBe(count)
+    expect(run).toHaveBeenCalledTimes(9)
+  })
+})
+
 describe('withConcurrencyLimit', () => {
   const originalValue = process.env[ENV_KEY]
 

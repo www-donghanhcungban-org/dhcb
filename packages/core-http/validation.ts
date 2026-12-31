@@ -37,6 +37,13 @@ export async function readJsonBody(
   } catch {
     return { ok: false, error: { status: 400, message: 'Body không hợp lệ (cần JSON)' } }
   }
+  return checkJsonBody(raw)
+}
+
+/** Dùng chung sau JSON.parse hoặc express.json, kể cả trường thừa chưa qua Zod. */
+export function checkJsonBody(
+  raw: unknown,
+): { ok: true; raw: unknown } | { ok: false; error: ApiError } {
   if (containsNul(raw)) {
     return { ok: false, error: { status: 400, message: 'Body chứa ký tự NUL không hợp lệ' } }
   }

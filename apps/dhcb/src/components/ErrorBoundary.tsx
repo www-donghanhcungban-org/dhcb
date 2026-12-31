@@ -1,7 +1,7 @@
 // ErrorBoundary — bắt mọi lỗi render trong cây con và hiện màn hình thân thiện
 // (kèm nút thử lại) thay vì để app trắng xoá. Đặc biệt quan trọng vì app lazy-load
 // rất nhiều chunk: chỉ cần 1 chunk lỗi mạng là cả trang có thể sập nếu không bắt.
-import { Component, type ReactNode, type ErrorInfo } from 'react'
+import { Component, type ReactNode } from 'react'
 import { captureException } from '../lib/errorTracking'
 import { releaseGuestPrerender } from '../lib/guestPrerender'
 import { buttonClass } from '@core/buttonStyles'
@@ -21,13 +21,10 @@ export class ErrorBoundary extends Component<Props, State> {
     return { hasError: true }
   }
 
-  componentDidCatch(error: unknown, errorInfo: ErrorInfo) {
+  componentDidCatch() {
     // Trang lỗi phải HIỆN ra — đừng để bản dựng sẵn trang chủ (lib/guestPrerender.ts) che nó.
     releaseGuestPrerender()
-    // Ghi log ra console để debug.
-    console.error('[ErrorBoundary] Lỗi render:', error)
-    // Gửi lên Sentry nếu đã cấu hình VITE_SENTRY_DSN — no-op an toàn nếu chưa (xem errorTracking.ts).
-    void captureException(error, { componentStack: errorInfo.componentStack })
+    captureException('render')
   }
 
   handleReload = () => {

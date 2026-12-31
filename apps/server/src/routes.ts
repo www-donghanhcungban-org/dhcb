@@ -192,7 +192,10 @@ function serializeBody(body: unknown): string | undefined {
 // Edge Function: nhận (Request) → trả (Response)  [Web API chuẩn]
 // Express      : nhận (req, res)                   [Node.js API]
 // Node.js 20 hỗ trợ sẵn Web API Request/Response nên chuyển đổi khá gọn.
-export function wrapEdge(handler: (req: Request) => Promise<Response>) {
+export function wrapEdge(
+  handler: (req: Request, parsedBody?: { raw: unknown }) => Promise<Response>,
+  bodyMode: 'web' | 'parsed-json' = 'web',
+) {
   return async (req: express.Request, res: express.Response) => {
     try {
       // Dựng lại URL đầy đủ — một số handler dùng URL để đọc query params
@@ -201,11 +204,18 @@ export function wrapEdge(handler: (req: Request) => Promise<Response>) {
       const fullUrl = `${protocol}://${host}${req.originalUrl}`
 
       // Chuyển Express request → Web API Request
+      // Chỉ dùng sau express.json có kiểm soát kích thước và hình dạng.
+      // Không tạo thêm chuỗi, luồng UTF-8 và bản JSON thứ hai cho audio.
+      const parsedBody =
+        bodyMode === 'parsed-json' && req.method === 'POST' && req.body !== undefined
+          ? { raw: req.body as unknown }
+          : undefined
       const webReq = new Request(fullUrl, {
         method: req.method,
         headers: req.headers as HeadersInit,
         // GET/HEAD không có body
-        body: ['GET', 'HEAD'].includes(req.method) ? undefined : serializeBody(req.body),
+        body:
+          parsedBody || ['GET', 'HEAD'].includes(req.method) ? undefined : serializeBody(req.body),
       })
 
       if (!isTrustedMutation(webReq)) {
@@ -218,7 +228,7 @@ export function wrapEdge(handler: (req: Request) => Promise<Response>) {
       }
 
       // Gọi handler gốc
-      const webRes = await handler(webReq)
+      const webRes = parsedBody ? await handler(webReq, parsedBody) : await handler(webReq)
 
       // Chuyển Web API Response → Express response
       res.status(webRes.status)
@@ -235,7 +245,7 @@ export function wrapEdge(handler: (req: Request) => Promise<Response>) {
       // `{error: 'chuỗi', code}` như nhánh 403 ở trên — handler cũ đọc `error` là chuỗi.
       // AppError 4xx là lỗi người dùng đã lường trước — không đẩy lên Sentry.
       if (!isAppError(err) || err.status >= 500) {
-        console.error('[server] Lỗi handler:', err)
+        console.error('[server] Lỗi handler')
         captureServerException(err, { path: req.path, method: req.method })
       }
       if (res.headersSent || res.destroyed) {
@@ -262,7 +272,7 @@ export function registerApiRoutes(app: express.Express): void {
   // Không client nào của app gửi Content-Encoding; có gửi thì nhận 415.
   const largeJson = (limit: string) =>
     express.json({ limit, verify: rejectDeepJson, inflate: false })
-  app.post('/api/stt', largeJson('10mb'), wrapEdge(sttHandler))
+  app.post('/api/stt', largeJson('10mb'), wrapEdge(sttHandler, 'parsed-json'))
   // /api/pronounce-assess cũng nhận audio base64 (câu ngắn ~30s, nhẹ hơn STT hội thoại tự do)
   // — cùng lý do cần parser riêng thay vì giới hạn 64kb mặc định.
   app.post('/api/pronounce-assess', largeJson('5mb'), wrapEdge(pronounceAssessHandler))
