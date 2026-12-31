@@ -37,7 +37,7 @@ const MALE_VOICE_IDS: ReadonlySet<string> = new Set([
 ])
 
 // Giới tính của MỌI giọng, kể cả giọng Gemini ("Gemini-Orus" → "Orus" → nam).
-function voiceGender(voice: AnyVoiceId): 'female' | 'male' {
+export function voiceGender(voice: AnyVoiceId): 'female' | 'male' {
   if (isValidElevenVoice(voice)) return elevenVoiceGender(voice)
   const base = voice.startsWith('Gemini-') ? voice.slice('Gemini-'.length) : voice
   return MALE_VOICE_IDS.has(base) ? 'male' : 'female'

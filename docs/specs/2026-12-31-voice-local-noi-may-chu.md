@@ -1,6 +1,6 @@
 # Nối dịch vụ giọng nói tại VPS vào `/api/stt` và `/api/tts`
 
-**Trạng thái:** Approved for implementation · 31/12/2026
+**Trạng thái:** Đã thay bằng [X-STT-TTS](2026-12-31-x-stt-tts.md) · 31/12/2026
 
 Chủ dự án giao trực tiếp trong phiên làm việc ngày 31/12/2026: "đưa mã dhcb-voice vào repo rồi nối vào ứng dụng".
 Phạm vi duyệt là mã nguồn với cờ mặc định tắt. Bật cờ trên production là quyết định riêng.
