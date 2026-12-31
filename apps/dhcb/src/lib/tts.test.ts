@@ -297,6 +297,20 @@ describe('ensureAudioBuffer / ensureAudioWithTimeline — đường gọi /api/t
     expect(setAudioBuffer).not.toHaveBeenCalled()
     observer.dispose()
   })
+  it('giọng dự phòng trả thẳng là WAV và không lưu vào máy', async () => {
+    const { getAudioEntry, setAudioBuffer } = await import('./audioCache')
+    const { ensureAudioWithTimeline } = await import('./tts')
+    vi.mocked(getAudioEntry).mockResolvedValueOnce(null)
+    vi.mocked(setAudioBuffer).mockClear()
+    const request = vi.fn(async () =>
+      Response.json({ cipher_b64: 'YWJj', key_b64: 'YWJj', iv_b64: 'YWJj', mime: 'audio/wav' }),
+    )
+    vi.stubGlobal('fetch', request)
+    const audio = await ensureAudioWithTimeline('Câu dự phòng', 'vi-VN', 'Kore')
+    expect(audio.mimeType).toBe('audio/wav')
+    expect(request).toHaveBeenCalledOnce()
+    expect(setAudioBuffer).not.toHaveBeenCalled()
+  })
   it('gọi /api/tts, giải mã audio, lưu vào cache → trả buffer', async () => {
     vi.stubGlobal(
       'fetch',

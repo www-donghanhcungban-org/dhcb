@@ -17,6 +17,8 @@ vi.mock('@dhcb/core-billing/usage', () => ({
   refundUsage: vi.fn(async () => {}),
 }))
 vi.mock('./openaiStt.js', () => ({ transcribeAudio: vi.fn() }))
+const local = vi.hoisted(() => vi.fn(async (): Promise<string | null> => null))
+vi.mock('./voiceLocal.js', () => ({ transcribeLocal: local }))
 const query = vi.hoisted(() => vi.fn())
 vi.mock('@dhcb/core-db/pgPool', () => ({ getPgPool: () => ({ query }) }))
 
@@ -193,4 +195,19 @@ it('đàm thoại thiếu Groq thì dừng trước khi tính lượt, không ch
   } finally {
     vi.unstubAllEnvs()
   }
+})
+
+describe('nhận dạng tại máy', () => {
+  it('có kết quả thì không gọi nhà cung cấp, vẫn tính lượt', async () => {
+    local.mockResolvedValueOnce('nghe tại máy')
+    expect(await (await handler(makeRequest())).json()).toEqual({ text: 'nghe tại máy' })
+    expect(mockedTranscribe).not.toHaveBeenCalled()
+    expect(mockedConsume).toHaveBeenCalledOnce()
+    expect(mockedRefund).not.toHaveBeenCalled()
+  })
+
+  it('không dùng được thì chuyển sang nhà cung cấp', async () => {
+    expect(await (await handler(makeRequest())).json()).toEqual({ text: 'xin chào' })
+    expect(mockedTranscribe).toHaveBeenCalledOnce()
+  })
 })

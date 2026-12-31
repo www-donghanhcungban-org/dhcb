@@ -399,6 +399,8 @@ export interface SpeechAudio {
   buffer: ArrayBuffer
   timeline: VisemeFrame[] | null
   voice: Voice
+  /** Chỉ có khi server đọc bằng giọng dự phòng, khác định dạng mặc định của `voice`. */
+  mimeType?: string
 }
 
 const inflight = new Map<string, Promise<SpeechAudio>>()
@@ -554,7 +556,9 @@ export async function ensureAudioWithTimeline(
       iv_b64,
       viseme_timeline = null,
       voice: serverVoice,
+      mime,
     } = data as {
+      mime?: string
       cipher_b64?: string
       audio_url: string
       key_b64: string
@@ -568,16 +572,17 @@ export async function ensureAudioWithTimeline(
     // trả về, nếu không sẽ gắn nhầm mimeType cho Blob và iOS/Safari không phát được.
     const actualVoice = serverVoice && isKnownVoiceId(serverVoice) ? serverVoice : voice
     if (temporary && !cipher_b64) throw new Error('Thiếu âm thanh phiên tạm')
-    const buffer = await decryptToBuffer(
-      audio_url,
-      key_b64,
-      iv_b64,
-      observation?.turn,
-      temporary ? cipher_b64 : undefined,
-    )
+    const buffer = await decryptToBuffer(audio_url, key_b64, iv_b64, observation?.turn, cipher_b64)
     // Lưu vào IndexedDB để lần sau (kể cả mở lại app) dùng ngay không cần fetch
-    if (!temporary) void setAudioBuffer(cacheKey, buffer, viseme_timeline, actualVoice)
-    return { buffer, timeline: viseme_timeline, voice: actualVoice }
+    // Giọng dự phòng (trả thẳng, không phải phiên tạm) không lưu máy để lần sau lấy lại giọng chính.
+    if (!temporary && !cipher_b64)
+      void setAudioBuffer(cacheKey, buffer, viseme_timeline, actualVoice)
+    return {
+      buffer,
+      timeline: viseme_timeline,
+      voice: actualVoice,
+      ...(mime === 'audio/wav' ? { mimeType: mime } : {}),
+    }
   })()
 
   if (temporary) return job
@@ -634,6 +639,7 @@ async function speakViaGoogle(
     buffer,
     timeline,
     voice: actualVoice,
+    mimeType,
   } = await ensureAudioWithTimeline(text, lang, voice, observation)
 
   // Có ai đó chiếm vé trong lúc ta đang tải (stopSpeaking, hoặc một lượt phát khác) → BỎ lượt
@@ -646,7 +652,7 @@ async function speakViaGoogle(
     return veTruocKhiTai
   }
   // mimeType theo giọng THẬT server dùng, không phải giọng yêu cầu (xem ensureAudioWithTimeline)
-  const blobUrl = bufferToBlobUrl(buffer, blobMimeTypeForVoice(actualVoice))
+  const blobUrl = bufferToBlobUrl(buffer, mimeType ?? blobMimeTypeForVoice(actualVoice))
 
   // Tách từ để tính index tương ứng với vị trí phát (ước tính theo tỉ lệ thời gian)
   const words = onWord ? text.trim().split(/\s+/) : []
