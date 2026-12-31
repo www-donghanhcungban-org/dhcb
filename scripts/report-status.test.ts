@@ -1,7 +1,7 @@
 // Cổng canh cho `.claude/report-status.sh` — bản tóm tắt in ra ở ĐẦU MỖI PHIÊN.
 //
 // Vì sao cần cổng này: trước 2026-09-03 danh sách nợ kỹ thuật được CHÉP CỨNG vào script và đã
-// lỗi thời hai lần (audit 2026-08-01 và 2026-09-03). Nay script đọc thẳng PROGRESS.md, nhưng
+// lỗi thời hai lần (audit 2026-08-01 và 2026-09-03). Nay script đọc thẳng docs/ops/dhcb-follow-up.md, nhưng
 // cái giá là nó phụ thuộc vào ĐỊNH DẠNG của file đó: đổi định dạng mục nợ mà không ai hay thì
 // script lặng lẽ in ra danh sách RỖNG — hỏng im lặng, đúng thứ tệ nhất cho một bản tóm tắt mà
 // mọi phiên đều tin.
@@ -26,13 +26,13 @@ function fileTam(noiDung: string): string {
   return p
 }
 
-describe('report-status.sh — mục nợ kỹ thuật đọc từ PROGRESS.md', () => {
+describe('report-status.sh — mục nợ kỹ thuật đọc từ docs/ops/dhcb-follow-up.md', () => {
   it('đọc được nợ thật của dự án, không rỗng', () => {
     const out = chay()
     expect(out).toContain('NỢ KỸ THUẬT CÒN MỞ')
-    // Có ít nhất một mục được đánh số → parser còn khớp định dạng thật của PROGRESS.md.
+    // Có ít nhất một mục được đánh số → parser còn khớp định dạng thật của docs/ops/dhcb-follow-up.md.
     expect(out).toMatch(/\n {3}1\. .+/)
-    expect(out).not.toContain('kiểm lại định dạng PROGRESS.md')
+    expect(out).not.toContain('kiểm lại định dạng')
   })
 
   it('chỉ lấy mục CÒN MỞ (🟡/🔴), bỏ mục đã đóng (gạch ngang)', () => {
@@ -42,7 +42,7 @@ describe('report-status.sh — mục nợ kỹ thuật đọc từ PROGRESS.md',
           '## Nợ kỹ thuật còn mở',
           '',
           '- 🟡 **[2026-01-01] Nợ còn mở A.** Mô tả dài không cần in.',
-          // Dạng THẬT của mục đã đóng trong PROGRESS.md: gạch ngang đặt ngay sau "- ".
+          // Dạng THẬT của mục đã đóng trong docs/ops/dhcb-follow-up.md: gạch ngang đặt ngay sau "- ".
           '- ~~🟡~~ **[2026-01-02] Nợ ĐÃ ĐÓNG B.** Không được in.',
           '- ~~🟢 **[2026-01-05] Nợ đã đóng E.**~~ Cũng không được in.',
           // Mục CÒN MỞ nhưng dòng đầu có nhắc ~~gạch ngang~~ — vẫn phải được in.
@@ -82,10 +82,10 @@ describe('report-status.sh — mục nợ kỹ thuật đọc từ PROGRESS.md',
     const out = chay(
       fileTam(['## Nợ kỹ thuật còn mở', '', '* 🟡 Dùng dấu sao thay vì gạch ngang.'].join('\n')),
     )
-    expect(out).toContain('kiểm lại định dạng PROGRESS.md')
+    expect(out).toContain('kiểm lại định dạng')
   })
 
-  it('thiếu file PROGRESS.md → nói rõ, không làm vỡ hook đầu phiên', () => {
+  it('thiếu file docs/ops/dhcb-follow-up.md → nói rõ, không làm vỡ hook đầu phiên', () => {
     const out = chay('/tmp/khong-ton-tai-dhcb.md')
     expect(out).toContain('không thấy')
     expect(out).toContain('VỊ TRÍ DỰ ÁN HIỆN TẠI')

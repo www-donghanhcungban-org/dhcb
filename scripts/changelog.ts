@@ -2,7 +2,7 @@
 //
 // Vì sao là SCRIPT ĐỌC THƯ MỤC chứ không phải file index được commit: một file index sinh tự
 // động sẽ lại là file mà MỌI PR cùng sửa — tức dựng lại đúng cái xung đột mà việc tách thư mục
-// vừa bỏ đi (xem PROGRESS.md mục "Giai đoạn hiện tại"). Đọc thẳng thư mục thì không có gì để
+// vừa bỏ đi (xem PROGRESS.md mục "Đang làm"). Đọc thẳng thư mục thì không có gì để
 // xung đột: PR mới chỉ thêm một file mới.
 //
 // Dùng:

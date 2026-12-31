@@ -108,7 +108,7 @@ describe('docs/changelog/', () => {
 
   it('PROGRESS.md KHÔNG còn chồng thêm mục đợt việc (nguồn xung đột cũ)', () => {
     const progress = readFileSync('PROGRESS.md', 'utf8')
-    const section = progress.slice(progress.indexOf('## Giai đoạn hiện tại'))
+    const section = progress.slice(progress.indexOf('## Đang làm'))
     const untilNext = section.slice(0, section.indexOf('\n## ', 5))
     // Mục này nay chỉ là phần TĨNH trỏ sang docs/changelog/ — không còn mục ### nào.
     expect(untilNext).not.toMatch(/^### /m)

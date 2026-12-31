@@ -5,13 +5,13 @@
 # LƯU Ý: phần "Đã xong" bên dưới vẫn là TÓM TẮT TĨNH, phải tự tay cập nhật khi trạng thái đổi.
 #
 # Phần "Nợ kỹ thuật" thì KHÔNG còn chép tay nữa (sửa 2026-09-03): nó đọc THẲNG mục
-# "Nợ kỹ thuật còn mở" của PROGRESS.md — nguồn thật duy nhất. Trước đây danh sách này được chép
+# "Nợ kỹ thuật còn mở" của docs/ops/dhcb-follow-up.md — nguồn thật duy nhất. Trước đây danh sách này được chép
 # cứng vào script và đã lỗi thời HAI LẦN: lần audit 2026-08-01 (báo Sentry/thanh toán Pro/branch
 # protection là "chưa làm" trong khi đã xong từ lâu) và lần 2026-09-03 (còn báo ngưỡng CSS 18 kB
 # sau khi đã nới lên 20 kB, và coverage 90,56% sau khi đã đo lại). Chép tay thì lần nào cũng chỉ
 # đặt lại đồng hồ đếm tới lần lỗi thời sau — nên bỏ hẳn chỗ chép.
 #
-# Đổi định dạng mục nợ trong PROGRESS.md thì chạy `npm test -- report-status` để biết còn khớp.
+# Đổi định dạng mục nợ trong docs/ops/dhcb-follow-up.md thì chạy `npm test -- report-status` để biết còn khớp.
 
 echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
 echo "📍 VỊ TRÍ DỰ ÁN HIỆN TẠI"
@@ -48,8 +48,8 @@ fi
 rm -f "${CLAUDE_PROJECT_DIR:-.}/.claude/.winddown-nudged" 2>/dev/null || true
 
 echo ""
-echo "📝 NỢ KỸ THUẬT CÒN MỞ (đọc thẳng từ PROGRESS.md — nguồn thật, không chép tay):"
-PROGRESS_FILE="${PROGRESS_FILE:-PROGRESS.md}"
+echo "📝 NỢ KỸ THUẬT CÒN MỞ (đọc thẳng từ docs/ops/dhcb-follow-up.md — nguồn thật, không chép tay):"
+PROGRESS_FILE="${PROGRESS_FILE:-docs/ops/dhcb-follow-up.md}"
 if [ -f "$PROGRESS_FILE" ]; then
   no_ky_thuat=$(awk '
     # Rút TIÊU ĐỀ IN ĐẬM của từng mục nợ CÒN MỞ.
@@ -77,7 +77,7 @@ if [ -f "$PROGRESS_FILE" ]; then
   if [ -n "$no_ky_thuat" ]; then
     echo "$no_ky_thuat"
   else
-    echo "   (không đọc được mục nợ — kiểm lại định dạng PROGRESS.md)"
+    echo "   (không đọc được mục nợ — kiểm lại định dạng $PROGRESS_FILE)"
   fi
 else
   echo "   (không thấy $PROGRESS_FILE)"
