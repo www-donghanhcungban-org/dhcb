@@ -100,6 +100,6 @@ dưới **chờ chủ dự án**. Nhật ký: `docs/changelog/` (`npm run change
 
 ## Bàn giao phiên
 
-- **2026-12-27** · `main` = `940dbdf0` (#1650, đã triển khai) · autopilot không bật.
+- **2026-12-31** · `main` = `43b1e30` (#1682) · CI và workflow deploy đạt, chưa thử trang thật · autopilot không bật.
 - **Người quyết:** xác định phạm vi đăng ký cũ trên Hub.
-- **Số đo 7 ngày** (`pr stats`): 44 PR merge · lead time trung vị 1,36 giờ, P95 91,12 giờ · xanh lần đầu 31/44 (70%) · revert 0.
+- **Số đo 30 ngày** (`pr stats`): 151 PR merge · lead time trung vị 1,06 giờ, P95 153,21 giờ · xanh lần đầu 97/151 (64%) · revert 0.
