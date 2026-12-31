@@ -4,5 +4,6 @@
   xuống 1,06 giây (đo trên VPS, câu tổng hợp). Số chi tiết ở `services/voice/README.md`.
 - Đọc văn bản chạy 1 luồng để chừa lõi cho nhận dạng.
 - Đánh đổi: thường trú khoảng 300 MB RAM.
+- Trần RAM nâng từ 2 GB lên 4 GB theo yêu cầu chủ dự án, giữ ghim 2 lõi (CPU 2–3).
 - Đã cài lên VPS ngày 31/12/2026, `check.py` đạt. Lùi: chép lại thư mục `dhcb-voice.bak-20261231` rồi khởi động
   lại dịch vụ.

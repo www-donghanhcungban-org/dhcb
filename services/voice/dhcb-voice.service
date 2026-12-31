@@ -13,7 +13,7 @@ UMask=0077
 LimitCORE=0
 CPUAffinity=2 3
 Nice=10
-MemoryMax=2G
+MemoryMax=4G
 TasksMax=24
 Environment=RAYON_NUM_THREADS=2
 Restart=on-failure
