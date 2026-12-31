@@ -163,7 +163,7 @@ sung → **7** (cuối cùng).
 ### Tầng 8 — Hiệu năng thực đo (Core Web Vitals)
 
 - Khi audit trước deploy lớn hoặc đổi UI/trang nhiều dữ liệu. Lighthouse trên
-  https://en-vi.donghanhcungban.org (trang chủ + 1–2 trang nặng: Dictionary, CEFR level; `npm run cwv:prod`).
+  https://www.donghanhcungban.org (trang chủ + 1–2 trang nặng: Dictionary, CEFR level; `npm run cwv:prod`).
 - Đạt: LCP ≤ 2.5s · INP ≤ 200ms · CLS ≤ 0.1. Fail: ghi trang + chỉ số, không sửa trong lượt audit.
 
 ### Tầng 8b — NHÌN trang thật bằng ảnh chụp

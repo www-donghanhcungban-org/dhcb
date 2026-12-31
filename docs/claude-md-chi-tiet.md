@@ -88,7 +88,7 @@ thành `.claude/usage-budget.sh`, điền quota; không commit).
   (`/api/checkout` trả 410); webhook SePay còn nhận đóng góp và đơn cũ. Email đã xác minh 365 lượt/ngày
   (`VERIFIED_DAILY_LIMIT`); chưa xác minh 30 (`UNVERIFIED_DAILY_LIMIT`, `packages/core-billing/usage.ts`); khách có hạn mức
   thử; Studio/ElevenLabs tắt.
-- **Deploy:** VPS Ubuntu (PM2 + Nginx + Let's Encrypt), https://en-vi.donghanhcungban.org; `.com` là redirect.
+- **Deploy:** VPS Ubuntu (PM2 + Nginx + Let's Encrypt), https://www.donghanhcungban.org; `.com` là redirect.
 - **Cấu trúc (npm workspace):** `apps/dhcb` (`@dhcb/app`, build ra `dist/` ở gốc) · `apps/server`
   (`@dhcb/server`: `src/server.ts`, `src/routes.ts`, `src/api/<trụ>/`; ra `dist-server/server.js`) · `apps/hub`
   (app riêng cho trang chủ ở domain gốc) · `packages/` (`core-*`, `subject-*`, mỗi gói `package.json` +

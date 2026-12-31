@@ -134,7 +134,7 @@ npm run build && bash scripts/pm2-reload.sh
 
 ## 6. Checklist Nghiệm Thu Sau Deploy
 
-- [ ] `curl -s https://en-vi.donghanhcungban.org/api/health` trả về `{"status":"ok",...}`
-- [ ] `curl -s https://en-vi.donghanhcungban.org/api/health/deep` trả về `{"status":"healthy",...}`
+- [ ] `curl -s https://www.donghanhcungban.org/api/health` trả về `{"status":"ok",...}`
+- [ ] `curl -s https://www.donghanhcungban.org/api/health/deep` trả về `{"status":"healthy",...}`
 - [ ] PM2 hiển thị status `online` không có restart loop.
 - [ ] Đăng nhập thành công và gửi tin nhắn chat thử nghiệm.

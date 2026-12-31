@@ -1,6 +1,6 @@
 // apps/hub/src/pages/HubLogin.tsx — Trang Đăng nhập & Đăng ký Toàn cục (Centralized SSO Login).
 // Phục vụ tại https://donghanhcungban.org/login và https://www.donghanhcungban.org/login.
-// Tự động cấp cookie phiên Domain=.donghanhcungban.org và chuyển hướng người dùng an toàn về subdomains (en-vi., math., v.v.).
+// Tự động cấp cookie phiên Domain=.donghanhcungban.org và chuyển hướng người dùng an toàn về các địa chỉ trong danh sách cho phép.
 
 import { RegistrationConsent, GoogleNotice } from '@core/LegalLinks'
 import { APP_URL } from '../appUrl'
@@ -34,13 +34,6 @@ import { ThemeToggle } from '@core/ThemeToggle'
 import { RegistrationError } from '@core/registrationError'
 import { buttonClass, authSubmitClass } from '@core/buttonStyles'
 
-// Đích mặc định sau đăng nhập = app nền tảng (không phải riêng môn tiếng Anh).
-// Tên biến mới VITE_APP_URL; vẫn đọc VITE_ENGLISH_APP_URL để không phải sửa .env trên VPS.
-const DEFAULT_REDIRECT_URL =
-  (import.meta.env.VITE_APP_URL as string | undefined) ||
-  (import.meta.env.VITE_ENGLISH_APP_URL as string | undefined) ||
-  'https://en-vi.donghanhcungban.org/'
-
 type AuthField = 'name' | 'email' | 'password'
 
 export default function HubLogin() {
@@ -65,7 +58,7 @@ export default function HubLogin() {
     typeof window !== 'undefined' ? window.location.search : '',
   )
   const rawRedirect = searchParams.get('redirect') || searchParams.get('redirect_url')
-  const targetRedirectUrl = getSafeRedirectUrl(rawRedirect, DEFAULT_REDIRECT_URL)
+  const targetRedirectUrl = getSafeRedirectUrl(rawRedirect, APP_URL)
 
   useEffect(() => {
     preloadOAuthProviders()
