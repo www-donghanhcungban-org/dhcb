@@ -1,9 +1,14 @@
 // api/_lib/base64.ts — Giải mã base64 → bytes, dùng chung cho các handler server-side.
-// Dùng atob() (Web API) thay vì Buffer (Node API) vì các handler này chạy trên Edge Runtime.
+// Giữ atob để từ chối base64 sai trước khi tính lượt. Buffer.from(b64, 'base64') bỏ qua ký tự lỗi.
 
 export function base64ToBytes(b64: string): Uint8Array {
   const binary = atob(b64)
   const bytes = new Uint8Array(binary.length)
+  if (typeof Buffer !== 'undefined') {
+    // Ghi trực tiếp vào vùng nhớ riêng. Các handler lấy cả .buffer, kể cả với audio rất ngắn.
+    Buffer.from(bytes.buffer).write(binary, 'latin1')
+    return bytes
+  }
   for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i)
   return bytes
 }

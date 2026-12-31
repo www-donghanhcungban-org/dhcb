@@ -10,6 +10,7 @@
 // Có thể ép model riêng qua STT_MODEL.
 
 import { fetchWithTimeout } from '@dhcb/core-http/fetchTimeout'
+import { recordSttThrottle } from './sttPerf.js'
 import { recordSpeechCost, sttCostUsd } from './speechCost.js'
 import { groqKeyPool, isSkippableGroqKeyError, nextGroqKeyStartIndex } from './groqKeyPool.js'
 
@@ -98,6 +99,7 @@ export async function transcribeAudio(
     )
 
     if (!resp.ok) {
+      if (resp.status === 429) recordSttThrottle()
       const detail = await resp.text().catch(() => '')
       lastError = new Error(`${provider.name} STT lỗi (${resp.status}): ${detail.slice(0, 200)}`)
       // Lỗi do CHÍNH key này (401 sai/bị revoke, 429 hết hạn mức) và còn key khác trong bể

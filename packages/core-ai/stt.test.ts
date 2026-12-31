@@ -145,6 +145,7 @@ describe('handler /api/stt — luồng nhận diện', () => {
   })
 
   it('transcribeAudio ném lỗi → 500 + HOÀN lượt', async () => {
+    const errorLog = vi.spyOn(console, 'error').mockImplementation(() => {})
     mockedTranscribe.mockRejectedValueOnce(new Error('Groq STT lỗi (500): boom'))
     const res = await handler(makeRequest())
     expect(query).not.toHaveBeenCalled()
@@ -157,6 +158,8 @@ describe('handler /api/stt — luồng nhận diện', () => {
     expect(data.error).toMatch(/Không nhận diện được giọng nói/)
     // Thông điệp nội bộ của provider không lọt ra client (audit 2026-10-10, E1.8).
     expect(data.error).not.toContain('boom')
+    expect(errorLog).toHaveBeenCalledWith('[500] stt STT_PROVIDER_FAILED')
+    expect(JSON.stringify(errorLog.mock.calls)).not.toContain('boom')
   })
 
   it('lang mặc định "en" khi không truyền', async () => {

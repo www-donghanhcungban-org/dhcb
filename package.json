@@ -19,7 +19,7 @@
     "nanoid": "^3.3.18",
     "qs": "^6.17.0",
     "@sentry/bundler-plugins": {
-      "glob": "^14.0.3"
+      "glob": "15.0.15"
     }
   },
   "scripts": {
