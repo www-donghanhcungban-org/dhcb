@@ -7,6 +7,8 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 
 vi.mock('@dhcb/core-db/pgPool', () => ({ getPgPool: vi.fn() }))
+const local = vi.hoisted(() => vi.fn(async (): Promise<ArrayBuffer | null> => null))
+vi.mock('./voiceLocal.js', () => ({ synthesizeLocal: local }))
 vi.mock('@dhcb/core-billing/usage', () => ({
   checkAndConsumeUsage: vi.fn(async () => ({ ok: true, day: '2026-09-27' })),
   refundUsage: vi.fn(async () => {}),
@@ -602,5 +604,24 @@ describe('TTS — ngân sách AI chung cho cache MISS', () => {
     expect((await handler(makeRequest())).status).toBe(503)
     expect(checkAndConsumeGuestTrial).not.toHaveBeenCalled()
     expect(mockedGenGoogle).not.toHaveBeenCalled()
+  })
+})
+
+describe('đọc dự phòng tại máy', () => {
+  it('nhà cung cấp lỗi thì trả WAV tại chỗ, không ghi kho cache, không hoàn lượt', async () => {
+    const pool = makePool(async (sql) => ({
+      rows: sql.includes('insert into public.tts_cache_pending') ? [{ stamp: 's' }] : [],
+    }))
+    mockedGetPool.mockReturnValue(pool as unknown as ReturnType<typeof getPgPool>)
+    mockedGenGoogle.mockRejectedValueOnce(new Error('RESOURCE_EXHAUSTED (429)'))
+    local.mockResolvedValueOnce(new ArrayBuffer(4))
+    const res = await handler(makeRequest())
+    expect(res.status).toBe(200)
+    expect(await res.json()).toMatchObject({ mime: 'audio/wav', cipher_b64: 'AAAAAA==' })
+    expect(mockedSaveAudio).not.toHaveBeenCalled()
+    expect(pool.query.mock.calls.map(([sql]) => sql).join()).not.toMatch(
+      /insert into public\.tts_cache \(/,
+    )
+    expect(vi.mocked(refundUsage)).not.toHaveBeenCalled()
   })
 })

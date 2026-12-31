@@ -1,0 +1,12 @@
+Isolated ARM64 speech runtime. Internal testing only. Synthetic voices.
+https://github.com/dkaraush/tinyasr c2e03f26442ab2e4b9e14c3919a85eede2f86d84 models/vi.tzf.gz models/en-ru-uk.tzf.gz models/silero_vad.onnx.gz
+https://huggingface.co/TelegramMessenger/TinyASR Apache-2.0. YODAS v3 attribution https://huggingface.co/datasets/espnet/yodas3
+https://github.com/snakers4/silero-vad MIT
+https://github.com/DongLaoAI/donglao-tts fb4094bdf7621174ca3f630803187eb8ca365fdc Rust dtts, MIT synthetic presets an-duyen and bella-irwin
+https://huggingface.co/DongLao/DongLao-TTS-v1-f16-gguf 1c81f6bbb61989c5628219f395fa309d72d463e0 student-f16.gguf MIT
+https://pypi.org/project/sea-g2p/0.10.0/ dictionary from ARM64 wheel. Rust dependency locked in Cargo.lock.tts.
+Rust 1.101.0 static aarch64-unknown-linux-musl. TinyASR CLI source recognize.rs.
+Private HTTP over /run/user/1000/dhcb-voice.sock, account opc only. GET /health. POST /tts/vi or /tts/en UTF-8 plain text up to 200 characters returns synthesized WAV. POST /stt/vi or /stt/en raw PCM 16-bit LE mono 16kHz (10ms to 30s) returns UTF-8.
+Stop: systemctl --user disable --now dhcb-voice.socket && systemctl --user stop dhcb-voice.service
+Start: systemctl --user enable --now dhcb-voice.socket
+Test: python3 -I -B /home/opc/dhcb-voice/check.py
