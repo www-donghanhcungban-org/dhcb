@@ -7,21 +7,21 @@
 // Giới hạn theo TỪNG TIẾN TRÌNH Node (không phải toàn cụm) — chạy N tiến trình (cluster mode)
 // thì tổng giới hạn thật = N × giới hạn cấu hình. Tính vào khi đặt số.
 //
-// MẶC ĐỊNH KHÔNG GIỚI HẠN (giữ nguyên hành vi hiện tại) — chỉ bật khi đặt biến môi trường
-// tương ứng, vd AI_CONCURRENCY_ANTHROPIC=20. Không đặt gì = không đổi gì so với trước.
+// Chỉ STT trên production có giới hạn mặc định. Đặt 0 để tắt.
 
 const inFlight = new Map<string, number>()
 const waiters = new Map<string, Array<() => void>>()
 
 function envLimit(key: string): number | null {
-  const v = Number(process.env[`AI_CONCURRENCY_${key.toUpperCase()}`])
+  const configured = process.env[`AI_CONCURRENCY_${key.toUpperCase()}`]
+  if (configured === undefined && key === 'stt' && process.env.NODE_ENV === 'production') return 8
+  const v = Number(configured)
   return Number.isFinite(v) && v > 0 ? v : null
 }
 
 /**
  * Chạy `fn()` sau khi đảm bảo không vượt quá giới hạn concurrency cấu hình cho `key`
- * (vd 'anthropic', 'groq', 'gemini', 'google-tts', 'openai-stt'). Không cấu hình giới hạn cho
- * key đó → chạy ngay, không chờ (giống hệt trước khi có hàm này).
+ * (vd 'anthropic', 'groq', 'gemini', 'google-tts', 'stt').
  */
 export async function withConcurrencyLimit<T>(key: string, fn: () => Promise<T>): Promise<T> {
   const limit = envLimit(key)
