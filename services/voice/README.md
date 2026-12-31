@@ -11,13 +11,32 @@ Chạy dưới tài khoản vận hành bằng systemd cấp người dùng, ch�
 
 ## Trong thư mục này và ngoài git
 
-Git giữ `worker.py`, `check.py`, `recognize.rs`, hai tệp systemd, `Cargo.lock.tts`, nguồn gốc (`SOURCES`),
-giấy phép và `SHA256SUMS`. Nhị phân `recognize`, `dtts` và các mô hình (khoảng 238 MB) không vào git, lấy
-theo `SOURCES` rồi đối chiếu `SHA256SUMS`.
+Git giữ `worker.py`, `check.py`, `recognize.rs`, `speak.rs`, hai tệp systemd, `Cargo.lock.tts`, nguồn gốc
+(`SOURCES`), giấy phép và `SHA256SUMS`. Nhị phân `recognize`, `speak` và các mô hình (khoảng 238 MB) không
+vào git, lấy theo `SOURCES` rồi đối chiếu `SHA256SUMS`.
 
-**Chưa có script dựng lại tự động.** Bản đang chạy được dựng tay ngày 31/12/2026: `recognize.rs` là ví dụ
-(`examples/`) trong kho tinyasr ở commit ghi trong `SOURCES`, `dtts` dựng từ kho donglao-tts, cả hai cho
-`aarch64-unknown-linux-musl` bằng Rust 1.101.0.
+**Chưa có script dựng lại tự động.** Đặt `recognize.rs` vào `examples/` của kho tinyasr và `speak.rs` vào
+`rust/examples/` của kho donglao-tts (đúng commit trong `SOURCES`), rồi `cargo build --release --target
+aarch64-unknown-linux-musl --example <tên>` bằng Rust 1.101.0.
+
+## Giữ mô hình thường trú
+
+`worker.py` mở `recognize` và `speak` một lần, gửi yêu cầu qua stdin, khởi động lại khi tiến trình hỏng hoặc
+quá giờ. Đo trên VPS ngày 31/12/2026, câu tổng hợp, trung vị:
+
+| Phép đo                         | Mở mỗi lượt | Thường trú |
+| ------------------------------- | ----------- | ---------- |
+| Nhận dạng câu 1 giây (vi)       | 0,45 s      | 0,12 s     |
+| Nhận dạng câu 6 giây (vi)       | 0,81 s      | 0,47 s     |
+| Đọc câu 13 ký tự (vi)           | 0,95 s      | 0,61 s     |
+| 4 lượt nhận dạng cùng lúc, tổng | 2,37 s      | 1,06 s     |
+
+Bảng đo khi đọc dùng 2 luồng. Bản hiện tại đọc 1 luồng: câu 107 ký tự mất 3,07 s, và một lượt nhận dạng
+chen vào lúc đang đọc mất 1,01 s. Bộ nhớ thường trú khoảng 300 MB. Chữ nhận dạng giống hệt bản cũ trên bộ
+câu thử.
+
+**VPS đã chạy bản thường trú** từ ngày 31/12/2026. Sau khi cài, `check.py` đạt: nhận dạng 0,15 s (vi) và
+0,08 s (en), đọc 1,46 s và 0,84 s. Bản cũ còn ở `/home/opc/dhcb-voice.bak-20261231`.
 
 ## Vận hành
 
