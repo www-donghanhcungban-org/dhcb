@@ -34,7 +34,7 @@ Chỉ dùng các dòng tổng hợp này khi phân tích. Không chia sẻ toàn
 
 - Xác minh số tiến trình trực tuyến bằng `pm2 list`. `ecosystem.config.cjs` dùng cluster và `instances: 'max'`. Các số dưới đây giả định đúng 4 tiến trình, không tính thời gian reload.
 - Giữ mức khởi đầu của pool chính là 5 kết nối mỗi tiến trình, tổng 20. Tính riêng pool đọc, worker khác và kết nối quản trị. Theo dõi thời gian chờ pool trước khi tăng.
-- `AI_CONCURRENCY_STT` là số cuộc gọi đồng thời **mỗi tiến trình**. Khi biến chưa khai báo, production mặc định 8 (32 nếu chạy 4 tiến trình), các môi trường khác không giới hạn. Giá trị cấu hình sẵn được ưu tiên. Chuỗi rỗng hoặc `0` tắt giới hạn. Giới hạn này không chặn hàng chờ, số yêu cầu/phút hoặc số giây âm thanh. Giữ giới hạn 15 lượt/phút/IP và hạn mức từng người. Một lớp chung IP có thể chạm giới hạn trước CPU.
+- `AI_CONCURRENCY_STT` là số cuộc gọi đồng thời **mỗi tiến trình**. Khi biến chưa khai báo, production mặc định 8 (32 nếu chạy 4 tiến trình), các môi trường khác không giới hạn. Nếu đã đặt `AI_CONCURRENCY_STT=10` theo ví dụ trong `.env.example`, mỗi tiến trình vẫn dùng 10. Chuỗi rỗng hoặc `0` tắt giới hạn. Giới hạn này không chặn hàng chờ, số yêu cầu/phút hoặc số giây âm thanh. Giữ giới hạn 15 lượt/phút/IP và hạn mức từng người. Một lớp chung IP có thể chạm giới hạn trước CPU.
 
 Sau khi phát hành, kiểm tra từng PID trong log `[stt-perf]`. Nếu dùng mặc định, `peakRunning` không vượt 8. So sánh `queue.p95UpperMs`, `waiting`, `provider429`, `rssMiB` và số lần restart với cùng mức tải. Nếu hàng chờ tăng liên tục sau khi áp dụng mặc định, đặt `AI_CONCURRENCY_STT=0` để khôi phục hành vi cũ rồi reload PM2 và kiểm tra health. Nếu trước đó có giới hạn riêng, giữ giá trị cũ.
 
